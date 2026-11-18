@@ -2048,7 +2048,11 @@ private fun CardFlow(
                                 // ordem VISÍVEL (`toFullHand`, que já junta as 2 colunas de "separar" na ordem
                                 // da tela), não a de `state.hand` puro — as duas divergem com "separar" ligado.
                                 val ordered = currentToFullHand(dragStartOrder).filter { it in groupSet }
-                                if (start != null) tableDrag?.payload = TableDragPayload(ordered, start)
+                                // Pedido do usuário (18/11/2026): o `TableDragOverlay` precisa do lugar de ORIGEM
+                                // de cada carta do grupo (não só da tocada) pra animar dali até a posição arrastada,
+                                // em vez de "pular" direto pra lá.
+                                val origins = ordered.associateWith { bounds[it] ?: start ?: Rect.Zero }
+                                if (start != null) tableDrag?.payload = TableDragPayload(ordered, start, origins = origins)
                             },
                             onDrag = { change, amount ->
                                 change.consume()
@@ -2803,7 +2807,14 @@ internal class TableDragState(
     }
 }
 
-internal data class TableDragPayload(val cards: List<Card>, val origin: Rect, val target: DropTarget? = null)
+internal data class TableDragPayload(
+    val cards: List<Card>,
+    val origin: Rect,
+    val target: DropTarget? = null,
+    /** Retângulo de cada carta do grupo no instante em que o arrasto começou (coordenadas de raiz, igual a
+     * [origin]) — alimenta a animação de entrada do [TableDragOverlay] (do lugar na mão até a posição arrastada). */
+    val origins: Map<Card, Rect> = emptyMap(),
+)
 
 private val LocalTableDrag = staticCompositionLocalOf<TableDragState?> { null }
 
@@ -2812,6 +2823,10 @@ private const val FlipMillis = 220
 
 /** Quanto a carta "respira" de tamanho (crescimento no meio do caminho) durante o FLIP de posição — ver [CardFlow]. */
 private const val CardFlipLiftBump = 0.08f
+
+/** Duração da animação de entrada do [TableDragOverlay] (do lugar na mão até a posição arrastada) — mesmo tanto
+ * do crescimento ([com.gtranca.ui.cards.PlayingCard]'s `CardLiftMillis`), pra subida/crescimento/posição andarem juntos. */
+private const val DragEnterMillis = 150
 
 /** Arrasto até a mesa (17/11/2026, pedido do usuário): a carta (ou o grupo) sobe esse tanto acima do ponto que o
  * dedo define, pra não ficar escondida embaixo do próprio dedo durante o arrasto. O alvo embaixo do dedo
@@ -2859,17 +2874,36 @@ private fun TableDragOverlay(tableDrag: TableDragState) {
             // Já decolou (o voo de verdade está aparecendo): para de desenhar a cópia parada aqui, senão fica
             // uma carta "fantasma" no ponto da solta por baixo da que está voando de verdade.
             if (card in tableDrag.tookOff) return@forEachIndexed
-            Box(
-                Modifier.offset {
-                    val point = dragCardTopLeft(payload, tableDrag.offset, index, density) - origin
-                    IntOffset(point.x.roundToInt(), point.y.roundToInt())
-                },
-                // 17/11/2026: a mesma borda de "selecionada" da mão — senão, com a carta tocada entrando na
-                // seleção só ao começar o arrasto (e a cópia na mão escondida pelo overlay o tempo todo), o
-                // jogador nunca veria esse "marcada como selecionada" até soltar o dedo.
-            ) { PlayingCard(card, size = CardSize.MEDIUM, emphasis = CardEmphasis.SELECTED) }
+            key(card) { DraggedHandCard(card, index, payload, tableDrag, origin, density) }
         }
     }
+}
+
+/**
+ * Uma carta do grupo arrastado, de [TableDragOverlay]: pedido do usuário (18/11/2026), ela não pode "pular"
+ * direto pro ponto do arrasto — nasce no lugar em que estava na mão ([TableDragPayload.origins]) e desliza até a
+ * posição arrastada ([dragCardTopLeft]) na primeira vez que entra no grupo ([enter], único por [card] — nunca
+ * reanima nos quadros seguintes, só acompanha o dedo em tempo real). O crescimento (ver [PlayingCard], `moving`)
+ * acontece no mesmo intervalo, pela mesma razão do voo de verdade: dar a sensação de a carta vir mais para perto
+ * do jogador enquanto sai da mão.
+ */
+@Composable
+private fun DraggedHandCard(card: Card, index: Int, payload: TableDragPayload, tableDrag: TableDragState, origin: Offset, density: Density) {
+    val enter = remember(card) { Animatable(0f) }
+    LaunchedEffect(card) { enter.animateTo(1f, tween(DragEnterMillis, easing = FastOutSlowInEasing)) }
+    val restPoint = remember(card) { (payload.origins[card] ?: payload.origin).topLeft }
+    Box(
+        Modifier.offset {
+            val live = dragCardTopLeft(payload, tableDrag.offset, index, density) - origin
+            val rest = restPoint - origin
+            val t = enter.value
+            val point = Offset(rest.x + (live.x - rest.x) * t, rest.y + (live.y - rest.y) * t)
+            IntOffset(point.x.roundToInt(), point.y.roundToInt())
+        },
+        // 17/11/2026: a mesma borda de "selecionada" da mão — senão, com a carta tocada entrando na
+        // seleção só ao começar o arrasto (e a cópia na mão escondida pelo overlay o tempo todo), o
+        // jogador nunca veria esse "marcada como selecionada" até soltar o dedo.
+    ) { PlayingCard(card, size = CardSize.MEDIUM, emphasis = CardEmphasis.SELECTED, moving = true) }
 }
 
 /** Registra a posição deste elemento como [key] para as animações da mesa. */

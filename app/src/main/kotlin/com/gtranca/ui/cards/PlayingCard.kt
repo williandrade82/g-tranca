@@ -21,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.ui.unit.lerp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.zIndex
@@ -145,8 +144,12 @@ private fun Dp.asFont(): TextUnit = with(LocalDensity.current) { this@asFont.toS
  * nos cantos (o de baixo invertido) e o naipe grande no centro; copas e ouros em vermelho, espadas e paus
  * em preto. Isolada para poder ser trocada por imagens no futuro.
  *
- * @param emphasis realce na mão (ver [CardEmphasis]).
+ * @param emphasis realce na mão (ver [CardEmphasis]); por si só NÃO aumenta a carta — ver [moving].
  * @param describe define o `contentDescription` (desligue quando o pai já descreve a carta).
+ * @param moving a carta está sendo arrastada agora (não só selecionada em repouso na mão) — sobe de leve e
+ * cresce (sensação 3D de vir mais perto do jogador). Pedido do usuário (18/11/2026): isto é só da carta que o
+ * jogador está de fato movimentando ([com.gtranca.ui.game.TableScreen]'s `TableDragOverlay`); uma carta
+ * meramente selecionada, em repouso na mão, continua do tamanho normal (só a borda/sombra de [CardEmphasis.SELECTED] muda).
  */
 @Composable
 fun PlayingCard(
@@ -158,6 +161,7 @@ fun PlayingCard(
     describe: Boolean = true,
     /** §17.7 b2 Yellow-LED: como a carta se encaixa nos jogos do adversário (círculo amarelo; pulsa se fecha uma canastra dele). */
     opponentFit: com.gtranca.engine.OpponentFit = com.gtranca.engine.OpponentFit.NONE,
+    moving: Boolean = false,
 ) {
     val description = cardDescription(card)
     val color = if (card.suit.isRed) GColors.CardRed else GColors.CardBlack
@@ -174,11 +178,11 @@ fun PlayingCard(
         fontWeight = FontWeight.Bold,
         fontFamily = CardFont,
     )
-    // Marcada: sobe de leve (mais perto do jogador, sensação 3D) e cresce no mesmo ritmo, com animação; fica por
-    // cima das vizinhas. Pedido do usuário (18/11/2026): as duas coisas (subida e crescimento) andam juntas, no
-    // mesmo "caminho" — por isso dividem a mesma animação (`liftT`), em vez de cada efeito ter seu próprio ritmo.
+    // Sendo arrastada agora (não só selecionada em repouso): sobe de leve (mais perto do jogador, sensação 3D) e
+    // cresce no mesmo ritmo, com animação; fica por cima das vizinhas. As duas coisas (subida e crescimento)
+    // andam juntas, no mesmo "caminho" — por isso dividem a mesma animação (`liftT`).
     val liftT by animateFloatAsState(
-        if (emphasis == CardEmphasis.SELECTED) 1f else 0f,
+        if (moving) 1f else 0f,
         animationSpec = tween(CardLiftMillis, easing = FastOutSlowInEasing),
         label = "card-lift",
     )
@@ -186,12 +190,12 @@ fun PlayingCard(
     val liftPx = with(LocalDensity.current) { CardLiftRise.toPx() } * liftT
     Box(
         modifier
-            .zIndex(if (emphasis == CardEmphasis.SELECTED) 1f else 0f)
+            .zIndex(if (emphasis == CardEmphasis.SELECTED || moving) 1f else 0f)
             .graphicsLayer { scaleX = scale; scaleY = scale; translationY = -liftPx }
             .size(size.width, size.height)
             .then(if (describe) Modifier.semantics { contentDescription = description } else Modifier)
-            // Selecionada: borda ouro e elevação (sombra dourada) crescendo junto com `liftT`.
-            .shadow(lerp(1.dp, 8.dp, liftT), shape, ambientColor = GColors.GoldDeep, spotColor = GColors.GoldDeep)
+            // Selecionada: borda ouro e leve elevação (sombra dourada) — independente de estar sendo arrastada.
+            .shadow(if (emphasis == CardEmphasis.SELECTED) 8.dp else 1.dp, shape, ambientColor = GColors.GoldDeep, spotColor = GColors.GoldDeep)
             .clip(shape)
             .background(if (emphasis == CardEmphasis.SELECTED) GColors.CardSelectedFill else GColors.CardFace)
             .border(border.first, border.second, shape),
