@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.unit.lerp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.zIndex
@@ -84,6 +87,12 @@ enum class CardSize(val width: Dp, val height: Dp, val cornerFont: Dp, val cente
  * - [DIMMED]: há seleção e a carta não combina com ela: esmaecida (continua tocável).
  */
 enum class CardEmphasis { NONE, SUBTLE, STRONG, SELECTED, DIMMED }
+
+/** Duração da subida+crescimento da carta selecionada (pedido do usuário, 18/11/2026) — ver [PlayingCard]. */
+private const val CardLiftMillis = 150
+
+/** Quanto a carta selecionada sobe (mais perto do jogador), junto com o crescimento — ver [PlayingCard]. */
+private val CardLiftRise = 6.dp
 
 /** Símbolo do naipe, com o seletor de apresentação em texto (evita a versão emoji). */
 val Suit.glyph: String
@@ -165,16 +174,24 @@ fun PlayingCard(
         fontWeight = FontWeight.Bold,
         fontFamily = CardFont,
     )
-    // Marcada: cresce de leve (e volta ao desmarcar), com animação; fica por cima das vizinhas.
-    val scale by animateFloatAsState(if (emphasis == CardEmphasis.SELECTED) 1.1f else 1f, label = "card-scale")
+    // Marcada: sobe de leve (mais perto do jogador, sensação 3D) e cresce no mesmo ritmo, com animação; fica por
+    // cima das vizinhas. Pedido do usuário (18/11/2026): as duas coisas (subida e crescimento) andam juntas, no
+    // mesmo "caminho" — por isso dividem a mesma animação (`liftT`), em vez de cada efeito ter seu próprio ritmo.
+    val liftT by animateFloatAsState(
+        if (emphasis == CardEmphasis.SELECTED) 1f else 0f,
+        animationSpec = tween(CardLiftMillis, easing = FastOutSlowInEasing),
+        label = "card-lift",
+    )
+    val scale = 1f + 0.1f * liftT
+    val liftPx = with(LocalDensity.current) { CardLiftRise.toPx() } * liftT
     Box(
         modifier
             .zIndex(if (emphasis == CardEmphasis.SELECTED) 1f else 0f)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .graphicsLayer { scaleX = scale; scaleY = scale; translationY = -liftPx }
             .size(size.width, size.height)
             .then(if (describe) Modifier.semantics { contentDescription = description } else Modifier)
-            // Selecionada: borda ouro e leve elevação (sombra dourada).
-            .shadow(if (emphasis == CardEmphasis.SELECTED) 8.dp else 1.dp, shape, ambientColor = GColors.GoldDeep, spotColor = GColors.GoldDeep)
+            // Selecionada: borda ouro e elevação (sombra dourada) crescendo junto com `liftT`.
+            .shadow(lerp(1.dp, 8.dp, liftT), shape, ambientColor = GColors.GoldDeep, spotColor = GColors.GoldDeep)
             .clip(shape)
             .background(if (emphasis == CardEmphasis.SELECTED) GColors.CardSelectedFill else GColors.CardFace)
             .border(border.first, border.second, shape),

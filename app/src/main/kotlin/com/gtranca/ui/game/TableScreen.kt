@@ -1926,6 +1926,7 @@ private fun CardFlow(
     val currentViewport by rememberUpdatedState(LocalTableViewport.current)
     val currentState by rememberUpdatedState(state)
     // Pedido do usuário (17/11/2026): segurar pra arrastar a carta fica 50% mais rápido que o toque longo padrão.
+    // Pedido do usuário (18/11/2026): mais 50% mais rápido ainda (um quarto do toque longo padrão no total).
     val baseViewConfiguration = LocalViewConfiguration.current
     val fastLongPress = remember(baseViewConfiguration) { FastLongPressViewConfiguration(baseViewConfiguration) }
     CompositionLocalProvider(LocalViewConfiguration provides fastLongPress) {
@@ -1944,6 +1945,12 @@ private fun CardFlow(
                 var lastRect by remember { mutableStateOf<Rect?>(null) }
                 val animX = remember { Animatable(0f) }
                 val animY = remember { Animatable(0f) }
+                // Pedido do usuário (18/11/2026): enquanto a carta corrige de posição (reordenar na mão, ou
+                // acomodar as vizinhas depois de soltar), ela também "respira" de tamanho no meio do caminho —
+                // mesma curva de seno do voo de verdade ([FlyingCard], `1f + 0.18f * sin(PI * t)`), só mais sutil
+                // — dá a sensação de profundidade 3D (a carta se aproxima do jogador) sem concorrer com o
+                // crescimento da SELEÇÃO ([PlayingCard.scale], que é quem decide o tamanho "parado").
+                val animLift = remember { Animatable(0f) }
                 val rect = bounds[card]
                 // 17/11/2026: ida-e-volta rápida (ex.: arrastar pra fora da mão e `draft` reverter na sequência)
                 // cancela esta corrotina NO MEIO da 1ª animação (antes de `lastRect = rect` rodar, que ficava por
@@ -1956,12 +1963,19 @@ private fun CardFlow(
                     val old = lastRect
                     lastRect = rect
                     if (dragging) return@LaunchedEffect
-                    if (old != null && old.topLeft != rect.topLeft) {
+                    val moved = old != null && old.topLeft != rect.topLeft
+                    if (moved) {
                         animX.snapTo(animX.value + old.left - rect.left)
                         animY.snapTo(animY.value + old.top - rect.top)
                     }
-                    launch { animX.animateTo(0f, tween(220, easing = FastOutSlowInEasing)) }
-                    launch { animY.animateTo(0f, tween(220, easing = FastOutSlowInEasing)) }
+                    launch { animX.animateTo(0f, tween(FlipMillis, easing = FastOutSlowInEasing)) }
+                    launch { animY.animateTo(0f, tween(FlipMillis, easing = FastOutSlowInEasing)) }
+                    if (moved) {
+                        launch {
+                            animLift.snapTo(0f)
+                            animLift.animateTo(1f, tween(FlipMillis, easing = FastOutSlowInEasing))
+                        }
+                    }
                 }
                 val extra = Modifier
                     .zIndex(if (dragging) 2f else 0f)
@@ -1981,6 +1995,9 @@ private fun CardFlow(
                         } else if (!dragging) {
                             translationX = animX.value
                             translationY = animY.value
+                            val bump = 1f + CardFlipLiftBump * sin(PI.toFloat() * animLift.value)
+                            scaleX = bump
+                            scaleY = bump
                         }
                     }
                     // `shown` na chave (como `layout` já é em SeatComponents.kt): sem isso, um gesto criado antes
@@ -2186,9 +2203,9 @@ private fun CardFlow(
     }
 }
 
-/** Metade do toque longo padrão, só pro arrasto da mão ([CardFlow]); delega o resto do [ViewConfiguration]. */
+/** Um quarto do toque longo padrão (17/11 + 18/11/2026), só pro arrasto da mão ([CardFlow]); delega o resto do [ViewConfiguration]. */
 private class FastLongPressViewConfiguration(private val base: ViewConfiguration) : ViewConfiguration by base {
-    override val longPressTimeoutMillis: Long get() = base.longPressTimeoutMillis / 2
+    override val longPressTimeoutMillis: Long get() = base.longPressTimeoutMillis / 4
 }
 
 /** Distância (ao quadrado) de [point] até a borda de [this]; zero se [point] já está dentro. */
@@ -2790,15 +2807,21 @@ internal data class TableDragPayload(val cards: List<Card>, val origin: Rect, va
 
 private val LocalTableDrag = staticCompositionLocalOf<TableDragState?> { null }
 
+/** Duração do FLIP de posição das cartas da mão (reordenar, ou acomodar as vizinhas ao soltar) — ver [CardFlow]. */
+private const val FlipMillis = 220
+
+/** Quanto a carta "respira" de tamanho (crescimento no meio do caminho) durante o FLIP de posição — ver [CardFlow]. */
+private const val CardFlipLiftBump = 0.08f
+
 /** Arrasto até a mesa (17/11/2026, pedido do usuário): a carta (ou o grupo) sobe esse tanto acima do ponto que o
  * dedo define, pra não ficar escondida embaixo do próprio dedo durante o arrasto. O alvo embaixo do dedo
  * (`dropTarget`) usa o mesmo deslocamento, senão o jogador mira pela carta visível mas o teste de alvo continua
  * no ponto de baixo (onde o dedo de fato está) — os dois têm que combinar. */
 private val TableDragLift = 56.dp
 
-/** Quanto tempo a carta fica parada onde foi solta antes de confirmar a jogada (pedido do usuário, 17/11/2026) —
- * dá tempo do jogador ver que acertou o alvo antes dela "sumir" da mão de vez. */
-private const val TableDragHoldMillis = 300L
+/** Quanto tempo a carta fica parada onde foi solta antes de confirmar a jogada (pedido do usuário, 17/11/2026,
+ * reduzido à metade em 18/11/2026) — dá tempo do jogador ver que acertou o alvo antes dela "sumir" da mão de vez. */
+private const val TableDragHoldMillis = 150L
 
 /** Limite de espera pela carta sumir mesmo da mão (depois de despachada) antes de desistir de segurar o overlay
  * — cobre uma recusa do motor ou uma resposta mais lenta num convidado do multijogador; nunca trava pra sempre. */
