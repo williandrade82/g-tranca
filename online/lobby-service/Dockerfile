@@ -11,7 +11,9 @@ COPY ai ./ai
 COPY online ./online
 WORKDIR /src/online
 RUN sed -i 's/\r$//' gradlew && chmod +x gradlew
-RUN --mount=type=cache,target=/root/.gradle \
+# sharing=locked: evita que os 4 servicos baixem/descomprimam o mesmo gradle-9.8.0-bin.zip em paralelo
+# (o wrapper do Gradle tem um lock interno de 120s; com acesso simultaneo ao cache, quem perde a corrida estoura o timeout).
+RUN --mount=type=cache,target=/root/.gradle,sharing=locked \
     ./gradlew --no-daemon :lobby-service:installDist -x test
 
 FROM eclipse-temurin:17-jre
