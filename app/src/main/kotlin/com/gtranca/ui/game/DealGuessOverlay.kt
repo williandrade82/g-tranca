@@ -182,10 +182,31 @@ private fun DealGuessGauge(fill: Float, modifier: Modifier = Modifier) {
  * selo ✓/✗ ([GuessOutcomeMark]) ao lado do número, continuando aberto por mais um tempo (quem chama decide por
  * quanto, via `GameViewModel.DEAL_GUESS_MODAL_RESULT_MILLIS`) antes de fechar — pausa separada da reação na mesa
  * ([GuessSideReactionOverlay]), que só começa depois.
+ *
+ * [isHumanTurn] (achado 19/11/2026, mesa online): [onGuess] devolve `true` assim que o pedido é aceito
+ * *localmente* (ver KDoc de [TableDriver.submit]), não quando o SERVIDOR confirma de verdade — numa mesa online
+ * com a conexão instável bem no instante do toque, o envio pode se perder (ex.: `OnlineTableDriver.submit` zera
+ * `answered` de volta, assíncrono, se `session.play` falhar) e o motor nunca avança. Sem isto, [frozen] ficava
+ * travado para sempre (o `remember(prompt)` não percebe: a fase não mudou, o mesmo [DealGuessPrompt] continua
+ * valendo) — a barra parava, congelada, sem jeito de tentar de novo. [isHumanTurn] reflete
+ * [GameUiState.isHumanTurn] de fora: vira `false` assim que o toque é aceito localmente (humanLegal esvaziado
+ * enquanto se espera o servidor) e volta a `true` se a vez continuar sendo deste mesmo palpite (recusa/queda) —
+ * só então destrava [frozen], para o próximo toque valer de novo, como qualquer outro controle da mesa.
  */
 @Composable
-fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, onGuess: (Int) -> Boolean) {
+fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, isHumanTurn: Boolean, onGuess: (Int) -> Boolean) {
     var frozen by remember(prompt) { mutableStateOf<Int?>(null) }
+    // Verdadeiro só depois que este toque foi enviado (isHumanTurn caiu); volta a `false` ao destravar, para não
+    // reagir de novo a um "ainda não tocou" inicial (isHumanTurn já nasce `true` antes do 1º toque).
+    var awaitingServer by remember(prompt) { mutableStateOf(false) }
+    LaunchedEffect(isHumanTurn) {
+        if (!isHumanTurn) {
+            awaitingServer = true
+        } else if (awaitingServer) {
+            awaitingServer = false
+            frozen = null
+        }
+    }
     val stage = dealGuessLiveStage(prompt.range, frozen)
     val title = stringResource(if (prompt.stage == DealGuessStage.HAND) R.string.deal_guess_title_hand else R.string.deal_guess_title_morto)
     Box(
