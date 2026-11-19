@@ -594,7 +594,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             if (!call.internalAllowed(deps.internalSecret)) return@post
             try {
                 val notice = call.receiveLimited<PresenceNotice>()
-                service.presence(call.parameters["id"].orEmpty(), notice.connected.toSet(), notice.abandoned.toSet())
+                service.presence(call.parameters["id"].orEmpty(), notice.connected.toSet(), notice.abandoned.toSet(), notice.replacements)
                 call.respondJson(Health())
             } catch (e: LobbyException) {
                 call.respondError(e)

@@ -219,11 +219,24 @@ class LobbyService(
      * O game-service informa quem esta conectado e quem abandonou (§18.4). Se o anfitriao nao esta mais conectado (caiu,
      * desistiu), o cargo passa ao proximo humano conectado pela ordem de entrada, nunca a um robo (§18.2); sem ninguem,
      * a mesa fica sem anfitriao ate alguem poder assumir.
+     *
+     * [replacements] (achado 19/11/2026): por guestId abandonado, o robo que assumiu o assento dele — sem isso a
+     * listagem de mesas (`seats`) continuava mostrando o nome de quem desistiu/caiu para sempre, mesmo com um robo
+     * jogando de verdade no lugar (o jogo em si, no game-service, ja trocava certo; so a vitrine do lobby ficava presa).
      */
-    fun presence(rawId: String, connected: Set<String>, abandoned: Set<String>): TableView = mutate(rawId) { t ->
-        if (t.state != TableState.EM_JOGO) return@mutate t
-        t.copy(connected = connected, abandoned = t.abandoned + abandoned).reelectHost()
-    }
+    fun presence(rawId: String, connected: Set<String>, abandoned: Set<String>, replacements: Map<String, SeatSpec.Robot> = emptyMap()): TableView =
+        mutate(rawId) { t ->
+            if (t.state != TableState.EM_JOGO) return@mutate t
+            val seats = if (replacements.isEmpty()) {
+                t.seats
+            } else {
+                t.seats.map { seat ->
+                    val robot = (seat as? Seat.Humano)?.let { replacements[it.guestId] }
+                    if (robot != null) Seat.Robo(robot.profile, robot.level) else seat
+                }
+            }
+            t.copy(seats = seats, connected = connected, abandoned = t.abandoned + abandoned).reelectHost()
+        }
 
     /** Antes de encerrar: so o anfitriao, e so com o jogo em andamento (§18.2). `true` = avisar o game-service antes. */
     fun closeNeedsGame(guest: Guest, rawId: String): Boolean = synchronized(lock) {

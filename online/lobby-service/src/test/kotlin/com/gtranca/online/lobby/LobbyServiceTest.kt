@@ -1,9 +1,11 @@
 package com.gtranca.online.lobby
 
 import com.gtranca.online.contracts.BotLevel
+import com.gtranca.online.contracts.BotProfile
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.Punicao
 import com.gtranca.online.contracts.SeatKind
+import com.gtranca.online.contracts.SeatSpec
 import com.gtranca.online.contracts.TableId
 import com.gtranca.online.contracts.TableMode
 import com.gtranca.online.contracts.TableRules
@@ -198,6 +200,24 @@ class LobbyServiceTest {
         service.presence(id, connected = setOf("a"), abandoned = setOf("c")).hostId shouldBe "a" // Caio desistiu
         service.presence(id, connected = emptySet(), abandoned = emptySet()).hostId shouldBe "" // ninguem pode assumir
         service.presence(id, connected = setOf("a"), abandoned = emptySet()).hostId shouldBe "a" // volta a ter quem assuma
+    }
+
+    @Test
+    fun `18_4 achado 19_11_2026 desistencia troca o assento de humano para o robo que assumiu, na listagem`() {
+        val id = firstOpen().id
+        service.join(ana, id, 0)
+        service.join(beto, id, 1)
+        service.beginStart(ana, id)
+        service.commitStart(id)
+        val robot = SeatSpec.Robot(BotProfile.ATLETA, BotLevel.DIFICIL)
+        val view = service.presence(id, connected = setOf("b"), abandoned = setOf("a"), replacements = mapOf("a" to robot))
+        val seat0 = view.seats.single { it.index == 0 }
+        seat0.kind shouldBe SeatKind.ROBO
+        seat0.guestId shouldBe null
+        seat0.profile shouldBe BotProfile.ATLETA
+        seat0.level shouldBe BotLevel.DIFICIL
+        // O outro assento, sem replacement, continua humano normalmente.
+        view.seats.single { it.index == 1 }.kind shouldBe SeatKind.HUMANO
     }
 
     // ------------------------------------------------------------------------------------------ iniciar

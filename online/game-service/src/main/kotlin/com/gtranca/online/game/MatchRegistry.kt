@@ -111,7 +111,9 @@ class MatchRegistry(
                         scope.launch { settleWithRetry(id, bets.first, payouts) }
                     }
                 },
-                onPresence = { connected, abandoned -> presence.value = PresenceNotice(connected.sorted(), abandoned.sorted()) },
+                onPresence = { connected, abandoned, replacements ->
+                    presence.value = PresenceNotice(connected.sorted(), abandoned.sorted(), replacements)
+                },
                 economy = economy,
                 boosterDeadlineMs = config.boosterSelectMs,
                 scope = scope,

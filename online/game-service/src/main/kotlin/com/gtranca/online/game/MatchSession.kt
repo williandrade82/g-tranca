@@ -191,8 +191,9 @@ class MatchSession(
     private val wallClock: () -> Long = System::currentTimeMillis,
     /** Chamado UMA vez quando o jogo termina ou e encerrado (dentro do ator: nao pode bloquear nem fazer rede). */
     private val onEnded: (MatchEnd) -> Unit = {},
-    /** Quem esta conectado e quem abandonou, a cada mudanca (§18.2: o lobby faz a sucessao do anfitriao). */
-    private val onPresence: (connected: Set<String>, abandoned: Set<String>) -> Unit = { _, _ -> },
+    /** Quem esta conectado e quem abandonou, a cada mudanca (§18.2: o lobby faz a sucessao do anfitriao), e o robo que
+     * assumiu cada assento abandonado (§18.4, chave = guestId de quem desistiu) para o lobby atualizar a listagem. */
+    private val onPresence: (connected: Set<String>, abandoned: Set<String>, replacements: Map<String, SeatSpec.Robot>) -> Unit = { _, _, _ -> },
     /** §17.3/§18.3: inventario online dos boosters (§18.5). `null` = sem economia: o seletor nem aparece (boosters desligados). */
     private val economy: EconomyClient? = null,
     /** §17.3 prazo do seletor, a partir de quando ele aparece a cada assento (30 s). */
@@ -984,11 +985,14 @@ class MatchSession(
                 is Slot.Human -> if (i in forfeited) s.guestId else null
             }
         }.toSet()
+        val replacements = slots.filterIsInstance<Slot.Robot>()
+            .mapNotNull { s -> s.replacedGuestId?.let { it to SeatSpec.Robot(s.profile, s.level) } }
+            .toMap()
         val presence = connected to abandoned
         if (presence != lastPresence) {
             lastPresence = presence
             try {
-                onPresence(connected, abandoned)
+                onPresence(connected, abandoned, replacements)
             } catch (ex: Exception) {
                 log.warn("Aviso de presenca falhou table={}: {}", tableId, ex.toString())
             }

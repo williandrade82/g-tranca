@@ -135,9 +135,17 @@ data class MatchEndedNotice(val reason: GameEndReason)
 /**
  * game -> lobby: quem esta conectado e quem abandonou (§18.2, §18.4); enviado a cada mudanca. O lobby usa para a
  * sucessao do anfitriao (nunca um robo) e para contar os jogadores online.
+ *
+ * [replacements]: por guestId abandonado que teve um robo assumindo o assento (chave, §18.4), o perfil/nivel dele —
+ * o lobby usa para trocar o assento de HUMANO para ROBO na listagem de mesas (achado 19/11/2026: sem isso, a mesa
+ * seguia mostrando o nome de quem desistiu, mesmo com o robo jogando de verdade no lugar dele).
  */
 @Serializable
-data class PresenceNotice(val connected: List<String>, val abandoned: List<String> = emptyList())
+data class PresenceNotice(
+    val connected: List<String>,
+    val abandoned: List<String> = emptyList(),
+    val replacements: Map<String, SeatSpec.Robot> = emptyMap(),
+)
 
 /** game -> lobby: de quem e este token? (o corpo, nao a URL, leva o token). */
 @Serializable

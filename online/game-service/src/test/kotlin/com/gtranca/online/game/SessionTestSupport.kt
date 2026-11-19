@@ -61,8 +61,12 @@ fun startSession(
     scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
     economy: EconomyClient? = null,
     boosterDeadlineMs: Long = 30_000L,
+    onPresence: (connected: Set<String>, abandoned: Set<String>, replacements: Map<String, SeatSpec.Robot>) -> Unit = { _, _, _ -> },
 ): RunningSession {
-    val s = MatchSession("ABC234", rulesOf(mode, target), seats, seed, config, economy = economy, boosterDeadlineMs = boosterDeadlineMs, scope = scope)
+    val s = MatchSession(
+        "ABC234", rulesOf(mode, target), seats, seed, config, onPresence = onPresence,
+        economy = economy, boosterDeadlineMs = boosterDeadlineMs, scope = scope,
+    )
     val job = scope.launch { s.run() }
     return RunningSession(s, scope, job)
 }
