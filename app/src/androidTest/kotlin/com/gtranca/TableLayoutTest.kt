@@ -127,6 +127,7 @@ class TableLayoutTest {
             highlighted = emptySet(),
             newCards = emptySet(),
             sort = sort,
+            manualOverride = false,
             redThrees = view.redThrees,
             reveal = null,
             ownSwapPending = false,
@@ -275,6 +276,22 @@ class TableLayoutTest {
         rule.onNodeWithText("Nenhuma partida terminou ainda.").assertExists()
         rule.onNodeWithTag("match-info-close").performClick()
         rule.onAllNodes(androidx.compose.ui.test.hasTestTag("match-info")).assertCountEquals(0)
+    }
+
+    /** §17.11 b4 Placar: com o booster ativo, a barra da mesa abre o modal "Placar" (não as informações do jogo). */
+    @Test
+    fun tocarNaBarraDoBoosterPlacarAbreOModalComOsPontosDaMesa() {
+        val c = { text: String -> Card.parse(text) }
+        val own = table(listOf(c("4H"), c("5H"), c("6H"), c("7H"), c("8H"), c("9H"), c("TH")))
+        val ui = state(GameMode.DUPLAS, deck.take(11), emptyList(), own, SideTable())
+            .copy(boosters = listOf(com.gtranca.engine.BoosterCatalog.SCOREBOARD))
+        show(ui, fontScale = 1.3f)
+        rule.onNodeWithTag("score").performClick()
+        rule.onNodeWithTag("booster-scoreboard").assertIsDisplayed()
+        rule.onNodeWithText("Placar").assertExists()
+        rule.onNodeWithTag("booster-scoreboard-table-total").assertExists()
+        rule.onNodeWithTag("booster-scoreboard-close").performClick()
+        rule.onAllNodes(androidx.compose.ui.test.hasTestTag("booster-scoreboard")).assertCountEquals(0)
     }
 
     @Test

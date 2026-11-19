@@ -1,6 +1,8 @@
 package com.gtranca.engine
 
 import com.gtranca.engine.model.Card
+import com.gtranca.engine.model.DealGuess
+import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.HandPenalty
 import com.gtranca.engine.model.bonusFor
 import com.gtranca.engine.model.Meld
@@ -64,14 +66,49 @@ private fun dealGuessBonus(state: RoundState, side: Side, rules: RuleSet): Int =
  * J/Q/K/A +10, coringa +10). Vale em qualquer momento da partida (com ou sem vencedor, com ou sem canastra);
  * conjuntos nunca têm 3 (§6.2), então não há 3 preto na mesa.
  */
-fun tableCardPoints(state: RoundState, side: Side, rules: RuleSet = RuleSet.DEFAULT): TableCards {
+fun tableCardPoints(state: RoundState, side: Side, rules: RuleSet = RuleSet.DEFAULT): TableCards =
+    tableCardPoints(state.tableOf(side).melds.map { it.meld }, state.redThreesOf(side).size, rules)
+
+/**
+ * Mesmo [tableCardPoints], mas direto dos [melds] e da contagem de [redThrees] já filtrados (sem precisar do
+ * [RoundState] inteiro) — os dois são sempre públicos (§6.4, §6.5), então a interface pode detalhar os pontos da
+ * mesa ao vivo (ver [liveSideScore]) a partir só do que o [com.gtranca.engine.PlayerView] já expõe.
+ */
+fun tableCardPoints(melds: List<Meld>, redThrees: Int, rules: RuleSet = RuleSet.DEFAULT): TableCards {
     fun line(count: Int, points: Int) = ScoreLine(count, count * points)
-    val meldCards = state.tableOf(side).melds.flatMap { it.meld.cards }
+    val meldCards = melds.flatMap { it.cards }
     return TableCards(
-        redThrees = line(state.redThreesOf(side).size, rules.tableRedThreePoints),
+        redThrees = line(redThrees, rules.tableRedThreePoints),
         fourToTen = line(meldCards.count { it.rank in Rank.FOUR..Rank.TEN }, rules.tableFourToTenPoints),
         faceCardsAndAces = line(meldCards.count { it.rank in Rank.JACK..Rank.ACE }, rules.tableFaceCardOrAcePoints),
         wilds = line(meldCards.count { it.isWild }, rules.tableWildPoints),
+    )
+}
+
+/**
+ * §17.11 pontuação ao vivo de um lado, só com o que já é público durante a partida: cartas na mesa, 3 vermelhos
+ * baixados (±100 conforme o lado já tenha canastra), morto pego (§9) e o bônus da distribuição certeira já
+ * resolvido (§3.6) — nunca as cartas na mão de ninguém (sempre ocultas até o fim da partida, §12.2) nem a
+ * batida (só existe quando a partida termina, por isso [SideScore.goOut] sempre zero aqui). Mesma fórmula de
+ * [scoreRound] para as parcelas que ela compartilha; delega na interface poder detalhar ao vivo o booster
+ * "placar" (§17.11) sem reimplementar a regra nem esperar o [RoundState.phase] virar [Phase.FINISHED] — os
+ * parâmetros são exatamente o que [com.gtranca.engine.PlayerView] já expõe (`tables`, `redThrees`,
+ * `hasTakenMorto`, `dealGuess`), nunca o [RoundState] completo.
+ */
+fun liveSideScore(melds: List<Meld>, redThrees: Int, mortoTaken: Boolean, dealGuess: DealGuess?, mode: GameMode, side: Side, rules: RuleSet = RuleSet.DEFAULT): SideScore {
+    val clean = melds.count { it.isCleanCanasta(rules) }
+    val dirty = melds.count { it.isDirtyCanasta(rules) }
+    val redThreePoints = if (clean + dirty > 0) rules.redThreePoints else rules.redThreeWithoutCanastaPoints
+    return SideScore(
+        side = side,
+        redThrees = ScoreLine(redThrees, redThrees * redThreePoints),
+        cleanCanastas = ScoreLine(clean, clean * rules.cleanCanastaPoints),
+        dirtyCanastas = ScoreLine(dirty, dirty * rules.dirtyCanastaPoints),
+        goOut = 0,
+        mortoNotTaken = if (mortoTaken) 0 else rules.mortoNotTakenPoints,
+        hand = HandPenalty(ScoreLine.ZERO, ScoreLine.ZERO, ScoreLine.ZERO, ScoreLine.ZERO, ScoreLine.ZERO),
+        tableCards = tableCardPoints(melds, redThrees, rules),
+        dealGuessBonus = dealGuess.bonusFor(mode, side, rules.dealGuessBonusPoints),
     )
 }
 

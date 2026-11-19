@@ -331,6 +331,9 @@ private fun TableScreenContent(
             .mapValues { (_, list) -> list.sumOf { it.holds } },
     )
     var showMatchInfo by rememberSaveable { mutableStateOf(false) }
+    // §17.11 b4 Placar: modal próprio da barra do booster (ver `BoosterScoreboardDialog`), pedido do usuário
+    // (19/11/2026) — sem o booster, a área equivalente (pílula "Nós × Eles") continua abrindo `showMatchInfo`.
+    var showScoreboard by rememberSaveable { mutableStateOf(false) }
     // Som da vez: uma vez quando a vez passa a ser deste jogador (nunca na revisão da mesa final).
     val turnSound = LocalSound.current
     val turnGate = remember { com.gtranca.ui.sound.TurnSoundGate() }
@@ -343,6 +346,7 @@ private fun TableScreenContent(
         }
     }
     if (showMatchInfo) MatchInfoDialog(state.snapshot, state.personas, hostSeat) { showMatchInfo = false }
+    if (showScoreboard) BoosterScoreboardDialog(state.snapshot, state.personas, state.animationMillis) { showScoreboard = false }
     val snapshot = state.snapshot
     val view = snapshot.view
     val snackbar = remember { SnackbarHostState() }
@@ -520,7 +524,7 @@ private fun TableScreenContent(
                             if (com.gtranca.engine.BoosterCatalog.SCOREBOARD in state.boosters) {
                                 TableScoreBar(
                                     state,
-                                    Modifier.clickable(onClickLabel = stringResource(R.string.match_info_open), role = Role.Button) { showMatchInfo = true }
+                                    Modifier.clickable(onClickLabel = stringResource(R.string.booster_scoreboard_open), role = Role.Button) { showScoreboard = true }
                                         .testTag("score").tourTarget("score"),
                                 )
                             }

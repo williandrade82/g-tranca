@@ -458,6 +458,12 @@
     <string name="score_cumulative">Total acumulado</string>
     <string name="next_round">Próxima partida</string>
 
+    <!-- §17.11 b4 Placar: modal aberto ao tocar a barra do booster, com os pontos da mesa ao vivo. -->
+    <string name="booster_scoreboard_title">Placar</string>
+    <string name="booster_scoreboard_open">Abrir o placar</string>
+    <string name="booster_scoreboard_game">Placar do jogo</string>
+    <string name="booster_scoreboard_table_total">Total da mesa agora</string>
+
     <!-- Fim de jogo (§13) -->
     <string name="game_over_title">Fim de jogo</string>
     <string name="outcome_victory">VITÓRIA</string>
