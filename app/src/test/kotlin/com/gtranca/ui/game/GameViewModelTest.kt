@@ -777,6 +777,38 @@ class GameViewModelTest {
     }
 
     @Test
+    fun `achado 19_11_2026 mesa online - 1a vista ja na vez do humano, com animacao ligada, destrava sozinha sem a tela avisar`() = runTest(dispatcher) {
+        // Reproduz a mesa online: o GameViewModel nasce com [externalDriver] já na 1ª vista PLAYING (pós-boosters,
+        // mão distribuída, como vem o 1º SeatUpdate do servidor), multiplayer=true, e ANIMAÇÕES LIGADAS (diferente do
+        // único teste existente com externalDriver, que usa animationMillis=0 e por isso nunca passa pelo
+        // dealDone/turnHeld de verdade). A tela real (TableScreen) nunca chama onDealAnimationFinished() aqui de
+        // propósito: só a rede de segurança (GameViewModel.kt ~642-654) deveria destravar.
+        val reference = newGame(seed = 4, mode = GameMode.DUPLAS, animationMillis = 0)
+        val initial = reference.uiState.value.snapshot
+        initial.stage shouldBe Stage.PLAYING
+        initial.roundNumber shouldBe 1
+        initial.view.hand.shouldNotBeEmpty()
+        val driver = FakeDriver(initial)
+        val vm = GameViewModel(
+            initial.config, gameSeed = 4, computeDispatcher = dispatcher,
+            externalDriver = driver, multiplayer = true, animationMillis = GameViewModel.DEFAULT_ANIMATION_MILLIS,
+        )
+        runCurrent() // só o trabalho já pronto agora (sem avançar o relógio virtual pelos delay()s agendados)
+        // Logo após nascer: se era a vez do humano, a tela de verdade travaria em "Aguarde" até a distribuição acabar.
+        withClue("estado logo após a 1ª vista, antes de qualquer sinal da tela") {
+            vm.uiState.value.dealPending shouldBe true
+            vm.uiState.value.flights.shouldNotBeEmpty()
+        }
+        // Avança bastante tempo (bem mais que qualquer duração de animação real) SEM nunca chamar onDealAnimationFinished.
+        advanceTimeBy(30_000)
+        advanceUntilIdle()
+        withClue("depois de 30s sem a tela nunca avisar, a rede de segurança deveria ter destravado sozinha") {
+            vm.uiState.value.dealPending shouldBe false
+            vm.uiState.value.flights.shouldBeEmpty()
+        }
+    }
+
+    @Test
     fun `duplas - humano no assento 0 ve so a propria mao e a jogada dos tres bots`() = runTest(dispatcher) {
         val vm = newGame(seed = 4, mode = GameMode.DUPLAS)
         val first = vm.uiState.value
