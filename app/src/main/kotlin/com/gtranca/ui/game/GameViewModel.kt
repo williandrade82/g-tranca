@@ -180,6 +180,14 @@ data class GameUiState(
     val queuedFlights: List<CardFlight> = emptyList(),
     /** R6: cartas de cada assento (índice) ainda a caminho do morto: a pílula não as conta antes de pousarem. Preenchido pela tela. */
     val heldBack: Map<Int, Int> = emptyMap(),
+    /**
+     * §3.8.1 R12 (achado do usuário, 19/11/2026): cartas de cada MORTO (índice) ainda a caminho na distribuição
+     * inicial — a pilha dele só conta as que já pousaram (igual a [heldBack], mas na direção contrária: cartas
+     * chegando NO morto, não saindo dele). Sem isto o monte do morto aparecia cheio desde o 1º quadro, antes de
+     * qualquer voo de verdade pousar nele; com isto, começa vazio e cresce carta a carta, como a mão. Preenchido
+     * pela tela.
+     */
+    val mortoPending: Map<Int, Int> = emptyMap(),
     /** §7 conjuntos que acabaram de virar canastra (destaque curto). */
     val canastaFlashes: List<CanastaFlash> = emptyList(),
     /**
@@ -322,6 +330,19 @@ data class GameUiState(
 
     /** Jogos do lado que recebem todas as cartas selecionadas de uma vez (destacados na mesa). */
     val addableMelds: Set<MeldId> get() = if (playing) HumanTurnResolver.addTargets(legal, selected) else emptySet()
+
+    /**
+     * §17.6 b1 Green-LED: conjuntos já baixados do próprio lado que aceitariam o topo do lixo agora (plano de
+     * `Action.TakeDiscardPile` que acrescenta a eles em `legalActions`), com ou sem cartas da mão junto — ao
+     * contrário de [addableMelds] (que só vale com cartas selecionadas, para "Baixar"), não depende de [selected]
+     * nem de [playing] sozinho: a vez pode estar na etapa de comprar/pegar o lixo. Só com o b1 ativo (como
+     * [highlighted]); as cartas da mão de cada plano já ganham o próprio ponto verde por [highlighted].
+     */
+    val discardAddableMelds: Set<MeldId>
+        get() = if (com.gtranca.engine.BoosterCatalog.GREEN_LED !in boosters) emptySet() else legal
+            .filterIsInstance<Action.TakeDiscardPile>()
+            .mapNotNull { (it.plan as? com.gtranca.engine.DiscardPlan.AddToMeld)?.meldId }
+            .toSet()
 
     /** As cartas selecionadas formam um conjunto novo: a mesa mostra o conjunto vazio. */
     val canCreateNew: Boolean get() = playing && HumanTurnResolver.canCreateNew(legal, selected)

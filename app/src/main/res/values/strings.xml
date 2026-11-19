@@ -220,6 +220,8 @@
     <string name="team_melds">Jogos da sua dupla</string>
     <string name="other_team_melds">Jogos da dupla adversária</string>
     <string name="meld_description">Conjunto: %1$s</string>
+    <!-- §17.6 b1 Green-LED: ponto verde no conjunto que aceitaria o topo do lixo agora. -->
+    <string name="meld_discard_addable">aceita o topo do lixo agora</string>
     <string name="canasta_clean">Canastra limpa</string>
     <string name="canasta_plain">Canastra</string>
     <string name="canasta_dirty">Canastra suja</string>

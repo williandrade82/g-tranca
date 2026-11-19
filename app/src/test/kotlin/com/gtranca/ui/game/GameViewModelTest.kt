@@ -2,9 +2,11 @@ package com.gtranca.ui.game
 
 import com.gtranca.ai.Difficulty
 import com.gtranca.engine.Action
+import com.gtranca.engine.DiscardPlan
 import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.MeldError
+import com.gtranca.engine.model.MeldId
 import com.gtranca.engine.model.Phase
 import com.gtranca.engine.model.Seat
 import com.gtranca.engine.model.Side
@@ -374,6 +376,25 @@ class GameViewModelTest {
         vm.onDeclineDraw()
         advanceUntilIdle()
         vm.uiState.value.confirmDecline shouldBe false
+    }
+
+    @Test
+    fun `§17_6 ponto verde tambem marca o conjunto que aceitaria o topo do lixo`() = runTest(dispatcher) {
+        // §17.6 (achado do usuário, 19/11/2026): além das cartas da mão, o conjunto já baixado que aceitaria o
+        // topo do lixo também ganha o ponto verde (discardAddableMelds) — só com o b1 e só pelos planos de
+        // TakeDiscardPile.AddToMeld em legalActions, nunca pela seleção atual (ao contrário de addableMelds).
+        val vm = newGame(seed = 7, boosters = listOf("b1"))
+        val meldId = MeldId(0)
+        val plan = Action.TakeDiscardPile(DiscardPlan.AddToMeld(meldId, listOf(vm.uiState.value.hand.first())))
+        val withPlan = vm.uiState.value.let { it.copy(snapshot = it.snapshot.copy(humanLegal = listOf(plan))) }
+        withPlan.discardAddableMelds shouldBe setOf(meldId)
+
+        // Sem o b1, nada é calculado (como `highlighted`).
+        withPlan.copy(boosters = emptyList()).discardAddableMelds.shouldBeEmpty()
+
+        // Um `CreateMeld` ou `AddToMeld` comum (não pegar o lixo) não marca nenhum conjunto por aqui.
+        val withOther = withPlan.copy(snapshot = withPlan.snapshot.copy(humanLegal = listOf(Action.CreateMeld(listOf(vm.uiState.value.hand.first())))))
+        withOther.discardAddableMelds.shouldBeEmpty()
     }
 
     @Test

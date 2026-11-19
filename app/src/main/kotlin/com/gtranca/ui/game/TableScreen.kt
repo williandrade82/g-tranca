@@ -323,12 +323,21 @@ private fun TableScreenContent(
 ) {
     // Voos que já chegaram: a carta aparece no destino só então (sai da origem, voa, aparece no destino).
     val arrived = remember { mutableStateMapOf<Long, Boolean>() }
+    // Voos que ainda não pousaram (em voo ou na fila), usado tanto para R6 (cartas saindo do morto) quanto para
+    // R12 (cartas chegando nele, na distribuição inicial — ver `mortoPending` abaixo).
+    val notYetLanded = rawState.flights.filter { arrived[it.id] != true } + rawState.queuedFlights
     // telas.md 3.8.1 R6: a pílula de quem pegou o morto só passa a contar as cartas dele quando elas pousam.
     val state = rawState.copy(
-        heldBack = (rawState.flights.filter { arrived[it.id] != true } + rawState.queuedFlights)
+        heldBack = notYetLanded
             .filter { it.holds > 0 && it.to is AnimAnchor.SeatHand }
             .groupBy { (it.to as AnimAnchor.SeatHand).seat }
             .mapValues { (_, list) -> list.sumOf { it.holds } },
+        // telas.md 3.8.1 R12 (achado do usuário, 19/11/2026): a pilha do morto só conta as cartas da distribuição
+        // que já pousaram nele.
+        mortoPending = notYetLanded
+            .mapNotNull { (it.to as? AnimAnchor.Morto)?.index }
+            .groupingBy { it }
+            .eachCount(),
     )
     var showMatchInfo by rememberSaveable { mutableStateOf(false) }
     // §17.11 b4 Placar: modal próprio da barra do booster (ver `BoosterScoreboardDialog`), pedido do usuário
@@ -582,6 +591,7 @@ private fun TableScreenContent(
                             sideTag = "own",
                             targetMeld = state.targetMeld,
                             addable = state.addableMelds,
+                            discardAddable = state.discardAddableMelds,
                             onNewMeld = if (state.canCreateNew) events::onNewMeld else null,
                             scoreboard = scoreboard,
                             mortoTaken = view.hasTakenMorto(view.side),
@@ -1106,6 +1116,9 @@ private fun SideArea(
     sideTag: String,
     targetMeld: MeldId? = null,
     addable: Set<MeldId> = emptySet(),
+    /** §17.6 b1 Green-LED: conjuntos que aceitariam o topo do lixo agora (ver `GameUiState.discardAddableMelds`) —
+     * só o lado do próprio jogador recebe este destaque (só ele pode pegar o lixo). */
+    discardAddable: Set<MeldId> = emptySet(),
     onNewMeld: (() -> Unit)? = null,
     scoreboard: Boolean = false,
     mortoTaken: Boolean = false,
@@ -1207,6 +1220,7 @@ private fun SideArea(
                             key = meld.id,
                         ),
                         scoreTag = "meld-score-${meld.id.value}",
+                        discardDot = meld.id in discardAddable,
                     )
                 }
                 // 0.35f (não 0f) com o arrasto ativo: é o piso do próprio pulso — zerar apagaria o único
@@ -1262,6 +1276,8 @@ private fun MeldView(
     hovering: Boolean = false,
     points: Int? = null,
     scoreTag: String = "",
+    /** §17.6 b1 Green-LED: este conjunto aceitaria o topo do lixo agora. */
+    discardDot: Boolean = false,
 ) {
     // §7 canastra fechada agora: pulso curto (limpa em dourado, suja em bronze). [animationMillis] já vem
     // escalado; se o destaque for removido no meio, o pulso volta a 0 (nunca fica preso maior/colorido).
@@ -1298,7 +1314,8 @@ private fun MeldView(
     }
     val descriptions = meld.cards.map { cardDescription(it) }
     val description = stringResource(R.string.meld_description, descriptions.joinToString(", ")) +
-        (label?.let { ". $it" } ?: "")
+        (label?.let { ". $it" } ?: "") +
+        (if (discardDot) ". " + stringResource(R.string.meld_discard_addable) else "")
     val flashColor = if (flash?.clean == true) GColors.Gold else GColors.CanastraDirtyFlash
     Box {
     Column(
@@ -1328,6 +1345,16 @@ private fun MeldView(
                 Text(label, color = borderColor, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             }
         }
+    }
+    // §17.6 b1 Green-LED: ponto verde no canto livre (oposto ao valor do b4, se os dois estiverem ligados).
+    if (discardDot) {
+        Canvas(
+            Modifier
+                .align(if (points != null) Alignment.TopStart else Alignment.TopEnd)
+                .offset(x = if (points != null) (-4).dp else 4.dp, y = (-6).dp)
+                .size(12.dp)
+                .testTag("meld-discard-dot-${tableMeld.id.value}"),
+        ) { drawCircle(GColors.CardPlayableMark) }
     }
     // §17.11 b4 Placar: o valor do conjunto no canto superior direito.
     points?.let {
@@ -1472,8 +1499,12 @@ private fun CenterArea(state: GameUiState, events: TableEvents, onShowDiscardPil
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("mortos").tourTarget("mortos")) {
                 view.mortoStatus.forEachIndexed { i, status ->
+                    // §3.8.1 R12 (achado do usuário, 19/11/2026): a pilha só conta as cartas da distribuição
+                    // inicial que já pousaram nela (ver `mortoPending`) — começa vazia e cresce carta a carta,
+                    // como a mão, em vez de aparecer cheia desde o 1º quadro, antes de qualquer voo pousar.
+                    val landedSize = (view.mortoSizes[i] - state.mortoPending.getOrDefault(i, 0)).coerceAtLeast(0)
                     val statusText = when (status) {
-                        MortoStatus.Available -> countText(R.plurals.card_count, R.string.card_count_zero, view.mortoSizes[i])
+                        MortoStatus.Available -> countText(R.plurals.card_count, R.string.card_count_zero, landedSize)
                         MortoStatus.BecameStock -> stringResource(R.string.morto_became_stock)
                         is MortoStatus.Taken -> mortoTakerName(state, status)?.let { stringResource(R.string.morto_taken_by, it) }
                             ?: stringResource(mortoTakenRes(view.mode, own = status.side == view.side))
@@ -1486,10 +1517,15 @@ private fun CenterArea(state: GameUiState, events: TableEvents, onShowDiscardPil
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         val available = status == MortoStatus.Available
-                        if (available) DeckStack(view.mortoSizes[i], AnimAnchor.Morto(i))
+                        if (available) {
+                            // Ainda sem nenhuma carta pousada: só a âncora (sem ela, o voo não sabe para onde ir),
+                            // sem desenhar a pilha — mesmo tratamento do monte vazio, logo acima.
+                            if (landedSize > 0) DeckStack(landedSize, AnimAnchor.Morto(i))
+                            else Spacer(Modifier.width(CardSize.SMALL.width).anchor(AnimAnchor.Morto(i)))
+                        }
                         Column(if (available) Modifier else Modifier.anchor(AnimAnchor.Morto(i))) {
                             Text(title, color = OnTable, style = MaterialTheme.typography.labelMedium)
-                            if (available) GCounterPill(view.mortoSizes[i].toString(), icon = { CardsGlyph(TableAccent) })
+                            if (available) GCounterPill(landedSize.toString(), icon = { CardsGlyph(TableAccent) })
                             else if (status is MortoStatus.Taken && mortoTakerName(state, status) != null) {
                                 // Quem pegou: ícone verde (você ou parceiro) ou vermelho (rival) e o nome.
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

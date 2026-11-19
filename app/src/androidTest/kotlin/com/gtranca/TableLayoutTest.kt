@@ -308,6 +308,24 @@ class TableLayoutTest {
         rule.onAllNodes(androidx.compose.ui.test.hasTestTag("booster-scoreboard")).assertCountEquals(0)
     }
 
+    /** §17.6 b1 Green-LED (pedido do usuário, 19/11/2026): o conjunto que aceitaria o topo do lixo agora ganha o
+     * mesmo ponto verde das cartas da mão. */
+    @Test
+    fun pontoVerdeApareceNoConjuntoQueAceitariaOTopoDoLixo() {
+        val c = { text: String -> Card.parse(text) }
+        val own = table(listOf(c("4H"), c("5H"), c("6H")))
+        val hand = listOf("7S", "8S", "9D").map(c)
+        val meldId = own.melds.single().id
+        val base = state(GameMode.INDIVIDUAL, hand, listOf(c("7H")), own, SideTable())
+        val plan = Action.TakeDiscardPile(com.gtranca.engine.DiscardPlan.AddToMeld(meldId, emptyList()))
+        val ui = base.copy(
+            snapshot = base.snapshot.copy(humanLegal = listOf(plan)),
+            boosters = listOf(com.gtranca.engine.BoosterCatalog.GREEN_LED),
+        )
+        show(ui)
+        rule.onNodeWithTag("meld-discard-dot-${meldId.value}").assertExists()
+    }
+
     @Test
     fun ordemPersonalizadaPoe3PretosECoringasNumaColunaAEsquerda() {
         val c = { text: String -> Card.parse(text) }
