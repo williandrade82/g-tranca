@@ -186,7 +186,9 @@ fun PlayingCard(
         animationSpec = tween(CardLiftMillis, easing = FastOutSlowInEasing),
         label = "card-lift",
     )
-    val scale = 1f + 0.1f * liftT
+    // Pedido do usuário (19/11/2026): a carta em movimento ficava "só um pouco" maior (10%); agora cresce mais
+    // (18%, o mesmo tanto da respirada do FLIP em CardFlow) pra destacar melhor do resto da mão enquanto arrasta.
+    val scale = 1f + 0.18f * liftT
     val liftPx = with(LocalDensity.current) { CardLiftRise.toPx() } * liftT
     Box(
         modifier

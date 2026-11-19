@@ -2162,7 +2162,10 @@ private fun CardFlow(
                                             },
                                         )
                                     } else {
-                                        tableDrag?.payload = null
+                                        // Soltou fora de qualquer alvo válido (pedido do usuário, 19/11/2026):
+                                        // em vez de apagar o overlay na hora (a carta "piscava" de volta pro
+                                        // lugar original sem transição), anima a volta — ver `cancelDrop`.
+                                        payload?.let { tableDrag?.cancelDrop(it) }
                                     }
                                 } else {
                                     // Nunca saiu da mão: confirma a reordenação do bloco (mesmo que o bloco seja
@@ -2196,8 +2199,14 @@ private fun CardFlow(
                                 // cancelada. Só quem é dono do arrasto ativo (`dragCard == card`) pode tocar no
                                 // estado compartilhado.
                                 if (dragCard != card) return@detectDragGesturesAfterLongPress
-                                if (!carryingThis) draft = dragStartOrder
-                                tableDrag?.payload = null
+                                if (!carryingThis) {
+                                    draft = dragStartOrder
+                                    tableDrag?.payload = null
+                                } else {
+                                    // Gesto cancelado já fora da mão (ex.: o sistema interrompeu o toque) — mesma
+                                    // animação de volta do solto inválido, não um desaparecimento seco.
+                                    tableDrag?.payload?.let { tableDrag.cancelDrop(it) }
+                                }
                                 dragCard = null; dragOffset = Offset.Zero; dragStartRect = null; dragStartSlots = emptyList()
                             },
                         )
@@ -2726,6 +2735,11 @@ internal class TableDragState(
     var payload by mutableStateOf<TableDragPayload?>(null, referentialEqualityPolicy())
     var offset by mutableStateOf(Offset.Zero)
 
+    /** Verdadeiro enquanto o grupo largado numa área inválida (ou com o gesto cancelado fora da mão) está
+     * voltando pro lugar de origem (ver [cancelDrop]) — [DraggedHandCard] usa para tocar a animação de volta e
+     * encolher de novo ao tamanho normal (`moving = false`), em vez de simplesmente desaparecer. */
+    var returning by mutableStateOf(false)
+
     /** Cartas do grupo carregado cujo voo de verdade já começou a aparecer ([FlyingCard] saiu da fase `BEFORE`,
      * via [takeoff]) — o [TableDragOverlay] para de desenhá-las assim que entram aqui, senão ficaria uma cópia
      * parada no ponto da solta por baixo da carta voando de verdade (ver [confirmDrop]). */
@@ -2821,6 +2835,28 @@ internal class TableDragState(
             }
         }
     }
+
+    /**
+     * Solto fora de qualquer alvo válido, ou gesto cancelado já fora da mão (pedido do usuário, 19/11/2026): sem
+     * isto, o overlay era apagado na hora (`payload = null`) e a carta de verdade reaparecia no lugar original
+     * já no quadro seguinte — um "pisca" sem transição nenhuma, já que o overlay e a mão nunca se sobrepunham
+     * durante a volta. Agora o payload continua vivo (só com `target = null`) por [ReturnMillis] enquanto
+     * [returning] fica `true`: cada [DraggedHandCard] anima a própria posição de volta ao lugar de origem (a
+     * mesma trilha de entrada, ao contrário) e encolhe de novo ao tamanho normal (`moving` cai), só então o
+     * overlay desaparece e a carta de verdade (que nunca parou de existir, só ficou invisível) reassume o lugar
+     * — sem salto, porque os dois terminam exatamente no mesmo ponto.
+     */
+    fun cancelDrop(held: TableDragPayload) {
+        if (payload !== held) return
+        val cancelled = held.copy(target = null)
+        payload = cancelled
+        returning = true
+        scope.launch {
+            delay(ReturnMillis.toLong())
+            if (payload === cancelled) payload = null
+            returning = false
+        }
+    }
 }
 
 internal data class TableDragPayload(
@@ -2843,6 +2879,10 @@ private const val CardFlipLiftBump = 0.08f
 /** Duração da animação de entrada do [TableDragOverlay] (do lugar na mão até a posição arrastada) — mesmo tanto
  * do crescimento ([com.gtranca.ui.cards.PlayingCard]'s `CardLiftMillis`), pra subida/crescimento/posição andarem juntos. */
 private const val DragEnterMillis = 150
+
+/** Duração da animação de volta pro lugar de origem quando o solto é inválido ou o gesto é cancelado fora da
+ * mão (pedido do usuário, 19/11/2026) — ver [TableDragState.cancelDrop]. */
+private const val ReturnMillis = 200
 
 /** Arrasto até a mesa (17/11/2026, pedido do usuário): a carta (ou o grupo) sobe esse tanto acima do ponto que o
  * dedo define, pra não ficar escondida embaixo do próprio dedo durante o arrasto. O alvo embaixo do dedo
@@ -2907,6 +2947,13 @@ private fun TableDragOverlay(tableDrag: TableDragState) {
 private fun DraggedHandCard(card: Card, index: Int, payload: TableDragPayload, tableDrag: TableDragState, origin: Offset, density: Density) {
     val enter = remember(card) { Animatable(0f) }
     LaunchedEffect(card) { enter.animateTo(1f, tween(DragEnterMillis, easing = FastOutSlowInEasing)) }
+    // Solto inválido ou gesto cancelado fora da mão (ver `TableDragState.cancelDrop`): a mesma trilha de
+    // entrada, ao contrário — desliza de volta pra `restPoint` em vez de desaparecer. `moving = false` abaixo
+    // encolhe a carta de novo ao tamanho normal no mesmo intervalo.
+    val returning = tableDrag.returning
+    LaunchedEffect(card, returning) {
+        if (returning) enter.animateTo(0f, tween(ReturnMillis, easing = FastOutSlowInEasing))
+    }
     val restPoint = remember(card) { (payload.origins[card] ?: payload.origin).topLeft }
     Box(
         Modifier.offset {
@@ -2919,7 +2966,7 @@ private fun DraggedHandCard(card: Card, index: Int, payload: TableDragPayload, t
         // 17/11/2026: a mesma borda de "selecionada" da mão — senão, com a carta tocada entrando na
         // seleção só ao começar o arrasto (e a cópia na mão escondida pelo overlay o tempo todo), o
         // jogador nunca veria esse "marcada como selecionada" até soltar o dedo.
-    ) { PlayingCard(card, size = CardSize.MEDIUM, emphasis = CardEmphasis.SELECTED, moving = true) }
+    ) { PlayingCard(card, size = CardSize.MEDIUM, emphasis = CardEmphasis.SELECTED, moving = !returning) }
 }
 
 /** Registra a posição deste elemento como [key] para as animações da mesa. */
