@@ -753,6 +753,18 @@ class TableAnimationsTest {
     }
 
     /**
+     * §3.6 (19/11/2026, achado do usuário): enquanto o palpite da distribuição certeira não resolveu, a mão não
+     * deve aparecer — mesma prioridade máxima de [OwnHandCover.DEALING]/[OwnHandCover.HIDDEN].
+     */
+    @Test
+    fun `§3_6 ownHandCover prioriza GUESSING sobre DEALING e HIDDEN`() {
+        ownHandCover(dealPending = false, handHidden = false, dealGuessing = true) shouldBe OwnHandCover.GUESSING
+        ownHandCover(dealPending = true, handHidden = false, dealGuessing = true) shouldBe OwnHandCover.GUESSING
+        ownHandCover(dealPending = false, handHidden = true, dealGuessing = true) shouldBe OwnHandCover.GUESSING
+        ownHandCover(dealPending = false, handHidden = false, dealGuessing = false) shouldBe OwnHandCover.NONE
+    }
+
+    /**
      * §3.6 (15/11/2026, pedido do usuário) selos permanentes por assento: [dealGuessBadges] só devolve a etapa
      * (mão/morto) cujo [seat] é mesmo o `dealerSeat`/`mortoDealerSeat` correspondente, e só depois de resolvida.
      */

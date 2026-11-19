@@ -187,7 +187,7 @@ fun SealedAvatar(
 
 /** O lugar VAGO: quadrado (cantos levemente arredondados) com o texto. */
 @Composable
-private fun VacantAvatar(size: Dp, highlighted: Boolean, modifier: Modifier = Modifier) {
+internal fun VacantAvatar(size: Dp, highlighted: Boolean, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(12.dp)
     Box(
         modifier

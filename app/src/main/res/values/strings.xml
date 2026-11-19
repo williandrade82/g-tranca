@@ -64,6 +64,8 @@
     <string name="card_hidden">Carta escondida</string>
     <!-- §3.8.1/§3.8.2 (15/11/2026): a mão virada de costas enquanto a distribuição inicial ainda está acontecendo. -->
     <string name="card_dealing">Carta sendo distribuída</string>
+    <!-- §3.6 (19/11/2026, achado do usuário): a mão virada de costas enquanto o palpite da distribuição certeira ainda não resolveu. -->
+    <string name="card_guessing">Carta ainda não distribuída</string>
     <string name="msg_show_cards_to_play">Mostre suas cartas para jogar</string>
     <string name="own_last_play">Ver a sua última jogada</string>
     <string name="own_last_play_title">Sua última jogada</string>

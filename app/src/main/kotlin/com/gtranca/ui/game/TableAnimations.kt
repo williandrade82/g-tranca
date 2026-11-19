@@ -98,17 +98,24 @@ data class CanastaFlash(val id: Long, val side: Int, val meldId: Int, val clean:
 
 /**
  * §3.8.1/§3.8.2 (15/11/2026, pedido do usuário) qual verso (se algum) cobre as cartas da própria mão na mesa:
- * [DEALING] enquanto a distribuição inicial ainda está em andamento (`GameUiState.dealPending`, "não é uma jogada
- * nem precisa ser sincronizado pela rede: é só apresentação local" — vira sozinho, sem toque, quando a distribuição
- * termina); [HIDDEN] é o "Esconder cartas" do multijogador local (`GameUiState.handHidden`, um toque do jogador).
- * [DEALING] tem prioridade sobre [HIDDEN] quando os dois coincidem (a distribuição é transitória; o "esconder" é
- * uma escolha explícita, que continua valendo depois). Pura (sem Compose), testável na JVM — `CardFlow`,
- * `TableScreen.kt`, só lê o resultado.
+ * [GUESSING] enquanto o palpite da distribuição certeira (§3.6) ainda não resolveu os dois (mão e morto,
+ * `GameUiState.isDealGuessing`) — achado do usuário em 19/11/2026: com a regra ligada a mão do motor já está
+ * completa desde o início (o palpite não muda cartas), mas só o monte ficava escondido nessa fase
+ * (`TableScreen.kt`, `state.isDealGuessing`); a própria mão aparecia cheia, reta, sem nenhuma animação, antes mesmo
+ * do "Prepare-se!" e da distribuição de verdade começarem — não fazia sentido a distribuição "acontecer" depois já
+ * com as cartas todas na mão. [DEALING] enquanto a distribuição inicial ainda está em andamento
+ * (`GameUiState.dealPending`, "não é uma jogada nem precisa ser sincronizado pela rede: é só apresentação local" —
+ * vira sozinho, sem toque, quando a distribuição termina); [HIDDEN] é o "Esconder cartas" do multijogador local
+ * (`GameUiState.handHidden`, um toque do jogador). [GUESSING] e [DEALING] nunca coincidem na prática (o palpite
+ * termina antes de `dealPending` ligar), mas [GUESSING] tem prioridade se algum dia coincidirem (ainda é cedo
+ * demais pra mostrar qualquer coisa); [DEALING] continua com prioridade sobre [HIDDEN]. Pura (sem Compose),
+ * testável na JVM — `CardFlow`, `TableScreen.kt`, só lê o resultado.
  */
-internal enum class OwnHandCover { NONE, DEALING, HIDDEN }
+internal enum class OwnHandCover { NONE, DEALING, GUESSING, HIDDEN }
 
 /** Ver [OwnHandCover]. */
-internal fun ownHandCover(dealPending: Boolean, handHidden: Boolean): OwnHandCover = when {
+internal fun ownHandCover(dealPending: Boolean, handHidden: Boolean, dealGuessing: Boolean = false): OwnHandCover = when {
+    dealGuessing -> OwnHandCover.GUESSING
     dealPending -> OwnHandCover.DEALING
     handHidden -> OwnHandCover.HIDDEN
     else -> OwnHandCover.NONE

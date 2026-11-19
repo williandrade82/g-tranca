@@ -1836,6 +1836,7 @@ private data class HandCardStrings(
     val new: String,
     val newDescription: String,
     val dealing: String,
+    val guessing: String,
     val hidden: String,
 )
 
@@ -1850,6 +1851,7 @@ private fun rememberHandCardStrings() = HandCardStrings(
     new = stringResource(R.string.card_new),
     newDescription = stringResource(R.string.card_new_description),
     dealing = stringResource(R.string.card_dealing),
+    guessing = stringResource(R.string.card_guessing),
     hidden = stringResource(R.string.card_hidden),
 )
 
@@ -2260,10 +2262,24 @@ private fun HandCardItem(
         CardEmphasis.DIMMED -> strings.notWithSelection
         CardEmphasis.NONE -> ""
     }
-    // §3.8.1/§3.8.2 (15/11/2026): [OwnHandCover.DEALING] (distribuição em andamento, só apresentação
-    // local) tem prioridade sobre [OwnHandCover.HIDDEN] ("Esconder cartas" do multijogador) — ver
-    // [ownHandCover]. Nenhum dos dois é uma jogada: nenhum entra em `legalActions`.
-    when (ownHandCover(state.dealPending, state.handHidden)) {
+    // §3.8.1/§3.8.2 (15/11/2026, ampliado 19/11/2026 com GUESSING): [OwnHandCover.GUESSING] (palpite da
+    // distribuição certeira ainda não resolvido) e [OwnHandCover.DEALING] (distribuição em andamento, só
+    // apresentação local) têm prioridade sobre [OwnHandCover.HIDDEN] ("Esconder cartas" do multijogador) — ver
+    // [ownHandCover]. Nenhum dos três é uma jogada: nenhum entra em `legalActions`.
+    when (ownHandCover(state.dealPending, state.handHidden, state.isDealGuessing)) {
+        OwnHandCover.GUESSING -> {
+            // Achado do usuário (19/11/2026): a mão do motor já está completa durante o palpite (§3.6 não muda
+            // cartas), mas não deve aparecer — só o monte ficava escondido antes desta correção. Vira sozinha,
+            // sem toque, quando os dois palpites resolvem e a distribuição de verdade começa (dealPending liga).
+            Box(
+                Modifier
+                    .anchor(AnimAnchor.HandCard(card))
+                    .semantics { contentDescription = strings.guessing }
+                    .testTag("hand-card-guessing")
+                    .then(extra),
+            ) { com.gtranca.ui.cards.CardBack(size = CardSize.MEDIUM) }
+            return
+        }
         OwnHandCover.DEALING -> {
             // Não é uma jogada nem precisa ser sincronizado pela rede (a distribuição que conta é a desta
             // tela); vira sozinha, sem toque nenhum, quando `dealPending` zera (`dealDone`). Sem clique
