@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
@@ -268,9 +269,21 @@ class TableLayoutTest {
         rule.onNodeWithTag("action-draw").assertIsDisplayed()
     }
 
+    /** O tour guiado começa sozinho na 1a vez (sem repositório de "já visto" nestes testes, sempre é a 1a vez) e
+     * cobre a tela inteira — sem fechar antes, ele engole o toque seguinte (achado 19/11/2026, ver o booster
+     * "placar" abaixo). */
+    private fun dismissTourIfShown() {
+        rule.waitForIdle()
+        if (rule.onAllNodesWithTag("tour-skip").fetchSemanticsNodes().isNotEmpty()) {
+            rule.onNodeWithTag("tour-skip").performClick()
+            rule.waitForIdle()
+        }
+    }
+
     @Test
     fun tocarNoPlacarAbreAsInformacoesDoJogo() {
         show(state(GameMode.DUPLAS, deck.take(11), emptyList(), SideTable(), SideTable()), fontScale = 1.3f)
+        dismissTourIfShown()
         rule.onNodeWithTag("match-info-open").performClick()
         rule.onNodeWithTag("match-info").assertIsDisplayed()
         rule.onNodeWithText("Nenhuma partida terminou ainda.").assertExists()
@@ -286,6 +299,7 @@ class TableLayoutTest {
         val ui = state(GameMode.DUPLAS, deck.take(11), emptyList(), own, SideTable())
             .copy(boosters = listOf(com.gtranca.engine.BoosterCatalog.SCOREBOARD))
         show(ui, fontScale = 1.3f)
+        dismissTourIfShown()
         rule.onNodeWithTag("score").performClick()
         rule.onNodeWithTag("booster-scoreboard").assertIsDisplayed()
         rule.onNodeWithText("Placar").assertExists()
