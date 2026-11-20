@@ -3041,12 +3041,10 @@ private fun FlightsLayer(
     var origin by remember { mutableStateOf(Offset.Zero) }
     val clock = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
-        var startNanos = -1L
         while (true) {
-            withFrameNanos { now ->
-                if (startNanos < 0L) startNanos = now
-                clock.floatValue = (now - startNanos) / 1_000_000f
-            }
+            // §3.8.1 (achado do usuário, 20/11/2026): o relógio conta a partir de FLIGHT_CLOCK_EPOCH_NANOS (fixo
+            // do processo), nunca do instante em que ESTA composição do efeito começou — ver o KDoc da constante.
+            withFrameNanos { now -> clock.floatValue = (now - FLIGHT_CLOCK_EPOCH_NANOS) / 1_000_000f }
         }
     }
     Box(
@@ -3191,6 +3189,23 @@ internal fun dealEntryOrigin(edge: TableEdge, tableBounds: Rect?, ownHandBounds:
 
 /** Fase de um voo no relógio compartilhado: antes do seu atraso, voando, ou já pousado. */
 private enum class FlightPhase { BEFORE, FLYING, ARRIVED }
+
+/**
+ * §3.8.1 (achado do usuário, 20/11/2026): âncora FIXA do processo (não da composição) para o relógio de
+ * [FlightsLayer] — `System.nanoTime()`, lido uma única vez quando esta classe carrega, bem antes de qualquer
+ * distribuição começar. Antes, o relógio contava a partir de quando `FlightsLayer` tinha montado (`startNanos`
+ * capturado dentro do próprio `LaunchedEffect`): se ALGO fizesse a mesa recompor inteira a ponto de `FlightsLayer`
+ * ser desmontada e remontada no meio de uma distribuição (ex.: silenciar o som, que muda um `CompositionLocal`
+ * `static` e força a recomposição de toda a árvore abaixo dele), o relógio voltava a zero, mas cada [FlyingCard]
+ * já tinha gravado `readyAtMillis` contra o relógio ANTIGO (um número bem maior) — o resultado era as cartas
+ * ficarem invisíveis (fase `BEFORE`) até o relógio NOVO, contando de novo desde zero, alcançar aquele número
+ * antigo, o que podia nunca acontecer dentro da distribuição (achado do usuário: "as cartas pararam de aparecer",
+ * só naquela distribuição — a seguinte já nascia com voos e `readyAtMillis` novos, consistentes entre si).
+ * Ancorando em `System.nanoTime()` (a mesma base de tempo de `withFrameNanos`, documentada pelo Android) em vez
+ * de "desde que este efeito começou", o relógio nunca pula para trás: mesmo que `FlightsLayer`/[FlyingCard] sejam
+ * desmontados e remontados, o novo `LaunchedEffect` recomeça a contar do mesmo ponto de sempre, sem descontinuidade.
+ */
+private val FLIGHT_CLOCK_EPOCH_NANOS = System.nanoTime()
 
 /**
  * Folga que a carta some depois de pousar (docs: a piscada ao chegar). [onArrived] avisa o pouso por um estado à
