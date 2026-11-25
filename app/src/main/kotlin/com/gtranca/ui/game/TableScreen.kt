@@ -3039,7 +3039,10 @@ private fun FlightsLayer(
     // [durationMillis] e os atrasos dos voos já vêm escalados pelo ViewModel (escala 0 = nenhum voo).
     if (durationMillis <= 0 || flights.isEmpty()) return
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val clock = remember { mutableFloatStateOf(0f) }
+    // §3.8.1 (regressão de 0519489, 25/11/2026): o valor inicial já é o tempo atual na MESMA base do relógio. Com 0f,
+    // uma carta liberada antes do primeiro quadro (comum na mesa online, que monta a camada a cada lote de voos)
+    // gravava readyAtMillis = 0 e, no quadro seguinte, o relógio saltava para o tempo do processo: voo "já pousado".
+    val clock = remember { mutableFloatStateOf((System.nanoTime() - FLIGHT_CLOCK_EPOCH_NANOS) / 1_000_000f) }
     LaunchedEffect(Unit) {
         while (true) {
             // §3.8.1 (achado do usuário, 20/11/2026): o relógio conta a partir de FLIGHT_CLOCK_EPOCH_NANOS (fixo
