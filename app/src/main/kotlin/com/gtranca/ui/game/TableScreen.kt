@@ -334,10 +334,8 @@ private fun TableScreenContent(
             .mapValues { (_, list) -> list.sumOf { it.holds } },
         // telas.md 3.8.1 R12 (achado do usuário, 19/11/2026): a pilha do morto só conta as cartas da distribuição
         // que já pousaram nele.
-        mortoPending = notYetLanded
-            .mapNotNull { (it.to as? AnimAnchor.Morto)?.index }
-            .groupingBy { it }
-            .eachCount(),
+        // 25/11/2026: vazia também durante o "Prepare-se!" e os palpites do §3.6 (antes de existir voo).
+        mortoPending = mortoPendingOf(rawState.snapshot.view.mortoSizes, rawState.beforeDeal, notYetLanded),
         // telas-app.md 3.8.1 R12 (25/11/2026): o monte começa vazio na distribuição e cresce conforme os voos pousam.
         stockPending = notYetLanded
             .filter { it.to == AnimAnchor.Stock && it.from is AnimAnchor.DealEntry }

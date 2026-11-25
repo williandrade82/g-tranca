@@ -569,3 +569,23 @@ object TableAnimations {
         return flights
     }
 }
+
+/**
+ * telas-app.md 3.8.1 R12/3.8.2 (correção do usuário, 25/11/2026): durante o "Prepare-se!" ([GameUiState.opening]) e os
+ * palpites do §3.6 ([GameUiState.isDealGuessing]) nenhuma carta da distribuição apareceu ainda — a própria mão fica
+ * vazia (nem de costas) e cada carta só entra quando o voo dela pousa. Só apresentação: não toca em `legalActions`.
+ */
+internal val GameUiState.beforeDeal: Boolean get() = opening || isDealGuessing
+
+/** Ver [beforeDeal]: tira a própria mão (e a seleção/realce dela) do estado enquanto a distribuição não começou. */
+internal fun GameUiState.withoutCardsBeforeDeal(): GameUiState =
+    if (beforeDeal) copy(hand = emptyList(), customHand = null, selected = emptyList(), highlighted = emptySet()) else this
+
+/**
+ * telas-app.md 3.8.1 R12: quantas cartas de cada morto ainda não pousaram ([notYetLanded] = voos no ar ou na fila).
+ * Antes da distribuição ([beforeDeal]) os voos ainda nem existem (palpite) — o morto inteiro conta como pendente, e a
+ * pilha começa vazia.
+ */
+internal fun mortoPendingOf(mortoSizes: List<Int>, beforeDeal: Boolean, notYetLanded: List<CardFlight>): Map<Int, Int> =
+    if (beforeDeal) mortoSizes.withIndex().associate { (i, n) -> i to n }
+    else notYetLanded.mapNotNull { (it.to as? AnimAnchor.Morto)?.index }.groupingBy { it }.eachCount()

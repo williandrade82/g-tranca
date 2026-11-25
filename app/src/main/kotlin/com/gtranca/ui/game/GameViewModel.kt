@@ -1119,7 +1119,7 @@ class GameViewModel(
             dealPending = !state.dealDone,
             dealFlightIds = state.dealIds,
             opening = state.opening,
-        )
+        ).withoutCardsBeforeDeal()
     }
 
     /** §3.5 o 3 vermelho em cadeia de [notice] já chegou à mão: a troca que o traz foi confirmada. */

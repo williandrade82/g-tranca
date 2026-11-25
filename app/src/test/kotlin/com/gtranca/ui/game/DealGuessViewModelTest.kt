@@ -109,6 +109,18 @@ class DealGuessViewModelTest {
     }
 
     @Test
+    fun `telas-app 3_8_2 mao e morto vazios durante o palpite`() = runTest(dispatcher) {
+        val vm = humanDealerGame()
+        val state = vm.uiState.value
+        state.isDealGuessing shouldBe true
+        state.snapshot.view.hand.isNotEmpty() shouldBe true // o motor já tem a mão completa (§3.6)
+        state.hand shouldBe emptyList()
+        state.selected shouldBe emptyList()
+        mortoPendingOf(state.snapshot.view.mortoSizes, state.beforeDeal, emptyList()) shouldBe
+            state.snapshot.view.mortoSizes.withIndex().associate { (i, n) -> i to n }
+    }
+
+    @Test
     fun `§3_6 o monte fica escondido e o modal da mao aparece so para quem palpita`() = runTest(dispatcher) {
         val vm = humanDealerGame()
         val state = vm.uiState.value

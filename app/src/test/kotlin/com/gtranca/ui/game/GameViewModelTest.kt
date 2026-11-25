@@ -655,6 +655,30 @@ class GameViewModelTest {
     }
 
     @Test
+    fun `telas-app 3_8_1 R12 mao e morto vazios durante o Prepare-se, depois so as cartas que pousam`() = runTest(dispatcher) {
+        val vm = GameViewModel(
+            GameConfig(GameMode.INDIVIDUAL, Difficulty.FACIL, 3000, rules = NO_DEAL_GUESS), gameSeed = 5, computeDispatcher = dispatcher,
+            botDelayMillis = 0, swapAnimationMillis = 0, animationMillis = 450,
+        )
+        val start = vm.uiState.value
+        start.opening shouldBe true
+        start.hand shouldBe emptyList()
+        val sizes = start.snapshot.view.mortoSizes
+        mortoPendingOf(sizes, start.beforeDeal, start.flights) shouldBe sizes.withIndex().associate { (i, n) -> i to n }
+        advanceTimeBy(com.gtranca.net.PREPARE_MILLIS + 1)
+        runCurrent()
+        val after = vm.uiState.value
+        after.opening shouldBe false
+        after.beforeDeal shouldBe false
+        after.hand.isNotEmpty() shouldBe true
+        // Sem nada pousado ainda, toda carta da mão está num voo da distribuição (a tela a esconde até pousar) e o
+        // morto conta como pendente só pelos voos dele.
+        val dealCards = after.flights.filter { it.id in after.dealFlightIds }.mapNotNull { it.card }.toSet()
+        after.hand.all { it in dealCards } shouldBe true
+        mortoPendingOf(sizes, after.beforeDeal, after.flights) shouldBe sizes.withIndex().associate { (i, n) -> i to n }
+    }
+
+    @Test
     fun `§3_5 trocas do inicio da vez encenadas uma a uma na ordem do registro, antes de o dono jogar`() = runTest(dispatcher) {
         var checked = false
         var playBanner: RedThreeNotice? = null
