@@ -15,6 +15,9 @@ cp .env.example .env   # uma vez; edite os segredos (gere com openssl rand, ver 
 docker compose up --build
 ```
 
+(Para iterar no codigo com recompilacao automatica e sem build de imagem, veja
+"Ambiente de desenvolvimento" abaixo.)
+
 Sobe Postgres + `lobby-service` + `game-service` + `economy-service` + `admin-api` + `admin-web`, cada um
 numa porta do host (sem Traefik/ingress; sem NetworkPolicy — tudo na mesma rede do Compose):
 
@@ -84,6 +87,52 @@ voce escolhe (as duas apagam algo, por isso nenhum script faz isso sozinho):
   # preencha ADMIN_SEED_EMAIL/ADMIN_SEED_PASSWORD no .env agora, se ainda nao preencheu
   docker compose up -d admin-api
   ```
+
+## Ambiente de desenvolvimento (hot reload, sem build de imagem)
+
+`docker-compose.devenv.yml` (projeto `gtranca-devenv`) roda o backend **direto do codigo**, sem construir
+nenhuma imagem do projeto: so imagens oficiais (`eclipse-temurin:17-jdk`, `postgres`, `nginx`). O
+repositorio entra por bind mount em `/src`. Os `build/`, `.gradle/` e `.kotlin/` do container ficam em
+volumes nomeados (nao brigam com o build feito no Windows) e o cache do Gradle no volume `gradle-home`.
+
+> **Rode so um por vez:** ele usa as mesmas portas (8080 edge, 8081-8084, 5432) e o mesmo diretorio de
+> dados do Postgres (`GTRANCA_STORAGE`) que o `docker-compose.yml`. Pare um antes de subir o outro.
+>
+> **Com ele no ar, nao faca build de imagens** (`docker compose up --build`, `docker build`): as mudancas no
+> codigo entram sozinhas.
+
+```bash
+cd online
+docker compose -f docker-compose.devenv.yml up -d          # sobe (le o mesmo .env)
+docker compose -f docker-compose.devenv.yml logs -f backend  # acompanha compilacao e servicos
+docker compose -f docker-compose.devenv.yml restart backend  # recompila tudo (mudou game/economy/admin)
+docker compose -f docker-compose.devenv.yml down           # para (volumes e dados ficam)
+docker compose -f docker-compose.devenv.yml down -v        # para e apaga os volumes (cache do Gradle e builds; os dados do Postgres ficam, sao diretorio do host)
+```
+
+Como funciona:
+
+- Os 4 servicos Kotlin (`lobby-service` 8081, `game-service` 8082, `economy-service` 8083, `admin-api`
+  8084) rodam num container so, `backend`, com um daemon Gradle so. Motivo: o lock do cache do Gradle entre
+  processos nao funciona entre containers (com um container por servico, os builds paralelos davam
+  "Timeout waiting to lock journal cache"). O edge (8080) usa `devenv/edge.conf`, igual ao
+  `edge/nginx.conf` mas apontando para as portas do `backend`. O app aponta para `<IP do PC>:8080`, como
+  no outro Compose.
+- **Hot reload (piloto: so `lobby-service`)**: `devenv/run-service.sh` confere a cada segundo (polling) se
+  algum arquivo de `lobby-service/src/main`, `contracts/src/main`, `core-engine`/`ai` ou do catalogo de
+  versoes ficou mais novo que a ultima compilacao. Achando, roda `:lobby-service:installDist` no daemon
+  quente e, se compilou, reinicia so o processo do lobby. **Erro de compilacao: a versao anterior continua
+  no ar** e o erro aparece no log. Para estender a outro servico, inclua-o em `RELOAD_SERVICES` no compose.
+- Por que polling, e nao `gradle -t` nem o auto-reload do Ktor: o Docker Desktop no Windows (WSL2) **nao
+  propaga eventos inotify** de edicoes feitas no NTFS para bind mounts, e os dois dependem deles. O polling
+  le so datas de arquivo, funciona sempre e nao exige `docker compose watch` nem mudanca no codigo dos
+  servicos. Reiniciar o processo (em vez de recarregar classes no mesmo JVM) tambem evita classe velha
+  presa no pool do banco e nos clientes HTTP.
+- Tempos medidos (notebook de desenvolvimento): primeira subida, com download do Gradle e dependencias,
+  alguns minutos; depois de salvar um `.kt` do lobby, ver a secao abaixo do log
+  (`[devenv] compilado em Ns`) — tipicamente TEMPO_RELOAD.
+- Pendencias: `admin-web` fica fora (subir com `npm run dev`, ver abaixo); game/economy/admin-api sem hot
+  reload (refletem mudanca com `restart backend`).
 
 ## Rodar sem Docker (servico a servico, decisao de 17/11/2026)
 
