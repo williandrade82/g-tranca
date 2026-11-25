@@ -120,7 +120,33 @@ services:
     depends_on:
       - backend
 
+  # Console de gerenciamento com hot reload (Vite dev server), imagem oficial do Node. Codigo por bind mount;
+  # node_modules em volume nomeado (nao usa o do Windows). npm ci so quando o package-lock mudar.
+  # Proxy /admin -> admin-api (backend:8084), como o nginx.conf de producao (ver vite.config.ts).
+  admin-web:
+    image: node:22-alpine
+    init: true
+    working_dir: /src/online/admin-web
+    command:
+      - sh
+      - -c
+      - >-
+        if ! cmp -s package-lock.json node_modules/.devenv-lock; then
+        npm ci && cp package-lock.json node_modules/.devenv-lock; fi &&
+        exec npx vite --host 0.0.0.0 --port 8085 --strictPort
+    ports:
+      - "8085:8085"
+    volumes:
+      - ..:/src
+      - admin-web-node-modules:/src/online/admin-web/node_modules
+    environment:
+      ADMIN_API_URL: http://backend:8084
+      VITE_USE_POLLING: "true"
+    depends_on:
+      - backend
+
 volumes:
+  admin-web-node-modules:
   gradle-home:
   online-dotgradle:
   online-kotlin:

@@ -91,11 +91,11 @@ voce escolhe (as duas apagam algo, por isso nenhum script faz isso sozinho):
 ## Ambiente de desenvolvimento (hot reload, sem build de imagem)
 
 `docker-compose.devenv.yml` (projeto `gtranca-devenv`) roda o backend **direto do codigo**, sem construir
-nenhuma imagem do projeto: so imagens oficiais (`eclipse-temurin:17-jdk`, `postgres`, `nginx`). O
+nenhuma imagem do projeto: so imagens oficiais (`eclipse-temurin:17-jdk`, `postgres`, `nginx`, `node`). O
 repositorio entra por bind mount em `/src`. Os `build/`, `.gradle/` e `.kotlin/` do container ficam em
 volumes nomeados (nao brigam com o build feito no Windows) e o cache do Gradle no volume `gradle-home`.
 
-> **Rode so um por vez:** ele usa as mesmas portas (8080 edge, 8081-8084, 5432) e o mesmo diretorio de
+> **Rode so um por vez:** ele usa as mesmas portas (8080 edge, 8081-8085, 5432) e o mesmo diretorio de
 > dados do Postgres (`GTRANCA_STORAGE`) que o `docker-compose.yml`. Pare um antes de subir o outro.
 >
 > **Com ele no ar, nao faca build de imagens** (`docker compose up --build`, `docker build`): as mudancas no
@@ -131,8 +131,16 @@ Como funciona:
 - Tempos medidos (notebook de desenvolvimento): primeira subida, com download do Gradle e dependencias,
   alguns minutos; depois de salvar um `.kt` do lobby, ver a secao abaixo do log
   (`[devenv] compilado em Ns`) — tipicamente TEMPO_RELOAD.
-- Pendencias: `admin-web` fica fora (subir com `npm run dev`, ver abaixo); game/economy/admin-api sem hot
-  reload (refletem mudanca com `restart backend`).
+- **admin-web (8085)**: servico `admin-web` com a imagem oficial `node:22-alpine` rodando o Vite dev
+  server (hot reload/HMR no navegador). Codigo por bind mount; `node_modules` em volume nomeado
+  (`admin-web-node-modules`, nao usa o do Windows); `npm ci` so roda quando o `package-lock.json` muda.
+  Watcher por polling (`VITE_USE_POLLING=true`, lido em `vite.config.ts`; nao afeta o `vite build`). O proxy
+  `/admin` do Vite aponta para `backend:8084` (`ADMIN_API_URL`), preservando o `Host` e mandando
+  `X-Forwarded-For/-Proto`, como o `nginx.conf`; cookies passam sem reescrita. Cabecalhos nosniff,
+  X-Frame-Options e Referrer-Policy iguais aos de producao; **sem CSP no dev** (o HMR injeta script inline),
+  a CSP so vale na imagem. Medido: salvar um `.tsx` no Windows -> modulo atualizado em ~0,3 s.
+  Logs: `docker compose -f docker-compose.devenv.yml logs -f admin-web`.
+- Pendencias: game/economy/admin-api sem hot reload (refletem mudanca com `restart backend`).
 
 ## Rodar sem Docker (servico a servico, decisao de 17/11/2026)
 
