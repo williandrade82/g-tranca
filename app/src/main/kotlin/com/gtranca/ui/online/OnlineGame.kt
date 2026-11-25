@@ -211,7 +211,7 @@ internal fun OnlineGameDestination(data: GameData, client: OnlineClient, account
         if (activePrompt != null && activeSource != null) {
             val deadlineAt by holder.boosterDeadlineAt.collectAsStateWithLifecycle()
             val boosterViewModel = viewModel(key = "boosters-selector-online-$tableId") {
-                BoosterSelectorViewModel(activeSource, activePrompt.skillAllowed, blocked = setOf(com.gtranca.engine.BoosterCatalog.REACTIONS))
+                BoosterSelectorViewModel(activeSource, activePrompt.skillAllowed)
             }
             BoosterSelectorScreen(boosterViewModel, deadlineAtMs = deadlineAt) { /* nada a fazer: as vistas seguintes chegam pelo holder.driver */ }
             return

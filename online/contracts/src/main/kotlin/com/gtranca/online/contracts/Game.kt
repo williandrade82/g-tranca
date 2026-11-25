@@ -179,7 +179,7 @@ data class Resign(val seq: Long) : ClientMessage
 
 /**
  * §17.3/§18.3: a escolha do seletor de boosters do inicio do jogo (ate 3, §17.2). O servidor sanitiza contra o
- * catalogo, o `skillBoostersAllowed` da mesa (§17.9) e as reacoes (b3, ainda nao retransmitidas online).
+ * catalogo e o `skillBoostersAllowed` da mesa (§17.9).
  *
  * [final] `false` = **rascunho**: so GRAVA o que esta marcado na tela agora, sem debitar nada (a tela ainda esta
  * escolhendo); o app manda um **assim que o seletor abre** (com a marcacao pre-preenchida, §17.2) e a cada toque
@@ -202,6 +202,16 @@ data class Resign(val seq: Long) : ClientMessage
 @Serializable
 @SerialName("selectBoosters")
 data class SelectBoosters(val boosters: List<String>, val final: Boolean = true) : ClientMessage
+
+/**
+ * §17.8: o assento envia uma reacao (codigo de `com.gtranca.engine.Reaction`, ex. `clap`) na partida [round]. O servidor
+ * so aceita com o b3 confirmado no assento, usos restantes e [round] = partida atual; aceita, gasta 1 uso e repassa
+ * [ReactionShown] a todos (inclusive a quem enviou) e [SeatReactions] a quem enviou. Recusada, nada acontece (sem
+ * resposta). [seq] como em [PlayAction]: repetida ou atrasada e descartada (nunca gasta dois usos).
+ */
+@Serializable
+@SerialName("react")
+data class SendReaction(val seq: Long, val round: Int, val reaction: String) : ClientMessage
 
 // ---------------------------------------------------------------------------------------------------------------
 // Servidor -> cliente
@@ -389,7 +399,7 @@ data class GameError(val code: ErrorCode, val message: String) : ServerMessage
  * robo, nem a um assento ja confirmado). O catalogo (nomes, resumos, tipo) e a quantidade de cada booster no
  * inventario online ja sao conhecidos do aplicativo (catalogo compartilhado por `:core-engine`; quantidade por
  * `/economy/{guestId}`, §18.5) — aqui so o que so o servidor sabe: [skillAllowed] = a mesa permite boosters de skill
- * (§17.9); b3 (Reacoes) nunca e aceito online nesta fase, seja ou nao enviado (§17.4 fase 2). [deadlineMs] e quanto
+ * (§17.9). [deadlineMs] e quanto
  * falta do prazo de 30 s a partir de AGORA: conte a partir do recebimento, como em [TurnClock] (relogios de aparelho
  * e servidor nao sao comparaveis). Sem confirmar a tempo, o SERVIDOR decide (§17.3): segue com o que foi enviado por
  * ultimo, ou sem boosters se nada chegou.
@@ -416,7 +426,20 @@ data class BoosterPrompt(val skillAllowed: Boolean, val deadlineMs: Long) : Serv
  */
 @Serializable
 @SerialName("boostersConfirmed")
-data class BoostersConfirmed(val boosters: List<String>) : ServerMessage
+data class BoostersConfirmed(val boosters: List<String>, val reactionsUsed: Int = 0) : ServerMessage
+
+/** §17.8: a reacao [reaction] (codigo de `Reaction`) enviada pelo assento [seat], para toda a mesa. */
+@Serializable
+@SerialName("reactionShown")
+data class ReactionShown(val seat: Int, val reaction: String) : ServerMessage
+
+/**
+ * §17.8: so para o dono do assento — quantas reacoes ele ja usou na partida [roundNumber] (apos cada envio aceito e
+ * ao comecar cada partida, quando os usos recomecam).
+ */
+@Serializable
+@SerialName("seatReactions")
+data class SeatReactions(val roundNumber: Int, val reactionsUsed: Int) : ServerMessage
 
 /**
  * §17.3/§18.3: a confirmacao dos boosters falhou agora (rede ou economia fora do ar); NAO fecha a conexao e a selecao

@@ -19,10 +19,15 @@ import com.gtranca.engine.model.Side
 import com.gtranca.engine.play
 import com.gtranca.engine.startMatch
 import com.gtranca.engine.startNextRound
+import com.gtranca.engine.Reaction
+import com.gtranca.engine.Reactions
 import com.gtranca.engine.viewFor
 import com.gtranca.online.contracts.AbandonReason
 import com.gtranca.online.contracts.BoosterConfirmFailed
 import com.gtranca.online.contracts.BoosterPrompt
+import com.gtranca.online.contracts.ReactionShown
+import com.gtranca.online.contracts.SeatReactions
+import com.gtranca.online.contracts.SendReaction
 import com.gtranca.online.contracts.BoostersConfirmed
 import com.gtranca.online.contracts.BotLevel
 import com.gtranca.online.contracts.BotProfile
@@ -467,14 +472,14 @@ class MatchSession(
         if (stage == TableStage.GAME_OVER) {
             when {
                 isBoosterConfirmed(seat) -> {
-                    if (economy != null) send(seat, link, BoostersConfirmed(tableBoosters.of(seat).boosters))
+                    if (economy != null) send(seat, link, BoostersConfirmed(tableBoosters.of(seat).boosters, tableBoosters.of(seat).reactionsUsed))
                     send(seat, link, SeatUpdate(null, viewOf(seat, includeHistory = true)))
                 }
                 boosterPending[seat] -> Unit
                 else -> confirmBoosters(seat, emptyList()) // manda tudo: BoostersConfirmed + fila guardada + vista fresca
             }
         } else if (isBoosterConfirmed(seat)) {
-            if (economy != null) send(seat, link, BoostersConfirmed(tableBoosters.of(seat).boosters))
+            if (economy != null) send(seat, link, BoostersConfirmed(tableBoosters.of(seat).boosters, tableBoosters.of(seat).reactionsUsed))
             send(seat, link, SeatUpdate(null, viewOf(seat, includeHistory = true)))
         } else {
             armBoosterDeadlineIfNeeded(seat)
@@ -508,7 +513,25 @@ class MatchSession(
                 abandon(seat, AbandonReason.DESISTIU)
             }
             is SelectBoosters -> onSelectBoosters(seat, message)
+            is SendReaction -> onReaction(seat, message)
         }
+    }
+
+    /**
+     * §17.8: aceita so com o b3 confirmado (debitado) no assento, usos restantes e a partida atual; nunca confia no
+     * cliente. Recusa sem resposta (nao altera o jogo). A taxa por conexao ja e limitada no canal (PlayerChannel).
+     */
+    private fun onReaction(seat: Int, msg: SendReaction) {
+        if (msg.seq <= lastSeq[seat]) return
+        lastSeq[seat] = msg.seq
+        if (economy == null || stage == TableStage.GAME_OVER || seat in forfeited) return
+        if (msg.round != match.roundNumber) return
+        val reaction = Reaction.ofCode(msg.reaction) ?: return
+        val used = tableBoosters.useReaction(seat, msg.round) ?: return
+        tableBoosters = used
+        links[seat]?.let { send(seat, it, SeatReactions(match.roundNumber, used.of(seat).reactionsUsed)) }
+        val shown = ReactionShown(seat, reaction.code)
+        links.forEachIndexed { i, l -> if (l != null) send(i, l, shown) }
     }
 
     private fun onPlay(seat: Int, link: PlayerLink, msg: PlayAction) {
@@ -552,14 +575,12 @@ class MatchSession(
     }
 
     /**
-     * Tira do que o cliente mandou: ids fora do catalogo, b3 (mesas online nao retransmitem reacoes ainda, telas.md
-     * 3.19 Online), boosters de skill se a mesa nao os permite (§17.9) e o excedente de [Loadout.MAX]. Nunca confia no
+     * Tira do que o cliente mandou: ids fora do catalogo, boosters de skill se a mesa nao os permite (§17.9) e o excedente de [Loadout.MAX]. Nunca confia no
      * cliente: a economia confere de novo o estoque antes de debitar.
      */
     private fun sanitizeBoosterSelection(ids: List<String>): List<String> {
         val catalogIds = BoosterCatalog.DEFAULT.map { it.id }.toSet()
         return ids.filter { it in catalogIds }
-            .filterNot { it == BoosterCatalog.REACTIONS }
             .filter { table.skillBoostersAllowed || !BoosterCatalog.isSkill(it) }
             .distinct()
             .take(Loadout.MAX)
@@ -821,6 +842,11 @@ class MatchSession(
         turnReds.reset(match.currentRound.redThreeLog)
         turnReds.beginTurn(match.currentRound.currentSeat)
         bots.forEach { it?.onNewRound() }
+        // §17.8 os usos de reacao recomecam a cada partida; o dono do b3 recebe a contagem zerada.
+        tableBoosters = tableBoosters.newRound()
+        for (i in 0 until seatCount) {
+            if (Reactions.canUse(tableBoosters.of(i).boosters, 0)) links[i]?.let { send(i, it, SeatReactions(match.roundNumber, 0)) }
+        }
         stage = TableStage.PLAYING
         version++
         syncTurn()

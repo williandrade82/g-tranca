@@ -358,6 +358,24 @@ class GameServerTest {
     }
 
     @Test
+    fun `17_8 18_3 reacoes em rajada tambem caem no limite de taxa por conexao`() = testApplication {
+        val cfg = GameConfig(internalSecret = TEST_SECRET, botDelayMs = 0, roundPauseMs = 0, wsMessagesPerSecond = 1, wsBurst = 3)
+        application { gameModule(testDeps(cfg, resolver)) }
+        val http = createClient { }
+        http.createMatch(duplasRequest(seed = 3))
+        val ws = wsClient()
+        ws.webSocket("/ws/match/ABC234", request = {
+            header(PROTOCOL_HEADER, ONLINE_PROTOCOL_VERSION.toString())
+            header(HttpHeaders.Authorization, "Bearer tok-ga")
+        }) {
+            nextMessage().shouldBeInstanceOf<Welcome>()
+            repeat(10) { sendMessage(com.gtranca.online.contracts.SendReaction(it + 1L, 1, "clap")) }
+            val err = withTimeout(10_000) { awaitMessage { it is GameError } } as GameError
+            err.code shouldBe ErrorCode.LIMITE_DE_TAXA
+        }
+    }
+
+    @Test
     fun `18_4 segunda conexao do mesmo jogador assume e a primeira e fechada`() = testApplication {
         application { gameModule(testDeps(resolver = resolver)) }
         val http = createClient { }
