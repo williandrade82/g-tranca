@@ -188,6 +188,8 @@ data class GameUiState(
      * pela tela.
      */
     val mortoPending: Map<Int, Int> = emptyMap(),
+    /** telas-app.md 3.8.1 R12: cartas do monte da distribuição ainda voando até ele (a tela preenche, como [mortoPending]). */
+    val stockPending: Int = 0,
     /** §7 conjuntos que acabaram de virar canastra (destaque curto). */
     val canastaFlashes: List<CanastaFlash> = emptyList(),
     /**

@@ -338,6 +338,10 @@ private fun TableScreenContent(
             .mapNotNull { (it.to as? AnimAnchor.Morto)?.index }
             .groupingBy { it }
             .eachCount(),
+        // telas-app.md 3.8.1 R12 (25/11/2026): o monte começa vazio na distribuição e cresce conforme os voos pousam.
+        stockPending = notYetLanded
+            .filter { it.to == AnimAnchor.Stock && it.from is AnimAnchor.DealEntry }
+            .sumOf { it.holds },
     )
     var showMatchInfo by rememberSaveable { mutableStateOf(false) }
     // §17.11 b4 Placar: modal próprio da barra do booster (ver `BoosterScoreboardDialog`), pedido do usuário
@@ -942,7 +946,9 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
     // §16.6 no multijogador a vez de um humano remoto também é destacada.
     val thinking = snapshot.thinkingSeat == seat ||
         (state.remoteTurns && snapshot.thinkingSeat == null && view.phase != Phase.FINISHED && view.currentSeat == seat)
-    val handSize = view.handSizes[seat.index] - state.heldBack.getOrDefault(seat.index, 0)
+    // telas-app.md 3.8.1 R12 (25/11/2026): a pílula começa em zero na distribuição (inclusive durante os palpites do
+    // §3.6, antes de qualquer voo existir) e cresce conforme cada carta pousa (heldBack).
+    val handSize = if (state.isDealGuessing) 0 else (view.handSizes[seat.index] - state.heldBack.getOrDefault(seat.index, 0)).coerceAtLeast(0)
     val handText = countText(R.plurals.opponent_hand, R.string.opponent_hand_zero, handSize)
     val countText = countText(R.plurals.card_count, R.string.card_count_zero, handSize)
     val thinkingText = stringResource(R.string.seat_thinking)
@@ -1471,7 +1477,8 @@ private fun CenterArea(state: GameUiState, events: TableEvents, onShowDiscardPil
         // Monte à esquerda; os dois mortos agrupados à direita, afastados do monte.
         Row(verticalAlignment = Alignment.CenterVertically) {
             // §3.6 o monte fica escondido durante o palpite da distribuição certeira (nenhuma carta à vista, §3.3).
-            val stockCount = countText(R.plurals.card_count, R.string.card_count_zero, view.stockSize)
+            val stockSize = (view.stockSize - state.stockPending).coerceAtLeast(0)
+            val stockCount = countText(R.plurals.card_count, R.string.card_count_zero, stockSize)
             val stockLabel = stringResource(R.string.stock) + (if (state.isDealGuessing) "" else ", $stockCount")
             Row(
                 Modifier
@@ -1488,10 +1495,10 @@ private fun CenterArea(state: GameUiState, events: TableEvents, onShowDiscardPil
                     Spacer(Modifier.width(CardSize.SMALL.width).anchor(AnimAnchor.Stock))
                     Text(stringResource(R.string.stock), color = OnTable, style = MaterialTheme.typography.labelMedium)
                 } else {
-                    if (view.stockSize > 0) DeckStack(view.stockSize, AnimAnchor.Stock) else Spacer(Modifier.width(CardSize.SMALL.width).anchor(AnimAnchor.Stock))
+                    if (stockSize > 0) DeckStack(stockSize, AnimAnchor.Stock) else Spacer(Modifier.width(CardSize.SMALL.width).anchor(AnimAnchor.Stock))
                     Column {
                         Text(stringResource(R.string.stock), color = OnTable, style = MaterialTheme.typography.labelMedium)
-                        GCounterPill(view.stockSize.toString(), icon = { CardsGlyph(TableAccent) })
+                        GCounterPill(stockSize.toString(), icon = { CardsGlyph(TableAccent) })
                     }
                 }
             }

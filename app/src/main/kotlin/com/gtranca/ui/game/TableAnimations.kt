@@ -233,7 +233,9 @@ object TableAnimations {
         fun ceilDiv(a: Int, b: Int) = (a + b - 1) / b
         val groupsOfThree = (seats * ceilDiv(handSize, DEAL_GROUP_SIZE) + mortoCount * ceilDiv(mortoSize, DEAL_GROUP_SIZE)) * groupMillis(DEAL_GROUP_SIZE)
         val waves = handSize.toLong() * groupMillis(seats) + mortoSize.toLong() * groupMillis(mortoCount)
-        return maxOf(groupsOfThree, waves)
+        // Mãos e (monte + mortos) correm em paralelo (R12, 25/11/2026); a soma continua sendo um teto seguro e
+        // cobre o voo do monte.
+        return maxOf(groupsOfThree, waves) + groupMillis(STOCK_DEAL_FLIGHTS)
     }
 
     /**
@@ -266,20 +268,40 @@ object TableAnimations {
         val mortoEntry = AnimAnchor.DealEntry(dealEntryEdge(SeatRole.of(view.mode, mortoDealerSeat, viewer)))
 
         val flights = mutableListOf<CardFlight>()
-        var cursor = 0L
-        fun emit(groups: List<List<Pair<AnimAnchor, Card?>>>, entry: AnimAnchor) {
+        // telas-app.md 3.8.1 R12 (25/11/2026): duas frentes em paralelo, cada uma com o seu cursor — as mãos, e o
+        // monte seguido dos mortos (do canto de quem distribui o morto). Cada carta para outro assento segura 1 na
+        // contagem da pílula ([CardFlight.holds]) até pousar: a pílula começa vazia e cresce.
+        fun emit(groups: List<List<Pair<AnimAnchor, Card?>>>, entry: AnimAnchor, start: Long): Long {
+            var cursor = start
             groups.forEach { group ->
                 group.forEachIndexed { i, (target, card) ->
-                    flights += CardFlight(nextId(), entry, target, card, cursor + STAGGER_MILLIS * i)
+                    val holds = if (target is AnimAnchor.SeatHand) 1 else 0
+                    flights += CardFlight(nextId(), entry, target, card, cursor + STAGGER_MILLIS * i, holds = holds)
                 }
                 // O próximo lote já começa na metade do caminho do atual (não espera ele pousar): mais ágil sem perder
                 // a leitura de "lote por lote", para os dois estilos, assentos e mortos.
                 cursor += STAGGER_MILLIS * (group.size - 1) + durationMillis / 2
             }
+            return cursor
         }
-        emit(dealGroups(seatPlaces, style), seatEntry)
-        emit(dealGroups(mortoPlaces, style), mortoEntry)
+        emit(dealGroups(seatPlaces, style), seatEntry, 0L)
+        val mortoStart = stockFlights(view.stockSize).let { shares ->
+            shares.forEachIndexed { i, share ->
+                flights += CardFlight(nextId(), mortoEntry, AnimAnchor.Stock, null, STAGGER_MILLIS * i, holds = share)
+            }
+            if (shares.isEmpty()) 0L else STAGGER_MILLIS * (shares.size - 1) + durationMillis / 2
+        }
+        emit(dealGroups(mortoPlaces, style), mortoEntry, mortoStart)
         return flights
+    }
+
+    /** Quantas cartas representativas voam até o monte na distribuição (telas-app.md 3.8.1 R12). */
+    const val STOCK_DEAL_FLIGHTS: Int = 6
+
+    /** Parte do monte que cada voo representativo soma ao pousar (a soma é [stockSize]). */
+    internal fun stockFlights(stockSize: Int): List<Int> {
+        val n = minOf(stockSize, STOCK_DEAL_FLIGHTS)
+        return (0 until n).map { i -> stockSize / n + if (i < stockSize % n) 1 else 0 }
     }
 
     /** Borda da tela por onde entra a leva de quem distribui, do ponto de vista de quem vê a tela (telas.md 3.8.1):
