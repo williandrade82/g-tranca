@@ -5,6 +5,7 @@ import com.gtranca.engine.PlayerView
 import com.gtranca.engine.PublicEvent
 import com.gtranca.engine.RuleSet
 import com.gtranca.engine.model.Card
+import com.gtranca.engine.model.DealGuess
 import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.MortoStatus
 import com.gtranca.engine.model.Phase
@@ -269,6 +270,9 @@ enum class TableStage { PLAYING, ROUND_OVER, GAME_OVER }
  * @property turn relogio da vez (§18.4); `null` no tempo indeterminado, entre partidas, na vez de robo ou com o jogo encerrado.
  *   Conte `leftMs` a partir do recebimento (relogios de aparelho e servidor nao sao comparaveis); chega junto de cada vista.
  * @property endReason com `stage` = GAME_OVER: `PONTUACAO` (alvo atingido) ou `ABANDONO` (1x1, o outro desistiu ou estourou o tempo).
+ * @property dealGuess §3.6 o mesmo estado publico do palpite que o motor expoe na [PlayerView] do assento.
+ * @property turnRedThrees por assento, os 3 vermelhos da vez mais recente dele (§3.5, §6.5); [turnRedThreeAfter] diz depois
+ *   de quantas acoes da vez cada um foi baixado. Mesma logica da mesa local.
  * @property legal jogadas legais do assento (vazio se nao e a vez dele): unica fonte para a interface.
  */
 @Serializable
@@ -302,13 +306,16 @@ data class OnlineSeatView(
     val legal: List<Action> = emptyList(),
     val turn: TurnClock? = null,
     val endReason: GameEndReason? = null,
+    val dealGuess: DealGuess? = null,
+    val turnRedThrees: List<List<Card>> = emptyList(),
+    val turnRedThreeAfter: List<List<Int>> = emptyList(),
 ) {
     /** A [PlayerView] do assento, com as regras recebidas no [Welcome]. */
     fun toPlayerView(rules: RuleSet): PlayerView = PlayerView(
         mode = mode, seat = seat, side = side, currentSeat = currentSeat, firstSeat = firstSeat, phase = phase,
         result = result, hand = hand, handSizes = handSizes, discardPile = discardPile, stockSize = stockSize,
         mortoStatus = mortoStatus, mortoSizes = mortoSizes, redThrees = redThrees, tables = tables,
-        redThreeLog = redThreeLog, turnsBegun = turnsBegun, unsettledMortoSeats = unsettledMortoSeats, rules = rules,
+        redThreeLog = redThreeLog, turnsBegun = turnsBegun, unsettledMortoSeats = unsettledMortoSeats, dealGuess = dealGuess, rules = rules,
     )
 }
 

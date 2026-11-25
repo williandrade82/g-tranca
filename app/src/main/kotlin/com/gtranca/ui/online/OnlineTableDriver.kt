@@ -356,5 +356,8 @@ fun OnlineSeatView.toSnapshot(config: GameConfig, welcome: Welcome): GameSnapsho
     humanLegal = legal,
     thinkingSeat = thinkingSeat,
     turnEvents = List(mode.seatCount) { turnEvents.getOrNull(it).orEmpty() },
+    // §3.5, §6.5 3 vermelhos da vez (animacao das trocas), como na mesa local.
+    turnRedThrees = List(mode.seatCount) { turnRedThrees.getOrNull(it).orEmpty() },
+    turnRedThreeAfter = List(mode.seatCount) { turnRedThreeAfter.getOrNull(it).orEmpty() },
     humanRequestId = if (legal.isNotEmpty()) version else 0,
 )

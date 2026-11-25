@@ -254,6 +254,12 @@ class MatchSession(
     private val lastSeq = LongArray(seatCount)
     private val refusals = IntArray(seatCount)
     private val turnEvents: Array<List<PublicEvent>> = Array(seatCount) { emptyList() }
+
+    // §3.5, §6.5 3 vermelhos da vez de cada assento (mesma logica do GameController da mesa local).
+    private val turnReds = TurnRedThrees(seatCount).also {
+        it.reset(match.currentRound.redThreeLog)
+        it.beginTurn(match.currentRound.currentSeat)
+    }
     private val abandonments = mutableListOf<AbandonEvent>()
 
     // --- seletor de boosters online (§17.3/§18.3): so ativo com [economy] configurado.
@@ -784,7 +790,15 @@ class MatchSession(
         val round = match.currentRound
         val event = PublicEvent.of(round.discardPile, seat, action)
         match = match.play(seat, action)
-        turnEvents[seat.index] = if (event.startsTurn()) listOf(event) else turnEvents[seat.index] + event
+        // §3.6 o palpite nao e jogada da vez: fora do registro da pilula/detalhe (igual a GameController.recordEvent).
+        if (action !is Action.GuessDealRange) {
+            turnEvents[seat.index] = if (event.startsTurn()) listOf(event) else turnEvents[seat.index] + event
+        }
+        val laid = match.currentRound.redThreeLog.drop(round.redThreeLog.size)
+        turnReds.record(seat, event.startsTurn(), laid, eventsInTurn = turnEvents[seat.index].size)
+        match.currentRound.let { next ->
+            if (next.phase != Phase.FINISHED && next.currentSeat != seat) turnReds.beginTurn(next.currentSeat)
+        }
         bots.forEach { it?.observe(event) }
         version++
         if (match.currentRound.phase == Phase.FINISHED) {
@@ -804,6 +818,8 @@ class MatchSession(
     private fun nextRound() {
         match = match.startNextRound() // §4.1 o jogador seguinte inicia
         turnEvents.fill(emptyList())
+        turnReds.reset(match.currentRound.redThreeLog)
+        turnReds.beginTurn(match.currentRound.currentSeat)
         bots.forEach { it?.onNewRound() }
         stage = TableStage.PLAYING
         version++
@@ -1056,6 +1072,7 @@ class MatchSession(
             stockSize = pv.stockSize, mortoStatus = pv.mortoStatus, mortoSizes = pv.mortoSizes,
             redThrees = pv.redThrees, tables = pv.tables, redThreeLog = pv.redThreeLog, turnsBegun = pv.turnsBegun,
             unsettledMortoSeats = pv.unsettledMortoSeats, turnEvents = turnEvents.toList(),
+            dealGuess = pv.dealGuess, turnRedThrees = turnReds.current, turnRedThreeAfter = turnReds.currentAfter,
             thinkingSeat = current.takeIf { stage == TableStage.PLAYING && slots[it.index] is Slot.Robot },
             legal = if (stage == TableStage.PLAYING && current.index == seat) {
                 RoundEngine.legalActions(round, Seat(seat), rules)
