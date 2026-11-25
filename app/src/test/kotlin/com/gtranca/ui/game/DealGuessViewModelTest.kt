@@ -805,4 +805,79 @@ class DealGuessViewModelTest {
         // extra desta correção — o que prova "não espera nada" é o PRIMEIRO voo, sem atraso nenhum somado.
         dealFlights.minOf { it.delayMillis } shouldBeLessThan GameViewModel.OWN_GUESS_REACTION_MILLIS
     }
+
+    /** Driver que só publica vistas fabricadas e aceita o envio (como o `OnlineTableDriver` antes da resposta). */
+    private class StaleViewDriver(initial: com.gtranca.game.GameSnapshot) : com.gtranca.game.TableDriver {
+        val flow = kotlinx.coroutines.flow.MutableStateFlow(initial)
+        val sent = mutableListOf<Action>()
+        override val state: kotlinx.coroutines.flow.StateFlow<com.gtranca.game.GameSnapshot> = flow
+        override fun awaitingHuman() = true
+        override fun submit(action: Action, requestId: Long): Boolean { sent += action; return true }
+        override fun explain(action: Action, requestId: Long) = null
+        override var dealDelayScale: Double = 1.0
+        override fun continueToNextRound() {}
+        override fun resign() {}
+        override suspend fun run() = kotlinx.coroutines.awaitCancellation()
+    }
+
+    /**
+     * §3.6 achado 25/11/2026 (mesa online): depois do toque, chega (ou o `SnapshotPacer` republica) uma vista antiga,
+     * ainda em DEAL_GUESS_HAND com o palpite em `humanLegal`, e depois a resolvida de novo. O modal não pode reabrir
+     * nem o selo se repetir; só volta se o servidor ainda pedir o palpite depois de DEAL_GUESS_RESEND_MILLIS.
+     */
+    @Test
+    fun `§3_6 vista atrasada depois do envio nao reabre o modal do palpite`() = runTest(dispatcher) {
+        val reference = humanDealerGame()
+        val asking = reference.uiState.value.snapshot
+        val target = dealGuessHandTarget(asking.view.mode, asking.view.rules)
+        reference.onGuessDealNumber(target).shouldBeTrue()
+        runCurrent()
+        val resolved = reference.uiState.value.snapshot
+        resolved.view.dealGuess?.hand.shouldNotBeNull()
+
+        val driver = StaleViewDriver(asking)
+        val vm = GameViewModel(asking.config, gameSeed = 1, computeDispatcher = dispatcher, externalDriver = driver, multiplayer = true, animationMillis = 0)
+        advanceUntilIdle()
+        vm.uiState.value.dealGuessPrompt.shouldNotBeNull()
+        vm.onGuessDealNumber(target).shouldBeTrue()
+        runCurrent()
+        vm.uiState.value.dealGuessPrompt.shouldBeNull() // enviado: esperando o servidor, a vista ainda pede o palpite
+
+        driver.flow.value = resolved
+        runCurrent()
+        vm.uiState.value.dealGuessModalResult.shouldNotBeNull()
+        advanceTimeBy(GameViewModel.DEAL_GUESS_MODAL_RESULT_MILLIS + GameViewModel.OWN_GUESS_REACTION_MILLIS + 10)
+        runCurrent()
+        vm.uiState.value.dealGuessPrompt.shouldBeNull()
+
+        driver.flow.value = asking // vista antiga republicada
+        runCurrent()
+        vm.uiState.value.dealGuessPrompt.shouldBeNull()
+        driver.flow.value = resolved
+        runCurrent()
+        vm.uiState.value.dealGuessModalResult.shouldBeNull() // o selo não se repete
+        vm.uiState.value.ownGuessReaction.shouldBeNull()
+        advanceTimeBy(GameViewModel.DEAL_GUESS_RESEND_MILLIS * 2)
+        driver.flow.value = asking
+        runCurrent()
+        vm.uiState.value.dealGuessPrompt.shouldBeNull() // resolvido: nunca mais
+    }
+
+    /** §3.6 rede de segurança (fdbcd17): envio perdido, o servidor continua pedindo; o modal volta só depois do tempo. */
+    @Test
+    fun `§3_6 envio perdido reabre o modal so depois de DEAL_GUESS_RESEND_MILLIS`() = runTest(dispatcher) {
+        val asking = humanDealerGame().uiState.value.snapshot
+        val driver = StaleViewDriver(asking)
+        val vm = GameViewModel(asking.config, gameSeed = 1, computeDispatcher = dispatcher, externalDriver = driver, multiplayer = true, animationMillis = 0)
+        advanceUntilIdle()
+        vm.onGuessDealNumber(dealGuessHandTarget(asking.view.mode, asking.view.rules)).shouldBeTrue()
+        runCurrent()
+        vm.uiState.value.dealGuessPrompt.shouldBeNull()
+        advanceTimeBy(GameViewModel.DEAL_GUESS_RESEND_MILLIS - 100)
+        runCurrent()
+        vm.uiState.value.dealGuessPrompt.shouldBeNull()
+        advanceTimeBy(200)
+        runCurrent()
+        vm.uiState.value.dealGuessPrompt.shouldNotBeNull()
+    }
 }

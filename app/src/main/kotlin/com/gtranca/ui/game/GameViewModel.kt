@@ -87,6 +87,9 @@ data class RedThreeReveal(val notice: RedThreeNotice, val hiddenHandCards: Set<C
 /** §3.6 qual palpite do minijogo "distribuição certeira" (§3.8.2 do telas-app.md) acabou de resolver. */
 enum class DealGuessStage { HAND, MORTO }
 
+/** §3.6 um palpite (partida + etapa) deste aparelho: o modal nunca reabre para um já enviado/resolvido (ver [GameUiState.dealGuessBlocked]). */
+data class DealGuessKey(val roundNumber: Int, val stage: DealGuessStage)
+
 /**
  * §3.6 é a vez do humano palpitar: a tela mostra o modal "Cartas para a distribuição"/"Cartas para o Morto".
  * [target] é o número certo (44 ou 22 na mão, sempre 22 no morto) — número **público** das regras
@@ -256,6 +259,13 @@ data class GameUiState(
     val dealGuessPills: Map<Int, DealGuessPillReaction> = emptyMap(),
     /** §3.6 reação pequena do palpite do parceiro (duplas), ancorada no canto da mesa; some sozinha. */
     val partnerGuessReaction: DealGuessSideReaction? = null,
+    /**
+     * §3.6 (achado 25/11/2026) palpites deste aparelho já enviados (esperando o servidor) ou já resolvidos: o modal
+     * não reabre para eles mesmo que chegue (ou o `SnapshotPacer` republique) uma vista atrasada ainda na fase do
+     * palpite. O enviado volta a valer só depois de [GameViewModel.DEAL_GUESS_RESEND_MILLIS] sem resolver (envio
+     * perdido, rede de segurança do fdbcd17); o resolvido nunca.
+     */
+    val dealGuessBlocked: Set<DealGuessKey> = emptySet(),
 ) {
     val isHumanTurn: Boolean get() = snapshot.isHumanTurn && !ownSwapPending && !turnHeld
     // §3.6 (15/11/2026, ampliado 17/11/2026 com dealGuessModalResult): a antiga tela cheia da reação própria
@@ -295,6 +305,12 @@ data class GameUiState(
             }
             if (!isHumanTurn || ownGuessReaction != null || opening) return null
             val view = snapshot.view
+            val stage = when (view.phase) {
+                Phase.DEAL_GUESS_HAND -> DealGuessStage.HAND
+                Phase.DEAL_GUESS_MORTO -> DealGuessStage.MORTO
+                else -> return null
+            }
+            if (DealGuessKey(snapshot.roundNumber, stage) in dealGuessBlocked) return null
             return when (view.phase) {
                 Phase.DEAL_GUESS_HAND -> DealGuessPrompt(
                     DealGuessStage.HAND,
@@ -545,6 +561,10 @@ class GameViewModel(
         val dealGuessPills: Map<Int, DealGuessPillReaction> = emptyMap(),
         /** §3.6 reação pequena do palpite do parceiro (duplas), ancorada no canto da mesa; some sozinha. */
         val partnerGuessReaction: DealGuessSideReaction? = null,
+        /** §3.6 palpites deste aparelho enviados e ainda sem resposta (liberados após [DEAL_GUESS_RESEND_MILLIS]). */
+        val dealGuessSent: Set<DealGuessKey> = emptySet(),
+        /** §3.6 palpites deste aparelho já resolvidos (o modal e o selo nunca voltam para eles). */
+        val dealGuessDone: Set<DealGuessKey> = emptySet(),
     )
 
     private val human = HumanPlayer()
@@ -840,6 +860,13 @@ class GameViewModel(
             DealGuessStage.MORTO -> com.gtranca.engine.model.dealGuessMortoTarget(snapshot.view.rules)
         }
         val own = role == com.gtranca.game.SeatRole.YOU
+        if (own) {
+            // §3.6 (25/11/2026) vista atrasada (fase do palpite de novo) seguida da resolvida outra vez: sem isto,
+            // o selo do modal e a reação própria se repetiam como se fosse um palpite novo.
+            val key = DealGuessKey(snapshot.roundNumber, stage)
+            if (key in local.value.dealGuessDone) return
+            local.update { it.copy(dealGuessDone = it.dealGuessDone + key, dealGuessSent = it.dealGuessSent - key) }
+        }
         val reaction = DealGuessSideReaction(own, guess.correct, stage, id, target, guess.width)
         if (!own) {
             local.update { it.copy(partnerGuessReaction = reaction) }
@@ -1114,6 +1141,7 @@ class GameViewModel(
             opponentFits = if (com.gtranca.engine.BoosterCatalog.RED_LED in boosters && !ownSwapPending && !held) com.gtranca.engine.RedLed.marks(snapshot.view) else emptyMap(),
             ownGuessReaction = state.ownGuessReaction,
             dealGuessModalResult = state.dealGuessModalResult,
+            dealGuessBlocked = state.dealGuessSent + state.dealGuessDone,
             dealGuessPills = state.dealGuessPills,
             partnerGuessReaction = state.partnerGuessReaction,
             dealPending = !state.dealDone,
@@ -1192,7 +1220,17 @@ class GameViewModel(
         val snapshot = controller.state.value
         if (!snapshot.isHumanTurn || !controller.awaitingHuman() || turnHeld(local.value)) return false
         val action = snapshot.humanLegal.firstOrNull { it == com.gtranca.engine.model.dealGuessAction(number) } ?: return false
-        return submit(action, snapshot.humanRequestId)
+        val stage = if (snapshot.view.phase == Phase.DEAL_GUESS_MORTO) DealGuessStage.MORTO else DealGuessStage.HAND
+        if (!submit(action, snapshot.humanRequestId)) return false
+        // §3.6 (25/11/2026) o modal não reabre para este palpite por uma vista atrasada; só se o servidor ainda o
+        // pedir depois de DEAL_GUESS_RESEND_MILLIS (envio perdido, fdbcd17).
+        val key = DealGuessKey(snapshot.roundNumber, stage)
+        local.update { it.copy(dealGuessSent = it.dealGuessSent + key) }
+        viewModelScope.launch {
+            delay(DEAL_GUESS_RESEND_MILLIS)
+            local.update { it.copy(dealGuessSent = it.dealGuessSent - key) }
+        }
+        return true
     }
 
     /** Toque no lixo: antes de comprar, pegar o lixo; depois, descartar a carta selecionada (§4.3, §8). */
@@ -1525,6 +1563,9 @@ class GameViewModel(
          * a reação dele ([PARTNER_GUESS_REACTION_MILLIS]) continua armada na hora, sem esta fase.
          */
         const val DEAL_GUESS_MODAL_RESULT_MILLIS: Long = 1_500
+
+        /** §3.6 tempo sem resposta do palpite enviado até o modal poder reabrir (envio perdido na mesa online). */
+        const val DEAL_GUESS_RESEND_MILLIS: Long = 8_000
 
         /** Fator de duração da velocidade "lenta" (30% mais lenta). */
         const val SLOW_FACTOR: Float = 1.3f
