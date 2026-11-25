@@ -1,6 +1,7 @@
 package com.gtranca.ui.online
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -366,8 +368,10 @@ fun OnlineSeatTable(
     tagPrefix: String = "online-seat",
     busySeat: Int? = null,
     onSeatTap: ((Int) -> Unit)? = null,
-    /** Também aceita toque nos humanos (menos o próprio): sala do anfitrião, para remover. */
+    /** Também aceita toque nos lugares ocupados (humanos, robôs e o próprio): sala do anfitrião, para trocar e remover (3.23). */
     tapsFilled: Boolean = false,
+    /** Lugar escolhido pelo anfitrião para a troca (3.23): destacado com borda dourada. */
+    selectedSeat: Int? = null,
 ) {
     val gameMode = if (table.rules.mode == TableMode.DUPLAS) GameMode.DUPLAS else GameMode.INDIVIDUAL
     val viewer = table.seats.indexOfFirst { it.guestId == myId }.takeIf { it >= 0 } ?: 0
@@ -385,12 +389,14 @@ fun OnlineSeatTable(
         val (dupla, pos) = duplaPosition(seat.index)
         val where = stringResource(R.string.online_dupla_seat, dupla, pos)
         val tappable = onSeatTap != null && busySeat == null &&
-            (seat.kind == SeatKind.VAGO || tapsFilled && seat.kind == SeatKind.HUMANO && !isMine)
+            (seat.kind == SeatKind.VAGO || tapsFilled)
+        val selected = selectedSeat == seat.index
         Column(
             itemModifier
                 .widthIn(max = avatarSize + 24.dp)
                 .semantics(mergeDescendants = true) { contentDescription = "$where: $name" }
                 .testTag("$tagPrefix-${seat.index}")
+                .then(if (selected) Modifier.border(2.dp, GColors.Gold, androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).semantics { this.selected = true } else Modifier)
                 .then(if (tappable) Modifier.clickable { onSeatTap?.invoke(seat.index) } else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -643,7 +649,9 @@ fun OnlineRoomScreen(
                 state.started -> BottomButton(stringResource(R.string.back), "online-table-back", GButtonKind.Secondary, onClick = onBack)
                 state.isHost -> {
                     BottomButton(stringResource(R.string.online_leave), "online-table-leave", GButtonKind.Secondary, enabled = !state.busy, weight = 0.8f, onClick = viewModel::onLeave)
-                    BottomButton(stringResource(R.string.online_start), "online-table-start", GButtonKind.Primary, enabled = state.canStart, weight = 1.2f, onClick = viewModel::onStart)
+                        // 3.23: em 2 passos como a Seleção (3.3): com lugar livre, só sorteia os robôs; cheia, inicia.
+                    val startLabel = if (state.hasVacant) stringResource(R.string.online_fill_robots) else stringResource(R.string.online_start)
+                    BottomButton(startLabel, "online-table-start", GButtonKind.Primary, enabled = state.canStart, weight = 1.2f, onClick = viewModel::onStart)
                 }
                 else -> {
                     BottomButton(stringResource(R.string.online_leave), "online-table-leave", GButtonKind.Secondary, enabled = !state.busy && table != null, weight = 0.8f, onClick = viewModel::onLeave)
@@ -690,12 +698,15 @@ fun OnlineRoomScreen(
             OnlineSeatTable(
                 table, state.myId, self, photos,
                 modifier = Modifier.fillMaxWidth(0.85f).align(Alignment.CenterHorizontally),
-                // Antes do jogo: tocar num VAGO troca de lugar; o anfitrião, tocando num jogador, pergunta se o remove.
-                onSeatTap = if (!state.busy && !state.started) { seat ->
-                    if (table.seats[seat].kind == SeatKind.VAGO) viewModel.onMove(seat) else viewModel.onAskRemove(seat)
-                } else null,
+                // Antes do jogo: tocar num VAGO troca de lugar; o anfitrião escolhe um lugar e toca em outro para trocar,
+                // ou de novo no mesmo para remover (3.23).
+                onSeatTap = if (!state.busy && !state.started) viewModel::onSeatTap else null,
                 tapsFilled = state.isHost,
+                selectedSeat = state.selectedSeat,
             )
+            if (state.isHost && state.selectedSeat != null) {
+                Text(stringResource(R.string.online_hint_swap), Modifier.fillMaxWidth().testTag("online-table-swap-hint"), style = MaterialTheme.typography.bodySmall, color = GColors.Steel, textAlign = TextAlign.Center)
+            }
             if (state.isHost && state.passCandidates.isNotEmpty()) {
                 GButton(viewModel::onAskPass, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-table-pass"), kind = GButtonKind.Secondary, enabled = !state.busy) {
                     Text(stringResource(R.string.online_pass_host), style = MaterialTheme.typography.titleSmall)

@@ -20,6 +20,7 @@ import com.gtranca.online.contracts.OnlineJson
 import com.gtranca.online.contracts.PROTOCOL_HEADER
 import com.gtranca.online.contracts.AppSignature
 import com.gtranca.online.contracts.PassHostRequest
+import com.gtranca.online.contracts.SwapSeatsRequest
 import com.gtranca.online.contracts.GuestPhoto
 import com.gtranca.online.contracts.ShopConfigDto
 import com.gtranca.online.contracts.TableId
@@ -89,6 +90,14 @@ class OnlineClient(
     override suspend fun passHost(token: String, tableId: String, seat: Int): TableView = call(
         TableView.serializer(), token, HttpMethod.Post, "tables/${idOf(tableId)}/host",
         OnlineJson.encodeToString(PassHostRequest.serializer(), PassHostRequest(seat)),
+    )
+
+    override suspend fun fillRobots(token: String, tableId: String): TableView =
+        call(TableView.serializer(), token, HttpMethod.Post, "tables/${idOf(tableId)}/robots", "{}")
+
+    override suspend fun swapSeats(token: String, tableId: String, from: Int, to: Int): TableView = call(
+        TableView.serializer(), token, HttpMethod.Post, "tables/${idOf(tableId)}/swap",
+        OnlineJson.encodeToString(SwapSeatsRequest.serializer(), SwapSeatsRequest(from, to)),
     )
 
     override suspend fun move(token: String, tableId: String, seat: Int): TableView = call(

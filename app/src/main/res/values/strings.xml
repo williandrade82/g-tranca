@@ -951,6 +951,8 @@
     <string name="online_seat_add_robot">Colocar robô</string>
     <string name="online_seat_remove">Remover</string>
     <string name="online_start">Iniciar jogo</string>
+    <string name="online_fill_robots">Sortear robôs / Iniciar jogo</string>
+    <string name="online_hint_swap">Toque em outro lugar para trocar, ou de novo neste para retirar</string>
     <string name="online_close">Encerrar mesa</string>
     <string name="online_close_title">Encerrar a mesa?</string>
     <string name="online_close_text">Todos que estão na mesa saem. Com o jogo em andamento, isso conta como abandono seu.</string>

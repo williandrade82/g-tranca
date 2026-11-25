@@ -24,6 +24,7 @@ import com.gtranca.online.contracts.GuestPhoto
 import com.gtranca.online.contracts.INTERNAL_SECRET_HEADER
 import com.gtranca.online.contracts.MatchEndedNotice
 import com.gtranca.online.contracts.PassHostRequest
+import com.gtranca.online.contracts.SwapSeatsRequest
 import com.gtranca.online.contracts.PresenceNotice
 import com.gtranca.online.contracts.ResetPasswordRequest
 import com.gtranca.online.contracts.ResetPasswordResponse
@@ -526,6 +527,16 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 val seat = call.receiveLimited<JoinRequest>().seat
                     ?: lobbyError(ErrorCode.LUGAR_INVALIDO, "Escolha um lugar.", 400)
                 call.respondJson(service.move(guest, call.parameters["id"].orEmpty(), seat))
+            }
+        }
+        // 3.23: sortear robos nos lugares livres e trocar lugares, antes do jogo (so o anfitriao).
+        post("/api/lobby/tables/{id}/robots") {
+            call.guarded { guest -> call.respondJson(service.fillRobots(guest, call.parameters["id"].orEmpty())) }
+        }
+        post("/api/lobby/tables/{id}/swap") {
+            call.guarded { guest ->
+                val req = call.receiveLimited<SwapSeatsRequest>()
+                call.respondJson(service.swapSeats(guest, call.parameters["id"].orEmpty(), req.from, req.to))
             }
         }
         post("/api/lobby/tables/{id}/leave") {

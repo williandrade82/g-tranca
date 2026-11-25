@@ -116,6 +116,10 @@ data class GuestPhoto(val photoBase64: String? = null)
 @Serializable
 data class PassHostRequest(val seat: Int)
 
+/** Trocar dois lugares antes do jogo (§18.2, telas-app 3.23): so o anfitriao; humano, robo ou VAGO. */
+@Serializable
+data class SwapSeatsRequest(val from: Int, val to: Int)
+
 /** [seat] opcional: sem ele, ocupa o primeiro lugar vago. */
 @Serializable
 data class JoinRequest(val seat: Int? = null)

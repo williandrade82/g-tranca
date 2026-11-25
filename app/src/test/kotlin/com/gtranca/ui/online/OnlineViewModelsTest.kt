@@ -669,17 +669,72 @@ class OnlineViewModelsTest {
         vm.viewModelScope.cancel()
     }
 
-    // §18.2 o anfitriao inicia quando quiser; os lugares livres viram robos
+    // §18.2, 3.23 o anfitriao inicia quando quiser, em 2 passos: sortear robos nos lugares livres, depois iniciar
     @Test
-    fun `anfitriao inicia com lugares livres e eles viram robos`() = runTest(dispatcher) {
+    fun `anfitriao sorteia robos nos lugares livres e so depois inicia`() = runTest(dispatcher) {
         val id = newTable()
         val vm = room(id)
         runCurrent()
         vm.uiState.value.canStart shouldBe true
+        vm.uiState.value.hasVacant shouldBe true
+        vm.onStart()
+        runCurrent()
+        vm.uiState.value.started shouldBe false
+        vm.uiState.value.hasVacant shouldBe false
+        vm.uiState.value.table!!.seats.count { it.kind == SeatKind.ROBO } shouldBe 3
         vm.onStart()
         runCurrent()
         vm.uiState.value.started shouldBe true
-        vm.uiState.value.table!!.seats.count { it.kind == SeatKind.ROBO } shouldBe 3
+        vm.viewModelScope.cancel()
+    }
+
+    // 3.23 o anfitriao escolhe um lugar e toca em outro: trocam (robo com humano, como na Selecao 3.3)
+    @Test
+    fun `anfitriao troca lugares tocando em dois lugares`() = runTest(dispatcher) {
+        val id = newTable()
+        val vm = room(id)
+        runCurrent()
+        vm.onStart() // sorteia
+        runCurrent()
+        val robot = vm.uiState.value.table!!.seats[2].profile
+        vm.onSeatTap(0)
+        vm.uiState.value.selectedSeat shouldBe 0
+        vm.onSeatTap(2)
+        runCurrent()
+        vm.uiState.value.selectedSeat shouldBe null
+        vm.uiState.value.table!!.seats[2].guestId shouldBe vm.uiState.value.myId
+        vm.uiState.value.table!!.seats[0].profile shouldBe robot
+        vm.uiState.value.started shouldBe false
+        vm.viewModelScope.cancel()
+    }
+
+    // 3.23 tocar de novo no lugar escolhido pergunta se remove (robo ou humano), menos o proprio lugar
+    @Test
+    fun `tocar duas vezes no mesmo lugar pergunta se remove`() = runTest(dispatcher) {
+        val id = newTable()
+        val vm = room(id)
+        runCurrent()
+        vm.onStart()
+        runCurrent()
+        vm.onSeatTap(1); vm.onSeatTap(1)
+        vm.uiState.value.askRemove shouldBe 1
+        vm.onDismissRemove()
+        vm.onSeatTap(0); vm.onSeatTap(0)
+        vm.uiState.value.askRemove shouldBe null
+        vm.viewModelScope.cancel()
+    }
+
+    // 3.23 quem nao e anfitriao nao escolhe lugar ocupado
+    @Test
+    fun `convidado nao escolhe lugar ocupado`() = runTest(dispatcher) {
+        val id = newTable()
+        lobby.otherJoins(id, "Beto")
+        val vm = room(id, account("Ana"))
+        runCurrent()
+        vm.onAskPass(); vm.onPassTo(1)
+        runCurrent()
+        vm.onSeatTap(1)
+        vm.uiState.value.selectedSeat shouldBe null
         vm.viewModelScope.cancel()
     }
 

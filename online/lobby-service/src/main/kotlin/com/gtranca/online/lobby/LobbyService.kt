@@ -153,10 +153,35 @@ class LobbyService(
         requireOpen(t)
         checkSeat(t, seat)
         val s = t.seats[seat]
+        if (s is Seat.Robo) return@mutate t.withSeat(seat, Seat.Vago) // robo sorteado (3.23)
         if (s !is Seat.Humano || s.guestId == guest.id) {
             lobbyError(ErrorCode.LUGAR_INVALIDO, "Esse lugar não tem um jogador para remover.", 409)
         }
         t.vacate(seat)
+    }
+
+    /**
+     * Sortear robos (§18.2, telas-app 3.23, igual a Selecao 3.3): so o anfitriao, antes do jogo; cada lugar VAGO recebe um
+     * robo de personagem diferente dos ja sentados, no nivel da mesa. Sem lugar vago, nada muda (idempotente).
+     */
+    fun fillRobots(guest: Guest, rawId: String): TableView = mutate(rawId) { t ->
+        requireHost(t, guest)
+        requireOpen(t)
+        t.fillVacant()
+    }
+
+    /**
+     * Trocar dois lugares (§18.2, telas-app 3.23): so o anfitriao, antes do jogo; qualquer conteudo (humano, robo, VAGO).
+     * O anfitriao continua o mesmo; a ordem de entrada nao muda.
+     */
+    fun swapSeats(guest: Guest, rawId: String, from: Int, to: Int): TableView = mutate(rawId) { t ->
+        requireHost(t, guest)
+        requireOpen(t)
+        checkSeat(t, from)
+        checkSeat(t, to)
+        if (from == to) return@mutate t
+        val a = t.seats[from]
+        t.withSeat(from, t.seats[to]).withSeat(to, a)
     }
 
     /** Entregar a mesa (§18.2, §16.10): so o anfitriao, a um humano da mesa que esteja conectado. */
@@ -183,9 +208,8 @@ class LobbyService(
         mutate(rawId) { t ->
             requireHost(t, guest)
             requireOpen(t)
-            val profiles = BotProfile.entries.shuffled(random).iterator()
             val filled = t.seats.indices.filter { t.seats[it] is Seat.Vago }.toSet()
-            val seats = t.seats.map { s -> if (s is Seat.Vago) Seat.Robo(profiles.next(), t.rules.robotLevel) else s }
+            val seats = t.fillVacant().seats
             plan = CreateMatchRequest(
                 tableId = t.id,
                 rules = t.rules,
@@ -445,7 +469,17 @@ class LobbyService(
     /** Libera o lugar antes do jogo; se era o anfitriao, o cargo passa ao proximo pela ordem de entrada. */
     private fun Table.vacate(idx: Int): Table {
         val gone = (seats[idx] as Seat.Humano).guestId
-        return withSeat(idx, Seat.Vago).copy(entryOrder = entryOrder - gone).reelectHost()
+        val left = withSeat(idx, Seat.Vago)
+        // 3.23: sem humanos, os robos sorteados antes do jogo saem junto (a mesa volta vazia).
+        val cleared = if (left.state == TableState.ABERTA && left.seats.none { it is Seat.Humano }) left.copy(seats = left.seats.map { Seat.Vago }) else left
+        return cleared.copy(entryOrder = entryOrder - gone).reelectHost()
+    }
+
+    /** Robos nos lugares VAGO, com personagens diferentes dos robos ja sentados (§14.5, 3.23). */
+    private fun Table.fillVacant(): Table {
+        val used = seats.filterIsInstance<Seat.Robo>().map { it.profile }.toSet()
+        val profiles = (BotProfile.entries.filter { it !in used }.shuffled(random) + BotProfile.entries.shuffled(random)).iterator()
+        return copy(seats = seats.map { s -> if (s is Seat.Vago) Seat.Robo(profiles.next(), rules.robotLevel) else s })
     }
 
     private fun Table.reelectHost(): Table {
