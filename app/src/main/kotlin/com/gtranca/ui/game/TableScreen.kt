@@ -545,6 +545,9 @@ private fun TableScreenContent(
                     // Jogadores no alto e a mesa (monte, mortos, lixo e os jogos dos dois lados) rolam juntos: o feltro ocupa
                     // pelo menos o espaço livre e cresce com o conteúdo, nunca cortando cartas (telas baixas, fonte grande).
                     var seatsHeight by remember { mutableStateOf(0) }
+                    // Altura (px) da barra fixa, pra deslizar de cima pra baixo (pedido do usuário, 27/11/2026):
+                    // guardada fora do `if` que a mostra, senão o 1º quadro de cada entrada nasceria sem altura.
+                    var pinnedBarHeightPx by remember { mutableFloatStateOf(0f) }
                     androidx.compose.foundation.layout.BoxWithConstraints(
                         Modifier.weight(1f).fillMaxWidth()
                             .onGloballyPositioned { tableViewport = Rect(it.positionInRoot(), it.size.toSize()) },
@@ -612,13 +615,19 @@ private fun TableScreenContent(
                     }
                     // telas-app.md 3.8 (pedido do usuário, 27/11/2026): as pílulas reais saíram da área visível (a
                     // mesa rolou ao menos a própria altura delas) — mostra uma barra fixa e compacta no topo, presa
-                    // à tela, no lugar delas. `BoxWithConstraintsScope` não tem a sobrecarga de `AnimatedVisibility`
-                    // (só Column/RowScope têm); por isso o fade é feito à mão, com `alpha`.
-                    val pinnedAlpha by animateFloatAsState(if (seatsHeight > 0 && tableScroll.value >= seatsHeight) 1f else 0f, label = "seats-pinned")
-                    if (pinnedAlpha > 0f) {
+                    // à tela, no lugar delas, deslizando de cima pra baixo (e de volta, ao sumir). `BoxWithConstraintsScope`
+                    // não tem a sobrecarga de `AnimatedVisibility` (só Column/RowScope têm); por isso a animação é feita
+                    // à mão, com `alpha` + `translationY`.
+                    val pinnedProgress by animateFloatAsState(if (seatsHeight > 0 && tableScroll.value >= seatsHeight) 1f else 0f, label = "seats-pinned")
+                    if (pinnedProgress > 0f) {
                         MinimizedSeatsBar(
                             state,
-                            Modifier.align(Alignment.TopCenter).fillMaxWidth().graphicsLayer { alpha = pinnedAlpha },
+                            Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                                .onGloballyPositioned { pinnedBarHeightPx = it.size.height.toFloat() }
+                                .graphicsLayer {
+                                    alpha = pinnedProgress
+                                    translationY = (1f - pinnedProgress) * -pinnedBarHeightPx
+                                },
                         ) { detailSeat = it }
                     }
                     }
@@ -1114,11 +1123,17 @@ private fun MinimizedSeatPill(state: GameUiState, seat: Seat, modifier: Modifier
     val persona = state.personas.getOrNull(seat.index)
     val name = persona?.shortName ?: stringResource(role.pillNameRes())
     val detailHint = stringResource(R.string.seat_detail_hint)
+    // Pedido do usuário (27/11/2026): fundo e borda próprios, mais escuros que a barra, pra separar visualmente
+    // onde uma pílula acaba e a próxima começa (antes só o espaço entre elas, confuso com nome/foto à esquerda
+    // e contador à direita).
+    val shape = RoundedCornerShape(Corner.sm)
     Row(
         modifier
-            .clip(RoundedCornerShape(Corner.sm))
+            .clip(shape)
+            .background(GColors.Midnight.copy(alpha = 0.6f), shape)
+            .border(1.dp, GColors.Gold.copy(alpha = 0.35f), shape)
             .clickable(onClickLabel = detailHint, role = Role.Button) { onSeatClick(seat.index) }
-            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .padding(horizontal = 6.dp, vertical = 3.dp)
             .testTag("seat-pinned-${seat.index}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1259,7 +1274,12 @@ private fun SideArea(
                         // Animação simples ao chegar à mesa (depois do "Baixar 3 vermelho").
                         val visible = remember(card) { MutableTransitionState(false).apply { targetState = true } }
                         AnimatedVisibility(visible, enter = fadeIn() + scaleIn(initialScale = 1.6f)) {
-                            PlayingCard(card, Modifier.padding(start = 2.dp).anchor(AnimAnchor.RedThreeCard(side, card)).alpha(if (card in LocalLanding.current) 0f else 1f), size = CardSize.SMALL)
+                            PlayingCard(
+                                card,
+                                Modifier.padding(start = 2.dp).anchor(AnimAnchor.RedThreeCard(side, card)).alpha(if (card in LocalLanding.current) 0f else 1f),
+                                // telas-app.md 3.8 (pedido do usuário, 27/11/2026): encolhe junto com os jogos baixados.
+                                size = if (compact) CardSize.COMPACT else CardSize.SMALL,
+                            )
                         }
                     }
                 }
