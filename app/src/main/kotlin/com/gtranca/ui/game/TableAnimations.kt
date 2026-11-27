@@ -582,6 +582,20 @@ internal fun GameUiState.withoutCardsBeforeDeal(): GameUiState =
     if (beforeDeal) copy(hand = emptyList(), customHand = null, selected = emptyList(), highlighted = emptySet()) else this
 
 /**
+ * telas-app.md 3.8.1 R8 (achado do usuário, 26/11/2026): a troca de 3 vermelho do início da vez de um assento só
+ * aparece no símbolo da **pílula** dele depois que a mão daquele assento já saiu de zero na tela — o mesmo gate que
+ * R12 já usa para a contagem (`handSize` na pílula, zerado durante o palpite do §3.6 e crescendo conforme cada carta
+ * da distribuição pousa, `heldBack`). Sem isso, a troca automática do início da 1ª vez da rodada (feita pelo motor
+ * no mesmo instante em que ele distribui, bem antes de qualquer animação) aparecia na pílula do 1º jogador antes
+ * mesmo do "Prepare-se!" ou da distribuição acontecerem na tela. [shownHandSize] é o valor já usado para a contagem
+ * da pílula (`view.handSizes[seat] - heldBack`, zerado durante o palpite): reaproveitá-lo aqui garante que os dois
+ * elementos da mesma pílula saem do zero juntos, sem duplicar a conta. No meio da partida (vez qualquer, mão desse
+ * assento sempre > 0) isto nunca esconde nada: a troca continua aparecendo antes da compra, como em R8.
+ */
+internal fun showsTurnRedThreeBadge(shownHandSize: Int, turnReds: List<Card>): Boolean =
+    turnReds.isNotEmpty() && shownHandSize > 0
+
+/**
  * telas-app.md 3.8.1 R12: quantas cartas de cada morto ainda não pousaram ([notYetLanded] = voos no ar ou na fila).
  * Antes da distribuição ([beforeDeal]) os voos ainda nem existem (palpite) — o morto inteiro conta como pendente, e a
  * pilha começa vazia.

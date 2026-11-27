@@ -962,7 +962,7 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
         Modifier
             .heightIn(min = minHeight)
             .clip(shape)
-            .clickable(enabled = events.isNotEmpty() || snapshot.turnRedThrees.getOrNull(seat.index).orEmpty().isNotEmpty(), onClickLabel = detailHint, role = Role.Button) { onSeatClick(seat.index) }
+            .clickable(enabled = events.isNotEmpty() || showsTurnRedThreeBadge(handSize, snapshot.turnRedThrees.getOrNull(seat.index).orEmpty()), onClickLabel = detailHint, role = Role.Button) { onSeatClick(seat.index) }
             .background(GColors.Indigo.copy(alpha = if (thinking) 0.95f else 0.75f), shape)
             .border(
                 if (thinking || dealGuessReaction?.correct == true) 2.dp else 1.dp,
@@ -1040,8 +1040,10 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
             )
         }
         val turnReds = snapshot.turnRedThrees.getOrNull(seat.index).orEmpty()
-        // §3.5 a troca de 3 vermelho do início da vez já aparece antes da compra.
-        if (events.isNotEmpty() || turnReds.isNotEmpty()) {
+        // §3.5/3.8.1 R8 a troca de 3 vermelho do início da vez já aparece antes da compra — exceto na abertura da
+        // rodada (achado do usuário, 26/11/2026): ali espera o mesmo gate de R12 (a mão daquele assento já saiu de
+        // zero na tela), senão a troca automática do motor aparece antes mesmo da distribuição acontecer.
+        if (events.isNotEmpty() || showsTurnRedThreeBadge(handSize, turnReds)) {
             LastTurnSymbols(events, Modifier.testTag("seat-last-turn-${seat.index}"), turnReds, snapshot.turnRedThreeAfter.getOrNull(seat.index).orEmpty())
         }
     }

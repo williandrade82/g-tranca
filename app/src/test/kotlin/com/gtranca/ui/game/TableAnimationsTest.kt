@@ -770,6 +770,23 @@ class TableAnimationsTest {
     }
 
     /**
+     * §3.8.1 R8 (achado do usuário, 26/11/2026): a troca de 3 vermelho do início da vez só aparece no símbolo da
+     * pílula depois que a mão daquele assento já saiu de zero na tela (mesmo gate de R12 para a contagem) —
+     * mesmo que o motor já tenha feito a troca (`turnReds` não-vazio) antes disso.
+     */
+    @Test
+    fun `§3_8_1 R8 showsTurnRedThreeBadge espera a mao do assento sair de zero`() {
+        val turnReds = listOf(c("3H"))
+        // Abertura da rodada (Prepare-se!, palpite do §3.6 ou cartas ainda no ar para este assento): escondido.
+        showsTurnRedThreeBadge(shownHandSize = 0, turnReds) shouldBe false
+        // A mão daquele assento já recebeu ao menos 1 carta na tela: aparece.
+        showsTurnRedThreeBadge(shownHandSize = 1, turnReds) shouldBe true
+        showsTurnRedThreeBadge(shownHandSize = 11, turnReds) shouldBe true
+        // Sem troca nenhuma registrada, nunca aparece, mesmo com a mão cheia.
+        showsTurnRedThreeBadge(shownHandSize = 11, emptyList()) shouldBe false
+    }
+
+    /**
      * §3.6 (19/11/2026, achado do usuário): enquanto o palpite da distribuição certeira não resolveu, a mão não
      * deve aparecer — mesma prioridade máxima de [OwnHandCover.DEALING]/[OwnHandCover.HIDDEN].
      */
