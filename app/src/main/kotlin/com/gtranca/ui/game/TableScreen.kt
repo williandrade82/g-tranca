@@ -2696,17 +2696,20 @@ private fun DestinationMeld(option: Action, view: PlayerView) {
 @Composable
 private fun PlanChoiceDialog(options: List<Action.TakeDiscardPile>, view: PlayerView, events: TableEvents) {
     val top = view.discardTop
+    // Planos que só diferem pelo coringa usado aparecem uma vez (com o primeiro coringa), depois agrupados e
+    // ordenados por PlanRanking.forDiscardDialog (pedido do usuário, 27/11/2026: ver docs/telas-app.md §4).
+    val display = remember(options, view) { PlanRanking.forDiscardDialog(options.distinctBy { planKey(it) }, view) }
     GDialog(
         onDismissRequest = events::onDismissPlanChoice,
         title = { Text(stringResource(R.string.plan_choice_title)) },
         text = {
-            // Todos os planos, com rolagem; cada um diz o destino e as cartas da mão que usa (§5.1).
+            // Todos os planos, com rolagem; cada um diz o destino, as cartas da mão que usa (§5.1) e os pontos.
             Column(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).testTag("plan-choice"),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                // Planos que só diferem pelo coringa usado aparecem uma vez (com o primeiro coringa).
-                options.distinctBy { planKey(it) }.sortedBy { planUsesWild(it) }.forEach { option ->
+                display.forEach { entry ->
+                    val option = entry.action
                     val plan = option.plan
                     val handCards = when (plan) {
                         is DiscardPlan.NewMeld -> plan.handCards
@@ -2724,16 +2727,18 @@ private fun PlanChoiceDialog(options: List<Action.TakeDiscardPile>, view: Player
                             )
                         }
                     }
+                    val pointsText = stringResource(R.string.plan_choice_points, entry.pointsBefore, entry.pointsAfter)
                     val used = listOfNotNull(top) + handCards
-                    val description = used.labels() + ": " + destination
+                    val description = used.labels() + ": " + destination + ", " + pointsText
                     GButton(
                         onClick = { events.onPlanChosen(option) },
                         kind = GButtonKind.Secondary,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = description },
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            PlannedMeld(planResult(plan, top, view), top)
+                            PlannedMeld(planResult(plan, top, view), top, handCards)
                             Text(destination, textAlign = TextAlign.Center)
+                            PlanPointsRow(entry.pointsBefore, entry.pointsAfter)
                         }
                     }
                 }
@@ -2742,6 +2747,20 @@ private fun PlanChoiceDialog(options: List<Action.TakeDiscardPile>, view: Player
         },
         confirmButton = {},
         dismissButton = { TextButton(events::onDismissPlanChoice) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/**
+ * Pontos do conjunto antes desta jogada (à esquerda, 0 num jogo novo) e depois dela, se o jogador a fizer (à
+ * direita, já com a canastra que fecharia) — pedido do usuário, 27/11/2026. Destaque dourado quando a jogada
+ * acrescenta pontos.
+ */
+@Composable
+private fun PlanPointsRow(before: Int, after: Int) {
+    Text(
+        stringResource(R.string.plan_choice_points, before, after),
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (after > before) FontWeight.Bold else FontWeight.Normal),
+        color = if (after > before) GColors.Gold else OnTable.copy(alpha = 0.85f),
     )
 }
 
@@ -2762,21 +2781,32 @@ private fun planResult(plan: DiscardPlan, top: Card?, view: PlayerView): List<Ca
 }
 
 /**
- * Jogo sobreposto como na mesa (cada carta por baixo da que está à direita, inclusive a destacada), com a carta do
- * descarte ([top]) elevada e com borda dourada.
+ * Jogo sobreposto como na mesa (cada carta por baixo da que está à direita, inclusive a destacada), com três
+ * realces (pedido do usuário, 27/11/2026) para o jogador identificar a origem de cada carta: a do **descarte**
+ * ([top], borda dourada e elevada), as da **mão** usadas no plano ([handCards], borda azul — [CardEmphasis.STRONG],
+ * o mesmo realce de "completa a jogada" da própria mão) e as **já baixadas** no conjunto antes desta jogada (um
+ * pouco escurecidas — [CardEmphasis.DIMMED]; só existem num acréscimo, nunca num jogo novo).
  */
 @Composable
-private fun PlannedMeld(cards: List<Card>, top: Card?) {
+private fun PlannedMeld(cards: List<Card>, top: Card?, handCards: List<Card>) {
     val step = 14.dp
     val size = CardSize.SMALL
+    val handPool = handCards.toMutableList()
     Box(Modifier.width(size.width + step * (cards.size - 1).coerceAtLeast(0)).height(size.height + 6.dp)) {
         cards.forEachIndexed { i, card ->
-            val highlight = card == top
-            val position = Modifier.offset(x = step * i, y = if (highlight) 0.dp else 6.dp)
+            val isDiscard = card == top
+            val isFromHand = !isDiscard && handPool.remove(card)
+            val position = Modifier.offset(x = step * i, y = if (isDiscard) 0.dp else 6.dp)
+            val emphasis = when {
+                isFromHand -> CardEmphasis.STRONG
+                !isDiscard -> CardEmphasis.DIMMED
+                else -> CardEmphasis.NONE
+            }
             PlayingCard(
                 card,
-                if (highlight) position.border(2.dp, GColors.Gold, RoundedCornerShape(Corner.xs)).testTag("plan-discard-card") else position,
+                if (isDiscard) position.border(2.dp, GColors.Gold, RoundedCornerShape(Corner.xs)).testTag("plan-discard-card") else position,
                 size = size,
+                emphasis = emphasis,
                 describe = false,
             )
         }
@@ -3427,12 +3457,6 @@ private fun planKey(action: Action.TakeDiscardPile): Any {
         is DiscardPlan.AddToMeld -> plan.meldId to plan.handCards
     }
     return Triple(destination, cards.count { it.isWild }, cards.filterNot { it.isWild }.map { it.toString() }.sorted())
-}
-
-/** Planos sem coringa vêm primeiro na lista (a ordem se mantém dentro de cada grupo). */
-private fun planUsesWild(action: Action.TakeDiscardPile): Boolean = when (val plan = action.plan) {
-    is DiscardPlan.NewMeld -> plan.handCards.any { it.isWild }
-    is DiscardPlan.AddToMeld -> plan.handCards.any { it.isWild }
 }
 
 /** Cartas por camada de profundidade do monte e dos mortos (a pilha afina a cada tantas cartas). */

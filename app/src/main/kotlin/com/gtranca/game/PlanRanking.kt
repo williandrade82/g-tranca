@@ -54,6 +54,49 @@ object PlanRanking {
         else -> null
     } ?: Int.MIN_VALUE
 
+    /**
+     * Grupo de apresentação no diálogo "Como usar o descarte?" (pedido do usuário, 27/11/2026), nesta ordem:
+     * primeiro quem **fecha canastra** com a jogada (limpa antes de suja), depois quem **não usa nem já tem**
+     * nenhum coringa, por fim o resto (conjunto já sujo, ou a jogada usa coringa da mão/descarte).
+     */
+    enum class DiscardPlanGroup { BECOMES_CLEAN_CANASTA, BECOMES_DIRTY_CANASTA, NO_WILD, HAS_WILD }
+
+    /**
+     * Um plano de pegar o lixo já calculado para o diálogo: [pointsBefore] é o valor atual do conjunto de destino
+     * (0 para um jogo novo, que ainda não existe); [pointsAfter] é o valor **só desta jogada** (topo + cartas da
+     * mão do plano, sem estender com o resto do lixo/mão como [rank] faz) — o "se o jogador fizer essa jogada".
+     */
+    data class DiscardPlanOption(val action: Action.TakeDiscardPile, val group: DiscardPlanGroup, val pointsBefore: Int, val pointsAfter: Int)
+
+    /**
+     * Planos de pegar o lixo agrupados e ordenados para o diálogo "Como usar o descarte?" (pedido do usuário,
+     * 27/11/2026): ver [DiscardPlanGroup]; dentro de cada grupo, maior ganho de pontos ([pointsAfter] menos
+     * [pointsBefore]) primeiro. Espera [options] já sem repetição (coringas equivalentes contam uma vez).
+     */
+    fun forDiscardDialog(options: List<Action.TakeDiscardPile>, view: PlayerView, rules: RuleSet = view.rules): List<DiscardPlanOption> {
+        val top = view.discardPile.lastOrNull() ?: return emptyList()
+        return options.map { option ->
+            val plan = option.plan
+            val existing = existingMeldOf(plan, view)
+            val result = resultingMeld(plan, top, view, rules)
+            val before = existing?.let { meldPoints(it, rules) } ?: 0
+            val after = result?.let { meldPoints(it, rules) } ?: before
+            val becameCanasta = result != null && result.isCanasta(rules) && existing?.isCanasta(rules) != true
+            val group = when {
+                becameCanasta && result.isCleanCanasta(rules) -> DiscardPlanGroup.BECOMES_CLEAN_CANASTA
+                becameCanasta -> DiscardPlanGroup.BECOMES_DIRTY_CANASTA
+                existing?.hasWild != true && result?.hasWild == false -> DiscardPlanGroup.NO_WILD
+                else -> DiscardPlanGroup.HAS_WILD
+            }
+            DiscardPlanOption(option, group, before, after)
+        }.sortedWith(compareBy<DiscardPlanOption> { it.group }.thenByDescending { it.pointsAfter - it.pointsBefore })
+    }
+
+    private fun existingMeldOf(plan: DiscardPlan, view: PlayerView): Meld? = when (plan) {
+        is DiscardPlan.NewMeld -> null
+        is DiscardPlan.AddToMeld -> view.tables[view.side.index].meld(plan.meldId)
+    }
+
     private data class Scored(val option: Action.TakeDiscardPile, val wild: Boolean, val potential: Int, val now: Int, val handCards: Int)
 
     private fun resultingMeld(plan: DiscardPlan, top: Card, view: PlayerView, rules: RuleSet): Meld? = when (plan) {

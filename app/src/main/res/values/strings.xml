@@ -253,6 +253,7 @@
     <string name="plan_dest_new">Novo jogo</string>
     <string name="plan_dest_add">Ao seu jogo %1$d</string>
     <string name="plan_dest_add_team">Ao jogo %1$d da sua dupla</string>
+    <string name="plan_choice_points">%1$d → %2$d pontos</string>
     <string name="meld_choice_title">Onde baixar?</string>
     <plurals name="meld_choice_points">
         <item quantity="one">+%1$d ponto na mesa</item>
