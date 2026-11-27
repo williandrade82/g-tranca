@@ -786,6 +786,15 @@ class TableAnimationsTest {
         showsTurnRedThreeBadge(shownHandSize = 11, emptyList()) shouldBe false
     }
 
+    /** telas-app.md 3.8 (27/11/2026): os jogos só encolhem a partir da soma de 8 jogos dos dois lados. */
+    @Test
+    fun `§3_8 shouldCompactMelds so a partir do limite`() {
+        shouldCompactMelds(0) shouldBe false
+        shouldCompactMelds(7) shouldBe false
+        shouldCompactMelds(8) shouldBe true
+        shouldCompactMelds(20) shouldBe true
+    }
+
     /**
      * §3.6 (19/11/2026, achado do usuário): enquanto o palpite da distribuição certeira não resolveu, a mão não
      * deve aparecer — mesma prioridade máxima de [OwnHandCover.DEALING]/[OwnHandCover.HIDDEN].

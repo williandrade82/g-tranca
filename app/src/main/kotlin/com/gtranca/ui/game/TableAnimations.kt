@@ -595,6 +595,14 @@ internal fun GameUiState.withoutCardsBeforeDeal(): GameUiState =
 internal fun showsTurnRedThreeBadge(shownHandSize: Int, turnReds: List<Card>): Boolean =
     turnReds.isNotEmpty() && shownHandSize > 0
 
+/** telas-app.md 3.8: a partir de quantos jogos baixados somados dos dois lados os conjuntos passam a usar
+ * [com.gtranca.ui.cards.CardSize.COMPACT] em vez de [com.gtranca.ui.cards.CardSize.SMALL] — pedido do usuário
+ * (27/11/2026) para a mesa crescer mais devagar quando acumula muitos jogos. */
+internal const val CompactMeldsThreshold = 8
+
+/** [totalMelds] = soma dos jogos baixados dos dois lados (`view.tables.sumOf { it.melds.size }`). */
+internal fun shouldCompactMelds(totalMelds: Int): Boolean = totalMelds >= CompactMeldsThreshold
+
 /**
  * telas-app.md 3.8.1 R12: quantas cartas de cada morto ainda não pousaram ([notYetLanded] = voos no ar ou na fila).
  * Antes da distribuição ([beforeDeal]) os voos ainda nem existem (palpite) — o morto inteiro conta como pendente, e a

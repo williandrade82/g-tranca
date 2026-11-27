@@ -39,6 +39,7 @@ import com.gtranca.ui.theme.TabularNums
 import com.gtranca.ui.theme.goldFrame
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
@@ -557,6 +558,9 @@ private fun TableScreenContent(
                     val feltMin = (available - with(LocalDensity.current) { seatsHeight.toDp() } - 4.dp).coerceAtLeast(0.dp)
                     // §17.11 b4 Placar: só com o b4 entre os boosters deste jogador.
                     val scoreboard = com.gtranca.engine.BoosterCatalog.SCOREBOARD in state.boosters
+                    // telas-app.md 3.8 (pedido do usuário, 27/11/2026): com muitos jogos baixados a mesa cresce e
+                    // passa a rolar bastante — os jogos encolhem na vertical a partir de um certo total.
+                    val compactMelds = shouldCompactMelds(view.tables.sumOf { it.melds.size })
                     Column(
                         Modifier.fillMaxWidth().heightIn(min = feltMin).padding(horizontal = 4.dp, vertical = 2.dp).feltTable()
                             .padding(horizontal = 5.dp, vertical = 6.dp).testTag("table-felt"),
@@ -576,6 +580,7 @@ private fun TableScreenContent(
                             dealGuess = view.dealGuess,
                             mode = view.mode,
                             ownSide = view.side.index,
+                            compact = compactMelds,
                         )
                         CenterArea(state, events, onShowDiscardPile = { showDiscardPile = true })
                         SideArea(
@@ -600,9 +605,21 @@ private fun TableScreenContent(
                             dealGuess = view.dealGuess,
                             mode = view.mode,
                             ownSide = view.side.index,
+                            compact = compactMelds,
                         )
                         Spacer(Modifier.height(4.dp))
                     }
+                    }
+                    // telas-app.md 3.8 (pedido do usuário, 27/11/2026): as pílulas reais saíram da área visível (a
+                    // mesa rolou ao menos a própria altura delas) — mostra uma barra fixa e compacta no topo, presa
+                    // à tela, no lugar delas. `BoxWithConstraintsScope` não tem a sobrecarga de `AnimatedVisibility`
+                    // (só Column/RowScope têm); por isso o fade é feito à mão, com `alpha`.
+                    val pinnedAlpha by animateFloatAsState(if (seatsHeight > 0 && tableScroll.value >= seatsHeight) 1f else 0f, label = "seats-pinned")
+                    if (pinnedAlpha > 0f) {
+                        MinimizedSeatsBar(
+                            state,
+                            Modifier.align(Alignment.TopCenter).fillMaxWidth().graphicsLayer { alpha = pinnedAlpha },
+                        ) { detailSeat = it }
                     }
                     }
                     HandArea(state, events) { detailSeat = snapshot.viewerSeat.index }
@@ -1064,6 +1081,71 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
     }
 }
 
+/**
+ * Barra fixa e compacta (telas-app.md 3.8, pedido do usuário, 27/11/2026) com os mesmos outros assentos das
+ * pílulas reais, resumidos: aparece sobre a mesa quando ela rola e as pílulas de verdade saem da área visível.
+ */
+@Composable
+private fun MinimizedSeatsBar(state: GameUiState, modifier: Modifier = Modifier, onSeatClick: (Int) -> Unit) {
+    val snapshot = state.snapshot
+    val others = snapshot.view.mode.seatsInPlayOrder(snapshot.viewerSeat).drop(1)
+    Row(
+        modifier
+            .background(GColors.Indigo.copy(alpha = 0.95f))
+            .border(1.dp, GColors.Gold.copy(alpha = 0.4f))
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .testTag("seats-pinned"),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        others.forEach { seat -> MinimizedSeatPill(state, seat, Modifier.weight(1f), onSeatClick) }
+    }
+}
+
+/** Uma pílula de [MinimizedSeatsBar]: avatar, nome e contador — sem a mão representada nem os símbolos da vez. */
+@Composable
+private fun MinimizedSeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatClick: (Int) -> Unit) {
+    val snapshot = state.snapshot
+    val view = snapshot.view
+    val role = SeatRole.of(view.mode, seat, snapshot.viewerSeat)
+    val thinking = snapshot.thinkingSeat == seat ||
+        (state.remoteTurns && snapshot.thinkingSeat == null && view.phase != Phase.FINISHED && view.currentSeat == seat)
+    val handSize = if (state.isDealGuessing) 0 else (view.handSizes[seat.index] - state.heldBack.getOrDefault(seat.index, 0)).coerceAtLeast(0)
+    val countText = countText(R.plurals.card_count, R.string.card_count_zero, handSize)
+    val persona = state.personas.getOrNull(seat.index)
+    val name = persona?.shortName ?: stringResource(role.pillNameRes())
+    val detailHint = stringResource(R.string.seat_detail_hint)
+    Row(
+        modifier
+            .clip(RoundedCornerShape(Corner.sm))
+            .clickable(onClickLabel = detailHint, role = Role.Button) { onSeatClick(seat.index) }
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .testTag("seat-pinned-${seat.index}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (persona != null) {
+            GMedallion(Modifier.size(22.dp), active = thinking) { PersonaAvatar(persona, 18.dp, animate = false, holdingCards = !thinking) }
+        }
+        Text(
+            name,
+            color = OnTable,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (thinking) {
+            CircularProgressIndicator(Modifier.size(10.dp), color = TableAccent, strokeWidth = 1.5.dp)
+        }
+        GCounterPill(
+            handSize.toString(),
+            Modifier.semantics { contentDescription = countText },
+            icon = { CardsGlyph(TableAccent, glyphSize = 10.dp) },
+        )
+    }
+}
+
 /** §3.6 deslocamento horizontal (px) do tremor da pílula no erro do palpite (telas-app.md 3.8.2): curto, amortecido. */
 @Composable
 private fun dealGuessShakeOffset(reaction: DealGuessPillReaction?): Float {
@@ -1135,6 +1217,8 @@ private fun SideArea(
      * se repetem entre os lados (cada um numera os seus a partir de 0), então sem isso o lado do adversário
      * também acenderia por coincidência de número. */
     ownSide: Int,
+    /** telas-app.md 3.8 (27/11/2026): mesa com muitos jogos — encolhe os conjuntos na vertical (`shouldCompactMelds`). */
+    compact: Boolean = false,
 ) {
     // Destaque pulsante dos jogos que recebem a seleção (e do conjunto vazio).
     val glow = if (addable.isEmpty() && onNewMeld == null) 0f else {
@@ -1227,6 +1311,7 @@ private fun SideArea(
                         ),
                         scoreTag = "meld-score-${meld.id.value}",
                         discardDot = meld.id in discardAddable,
+                        compact = compact,
                     )
                 }
                 // 0.35f (não 0f) com o arrasto ativo: é o piso do próprio pulso — zerar apagaria o único
@@ -1284,6 +1369,8 @@ private fun MeldView(
     scoreTag: String = "",
     /** §17.6 b1 Green-LED: este conjunto aceitaria o topo do lixo agora. */
     discardDot: Boolean = false,
+    /** telas-app.md 3.8 (27/11/2026): mostra as cartas em [CardSize.COMPACT] em vez de [CardSize.SMALL]. */
+    compact: Boolean = false,
 ) {
     // §7 canastra fechada agora: pulso curto (limpa em dourado, suja em bronze). [animationMillis] já vem
     // escalado; se o destaque for removido no meio, o pulso volta a 0 (nunca fica preso maior/colorido).
@@ -1332,7 +1419,7 @@ private fun MeldView(
                 scaleY = grow
             }
             .semantics { canastaPulse = pulse.value }
-            .heightIn(min = 48.dp)
+            .heightIn(min = if (compact) 42.dp else 48.dp)
             // 17/11/2026: `hovering` tinge o fundo (destaque que o brilho pulsante, só na borda, nunca produz),
             // mais forte que o pulso do flash de canastra, que fica suprimido enquanto o arrasto estiver em cima.
             .background(if (hovering) GColors.Gold.copy(alpha = 0.22f) else flashColor.copy(alpha = 0.45f * pulse.value), RoundedCornerShape(Corner.xs))
@@ -1344,7 +1431,12 @@ private fun MeldView(
             }
             .padding(3.dp),
     ) {
-        OverlappedCards(meld.cards, step = 14.dp, anchorFor = { AnimAnchor.MeldCard(side, tableMeld.id.value, it) })
+        OverlappedCards(
+            meld.cards,
+            step = 14.dp,
+            size = if (compact) CardSize.COMPACT else CardSize.SMALL,
+            anchorFor = { AnimAnchor.MeldCard(side, tableMeld.id.value, it) },
+        )
         if (label != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 CanastaSeal(meld.isClean, borderColor, pulse.value, Modifier.size(12.dp))

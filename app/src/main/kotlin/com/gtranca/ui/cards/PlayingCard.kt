@@ -66,6 +66,14 @@ enum class CardSize(val width: Dp, val height: Dp, val cornerFont: Dp, val cente
     /** Conjuntos na mesa e lixo. */
     SMALL(34.dp, 50.dp, 12.dp, 17.dp, true),
 
+    /**
+     * Jogos baixados quando a mesa cresce muito (telas-app.md 3.8, pedido do usuário, 27/11/2026): mesma largura
+     * de [SMALL] — não muda a disposição horizontal dos conjuntos — mas sem o naipe grande decorativo do canto
+     * inferior; só o índice do canto superior (valor + naipe, no mesmo tamanho de sempre) continua visível, então
+     * a carta fica mais baixa em vez de encolhida (nada nela é redesenhado menor).
+     */
+    COMPACT(34.dp, 38.dp, 12.dp, 0.dp, false),
+
     /** Mão do jogador (largura mínima de 48dp para o toque). */
     MEDIUM(48.dp, 70.dp, 14.dp, 26.dp, true),
 
@@ -239,7 +247,7 @@ fun PlayingCard(
                     .padding(end = if (size == CardSize.SMALL) 2.dp else 0.dp, bottom = if (size == CardSize.SMALL) 1.dp else 0.dp),
             )
         }
-        if (size != CardSize.SMALL && size != CardSize.MINI) {
+        if (size != CardSize.SMALL && size != CardSize.MINI && size != CardSize.COMPACT) {
             CornerIndex(card, cornerStyle, Modifier.align(Alignment.BottomEnd).padding(end = 3.dp, bottom = 2.dp).rotate(180f))
         }
         if (emphasis == CardEmphasis.DIMMED) Box(Modifier.matchParentSize().background(GColors.CardDim))
