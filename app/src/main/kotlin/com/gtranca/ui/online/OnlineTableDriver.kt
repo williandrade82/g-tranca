@@ -117,8 +117,16 @@ class OnlineTableDriver private constructor(
     /** A conexão caiu e o cliente tenta voltar (a mesa segue no servidor). */
     val reconnecting: StateFlow<Boolean> = _reconnecting.asStateFlow()
 
+    /**
+     * Última [OnlineSeatView.history] não nula recebida (achado do usuário, 27/11/2026): o protocolo só reenvia o
+     * histórico no Welcome, no fim de partida e no fim de jogo (`null` = "igual ao de antes", ver [toSnapshot]);
+     * sem isto, uma vista do meio da partida perdia as partidas já pontuadas nas Informações do jogo.
+     */
     @Volatile
-    private var shown: GameSnapshot = first.toSnapshot(config, welcome)
+    private var lastHistory: List<com.gtranca.engine.model.RoundRecord> = first.history.orEmpty()
+
+    @Volatile
+    private var shown: GameSnapshot = first.toSnapshot(config, welcome, lastHistory)
 
     private val _state = MutableStateFlow(shown)
     override val state: StateFlow<GameSnapshot> = _state.asStateFlow()
@@ -196,7 +204,8 @@ class OnlineTableDriver private constructor(
                     is Welcome -> { _seats.value = m.seats; _choosingBoosters.value = choosingSeatsOf(m.seats); answered.value = 0 }
                     is SeatUpdate -> {
                         clockFrom(m.view)
-                        offer(m.view.toSnapshot(config, welcome))
+                        lastHistory = com.gtranca.game.resolveNetworkHistory(lastHistory, m.view.history)
+                        offer(m.view.toSnapshot(config, welcome, lastHistory))
                     }
                     is SeatsChanged -> { _seats.value = m.seats; _choosingBoosters.value = choosingSeatsOf(m.seats) }
                     // §17.3/§18.3 reconexão de um assento já confirmado: o servidor reenvia os boosters (nunca um prompt de novo).
@@ -356,14 +365,22 @@ class OnlineTableDriver private constructor(
     }
 }
 
-/** §18.3 a vista do servidor no formato da tela (a mesma do jogo local); o pedido da vez é a versão da vista. */
-fun OnlineSeatView.toSnapshot(config: GameConfig, welcome: Welcome): GameSnapshot = GameSnapshot(
+/**
+ * §18.3 a vista do servidor no formato da tela (a mesma do jogo local); o pedido da vez é a versão da vista.
+ *
+ * [history] é a já resolvida pelo chamador (achado do usuário, 27/11/2026): no protocolo, `this.history` vem
+ * `null` em toda vista que não seja o Welcome, o fim de partida ou o fim de jogo ("igual à última enviada"); usar
+ * `this.history.orEmpty()` direto aqui perdia o histórico já visto a cada vista do meio da partida, mostrando
+ * "Nenhuma partida terminou ainda" nas Informações do jogo mesmo depois de partidas pontuadas. O padrão continua
+ * resolvendo sozinho (`this.history.orEmpty()`) só para quem chama fora de [OnlineTableDriver] (ex.: testes).
+ */
+fun OnlineSeatView.toSnapshot(config: GameConfig, welcome: Welcome, history: List<com.gtranca.engine.model.RoundRecord> = this.history.orEmpty()): GameSnapshot = GameSnapshot(
     config = config,
     viewerSeat = seat,
     view = toPlayerView(welcome.ruleSet),
     roundNumber = roundNumber,
     totals = totals,
-    history = history.orEmpty(),
+    history = history,
     stage = when (stage) {
         TableStage.PLAYING -> Stage.PLAYING
         TableStage.ROUND_OVER -> Stage.ROUND_OVER

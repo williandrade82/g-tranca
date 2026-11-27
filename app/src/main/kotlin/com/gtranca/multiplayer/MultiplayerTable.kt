@@ -756,6 +756,9 @@ class MultiplayerTable(
 
     private fun watchGuest(role: MpRole.Guesting): List<Job> {
         val guest = role.session
+        // Achado do usuário (27/11/2026): `SeatView.history` só vem preenchida de novo em algumas vistas (ver
+        // SeatView.toSnapshot); sem guardar a última aqui, o histórico sumia das Informações do jogo no meio da partida.
+        var lastHistory: List<com.gtranca.engine.model.RoundRecord> = emptyList()
         return listOf(
             scope.launch { guest.rules.collect { r -> if (r != null) _rules.value = r } },
             // §16.12 a sessão do jogador comum: grava ao entrar (mesa, assento, token) e a cada mudança do assento ou do token.
@@ -815,7 +818,10 @@ class MultiplayerTable(
             scope.launch { guest.robots.collect { if (it.isNotEmpty()) robots.value = it } },
             scope.launch { guest.photos.collect(::mergePhotos) },
             scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-                guest.viewUpdates.collect { view -> guest.rules.value?.let { _feed.trySend(view.toSnapshot(it, 0)) } }
+                guest.viewUpdates.collect { view ->
+                    lastHistory = com.gtranca.game.resolveNetworkHistory(lastHistory, view.history)
+                    guest.rules.value?.let { _feed.trySend(view.toSnapshot(it, 0, lastHistory)) }
+                }
             },
             scope.launch { guest.notices.collect { onNotice(it) } },
             scope.launch {
