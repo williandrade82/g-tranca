@@ -192,6 +192,15 @@ private fun DealGuessGauge(fill: Float, modifier: Modifier = Modifier) {
  * [GameUiState.isHumanTurn] de fora: vira `false` assim que o toque é aceito localmente (humanLegal esvaziado
  * enquanto se espera o servidor) e volta a `true` se a vez continuar sendo deste mesmo palpite (recusa/queda) —
  * só então destrava [frozen], para o próximo toque valer de novo, como qualquer outro controle da mesa.
+ *
+ * **Guarda contra o achado de 26/11/2026:** [isHumanTurn] também volta a `true` quando o palpite resolve de
+ * verdade e o motor já libera a MESMA vez ao jogador para a jogada seguinte — por exemplo o `mortoDealerSeat` em
+ * individual, que joga a 1ª carta logo depois do próprio palpite (telas-app.md 3.8.2). Sem a condição `result ==
+ * null` abaixo, esse `isHumanTurn` voltando a `true` destravava [frozen] **enquanto o selo ✓/✗ ainda estava na
+ * tela** ([result] não nulo): o indicador voltava a animar ao vivo por um instante, com o selo do lado, e só então
+ * o modal fechava — o mesmo sintoma do bug que [GameUiState.dealGuessSent] resolve para a janela anterior ao
+ * envio. Com o selo em exibição, [frozen] não deve mudar: o modal já está no seu tempo de fechamento
+ * (`GameViewModel.DEAL_GUESS_MODAL_RESULT_MILLIS`), não esperando um novo toque.
  */
 @Composable
 fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, isHumanTurn: Boolean, onGuess: (Int) -> Boolean) {
@@ -199,10 +208,10 @@ fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, isHumanTurn: Boole
     // Verdadeiro só depois que este toque foi enviado (isHumanTurn caiu); volta a `false` ao destravar, para não
     // reagir de novo a um "ainda não tocou" inicial (isHumanTurn já nasce `true` antes do 1º toque).
     var awaitingServer by remember(prompt) { mutableStateOf(false) }
-    LaunchedEffect(isHumanTurn) {
+    LaunchedEffect(isHumanTurn, result) {
         if (!isHumanTurn) {
             awaitingServer = true
-        } else if (awaitingServer) {
+        } else if (awaitingServer && result == null) {
             awaitingServer = false
             frozen = null
         }

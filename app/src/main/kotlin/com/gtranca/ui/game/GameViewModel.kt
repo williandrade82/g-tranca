@@ -87,7 +87,7 @@ data class RedThreeReveal(val notice: RedThreeNotice, val hiddenHandCards: Set<C
 /** §3.6 qual palpite do minijogo "distribuição certeira" (§3.8.2 do telas-app.md) acabou de resolver. */
 enum class DealGuessStage { HAND, MORTO }
 
-/** §3.6 um palpite (partida + etapa) deste aparelho: o modal nunca reabre para um já enviado/resolvido (ver [GameUiState.dealGuessBlocked]). */
+/** §3.6 um palpite (partida + etapa) deste aparelho: o modal nunca reabre para um já resolvido (ver [GameUiState.dealGuessDone]) e continua mostrando o mesmo prompt enquanto está enviado, sem resposta (ver [GameUiState.dealGuessSent]). */
 data class DealGuessKey(val roundNumber: Int, val stage: DealGuessStage)
 
 /**
@@ -260,12 +260,19 @@ data class GameUiState(
     /** §3.6 reação pequena do palpite do parceiro (duplas), ancorada no canto da mesa; some sozinha. */
     val partnerGuessReaction: DealGuessSideReaction? = null,
     /**
-     * §3.6 (achado 25/11/2026) palpites deste aparelho já enviados (esperando o servidor) ou já resolvidos: o modal
-     * não reabre para eles mesmo que chegue (ou o `SnapshotPacer` republique) uma vista atrasada ainda na fase do
-     * palpite. O enviado volta a valer só depois de [GameViewModel.DEAL_GUESS_RESEND_MILLIS] sem resolver (envio
-     * perdido, rede de segurança do fdbcd17); o resolvido nunca.
+     * §3.6 (achado 25/11/2026, corrigido 26/11/2026) palpites deste aparelho enviados e ainda sem resposta do
+     * motor: enquanto a chave (partida + etapa) estiver aqui, [dealGuessPrompt] continua devolvendo o MESMO prompt
+     * de antes do envio (nunca `null`, nunca reinicia a barra) — mesmo que uma vista atrasada (ou o `SnapshotPacer`,
+     * numa mesa online) chegue nesse meio-tempo ainda pedindo o palpite, e mesmo que `isHumanTurn` já tenha caído
+     * esperando o servidor. Some depois de [GameViewModel.DEAL_GUESS_RESEND_MILLIS] sem resolver (envio perdido,
+     * rede de segurança do fdbcd17) para o próximo toque poder tentar de novo.
      */
-    val dealGuessBlocked: Set<DealGuessKey> = emptySet(),
+    val dealGuessSent: Set<DealGuessKey> = emptySet(),
+    /**
+     * §3.6 (achado 25/11/2026) palpites deste aparelho já resolvidos: [dealGuessPrompt] nunca mais reabre para eles,
+     * mesmo que chegue (ou o `SnapshotPacer` republique) uma vista atrasada ainda na fase do palpite.
+     */
+    val dealGuessDone: Set<DealGuessKey> = emptySet(),
 ) {
     val isHumanTurn: Boolean get() = snapshot.isHumanTurn && !ownSwapPending && !turnHeld
     // §3.6 (15/11/2026, ampliado 17/11/2026 com dealGuessModalResult): a antiga tela cheia da reação própria
@@ -292,44 +299,57 @@ data class GameUiState(
      * o modal continua na tela mostrando o selo ✓/✗ — reconstrói o mesmo [DealGuessPrompt] que valia antes de
      * resolver (mesmo `stage`/`range`/`target`), para o `remember(prompt)` do `DealGuessModal` (chave por
      * igualdade estrutural) não perder o número que o jogador tinha congelado no toque.
+     *
+     * §3.6 (achado 25/11/2026, corrigido 26/11/2026) enquanto a chave (partida + etapa) estiver em [dealGuessSent]
+     * (enviada, ainda sem resposta do motor), devolve esse MESMO [DealGuessPrompt] — nunca `null` — mesmo que
+     * [isHumanTurn] já tenha caído (mesa online esperando o servidor, KDoc de `DealGuessModal.isHumanTurn`) ou que
+     * uma vista atrasada chegue nesse meio-tempo ainda na mesma fase: antes, devolver `null` aqui desmontava
+     * `DealGuessModal` de vez ([TableScreen.kt]), perdendo o `frozen` guardado em `remember(prompt)` — a barra
+     * reiniciava e a tela parecia "fechar e reabrir" assim que a confirmação chegasse. Só [dealGuessDone] (o
+     * palpite já resolvido de verdade) bloqueia para sempre.
      */
     val dealGuessPrompt: DealGuessPrompt?
         get() {
-            dealGuessModalResult?.let { result ->
-                val range = if (result.stage == DealGuessStage.HAND) {
-                    com.gtranca.engine.model.dealGuessHandRange(snapshot.view.mode)
-                } else {
-                    com.gtranca.engine.model.dealGuessMortoRange()
-                }
-                return DealGuessPrompt(result.stage, range, result.target)
-            }
-            if (!isHumanTurn || ownGuessReaction != null || opening) return null
+            dealGuessModalResult?.let { result -> return DealGuessPrompt(result.stage, dealGuessRangeFor(result.stage), result.target) }
             val view = snapshot.view
             val stage = when (view.phase) {
                 Phase.DEAL_GUESS_HAND -> DealGuessStage.HAND
                 Phase.DEAL_GUESS_MORTO -> DealGuessStage.MORTO
                 else -> return null
             }
-            if (DealGuessKey(snapshot.roundNumber, stage) in dealGuessBlocked) return null
-            return when (view.phase) {
-                Phase.DEAL_GUESS_HAND -> DealGuessPrompt(
-                    DealGuessStage.HAND,
-                    com.gtranca.engine.model.dealGuessHandRange(view.mode),
-                    com.gtranca.engine.model.dealGuessHandTarget(view.mode, view.rules),
-                )
-                Phase.DEAL_GUESS_MORTO -> {
+            val key = DealGuessKey(snapshot.roundNumber, stage)
+            if (key in dealGuessDone) return null
+            if (key in dealGuessSent) {
+                // Guarda igual à do motor (`RoundEngine.guessDealRange`): só o morto depende da mão já resolvida;
+                // se este palpite foi enviado de verdade, a guarda já valia então — mantida por simetria/segurança.
+                if (stage == DealGuessStage.MORTO && view.dealGuess?.hand == null) return null
+                return DealGuessPrompt(stage, dealGuessRangeFor(stage), dealGuessTargetFor(stage))
+            }
+            if (!isHumanTurn || ownGuessReaction != null || opening) return null
+            return when (stage) {
+                DealGuessStage.HAND -> DealGuessPrompt(stage, dealGuessRangeFor(stage), dealGuessTargetFor(stage))
+                DealGuessStage.MORTO -> {
                     // Guarda igual à do motor (`RoundEngine.guessDealRange`: `guess.hand ?: fail(NOT_GUESS_PHASE)`):
                     // só mostra o modal do morto depois do palpite da mão resolvido de verdade.
                     view.dealGuess?.hand ?: return null
-                    DealGuessPrompt(
-                        DealGuessStage.MORTO,
-                        com.gtranca.engine.model.dealGuessMortoRange(),
-                        com.gtranca.engine.model.dealGuessMortoTarget(view.rules),
-                    )
+                    DealGuessPrompt(stage, dealGuessRangeFor(stage), dealGuessTargetFor(stage))
                 }
-                else -> null
             }
         }
+
+    /** Faixa fixa do papel/modo (§3.8.2: 35..55 na mão em duplas, 12..32 nos demais casos) — não muda na partida. */
+    private fun dealGuessRangeFor(stage: DealGuessStage): IntRange = if (stage == DealGuessStage.HAND) {
+        com.gtranca.engine.model.dealGuessHandRange(snapshot.view.mode)
+    } else {
+        com.gtranca.engine.model.dealGuessMortoRange()
+    }
+
+    /** Alvo público da regra (44/22 na mão, 22 no morto, §3.6) — não muda na partida. */
+    private fun dealGuessTargetFor(stage: DealGuessStage): Int = if (stage == DealGuessStage.HAND) {
+        com.gtranca.engine.model.dealGuessHandTarget(snapshot.view.mode, snapshot.view.rules)
+    } else {
+        com.gtranca.engine.model.dealGuessMortoTarget(snapshot.view.rules)
+    }
 
     /**
      * §3.6 o monte fica escondido (em qualquer lugar da mesa que o desenha) enquanto o palpite não termina. O
@@ -1141,7 +1161,8 @@ class GameViewModel(
             opponentFits = if (com.gtranca.engine.BoosterCatalog.RED_LED in boosters && !ownSwapPending && !held) com.gtranca.engine.RedLed.marks(snapshot.view) else emptyMap(),
             ownGuessReaction = state.ownGuessReaction,
             dealGuessModalResult = state.dealGuessModalResult,
-            dealGuessBlocked = state.dealGuessSent + state.dealGuessDone,
+            dealGuessSent = state.dealGuessSent,
+            dealGuessDone = state.dealGuessDone,
             dealGuessPills = state.dealGuessPills,
             partnerGuessReaction = state.partnerGuessReaction,
             dealPending = !state.dealDone,

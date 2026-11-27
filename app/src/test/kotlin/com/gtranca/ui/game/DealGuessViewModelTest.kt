@@ -11,7 +11,9 @@ import com.gtranca.engine.model.dealGuessHandTarget
 import com.gtranca.engine.model.dealGuessMortoRange
 import com.gtranca.engine.model.dealGuessMortoTarget
 import com.gtranca.game.GameConfig
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.longs.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.maps.shouldBeEmpty
@@ -838,10 +840,12 @@ class DealGuessViewModelTest {
         val driver = StaleViewDriver(asking)
         val vm = GameViewModel(asking.config, gameSeed = 1, computeDispatcher = dispatcher, externalDriver = driver, multiplayer = true, animationMillis = 0)
         advanceUntilIdle()
-        vm.uiState.value.dealGuessPrompt.shouldNotBeNull()
+        val beforeSend = vm.uiState.value.dealGuessPrompt.shouldNotBeNull()
         vm.onGuessDealNumber(target).shouldBeTrue()
         runCurrent()
-        vm.uiState.value.dealGuessPrompt.shouldBeNull() // enviado: esperando o servidor, a vista ainda pede o palpite
+        // §3.6 (achado 26/11/2026) enviado: esperando o servidor, a vista ainda pede o palpite — o modal continua
+        // mostrando o MESMO prompt (nunca `null`, nunca reinicia a barra), mesmo sem a confirmação ainda ter chegado.
+        vm.uiState.value.dealGuessPrompt shouldBe beforeSend
 
         driver.flow.value = resolved
         runCurrent()
@@ -863,21 +867,35 @@ class DealGuessViewModelTest {
         vm.uiState.value.dealGuessPrompt.shouldBeNull() // resolvido: nunca mais
     }
 
-    /** §3.6 rede de segurança (fdbcd17): envio perdido, o servidor continua pedindo; o modal volta só depois do tempo. */
+    /**
+     * §3.6 rede de segurança (fdbcd17, ajustada 26/11/2026): envio perdido, o servidor nunca resolve. O modal
+     * **nunca desaparece** por conta disso (correção de 26/11/2026: antes ficava escondido enquanto a chave
+     * estivesse em `dealGuessSent`) — continua mostrando o MESMO prompt, o tempo todo, porque a vista (`isHumanTurn`)
+     * nunca deixou de ser deste jogador nesta simulação. O que a rede de segurança garante, por baixo do capô, é só
+     * a chave saindo de [GameUiState.dealGuessSent] sozinha depois de [GameViewModel.DEAL_GUESS_RESEND_MILLIS] sem
+     * resolver — sem isso, um envio de verdade perdido (que também derruba `isHumanTurn`, ver KDoc de
+     * `DealGuessModal.isHumanTurn`) deixaria [GameUiState.dealGuessPrompt] bloqueado para sempre.
+     */
     @Test
     fun `§3_6 envio perdido reabre o modal so depois de DEAL_GUESS_RESEND_MILLIS`() = runTest(dispatcher) {
         val asking = humanDealerGame().uiState.value.snapshot
         val driver = StaleViewDriver(asking)
         val vm = GameViewModel(asking.config, gameSeed = 1, computeDispatcher = dispatcher, externalDriver = driver, multiplayer = true, animationMillis = 0)
         advanceUntilIdle()
+        val beforeSend = vm.uiState.value.dealGuessPrompt.shouldNotBeNull()
+        val key = DealGuessKey(asking.roundNumber, DealGuessStage.HAND)
         vm.onGuessDealNumber(dealGuessHandTarget(asking.view.mode, asking.view.rules)).shouldBeTrue()
         runCurrent()
-        vm.uiState.value.dealGuessPrompt.shouldBeNull()
+        vm.uiState.value.dealGuessPrompt shouldBe beforeSend // nunca some, nem reinicia, enquanto espera
+        vm.uiState.value.dealGuessSent shouldContain key
         advanceTimeBy(GameViewModel.DEAL_GUESS_RESEND_MILLIS - 100)
         runCurrent()
-        vm.uiState.value.dealGuessPrompt.shouldBeNull()
+        vm.uiState.value.dealGuessPrompt shouldBe beforeSend
+        vm.uiState.value.dealGuessSent shouldContain key
         advanceTimeBy(200)
         runCurrent()
-        vm.uiState.value.dealGuessPrompt.shouldNotBeNull()
+        // Rede de segurança: a chave sai de `dealGuessSent` sozinha; o prompt continua igual (a vista nunca mudou).
+        vm.uiState.value.dealGuessSent shouldNotContain key
+        vm.uiState.value.dealGuessPrompt shouldBe beforeSend
     }
 }
