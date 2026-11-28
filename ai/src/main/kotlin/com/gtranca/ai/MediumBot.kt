@@ -20,6 +20,22 @@ import kotlin.math.pow
 import kotlin.random.Random
 
 /**
+ * Qualidade de uma jogada, pela régua interna do [MediumBot] ([MediumBot.evaluate]): XP de desempenho (ver
+ * `docs/plano-xp.md`), independente de vencer ou perder a partida.
+ *
+ * @property quality 0..100, normalizada entre [worstScore] e [bestScore].
+ * @property chosenScore pontuação da ação escolhida.
+ * @property bestScore melhor pontuação entre as ações legais.
+ * @property worstScore pior pontuação entre as ações legais.
+ */
+data class MoveQuality(
+    val quality: Double,
+    val chosenScore: Double,
+    val bestScore: Double,
+    val worstScore: Double,
+)
+
+/**
  * Bot de dificuldade **Médio** (padrão, §14): heurísticas com pesos ([MediumWeights]).
  *
  * 1. **Pegar o lixo** (§5): compara o valor do lixo (cartas que vêm para a mão, §5.2, mais o conjunto
@@ -70,6 +86,46 @@ class MediumBot(
             Phase.FINISHED -> null
         }
         return chosen ?: legal.first()
+    }
+
+    /**
+     * Qualidade (0..100) de [chosen] entre as [legal] ações de [view], na mesma régua interna que o Médio usa para
+     * decidir ([takeScore]/[meldScore]/[discardCost], invertido para o descarte, e [MediumWeights.drawValue]/0.0
+     * para comprar/recusar): `(pontuação de [chosen] − pior) / (melhor − pior) × 100`, entre 0 e 100.
+     *
+     * `null` quando não há avaliação de habilidade possível: fases fora da V1 do XP de desempenho
+     * ([Phase.DEAL_GUESS_HAND]/[Phase.DEAL_GUESS_MORTO], pontaria sobre quantidade oculta; [Phase.FINISHED], sem
+     * decisão) ou decisão forçada (todas as [legal] empatadas — só havia uma escolha real).
+     *
+     * Não muda nenhuma decisão de bot: só lê a mesma régua que [chooseAction] já usa, para qualquer ação legal,
+     * não apenas a escolhida por este bot.
+     */
+    fun evaluate(view: PlayerView, legal: List<Action>, chosen: Action): MoveQuality? {
+        require(chosen in legal) { "chosen deve estar em legal" }
+        if (view.phase == Phase.DEAL_GUESS_HAND || view.phase == Phase.DEAL_GUESS_MORTO || view.phase == Phase.FINISHED) {
+            return null
+        }
+        if (legal.size <= 1) return null
+        val ctx = Context(view)
+        val scored = legal.map { it to actionScore(view, ctx, it) }
+        val best = scored.maxOf { it.second }
+        val worst = scored.minOf { it.second }
+        if (best == worst) return null
+        val chosenScore = scored.first { it.first == chosen }.second
+        val quality = ((chosenScore - worst) / (best - worst) * 100.0).coerceIn(0.0, 100.0)
+        return MoveQuality(quality = quality, chosenScore = chosenScore, bestScore = best, worstScore = worst)
+    }
+
+    /** Pontuação de [action], na escala de [MediumWeights], para [evaluate]. */
+    private fun actionScore(view: PlayerView, ctx: Context, action: Action): Double = when (action) {
+        Action.DrawFromStock -> weights.drawValue
+        Action.DeclineDraw -> 0.0
+        is Action.TakeDiscardPile -> takeScore(view, action.plan)
+        is Action.CreateMeld -> meldScore(ctx, action.cards, target = null)
+        is Action.AddToMeld -> meldScore(ctx, action.cards, target = ctx.ownMeld(action.meldId.value))
+        is Action.Discard -> -discardCost(ctx, action.card)
+        // §3.6 fora da V1: evaluate já devolve null antes de pontuar nas fases de palpite.
+        is Action.GuessDealRange -> 0.0
     }
 
     /**
