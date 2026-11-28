@@ -27,7 +27,10 @@ import com.gtranca.R
 /** Velocidade das animações do jogador e como invertê-la (grava nas preferências); fornecida pelo app todo. */
 data class SpeedSettings(val slow: Boolean = true, val toggle: () -> Unit = {})
 
-val LocalSpeedSettings = androidx.compose.runtime.staticCompositionLocalOf { SpeedSettings() }
+// `compositionLocalOf`, não `staticCompositionLocalOf`: mesmo motivo do `LocalSoundSettings` (achado do usuário,
+// 27/11/2026) — essa chave também muda em pleno jogo e também alimenta a mesa, com sua camada de voos sensível a
+// recomposições pesadas da tela inteira.
+val LocalSpeedSettings = androidx.compose.runtime.compositionLocalOf { SpeedSettings() }
 
 /**
  * Botão de velocidade das animações (a mesma chave do Perfil): tartaruga com a velocidade 30% mais lenta, setas duplas
