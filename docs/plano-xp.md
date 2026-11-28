@@ -37,7 +37,10 @@ Uma pontuação de desempenho (XP) por jogador, independente de vencer ou perder
 
 ### Fase 2 — `:data`: persistência de XP (`android-ui-dev`)
 1. Repositório de XP: nível acumulado (média móvel) + série da partida atual/última (capada, como `RECORDED_IDS`).
-2. Decidir e documentar aqui o peso exato da média móvel.
+2. Peso da média móvel: **média móvel exponencial, α = 0.2 por partida** (`novoNível = nívelAnterior + 0.2 ×
+   (médiaDaPartida − nívelAnterior)`), decidido e implementado em `XpRepository.kt` (`LEVEL_SMOOTHING`). Pondera as
+   últimas ~5 partidas (1/α) sem deixar uma partida isolada muito boa ou muito ruim sacudir o nível de uma vez, nem
+   travar no histórico antigo como a média simples faria.
 
 ### Fase 3 — `:app`: aplicar a avaliação e tela de evolução (`android-ui-dev`)
 1. `GameController` grava uma amostra a cada jogada do humano (offline, bots).

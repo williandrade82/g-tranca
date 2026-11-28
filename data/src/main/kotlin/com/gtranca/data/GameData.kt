@@ -44,12 +44,16 @@ class GameData private constructor(context: Context, isKnownDifficulty: (String)
     /** §17.10 loja: moedas da carteira por boosters do inventário, retomável se o app cair no meio. */
     val shop: ShopRepository = DefaultShopRepository(statsAndWallet, boosterInventory)
 
+    /** XP de desempenho (`docs/plano-xp.md`), separada das estatísticas de vitória/derrota (arquivo próprio). */
+    val xp: XpRepository = DataStoreXpRepository(preferencesStore(context.preferencesDataStoreFile(XP_FILE)))
+
     companion object {
         const val SAVED_GAME_FILE = "saved_game.json"
         const val MULTIPLAYER_SESSION_FILE = "multiplayer_session.json"
         private const val SETTINGS_FILE = "settings"
         private const val STATS_FILE = "stats"
         private const val INVENTORY_FILE = "inventory"
+        private const val XP_FILE = "xp"
 
         /**
          * DataStore Preferences em [file]. Arquivo corrompido é trocado por um vazio (valores padrão) em vez de
