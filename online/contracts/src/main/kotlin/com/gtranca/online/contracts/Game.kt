@@ -5,6 +5,7 @@ import com.gtranca.engine.PlayerView
 import com.gtranca.engine.PublicEvent
 import com.gtranca.engine.RuleSet
 import com.gtranca.engine.model.Card
+import com.gtranca.engine.model.DealGuess
 import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.MortoStatus
 import com.gtranca.engine.model.Phase
@@ -135,9 +136,17 @@ data class MatchEndedNotice(val reason: GameEndReason)
 /**
  * game -> lobby: quem esta conectado e quem abandonou (§18.2, §18.4); enviado a cada mudanca. O lobby usa para a
  * sucessao do anfitriao (nunca um robo) e para contar os jogadores online.
+ *
+ * [replacements]: por guestId abandonado que teve um robo assumindo o assento (chave, §18.4), o perfil/nivel dele —
+ * o lobby usa para trocar o assento de HUMANO para ROBO na listagem de mesas (achado 19/11/2026: sem isso, a mesa
+ * seguia mostrando o nome de quem desistiu, mesmo com o robo jogando de verdade no lugar dele).
  */
 @Serializable
-data class PresenceNotice(val connected: List<String>, val abandoned: List<String> = emptyList())
+data class PresenceNotice(
+    val connected: List<String>,
+    val abandoned: List<String> = emptyList(),
+    val replacements: Map<String, SeatSpec.Robot> = emptyMap(),
+)
 
 /** game -> lobby: de quem e este token? (o corpo, nao a URL, leva o token). */
 @Serializable
@@ -170,7 +179,7 @@ data class Resign(val seq: Long) : ClientMessage
 
 /**
  * §17.3/§18.3: a escolha do seletor de boosters do inicio do jogo (ate 3, §17.2). O servidor sanitiza contra o
- * catalogo, o `skillBoostersAllowed` da mesa (§17.9) e as reacoes (b3, ainda nao retransmitidas online).
+ * catalogo e o `skillBoostersAllowed` da mesa (§17.9).
  *
  * [final] `false` = **rascunho**: so GRAVA o que esta marcado na tela agora, sem debitar nada (a tela ainda esta
  * escolhendo); o app manda um **assim que o seletor abre** (com a marcacao pre-preenchida, §17.2) e a cada toque
@@ -193,6 +202,16 @@ data class Resign(val seq: Long) : ClientMessage
 @Serializable
 @SerialName("selectBoosters")
 data class SelectBoosters(val boosters: List<String>, val final: Boolean = true) : ClientMessage
+
+/**
+ * §17.8: o assento envia uma reacao (codigo de `com.gtranca.engine.Reaction`, ex. `clap`) na partida [round]. O servidor
+ * so aceita com o b3 confirmado no assento, usos restantes e [round] = partida atual; aceita, gasta 1 uso e repassa
+ * [ReactionShown] a todos (inclusive a quem enviou) e [SeatReactions] a quem enviou. Recusada, nada acontece (sem
+ * resposta). [seq] como em [PlayAction]: repetida ou atrasada e descartada (nunca gasta dois usos).
+ */
+@Serializable
+@SerialName("react")
+data class SendReaction(val seq: Long, val round: Int, val reaction: String) : ClientMessage
 
 // ---------------------------------------------------------------------------------------------------------------
 // Servidor -> cliente
@@ -261,6 +280,9 @@ enum class TableStage { PLAYING, ROUND_OVER, GAME_OVER }
  * @property turn relogio da vez (§18.4); `null` no tempo indeterminado, entre partidas, na vez de robo ou com o jogo encerrado.
  *   Conte `leftMs` a partir do recebimento (relogios de aparelho e servidor nao sao comparaveis); chega junto de cada vista.
  * @property endReason com `stage` = GAME_OVER: `PONTUACAO` (alvo atingido) ou `ABANDONO` (1x1, o outro desistiu ou estourou o tempo).
+ * @property dealGuess §3.6 o mesmo estado publico do palpite que o motor expoe na [PlayerView] do assento.
+ * @property turnRedThrees por assento, os 3 vermelhos da vez mais recente dele (§3.5, §6.5); [turnRedThreeAfter] diz depois
+ *   de quantas acoes da vez cada um foi baixado. Mesma logica da mesa local.
  * @property legal jogadas legais do assento (vazio se nao e a vez dele): unica fonte para a interface.
  */
 @Serializable
@@ -294,13 +316,16 @@ data class OnlineSeatView(
     val legal: List<Action> = emptyList(),
     val turn: TurnClock? = null,
     val endReason: GameEndReason? = null,
+    val dealGuess: DealGuess? = null,
+    val turnRedThrees: List<List<Card>> = emptyList(),
+    val turnRedThreeAfter: List<List<Int>> = emptyList(),
 ) {
     /** A [PlayerView] do assento, com as regras recebidas no [Welcome]. */
     fun toPlayerView(rules: RuleSet): PlayerView = PlayerView(
         mode = mode, seat = seat, side = side, currentSeat = currentSeat, firstSeat = firstSeat, phase = phase,
         result = result, hand = hand, handSizes = handSizes, discardPile = discardPile, stockSize = stockSize,
         mortoStatus = mortoStatus, mortoSizes = mortoSizes, redThrees = redThrees, tables = tables,
-        redThreeLog = redThreeLog, turnsBegun = turnsBegun, unsettledMortoSeats = unsettledMortoSeats, rules = rules,
+        redThreeLog = redThreeLog, turnsBegun = turnsBegun, unsettledMortoSeats = unsettledMortoSeats, dealGuess = dealGuess, rules = rules,
     )
 }
 
@@ -374,7 +399,7 @@ data class GameError(val code: ErrorCode, val message: String) : ServerMessage
  * robo, nem a um assento ja confirmado). O catalogo (nomes, resumos, tipo) e a quantidade de cada booster no
  * inventario online ja sao conhecidos do aplicativo (catalogo compartilhado por `:core-engine`; quantidade por
  * `/economy/{guestId}`, §18.5) — aqui so o que so o servidor sabe: [skillAllowed] = a mesa permite boosters de skill
- * (§17.9); b3 (Reacoes) nunca e aceito online nesta fase, seja ou nao enviado (§17.4 fase 2). [deadlineMs] e quanto
+ * (§17.9). [deadlineMs] e quanto
  * falta do prazo de 30 s a partir de AGORA: conte a partir do recebimento, como em [TurnClock] (relogios de aparelho
  * e servidor nao sao comparaveis). Sem confirmar a tempo, o SERVIDOR decide (§17.3): segue com o que foi enviado por
  * ultimo, ou sem boosters se nada chegou.
@@ -401,7 +426,20 @@ data class BoosterPrompt(val skillAllowed: Boolean, val deadlineMs: Long) : Serv
  */
 @Serializable
 @SerialName("boostersConfirmed")
-data class BoostersConfirmed(val boosters: List<String>) : ServerMessage
+data class BoostersConfirmed(val boosters: List<String>, val reactionsUsed: Int = 0) : ServerMessage
+
+/** §17.8: a reacao [reaction] (codigo de `Reaction`) enviada pelo assento [seat], para toda a mesa. */
+@Serializable
+@SerialName("reactionShown")
+data class ReactionShown(val seat: Int, val reaction: String) : ServerMessage
+
+/**
+ * §17.8: so para o dono do assento — quantas reacoes ele ja usou na partida [roundNumber] (apos cada envio aceito e
+ * ao comecar cada partida, quando os usos recomecam).
+ */
+@Serializable
+@SerialName("seatReactions")
+data class SeatReactions(val roundNumber: Int, val reactionsUsed: Int) : ServerMessage
 
 /**
  * §17.3/§18.3: a confirmacao dos boosters falhou agora (rede ou economia fora do ar); NAO fecha a conexao e a selecao

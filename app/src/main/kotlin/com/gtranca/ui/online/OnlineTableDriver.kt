@@ -18,6 +18,8 @@ import com.gtranca.online.contracts.BoostersConfirmed
 import com.gtranca.online.contracts.BotLevel
 import com.gtranca.online.contracts.GameError
 import com.gtranca.online.contracts.OnlineSeatView
+import com.gtranca.online.contracts.ReactionShown
+import com.gtranca.online.contracts.SeatReactions
 import com.gtranca.online.contracts.Rejected
 import com.gtranca.online.contracts.Replaced
 import com.gtranca.online.contracts.SeatInfo
@@ -71,6 +73,7 @@ class OnlineTableDriver private constructor(
      * este aparelho só chega a existir depois de confirmar, então a mão nunca aparece antes da escolha.
      */
     initialBoosters: List<String> = emptyList(),
+    initialReactionsUsed: Int = 0,
 ) : TableDriver {
     val config: GameConfig = configOf(welcome.table, welcome.ruleSet)
 
@@ -83,8 +86,19 @@ class OnlineTableDriver private constructor(
     override val choosingBoosters: StateFlow<Set<Int>> = _choosingBoosters.asStateFlow()
 
     /** §17.3/§18.3 os boosters confirmados do assento deste aparelho; vale o jogo todo (`round` = 1, sempre confirmado). */
-    private val _seatBoosters = MutableStateFlow(com.gtranca.engine.SeatBoosters(initialBoosters, 0, round = 1))
+    private val _seatBoosters = MutableStateFlow(com.gtranca.engine.SeatBoosters(initialBoosters, initialReactionsUsed, round = 1))
     override val seatBoosters: StateFlow<com.gtranca.engine.SeatBoosters> = _seatBoosters.asStateFlow()
+
+    private val _reactions = MutableSharedFlow<com.gtranca.game.SeatReaction>(extraBufferCapacity = 16)
+
+    /** §17.8 reações de qualquer assento, repassadas pelo servidor (inclusive a deste aparelho). */
+    override val seatReactions: Flow<com.gtranca.game.SeatReaction> = _reactions
+
+    /** §17.8 o servidor valida (b3, usos, partida) e repassa a todos; a contagem volta por [SeatReactions]. */
+    override fun sendReaction(round: Int, reaction: com.gtranca.engine.Reaction) {
+        if (resigned) return
+        scope.launch { session.react(round, reaction.code) }
+    }
 
     private val _ended = MutableStateFlow<OnlineGameEnd?>(null)
     val ended: StateFlow<OnlineGameEnd?> = _ended.asStateFlow()
@@ -103,8 +117,16 @@ class OnlineTableDriver private constructor(
     /** A conexão caiu e o cliente tenta voltar (a mesa segue no servidor). */
     val reconnecting: StateFlow<Boolean> = _reconnecting.asStateFlow()
 
+    /**
+     * Última [OnlineSeatView.history] não nula recebida (achado do usuário, 27/11/2026): o protocolo só reenvia o
+     * histórico no Welcome, no fim de partida e no fim de jogo (`null` = "igual ao de antes", ver [toSnapshot]);
+     * sem isto, uma vista do meio da partida perdia as partidas já pontuadas nas Informações do jogo.
+     */
     @Volatile
-    private var shown: GameSnapshot = first.toSnapshot(config, welcome)
+    private var lastHistory: List<com.gtranca.engine.model.RoundRecord> = first.history.orEmpty()
+
+    @Volatile
+    private var shown: GameSnapshot = first.toSnapshot(config, welcome, lastHistory)
 
     private val _state = MutableStateFlow(shown)
     override val state: StateFlow<GameSnapshot> = _state.asStateFlow()
@@ -182,11 +204,14 @@ class OnlineTableDriver private constructor(
                     is Welcome -> { _seats.value = m.seats; _choosingBoosters.value = choosingSeatsOf(m.seats); answered.value = 0 }
                     is SeatUpdate -> {
                         clockFrom(m.view)
-                        offer(m.view.toSnapshot(config, welcome))
+                        lastHistory = com.gtranca.game.resolveNetworkHistory(lastHistory, m.view.history)
+                        offer(m.view.toSnapshot(config, welcome, lastHistory))
                     }
                     is SeatsChanged -> { _seats.value = m.seats; _choosingBoosters.value = choosingSeatsOf(m.seats) }
                     // §17.3/§18.3 reconexão de um assento já confirmado: o servidor reenvia os boosters (nunca um prompt de novo).
-                    is BoostersConfirmed -> _seatBoosters.value = com.gtranca.engine.SeatBoosters(m.boosters, 0, round = 1)
+                    is BoostersConfirmed -> _seatBoosters.value = com.gtranca.engine.SeatBoosters(m.boosters, m.reactionsUsed, round = 1)
+                    is SeatReactions -> _seatBoosters.value = _seatBoosters.value.copy(reactionsUsed = m.reactionsUsed)
+                    is ReactionShown -> com.gtranca.engine.Reaction.ofCode(m.reaction)?.let { _reactions.emit(com.gtranca.game.SeatReaction(m.seat, it)) }
                     is Rejected -> {
                         answered.value = 0
                         // ILLEGAL traz o erro do motor: o mesmo texto em pt-BR do jogo local; as demais só devolvem a vez.
@@ -297,6 +322,7 @@ class OnlineTableDriver private constructor(
             var welcome: Welcome? = null
             var seats: List<SeatInfo>? = null
             var confirmedBoosters: List<String>? = null
+            var reactionsUsed = 0
             for (event in channel) {
                 when (event) {
                     is MatchEvent.Message -> when (val m = event.message) {
@@ -305,10 +331,10 @@ class OnlineTableDriver private constructor(
                         is SeatsChanged -> seats = m.seats
                         is BoosterPrompt -> onBoosterPrompt(m)
                         is BoosterConfirmFailed -> onBoosterConfirmFailed(m.message)
-                        is BoostersConfirmed -> { confirmedBoosters = m.boosters; onBoosterConfirmed(m.boosters) }
+                        is BoostersConfirmed -> { confirmedBoosters = m.boosters; reactionsUsed = m.reactionsUsed; onBoosterConfirmed(m.boosters) }
                         is SeatUpdate -> welcome?.let { w ->
                             val fresh = seats?.let { s -> w.copy(seats = s) } ?: w
-                            return OnlineTableDriver(session, scope, fresh, m.view, channel, paceMillis, confirmedBoosters.orEmpty())
+                            return OnlineTableDriver(session, scope, fresh, m.view, channel, paceMillis, confirmedBoosters.orEmpty(), reactionsUsed)
                         }
                         is TableClosed -> { onFailure(OnlineGameEnd.Closed(m.message)); return null }
                         is Replaced -> { onFailure(OnlineGameEnd.Replaced(m.message)); return null }
@@ -339,14 +365,22 @@ class OnlineTableDriver private constructor(
     }
 }
 
-/** §18.3 a vista do servidor no formato da tela (a mesma do jogo local); o pedido da vez é a versão da vista. */
-fun OnlineSeatView.toSnapshot(config: GameConfig, welcome: Welcome): GameSnapshot = GameSnapshot(
+/**
+ * §18.3 a vista do servidor no formato da tela (a mesma do jogo local); o pedido da vez é a versão da vista.
+ *
+ * [history] é a já resolvida pelo chamador (achado do usuário, 27/11/2026): no protocolo, `this.history` vem
+ * `null` em toda vista que não seja o Welcome, o fim de partida ou o fim de jogo ("igual à última enviada"); usar
+ * `this.history.orEmpty()` direto aqui perdia o histórico já visto a cada vista do meio da partida, mostrando
+ * "Nenhuma partida terminou ainda" nas Informações do jogo mesmo depois de partidas pontuadas. O padrão continua
+ * resolvendo sozinho (`this.history.orEmpty()`) só para quem chama fora de [OnlineTableDriver] (ex.: testes).
+ */
+fun OnlineSeatView.toSnapshot(config: GameConfig, welcome: Welcome, history: List<com.gtranca.engine.model.RoundRecord> = this.history.orEmpty()): GameSnapshot = GameSnapshot(
     config = config,
     viewerSeat = seat,
     view = toPlayerView(welcome.ruleSet),
     roundNumber = roundNumber,
     totals = totals,
-    history = history.orEmpty(),
+    history = history,
     stage = when (stage) {
         TableStage.PLAYING -> Stage.PLAYING
         TableStage.ROUND_OVER -> Stage.ROUND_OVER
@@ -356,5 +390,8 @@ fun OnlineSeatView.toSnapshot(config: GameConfig, welcome: Welcome): GameSnapsho
     humanLegal = legal,
     thinkingSeat = thinkingSeat,
     turnEvents = List(mode.seatCount) { turnEvents.getOrNull(it).orEmpty() },
+    // §3.5, §6.5 3 vermelhos da vez (animacao das trocas), como na mesa local.
+    turnRedThrees = List(mode.seatCount) { turnRedThrees.getOrNull(it).orEmpty() },
+    turnRedThreeAfter = List(mode.seatCount) { turnRedThreeAfter.getOrNull(it).orEmpty() },
     humanRequestId = if (legal.isNotEmpty()) version else 0,
 )

@@ -11,7 +11,9 @@ import com.gtranca.engine.model.dealGuessHandTarget
 import com.gtranca.engine.model.dealGuessMortoRange
 import com.gtranca.engine.model.dealGuessMortoTarget
 import com.gtranca.game.GameConfig
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.longs.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.maps.shouldBeEmpty
@@ -106,6 +108,18 @@ class DealGuessViewModelTest {
             if (view.dealGuess?.mortoDealerSeat == Seat(0) && view.hand.any { it.isRedThree }) return vm
         }
         error("Nenhuma semente com o assento 0 sendo mortoDealerSeat com 3 vermelho na mao em 500 tentativas")
+    }
+
+    @Test
+    fun `telas-app 3_8_2 mao e morto vazios durante o palpite`() = runTest(dispatcher) {
+        val vm = humanDealerGame()
+        val state = vm.uiState.value
+        state.isDealGuessing shouldBe true
+        state.snapshot.view.hand.isNotEmpty() shouldBe true // o motor já tem a mão completa (§3.6)
+        state.hand shouldBe emptyList()
+        state.selected shouldBe emptyList()
+        mortoPendingOf(state.snapshot.view.mortoSizes, state.beforeDeal, emptyList()) shouldBe
+            state.snapshot.view.mortoSizes.withIndex().associate { (i, n) -> i to n }
     }
 
     @Test
@@ -792,5 +806,96 @@ class DealGuessViewModelTest {
         // tardia pode já passar de [GameViewModel.OWN_GUESS_REACTION_MILLIS] por conta própria, sem nenhum atraso
         // extra desta correção — o que prova "não espera nada" é o PRIMEIRO voo, sem atraso nenhum somado.
         dealFlights.minOf { it.delayMillis } shouldBeLessThan GameViewModel.OWN_GUESS_REACTION_MILLIS
+    }
+
+    /** Driver que só publica vistas fabricadas e aceita o envio (como o `OnlineTableDriver` antes da resposta). */
+    private class StaleViewDriver(initial: com.gtranca.game.GameSnapshot) : com.gtranca.game.TableDriver {
+        val flow = kotlinx.coroutines.flow.MutableStateFlow(initial)
+        val sent = mutableListOf<Action>()
+        override val state: kotlinx.coroutines.flow.StateFlow<com.gtranca.game.GameSnapshot> = flow
+        override fun awaitingHuman() = true
+        override fun submit(action: Action, requestId: Long): Boolean { sent += action; return true }
+        override fun explain(action: Action, requestId: Long) = null
+        override var dealDelayScale: Double = 1.0
+        override fun continueToNextRound() {}
+        override fun resign() {}
+        override suspend fun run() = kotlinx.coroutines.awaitCancellation()
+    }
+
+    /**
+     * §3.6 achado 25/11/2026 (mesa online): depois do toque, chega (ou o `SnapshotPacer` republica) uma vista antiga,
+     * ainda em DEAL_GUESS_HAND com o palpite em `humanLegal`, e depois a resolvida de novo. O modal não pode reabrir
+     * nem o selo se repetir; só volta se o servidor ainda pedir o palpite depois de DEAL_GUESS_RESEND_MILLIS.
+     */
+    @Test
+    fun `§3_6 vista atrasada depois do envio nao reabre o modal do palpite`() = runTest(dispatcher) {
+        val reference = humanDealerGame()
+        val asking = reference.uiState.value.snapshot
+        val target = dealGuessHandTarget(asking.view.mode, asking.view.rules)
+        reference.onGuessDealNumber(target).shouldBeTrue()
+        runCurrent()
+        val resolved = reference.uiState.value.snapshot
+        resolved.view.dealGuess?.hand.shouldNotBeNull()
+
+        val driver = StaleViewDriver(asking)
+        val vm = GameViewModel(asking.config, gameSeed = 1, computeDispatcher = dispatcher, externalDriver = driver, multiplayer = true, animationMillis = 0)
+        advanceUntilIdle()
+        val beforeSend = vm.uiState.value.dealGuessPrompt.shouldNotBeNull()
+        vm.onGuessDealNumber(target).shouldBeTrue()
+        runCurrent()
+        // §3.6 (achado 26/11/2026) enviado: esperando o servidor, a vista ainda pede o palpite — o modal continua
+        // mostrando o MESMO prompt (nunca `null`, nunca reinicia a barra), mesmo sem a confirmação ainda ter chegado.
+        vm.uiState.value.dealGuessPrompt shouldBe beforeSend
+
+        driver.flow.value = resolved
+        runCurrent()
+        vm.uiState.value.dealGuessModalResult.shouldNotBeNull()
+        advanceTimeBy(GameViewModel.DEAL_GUESS_MODAL_RESULT_MILLIS + GameViewModel.OWN_GUESS_REACTION_MILLIS + 10)
+        runCurrent()
+        vm.uiState.value.dealGuessPrompt.shouldBeNull()
+
+        driver.flow.value = asking // vista antiga republicada
+        runCurrent()
+        vm.uiState.value.dealGuessPrompt.shouldBeNull()
+        driver.flow.value = resolved
+        runCurrent()
+        vm.uiState.value.dealGuessModalResult.shouldBeNull() // o selo não se repete
+        vm.uiState.value.ownGuessReaction.shouldBeNull()
+        advanceTimeBy(GameViewModel.DEAL_GUESS_RESEND_MILLIS * 2)
+        driver.flow.value = asking
+        runCurrent()
+        vm.uiState.value.dealGuessPrompt.shouldBeNull() // resolvido: nunca mais
+    }
+
+    /**
+     * §3.6 rede de segurança (fdbcd17, ajustada 26/11/2026): envio perdido, o servidor nunca resolve. O modal
+     * **nunca desaparece** por conta disso (correção de 26/11/2026: antes ficava escondido enquanto a chave
+     * estivesse em `dealGuessSent`) — continua mostrando o MESMO prompt, o tempo todo, porque a vista (`isHumanTurn`)
+     * nunca deixou de ser deste jogador nesta simulação. O que a rede de segurança garante, por baixo do capô, é só
+     * a chave saindo de [GameUiState.dealGuessSent] sozinha depois de [GameViewModel.DEAL_GUESS_RESEND_MILLIS] sem
+     * resolver — sem isso, um envio de verdade perdido (que também derruba `isHumanTurn`, ver KDoc de
+     * `DealGuessModal.isHumanTurn`) deixaria [GameUiState.dealGuessPrompt] bloqueado para sempre.
+     */
+    @Test
+    fun `§3_6 envio perdido reabre o modal so depois de DEAL_GUESS_RESEND_MILLIS`() = runTest(dispatcher) {
+        val asking = humanDealerGame().uiState.value.snapshot
+        val driver = StaleViewDriver(asking)
+        val vm = GameViewModel(asking.config, gameSeed = 1, computeDispatcher = dispatcher, externalDriver = driver, multiplayer = true, animationMillis = 0)
+        advanceUntilIdle()
+        val beforeSend = vm.uiState.value.dealGuessPrompt.shouldNotBeNull()
+        val key = DealGuessKey(asking.roundNumber, DealGuessStage.HAND)
+        vm.onGuessDealNumber(dealGuessHandTarget(asking.view.mode, asking.view.rules)).shouldBeTrue()
+        runCurrent()
+        vm.uiState.value.dealGuessPrompt shouldBe beforeSend // nunca some, nem reinicia, enquanto espera
+        vm.uiState.value.dealGuessSent shouldContain key
+        advanceTimeBy(GameViewModel.DEAL_GUESS_RESEND_MILLIS - 100)
+        runCurrent()
+        vm.uiState.value.dealGuessPrompt shouldBe beforeSend
+        vm.uiState.value.dealGuessSent shouldContain key
+        advanceTimeBy(200)
+        runCurrent()
+        // Rede de segurança: a chave sai de `dealGuessSent` sozinha; o prompt continua igual (a vista nunca mudou).
+        vm.uiState.value.dealGuessSent shouldNotContain key
+        vm.uiState.value.dealGuessPrompt shouldBe beforeSend
     }
 }

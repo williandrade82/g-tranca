@@ -64,6 +64,8 @@
     <string name="card_hidden">Carta escondida</string>
     <!-- §3.8.1/§3.8.2 (15/11/2026): a mão virada de costas enquanto a distribuição inicial ainda está acontecendo. -->
     <string name="card_dealing">Carta sendo distribuída</string>
+    <!-- §3.6 (19/11/2026, achado do usuário): a mão virada de costas enquanto o palpite da distribuição certeira ainda não resolveu. -->
+    <string name="card_guessing">Carta ainda não distribuída</string>
     <string name="msg_show_cards_to_play">Mostre suas cartas para jogar</string>
     <string name="own_last_play">Ver a sua última jogada</string>
     <string name="own_last_play_title">Sua última jogada</string>
@@ -218,6 +220,8 @@
     <string name="team_melds">Jogos da sua dupla</string>
     <string name="other_team_melds">Jogos da dupla adversária</string>
     <string name="meld_description">Conjunto: %1$s</string>
+    <!-- §17.6 b1 Green-LED: ponto verde no conjunto que aceitaria o topo do lixo agora. -->
+    <string name="meld_discard_addable">aceita o topo do lixo agora</string>
     <string name="canasta_clean">Canastra limpa</string>
     <string name="canasta_plain">Canastra</string>
     <string name="canasta_dirty">Canastra suja</string>
@@ -249,6 +253,7 @@
     <string name="plan_dest_new">Novo jogo</string>
     <string name="plan_dest_add">Ao seu jogo %1$d</string>
     <string name="plan_dest_add_team">Ao jogo %1$d da sua dupla</string>
+    <string name="plan_choice_points">%1$d → %2$d pontos</string>
     <string name="meld_choice_title">Onde baixar?</string>
     <plurals name="meld_choice_points">
         <item quantity="one">+%1$d ponto na mesa</item>
@@ -455,6 +460,12 @@
     <string name="score_round_total">Total da partida</string>
     <string name="score_cumulative">Total acumulado</string>
     <string name="next_round">Próxima partida</string>
+
+    <!-- §17.11 b4 Placar: modal aberto ao tocar a barra do booster, com os pontos da mesa ao vivo. -->
+    <string name="booster_scoreboard_title">Placar</string>
+    <string name="booster_scoreboard_open">Abrir o placar</string>
+    <string name="booster_scoreboard_game">Placar do jogo</string>
+    <string name="booster_scoreboard_table_total">Total da mesa agora</string>
 
     <!-- Fim de jogo (§13) -->
     <string name="game_over_title">Fim de jogo</string>
@@ -941,6 +952,8 @@
     <string name="online_seat_add_robot">Colocar robô</string>
     <string name="online_seat_remove">Remover</string>
     <string name="online_start">Iniciar jogo</string>
+    <string name="online_fill_robots">Sortear robôs / Iniciar jogo</string>
+    <string name="online_hint_swap">Toque em outro lugar para trocar, ou de novo neste para retirar</string>
     <string name="online_close">Encerrar mesa</string>
     <string name="online_close_title">Encerrar a mesa?</string>
     <string name="online_close_text">Todos que estão na mesa saem. Com o jogo em andamento, isso conta como abandono seu.</string>

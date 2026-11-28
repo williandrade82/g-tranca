@@ -24,6 +24,7 @@ import com.gtranca.online.contracts.GuestPhoto
 import com.gtranca.online.contracts.INTERNAL_SECRET_HEADER
 import com.gtranca.online.contracts.MatchEndedNotice
 import com.gtranca.online.contracts.PassHostRequest
+import com.gtranca.online.contracts.SwapSeatsRequest
 import com.gtranca.online.contracts.PresenceNotice
 import com.gtranca.online.contracts.ResetPasswordRequest
 import com.gtranca.online.contracts.ResetPasswordResponse
@@ -528,6 +529,16 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 call.respondJson(service.move(guest, call.parameters["id"].orEmpty(), seat))
             }
         }
+        // 3.23: sortear robos nos lugares livres e trocar lugares, antes do jogo (so o anfitriao).
+        post("/api/lobby/tables/{id}/robots") {
+            call.guarded { guest -> call.respondJson(service.fillRobots(guest, call.parameters["id"].orEmpty())) }
+        }
+        post("/api/lobby/tables/{id}/swap") {
+            call.guarded { guest ->
+                val req = call.receiveLimited<SwapSeatsRequest>()
+                call.respondJson(service.swapSeats(guest, call.parameters["id"].orEmpty(), req.from, req.to))
+            }
+        }
         post("/api/lobby/tables/{id}/leave") {
             call.guarded { guest -> call.respondJson(service.leave(guest, call.parameters["id"].orEmpty())) }
         }
@@ -594,7 +605,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             if (!call.internalAllowed(deps.internalSecret)) return@post
             try {
                 val notice = call.receiveLimited<PresenceNotice>()
-                service.presence(call.parameters["id"].orEmpty(), notice.connected.toSet(), notice.abandoned.toSet())
+                service.presence(call.parameters["id"].orEmpty(), notice.connected.toSet(), notice.abandoned.toSet(), notice.replacements)
                 call.respondJson(Health())
             } catch (e: LobbyException) {
                 call.respondError(e)

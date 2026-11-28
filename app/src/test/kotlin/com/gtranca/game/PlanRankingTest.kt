@@ -40,4 +40,49 @@ class PlanRankingTest {
 
         PlanRanking.rank(listOf(addToTable, withWild, run), view) shouldBe listOf(run, addToTable, withWild)
     }
+
+    // Diálogo "Como usar o descarte?" (pedido do usuário, 27/11/2026, docs/telas-app.md §4).
+
+    @Test
+    fun `forDiscardDialog poe fechar canastra antes de sem coringa, e sem coringa antes de quem usa coringa`() {
+        val hand = listOf(c("5D"), c("5C"), c("6S"), c("7S"), c("8S"), c("9S"), c("TS"), c("JS"), c("2H"))
+        val view = view(hand, listOf(c("KD"), c("5S")), SideTable())
+        // 5♠(topo) + 5♦ + 5♣: grupo de 3, sem coringa, não fecha canastra (24 pontos).
+        val group = Action.TakeDiscardPile(DiscardPlan.NewMeld(listOf(c("5D"), c("5C"))))
+        // 5♠(topo)..J♠: sequência de 7, canastra limpa (258 pontos).
+        val canasta = Action.TakeDiscardPile(DiscardPlan.NewMeld(listOf(c("6S"), c("7S"), c("8S"), c("9S"), c("TS"), c("JS"))))
+        // 5♠(topo) + 5♦ + coringa: grupo de 3 com coringa (26 pontos, mais que o grupo sem coringa).
+        val wild = Action.TakeDiscardPile(DiscardPlan.NewMeld(listOf(c("5D"), c("2H"))))
+
+        val result = PlanRanking.forDiscardDialog(listOf(group, canasta, wild), view)
+
+        result.map { it.action } shouldBe listOf(canasta, group, wild)
+        result.first { it.action == canasta }.group shouldBe PlanRanking.DiscardPlanGroup.BECOMES_CLEAN_CANASTA
+        result.first { it.action == canasta }.let { it.pointsBefore shouldBe 0; it.pointsAfter shouldBe 258 }
+        result.first { it.action == group }.group shouldBe PlanRanking.DiscardPlanGroup.NO_WILD
+        result.first { it.action == group }.let { it.pointsBefore shouldBe 0; it.pointsAfter shouldBe 24 }
+        result.first { it.action == wild }.group shouldBe PlanRanking.DiscardPlanGroup.HAS_WILD
+        result.first { it.action == wild }.let { it.pointsBefore shouldBe 0; it.pointsAfter shouldBe 26 }
+    }
+
+    @Test
+    fun `forDiscardDialog ordena dentro do grupo pelo maior ganho de pontos`() {
+        var table = (SideTable().createMeld(listOf(c("7H"), c("7D"), c("7C"))) as RuleResult.Ok).value
+        table = (table.createMeld(listOf(c("4S"), c("5S"), c("6S"))) as RuleResult.Ok).value
+        val sevens = table.melds[0]
+        val spades = table.melds[1]
+        val hand = listOf(c("8S"), c("9S"))
+        val view = view(hand, listOf(c("KD"), c("7S")), table)
+        // só o topo (7♠) no grupo de setes: +1 carta, ganho de 8 pontos.
+        val smallGain = Action.TakeDiscardPile(DiscardPlan.AddToMeld(sevens.id))
+        // topo + 8♠/9♠ na sequência de espadas: +3 cartas, ganho de 24 pontos.
+        val bigGain = Action.TakeDiscardPile(DiscardPlan.AddToMeld(spades.id, listOf(c("8S"), c("9S"))))
+
+        val result = PlanRanking.forDiscardDialog(listOf(smallGain, bigGain), view)
+
+        result.map { it.action } shouldBe listOf(bigGain, smallGain)
+        result.all { it.group == PlanRanking.DiscardPlanGroup.NO_WILD } shouldBe true
+        result.first { it.action == smallGain }.let { it.pointsBefore shouldBe 24; it.pointsAfter shouldBe 32 }
+        result.first { it.action == bigGain }.let { it.pointsBefore shouldBe 24; it.pointsAfter shouldBe 48 }
+    }
 }

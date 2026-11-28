@@ -24,7 +24,13 @@ import com.gtranca.R
 /** Estado da chave de som do jogador e como invertê-la (grava nas preferências); fornecido pelo app todo. */
 data class SoundSettings(val on: Boolean = true, val toggle: () -> Unit = {})
 
-val LocalSoundSettings = androidx.compose.runtime.staticCompositionLocalOf { SoundSettings() }
+// `compositionLocalOf`, não `staticCompositionLocalOf` (achado do usuário, 27/11/2026): essa chave muda em pleno
+// jogo (o jogador pode mutar durante a distribuição). A variante "static" força TODA a tela a recompor a cada
+// mudança (em vez de só quem lê o valor) — na mesa, isso inclui a camada de voos de carta, que mede o próprio
+// progresso por um relógio (`withFrameNanos`) e por `graphicsLayer`/`derivedStateOf` calculados a cada quadro;
+// uma recomposição pesada da tela inteira no meio da distribuição podia fazer essas cartas pararem de aparecer
+// voando (o estado do jogo seguia avançando normalmente, por isso as mãos continuavam crescendo).
+val LocalSoundSettings = androidx.compose.runtime.compositionLocalOf { SoundSettings() }
 
 /**
  * Botão de alto-falante que liga e desliga os sons (a mesma chave do Perfil). Ao ligar, toca um sino de pré-escuta.

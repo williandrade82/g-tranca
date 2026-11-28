@@ -337,6 +337,25 @@ class MatchSessionTest {
     }
 
     @Test
+    fun `18_4 achado 19_11_2026 desistir em duplas avisa o lobby do robo que assumiu o assento`() = runBlocking {
+        val notices = CopyOnWriteArrayList<Triple<Set<String>, Set<String>, Map<String, com.gtranca.online.contracts.SeatSpec.Robot>>>()
+        val run = startSession(
+            TableMode.DUPLAS, duplasSeats(), target = 200, seed = 5,
+            onPresence = { connected, abandoned, replacements -> notices += Triple(connected, abandoned, replacements) },
+        )
+        val a = TestPlayer(run.session, "ga")
+        val b = TestPlayer(run.session, "gb")
+        a.attach()
+        b.attach()
+        a.resign()
+        run.session.inspect() // round-trip pelo ator: garante que o Resign ja foi processado antes de checar notices
+        val afterResign = notices.last { "ga" in it.second }
+        afterResign.third["ga"] shouldNotBe null
+        afterResign.third["ga"]!!.level shouldBe com.gtranca.online.contracts.BotLevel.FACIL // §14.5 nivel da mesa (duplasSeats/rulesOf)
+        run.stop()
+    }
+
+    @Test
     fun `18_4 nunca se joga sem humano, o ultimo humano que desiste encerra o jogo na hora e o lado dele perde`() = runBlocking {
         val run = startSession(TableMode.DUPLAS, duplasSeats(), target = 150, seed = 9)
         val a = TestPlayer(run.session, "ga")

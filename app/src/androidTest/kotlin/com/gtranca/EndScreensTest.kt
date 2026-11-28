@@ -254,6 +254,7 @@ class EndScreensTest {
         val state = GameUiState(
             snapshot = snapshot, hand = HandOrder.sort(playing.hand, HandSort.BY_SUIT), customHand = null,
             selected = emptyList(), highlighted = emptySet(), newCards = emptySet(), sort = HandSort.BY_SUIT,
+            manualOverride = false,
             redThrees = playing.redThrees, reveal = null, ownSwapPending = false, banner = banner, planChoice = null,
             confirmDecline = false, confirmResign = false, message = null, endScreen = null,
         )
@@ -277,6 +278,7 @@ class EndScreensTest {
         val withFlash = GameUiState(
             snapshot = snapshot, hand = HandOrder.sort(base.hand, HandSort.BY_SUIT), customHand = null,
             selected = emptyList(), highlighted = emptySet(), newCards = emptySet(), sort = HandSort.BY_SUIT,
+            manualOverride = false,
             redThrees = base.redThrees, reveal = null, ownSwapPending = false, banner = null, planChoice = null,
             confirmDecline = false, confirmResign = false, message = null, endScreen = null,
             canastaFlashes = listOf(flash), animationMillis = 400,

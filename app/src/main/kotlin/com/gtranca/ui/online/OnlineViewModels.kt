@@ -425,8 +425,13 @@ data class OnlineRoomUiState(
     val choosingHost: Boolean = false,
     /** Anfitrião tocou num jogador: confirma se o remove. */
     val askRemove: Int? = null,
+    /** Anfitrião escolheu este lugar para trocar com o próximo tocado (3.23). */
+    val selectedSeat: Int? = null,
     val ended: OnlineRoomEnd? = null,
 ) {
+    /** Há lugar livre: o botão de início só sorteia os robôs (3.23, 2 passos como a Seleção 3.3). */
+    val hasVacant: Boolean get() = table?.seats?.any { it.kind == SeatKind.VAGO } == true
+
     val started: Boolean get() = table?.state == TableState.EM_JOGO
 
     /** §18.2: o anfitrião inicia quando quiser; os lugares livres viram robôs. */
@@ -535,6 +540,32 @@ class OnlineRoomViewModel(
         act({ api, token -> api.move(token, tableId, seat) })
     }
 
+    /**
+     * Toque num lugar antes do jogo (3.23, como a Seleção 3.3). Quem não é anfitrião só vai para um VAGO. O anfitrião:
+     * sem escolha, VAGO = ele vai para lá, ocupado = escolhe; com escolha, outro lugar = troca, o mesmo = pergunta se
+     * remove (menos o próprio lugar, que só desmarca).
+     */
+    fun onSeatTap(seat: Int) {
+        val s = _uiState.value
+        val table = s.table ?: return
+        if (s.started || seat !in table.seats.indices) return
+        val vacant = table.seats[seat].kind == SeatKind.VAGO
+        if (!s.isHost) return if (vacant) onMove(seat) else Unit
+        val sel = s.selectedSeat
+        when {
+            sel == null && vacant -> onMove(seat)
+            sel == null -> _uiState.update { it.copy(selectedSeat = seat) }
+            sel == seat -> _uiState.update {
+                it.copy(selectedSeat = null, askRemove = if (table.seats[seat].guestId == s.myId) null else seat)
+            }
+            vacant && table.seats[sel].kind == SeatKind.VAGO -> _uiState.update { it.copy(selectedSeat = seat) }
+            else -> {
+                _uiState.update { it.copy(selectedSeat = null) }
+                act({ api, token -> api.swapSeats(token, tableId, sel, seat) })
+            }
+        }
+    }
+
     /** Anfitrião tocou num jogador da mesa: pergunta se o remove. */
     fun onAskRemove(seat: Int) = _uiState.update { if (it.isHost) it.copy(askRemove = seat) else it }
     fun onDismissRemove() = _uiState.update { it.copy(askRemove = null) }
@@ -545,8 +576,12 @@ class OnlineRoomViewModel(
         act({ api, token -> api.removeHuman(token, tableId, seat) })
     }
 
-    /** Anfitrião: inicia o jogo; os lugares livres viram robôs (§18.2). */
-    fun onStart() = act({ api, token -> api.start(token, tableId) })
+    /** Anfitrião, em 2 passos (3.23): com lugar livre só sorteia os robôs; com a mesa cheia inicia o jogo (§18.2). */
+    fun onStart() {
+        _uiState.update { it.copy(selectedSeat = null) }
+        if (_uiState.value.hasVacant) act({ api, token -> api.fillRobots(token, tableId) })
+        else act({ api, token -> api.start(token, tableId) })
+    }
 
     /** Sai da mesa (o lugar fica livre); se era o anfitrião, o cargo passa ao próximo pela ordem de entrada (§18.2). */
     fun onLeave() = act({ api, token -> api.leave(token, tableId) }, after = {

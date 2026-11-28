@@ -1,0 +1,161 @@
+# AMBIENTE DE DESENVOLVIMENTO (hot reload), sem build de imagem do projeto.
+# Alternativa ao docker-compose.yml (que continua igual, com as imagens de producao). Usa as MESMAS portas
+# e o MESMO diretorio de dados do Postgres: rode so UM dos dois por vez. Ver DESENVOLVIMENTO-LOCAL.md,
+# secao "Ambiente de desenvolvimento".
+#
+#   docker compose -f docker-compose.devenv.yml up -d        # sobe (le o mesmo .env)
+#   docker compose -f docker-compose.devenv.yml logs -f backend
+#   docker compose -f docker-compose.devenv.yml down
+#
+# So imagens oficiais (temurin, postgres, nginx). O repositorio inteiro entra por bind mount em /src;
+# build/, .gradle/ e .kotlin/ ficam em volumes nomeados (nao brigam com o build do Windows) e o cache do
+# Gradle no volume gradle-home. Os 4 servicos Kotlin rodam num container so ("backend", um daemon Gradle
+# so; o cache do Gradle nao pode ser dividido entre containers), cada um na sua porta.
+# O lobby-service recompila e reinicia sozinho ao salvar um arquivo (devenv/run-service.sh, por polling:
+# inotify nao atravessa o bind mount do Docker Desktop no Windows). Os demais compilam ao subir; para
+# refletir mudanca neles: docker compose -f docker-compose.devenv.yml restart backend
+# NAO faca build de imagens com este ambiente no ar.
+
+name: gtranca-devenv
+
+services:
+  postgres:
+    image: postgres:17.11
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gtranca}
+      POSTGRES_DB: ${POSTGRES_DB:-gtranca}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    ports:
+      - "5432:5432"
+    volumes:
+      - ${GTRANCA_STORAGE:-C:/Projetos/g-tranca-storage}/postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-gtranca}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    image: eclipse-temurin:17-jdk
+    init: true
+    working_dir: /src/online
+    command: ["bash", "/src/online/devenv/run-service.sh"]
+    ports:
+      # lobby e game so em localhost (TRUST_FORWARDED_FOR=true: a rede entra so pelo edge), como no
+      # docker-compose.yml.
+      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:8082:8082"
+      - "8083:8083"
+      - "8084:8084"
+    volumes:
+      - ..:/src
+      - gradle-home:/root/.gradle
+      - online-dotgradle:/src/online/.gradle
+      - online-kotlin:/src/online/.kotlin
+      - online-build:/src/online/build
+      - contracts-build:/src/online/contracts/build
+      - lobby-build:/src/online/lobby-service/build
+      - game-build:/src/online/game-service/build
+      - economy-build:/src/online/economy-service/build
+      - admin-build:/src/online/admin-api/build
+      - probe-build:/src/online/probe/build
+      - engine-build:/src/core-engine/build
+      - ai-build:/src/ai/build
+    environment:
+      # Quais sobem e quais tem hot reload (separados por espaco). PORT, TRUST_FORWARDED_FOR,
+      # RATE_LIMIT_PER_MINUTE e JAVA_OPTS sao por servico, em devenv/run-service.sh (service_env).
+      SERVICES: "lobby-service game-service economy-service admin-api"
+      RELOAD_SERVICES: "lobby-service"
+      POLL_SECONDS: "1"
+      GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx1536m"
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-gtranca}
+      DB_USER: ${POSTGRES_USER:-gtranca}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?defina INTERNAL_SECRET no .env}
+      ADMIN_INTERNAL_SECRET: ${ADMIN_INTERNAL_SECRET:-}
+      APP_SIGNING_KEY: ${APP_SIGNING_KEY:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      # lobby-service
+      GAME_SERVICE_URL: http://localhost:8082
+      ECONOMY_URL: http://localhost:8083
+      GUEST_CREATION_PER_MINUTE: "10"
+      TABLE_OPEN_TTL_MINUTES: "30"
+      LOGIN_ATTEMPT_LIMIT: "5"
+      LOGIN_LOCKOUT_MINUTES: "15"
+      # game-service / economy-service
+      LOBBY_URL: http://localhost:8081
+      BOT_DELAY_MS: "1200"
+      ROUND_PAUSE_MS: "6000"
+      MAX_MATCHES: "50"
+      WS_MESSAGES_PER_SECOND: "10"
+      WS_BURST: "20"
+      # admin-api
+      ADMIN_PASSWORD_COST: "12"
+      ADMIN_SESSION_IDLE_MINUTES: "30"
+      ADMIN_SESSION_MAX_HOURS: "8"
+      ADMIN_SEED_EMAIL: ${ADMIN_SEED_EMAIL:-}
+      ADMIN_SEED_PASSWORD: ${ADMIN_SEED_PASSWORD:-}
+      LOBBY_SERVICE_HEALTH_URL: http://localhost:8081/health
+      GAME_SERVICE_HEALTH_URL: http://localhost:8082/health
+      ECONOMY_SERVICE_HEALTH_URL: http://localhost:8083/health
+      LOBBY_SERVICE_URL: http://localhost:8081
+      ECONOMY_SERVICE_URL: http://localhost:8083
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 900s
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Mesmo papel do edge do docker-compose.yml: o app aponta para <IP do PC>:8080.
+  edge:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./devenv/edge.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      - backend
+
+  # Console de gerenciamento com hot reload (Vite dev server), imagem oficial do Node. Codigo por bind mount;
+  # node_modules em volume nomeado (nao usa o do Windows). npm ci so quando o package-lock mudar.
+  # Proxy /admin -> admin-api (backend:8084), como o nginx.conf de producao (ver vite.config.ts).
+  admin-web:
+    image: node:22-alpine
+    init: true
+    working_dir: /src/online/admin-web
+    command:
+      - sh
+      - -c
+      - >-
+        if ! cmp -s package-lock.json node_modules/.devenv-lock; then
+        npm ci && cp package-lock.json node_modules/.devenv-lock; fi &&
+        exec npx vite --host 0.0.0.0 --port 8085 --strictPort
+    ports:
+      - "8085:8085"
+    volumes:
+      - ..:/src
+      - admin-web-node-modules:/src/online/admin-web/node_modules
+    environment:
+      ADMIN_API_URL: http://backend:8084
+      VITE_USE_POLLING: "true"
+    depends_on:
+      - backend
+
+volumes:
+  admin-web-node-modules:
+  gradle-home:
+  online-dotgradle:
+  online-kotlin:
+  online-build:
+  contracts-build:
+  lobby-build:
+  game-build:
+  economy-build:
+  admin-build:
+  probe-build:
+  engine-build:
+  ai-build:

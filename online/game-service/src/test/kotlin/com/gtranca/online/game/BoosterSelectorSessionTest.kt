@@ -98,7 +98,7 @@ class BoosterSelectorSessionTest {
     }
 
     @Test
-    fun `17_3 17_4 b3 nunca e aceito online e ids fora do catalogo somem antes do debito`() = runBlocking {
+    fun `17_3 17_8 b3 e aceito online e ids fora do catalogo somem antes do debito`() = runBlocking {
         val eco = FakeBoosterEconomy()
         val run = startSession(TableMode.INDIVIDUAL, humans2(), economy = eco)
         val a = TestPlayer(run.session, "ga")
@@ -106,8 +106,8 @@ class BoosterSelectorSessionTest {
         a.drain()
         a.selectBoosters(listOf("b1", "b3", "lixo-fora-do-catalogo", "b2"))
         val msgs = a.drainUntil { it.any { m -> m is BoostersConfirmed } }
-        msgs.filterIsInstance<BoostersConfirmed>().single().boosters shouldBe listOf("b1", "b2")
-        eco.calls.single() shouldBe listOf("b1", "b2")
+        msgs.filterIsInstance<BoostersConfirmed>().single().boosters shouldBe listOf("b1", "b3", "b2")
+        eco.calls.single() shouldBe listOf("b1", "b3", "b2")
         run.stop()
     }
 

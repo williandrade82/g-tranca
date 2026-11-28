@@ -39,6 +39,7 @@ import com.gtranca.ui.theme.TabularNums
 import com.gtranca.ui.theme.goldFrame
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
@@ -323,14 +324,28 @@ private fun TableScreenContent(
 ) {
     // Voos que já chegaram: a carta aparece no destino só então (sai da origem, voa, aparece no destino).
     val arrived = remember { mutableStateMapOf<Long, Boolean>() }
+    // Voos que ainda não pousaram (em voo ou na fila), usado tanto para R6 (cartas saindo do morto) quanto para
+    // R12 (cartas chegando nele, na distribuição inicial — ver `mortoPending` abaixo).
+    val notYetLanded = rawState.flights.filter { arrived[it.id] != true } + rawState.queuedFlights
     // telas.md 3.8.1 R6: a pílula de quem pegou o morto só passa a contar as cartas dele quando elas pousam.
     val state = rawState.copy(
-        heldBack = (rawState.flights.filter { arrived[it.id] != true } + rawState.queuedFlights)
+        heldBack = notYetLanded
             .filter { it.holds > 0 && it.to is AnimAnchor.SeatHand }
             .groupBy { (it.to as AnimAnchor.SeatHand).seat }
             .mapValues { (_, list) -> list.sumOf { it.holds } },
+        // telas.md 3.8.1 R12 (achado do usuário, 19/11/2026): a pilha do morto só conta as cartas da distribuição
+        // que já pousaram nele.
+        // 25/11/2026: vazia também durante o "Prepare-se!" e os palpites do §3.6 (antes de existir voo).
+        mortoPending = mortoPendingOf(rawState.snapshot.view.mortoSizes, rawState.beforeDeal, notYetLanded),
+        // telas-app.md 3.8.1 R12 (25/11/2026): o monte começa vazio na distribuição e cresce conforme os voos pousam.
+        stockPending = notYetLanded
+            .filter { it.to == AnimAnchor.Stock && it.from is AnimAnchor.DealEntry }
+            .sumOf { it.holds },
     )
     var showMatchInfo by rememberSaveable { mutableStateOf(false) }
+    // §17.11 b4 Placar: modal próprio da barra do booster (ver `BoosterScoreboardDialog`), pedido do usuário
+    // (19/11/2026) — sem o booster, a área equivalente (pílula "Nós × Eles") continua abrindo `showMatchInfo`.
+    var showScoreboard by rememberSaveable { mutableStateOf(false) }
     // Som da vez: uma vez quando a vez passa a ser deste jogador (nunca na revisão da mesa final).
     val turnSound = LocalSound.current
     val turnGate = remember { com.gtranca.ui.sound.TurnSoundGate() }
@@ -343,6 +358,7 @@ private fun TableScreenContent(
         }
     }
     if (showMatchInfo) MatchInfoDialog(state.snapshot, state.personas, hostSeat) { showMatchInfo = false }
+    if (showScoreboard) BoosterScoreboardDialog(state.snapshot, state.personas, state.animationMillis) { showScoreboard = false }
     val snapshot = state.snapshot
     val view = snapshot.view
     val snackbar = remember { SnackbarHostState() }
@@ -520,7 +536,7 @@ private fun TableScreenContent(
                             if (com.gtranca.engine.BoosterCatalog.SCOREBOARD in state.boosters) {
                                 TableScoreBar(
                                     state,
-                                    Modifier.clickable(onClickLabel = stringResource(R.string.match_info_open), role = Role.Button) { showMatchInfo = true }
+                                    Modifier.clickable(onClickLabel = stringResource(R.string.booster_scoreboard_open), role = Role.Button) { showScoreboard = true }
                                         .testTag("score").tourTarget("score"),
                                 )
                             }
@@ -529,6 +545,9 @@ private fun TableScreenContent(
                     // Jogadores no alto e a mesa (monte, mortos, lixo e os jogos dos dois lados) rolam juntos: o feltro ocupa
                     // pelo menos o espaço livre e cresce com o conteúdo, nunca cortando cartas (telas baixas, fonte grande).
                     var seatsHeight by remember { mutableStateOf(0) }
+                    // Altura (px) da barra fixa, pra deslizar de cima pra baixo (pedido do usuário, 27/11/2026):
+                    // guardada fora do `if` que a mostra, senão o 1º quadro de cada entrada nasceria sem altura.
+                    var pinnedBarHeightPx by remember { mutableFloatStateOf(0f) }
                     androidx.compose.foundation.layout.BoxWithConstraints(
                         Modifier.weight(1f).fillMaxWidth()
                             .onGloballyPositioned { tableViewport = Rect(it.positionInRoot(), it.size.toSize()) },
@@ -542,6 +561,9 @@ private fun TableScreenContent(
                     val feltMin = (available - with(LocalDensity.current) { seatsHeight.toDp() } - 4.dp).coerceAtLeast(0.dp)
                     // §17.11 b4 Placar: só com o b4 entre os boosters deste jogador.
                     val scoreboard = com.gtranca.engine.BoosterCatalog.SCOREBOARD in state.boosters
+                    // telas-app.md 3.8 (pedido do usuário, 27/11/2026): com muitos jogos baixados a mesa cresce e
+                    // passa a rolar bastante — os jogos encolhem na vertical a partir de um certo total.
+                    val compactMelds = shouldCompactMelds(view.tables.sumOf { it.melds.size })
                     Column(
                         Modifier.fillMaxWidth().heightIn(min = feltMin).padding(horizontal = 4.dp, vertical = 2.dp).feltTable()
                             .padding(horizontal = 5.dp, vertical = 6.dp).testTag("table-felt"),
@@ -561,6 +583,7 @@ private fun TableScreenContent(
                             dealGuess = view.dealGuess,
                             mode = view.mode,
                             ownSide = view.side.index,
+                            compact = compactMelds,
                         )
                         CenterArea(state, events, onShowDiscardPile = { showDiscardPile = true })
                         SideArea(
@@ -578,15 +601,34 @@ private fun TableScreenContent(
                             sideTag = "own",
                             targetMeld = state.targetMeld,
                             addable = state.addableMelds,
+                            discardAddable = state.discardAddableMelds,
                             onNewMeld = if (state.canCreateNew) events::onNewMeld else null,
                             scoreboard = scoreboard,
                             mortoTaken = view.hasTakenMorto(view.side),
                             dealGuess = view.dealGuess,
                             mode = view.mode,
                             ownSide = view.side.index,
+                            compact = compactMelds,
                         )
                         Spacer(Modifier.height(4.dp))
                     }
+                    }
+                    // telas-app.md 3.8 (pedido do usuário, 27/11/2026): as pílulas reais saíram da área visível (a
+                    // mesa rolou ao menos a própria altura delas) — mostra uma barra fixa e compacta no topo, presa
+                    // à tela, no lugar delas, deslizando de cima pra baixo (e de volta, ao sumir). `BoxWithConstraintsScope`
+                    // não tem a sobrecarga de `AnimatedVisibility` (só Column/RowScope têm); por isso a animação é feita
+                    // à mão, com `alpha` + `translationY`.
+                    val pinnedProgress by animateFloatAsState(if (seatsHeight > 0 && tableScroll.value >= seatsHeight) 1f else 0f, label = "seats-pinned")
+                    if (pinnedProgress > 0f) {
+                        MinimizedSeatsBar(
+                            state,
+                            Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                                .onGloballyPositioned { pinnedBarHeightPx = it.size.height.toFloat() }
+                                .graphicsLayer {
+                                    alpha = pinnedProgress
+                                    translationY = (1f - pinnedProgress) * -pinnedBarHeightPx
+                                },
+                        ) { detailSeat = it }
                     }
                     }
                     HandArea(state, events) { detailSeat = snapshot.viewerSeat.index }
@@ -658,7 +700,7 @@ private fun TableScreenContent(
     // por cima de tudo o mais da mesa. As reações (própria e do parceiro) são compostas dentro da mesa, antes do
     // `FlightsLayer` (acima), para ficar atrás das cartas voando; nenhuma delas bloqueia o modal seguinte (15/11/2026).
     if (onReviewContinue == null) {
-        state.dealGuessPrompt?.let { prompt -> DealGuessModal(prompt, state.dealGuessModalResult?.correct, events::onGuessDealNumber) }
+        state.dealGuessPrompt?.let { prompt -> DealGuessModal(prompt, state.dealGuessModalResult?.correct, state.isHumanTurn, events::onGuessDealNumber) }
     }
     }
 
@@ -928,7 +970,9 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
     // §16.6 no multijogador a vez de um humano remoto também é destacada.
     val thinking = snapshot.thinkingSeat == seat ||
         (state.remoteTurns && snapshot.thinkingSeat == null && view.phase != Phase.FINISHED && view.currentSeat == seat)
-    val handSize = view.handSizes[seat.index] - state.heldBack.getOrDefault(seat.index, 0)
+    // telas-app.md 3.8.1 R12 (25/11/2026): a pílula começa em zero na distribuição (inclusive durante os palpites do
+    // §3.6, antes de qualquer voo existir) e cresce conforme cada carta pousa (heldBack).
+    val handSize = if (state.isDealGuessing) 0 else (view.handSizes[seat.index] - state.heldBack.getOrDefault(seat.index, 0)).coerceAtLeast(0)
     val handText = countText(R.plurals.opponent_hand, R.string.opponent_hand_zero, handSize)
     val countText = countText(R.plurals.card_count, R.string.card_count_zero, handSize)
     val thinkingText = stringResource(R.string.seat_thinking)
@@ -944,7 +988,7 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
         Modifier
             .heightIn(min = minHeight)
             .clip(shape)
-            .clickable(enabled = events.isNotEmpty() || snapshot.turnRedThrees.getOrNull(seat.index).orEmpty().isNotEmpty(), onClickLabel = detailHint, role = Role.Button) { onSeatClick(seat.index) }
+            .clickable(enabled = events.isNotEmpty() || showsTurnRedThreeBadge(handSize, snapshot.turnRedThrees.getOrNull(seat.index).orEmpty()), onClickLabel = detailHint, role = Role.Button) { onSeatClick(seat.index) }
             .background(GColors.Indigo.copy(alpha = if (thinking) 0.95f else 0.75f), shape)
             .border(
                 if (thinking || dealGuessReaction?.correct == true) 2.dp else 1.dp,
@@ -1022,8 +1066,10 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
             )
         }
         val turnReds = snapshot.turnRedThrees.getOrNull(seat.index).orEmpty()
-        // §3.5 a troca de 3 vermelho do início da vez já aparece antes da compra.
-        if (events.isNotEmpty() || turnReds.isNotEmpty()) {
+        // §3.5/3.8.1 R8 a troca de 3 vermelho do início da vez já aparece antes da compra — exceto na abertura da
+        // rodada (achado do usuário, 26/11/2026): ali espera o mesmo gate de R12 (a mão daquele assento já saiu de
+        // zero na tela), senão a troca automática do motor aparece antes mesmo da distribuição acontecer.
+        if (events.isNotEmpty() || showsTurnRedThreeBadge(handSize, turnReds)) {
             LastTurnSymbols(events, Modifier.testTag("seat-last-turn-${seat.index}"), turnReds, snapshot.turnRedThreeAfter.getOrNull(seat.index).orEmpty())
         }
     }
@@ -1041,6 +1087,77 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
     // §3.6 (15/11/2026) selos permanentes do palpite (até o fim da partida, junto da reação transitória acima, não
     // no lugar dela) — no canto para não truncar o nome/mão numa pílula estreita (duplas, 360dp).
     DealGuessBadges(snapshot.view.dealGuess, seat, Modifier.align(Alignment.TopEnd).padding(2.dp))
+    }
+}
+
+/**
+ * Barra fixa e compacta (telas-app.md 3.8, pedido do usuário, 27/11/2026) com os mesmos outros assentos das
+ * pílulas reais, resumidos: aparece sobre a mesa quando ela rola e as pílulas de verdade saem da área visível.
+ */
+@Composable
+private fun MinimizedSeatsBar(state: GameUiState, modifier: Modifier = Modifier, onSeatClick: (Int) -> Unit) {
+    val snapshot = state.snapshot
+    val others = snapshot.view.mode.seatsInPlayOrder(snapshot.viewerSeat).drop(1)
+    Row(
+        modifier
+            .background(GColors.Indigo.copy(alpha = 0.95f))
+            .border(1.dp, GColors.Gold.copy(alpha = 0.4f))
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .testTag("seats-pinned"),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        others.forEach { seat -> MinimizedSeatPill(state, seat, Modifier.weight(1f), onSeatClick) }
+    }
+}
+
+/** Uma pílula de [MinimizedSeatsBar]: avatar, nome e contador — sem a mão representada nem os símbolos da vez. */
+@Composable
+private fun MinimizedSeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatClick: (Int) -> Unit) {
+    val snapshot = state.snapshot
+    val view = snapshot.view
+    val role = SeatRole.of(view.mode, seat, snapshot.viewerSeat)
+    val thinking = snapshot.thinkingSeat == seat ||
+        (state.remoteTurns && snapshot.thinkingSeat == null && view.phase != Phase.FINISHED && view.currentSeat == seat)
+    val handSize = if (state.isDealGuessing) 0 else (view.handSizes[seat.index] - state.heldBack.getOrDefault(seat.index, 0)).coerceAtLeast(0)
+    val countText = countText(R.plurals.card_count, R.string.card_count_zero, handSize)
+    val persona = state.personas.getOrNull(seat.index)
+    val name = persona?.shortName ?: stringResource(role.pillNameRes())
+    val detailHint = stringResource(R.string.seat_detail_hint)
+    // Pedido do usuário (27/11/2026): fundo e borda próprios, mais escuros que a barra, pra separar visualmente
+    // onde uma pílula acaba e a próxima começa (antes só o espaço entre elas, confuso com nome/foto à esquerda
+    // e contador à direita).
+    val shape = RoundedCornerShape(Corner.sm)
+    Row(
+        modifier
+            .clip(shape)
+            .background(GColors.Midnight.copy(alpha = 0.6f), shape)
+            .border(1.dp, GColors.Gold.copy(alpha = 0.35f), shape)
+            .clickable(onClickLabel = detailHint, role = Role.Button) { onSeatClick(seat.index) }
+            .padding(horizontal = 6.dp, vertical = 3.dp)
+            .testTag("seat-pinned-${seat.index}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (persona != null) {
+            GMedallion(Modifier.size(22.dp), active = thinking) { PersonaAvatar(persona, 18.dp, animate = false, holdingCards = !thinking) }
+        }
+        Text(
+            name,
+            color = OnTable,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (thinking) {
+            CircularProgressIndicator(Modifier.size(10.dp), color = TableAccent, strokeWidth = 1.5.dp)
+        }
+        GCounterPill(
+            handSize.toString(),
+            Modifier.semantics { contentDescription = countText },
+            icon = { CardsGlyph(TableAccent, glyphSize = 10.dp) },
+        )
     }
 }
 
@@ -1102,6 +1219,9 @@ private fun SideArea(
     sideTag: String,
     targetMeld: MeldId? = null,
     addable: Set<MeldId> = emptySet(),
+    /** §17.6 b1 Green-LED: conjuntos que aceitariam o topo do lixo agora (ver `GameUiState.discardAddableMelds`) —
+     * só o lado do próprio jogador recebe este destaque (só ele pode pegar o lixo). */
+    discardAddable: Set<MeldId> = emptySet(),
     onNewMeld: (() -> Unit)? = null,
     scoreboard: Boolean = false,
     mortoTaken: Boolean = false,
@@ -1112,6 +1232,8 @@ private fun SideArea(
      * se repetem entre os lados (cada um numera os seus a partir de 0), então sem isso o lado do adversário
      * também acenderia por coincidência de número. */
     ownSide: Int,
+    /** telas-app.md 3.8 (27/11/2026): mesa com muitos jogos — encolhe os conjuntos na vertical (`shouldCompactMelds`). */
+    compact: Boolean = false,
 ) {
     // Destaque pulsante dos jogos que recebem a seleção (e do conjunto vazio).
     val glow = if (addable.isEmpty() && onNewMeld == null) 0f else {
@@ -1152,7 +1274,12 @@ private fun SideArea(
                         // Animação simples ao chegar à mesa (depois do "Baixar 3 vermelho").
                         val visible = remember(card) { MutableTransitionState(false).apply { targetState = true } }
                         AnimatedVisibility(visible, enter = fadeIn() + scaleIn(initialScale = 1.6f)) {
-                            PlayingCard(card, Modifier.padding(start = 2.dp).anchor(AnimAnchor.RedThreeCard(side, card)).alpha(if (card in LocalLanding.current) 0f else 1f), size = CardSize.SMALL)
+                            PlayingCard(
+                                card,
+                                Modifier.padding(start = 2.dp).anchor(AnimAnchor.RedThreeCard(side, card)).alpha(if (card in LocalLanding.current) 0f else 1f),
+                                // telas-app.md 3.8 (pedido do usuário, 27/11/2026): encolhe junto com os jogos baixados.
+                                size = if (compact) CardSize.COMPACT else CardSize.SMALL,
+                            )
                         }
                     }
                 }
@@ -1203,6 +1330,8 @@ private fun SideArea(
                             key = meld.id,
                         ),
                         scoreTag = "meld-score-${meld.id.value}",
+                        discardDot = meld.id in discardAddable,
+                        compact = compact,
                     )
                 }
                 // 0.35f (não 0f) com o arrasto ativo: é o piso do próprio pulso — zerar apagaria o único
@@ -1258,6 +1387,10 @@ private fun MeldView(
     hovering: Boolean = false,
     points: Int? = null,
     scoreTag: String = "",
+    /** §17.6 b1 Green-LED: este conjunto aceitaria o topo do lixo agora. */
+    discardDot: Boolean = false,
+    /** telas-app.md 3.8 (27/11/2026): mostra as cartas em [CardSize.COMPACT] em vez de [CardSize.SMALL]. */
+    compact: Boolean = false,
 ) {
     // §7 canastra fechada agora: pulso curto (limpa em dourado, suja em bronze). [animationMillis] já vem
     // escalado; se o destaque for removido no meio, o pulso volta a 0 (nunca fica preso maior/colorido).
@@ -1294,7 +1427,8 @@ private fun MeldView(
     }
     val descriptions = meld.cards.map { cardDescription(it) }
     val description = stringResource(R.string.meld_description, descriptions.joinToString(", ")) +
-        (label?.let { ". $it" } ?: "")
+        (label?.let { ". $it" } ?: "") +
+        (if (discardDot) ". " + stringResource(R.string.meld_discard_addable) else "")
     val flashColor = if (flash?.clean == true) GColors.Gold else GColors.CanastraDirtyFlash
     Box {
     Column(
@@ -1305,7 +1439,7 @@ private fun MeldView(
                 scaleY = grow
             }
             .semantics { canastaPulse = pulse.value }
-            .heightIn(min = 48.dp)
+            .heightIn(min = if (compact) 42.dp else 48.dp)
             // 17/11/2026: `hovering` tinge o fundo (destaque que o brilho pulsante, só na borda, nunca produz),
             // mais forte que o pulso do flash de canastra, que fica suprimido enquanto o arrasto estiver em cima.
             .background(if (hovering) GColors.Gold.copy(alpha = 0.22f) else flashColor.copy(alpha = 0.45f * pulse.value), RoundedCornerShape(Corner.xs))
@@ -1317,13 +1451,28 @@ private fun MeldView(
             }
             .padding(3.dp),
     ) {
-        OverlappedCards(meld.cards, step = 14.dp, anchorFor = { AnimAnchor.MeldCard(side, tableMeld.id.value, it) })
+        OverlappedCards(
+            meld.cards,
+            step = 14.dp,
+            size = if (compact) CardSize.COMPACT else CardSize.SMALL,
+            anchorFor = { AnimAnchor.MeldCard(side, tableMeld.id.value, it) },
+        )
         if (label != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 CanastaSeal(meld.isClean, borderColor, pulse.value, Modifier.size(12.dp))
                 Text(label, color = borderColor, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             }
         }
+    }
+    // §17.6 b1 Green-LED: ponto verde no canto livre (oposto ao valor do b4, se os dois estiverem ligados).
+    if (discardDot) {
+        Canvas(
+            Modifier
+                .align(if (points != null) Alignment.TopStart else Alignment.TopEnd)
+                .offset(x = if (points != null) (-4).dp else 4.dp, y = (-6).dp)
+                .size(12.dp)
+                .testTag("meld-discard-dot-${tableMeld.id.value}"),
+        ) { drawCircle(GColors.CardPlayableMark) }
     }
     // §17.11 b4 Placar: o valor do conjunto no canto superior direito.
     points?.let {
@@ -1440,7 +1589,8 @@ private fun CenterArea(state: GameUiState, events: TableEvents, onShowDiscardPil
         // Monte à esquerda; os dois mortos agrupados à direita, afastados do monte.
         Row(verticalAlignment = Alignment.CenterVertically) {
             // §3.6 o monte fica escondido durante o palpite da distribuição certeira (nenhuma carta à vista, §3.3).
-            val stockCount = countText(R.plurals.card_count, R.string.card_count_zero, view.stockSize)
+            val stockSize = (view.stockSize - state.stockPending).coerceAtLeast(0)
+            val stockCount = countText(R.plurals.card_count, R.string.card_count_zero, stockSize)
             val stockLabel = stringResource(R.string.stock) + (if (state.isDealGuessing) "" else ", $stockCount")
             Row(
                 Modifier
@@ -1457,10 +1607,10 @@ private fun CenterArea(state: GameUiState, events: TableEvents, onShowDiscardPil
                     Spacer(Modifier.width(CardSize.SMALL.width).anchor(AnimAnchor.Stock))
                     Text(stringResource(R.string.stock), color = OnTable, style = MaterialTheme.typography.labelMedium)
                 } else {
-                    if (view.stockSize > 0) DeckStack(view.stockSize, AnimAnchor.Stock) else Spacer(Modifier.width(CardSize.SMALL.width).anchor(AnimAnchor.Stock))
+                    if (stockSize > 0) DeckStack(stockSize, AnimAnchor.Stock) else Spacer(Modifier.width(CardSize.SMALL.width).anchor(AnimAnchor.Stock))
                     Column {
                         Text(stringResource(R.string.stock), color = OnTable, style = MaterialTheme.typography.labelMedium)
-                        GCounterPill(view.stockSize.toString(), icon = { CardsGlyph(TableAccent) })
+                        GCounterPill(stockSize.toString(), icon = { CardsGlyph(TableAccent) })
                     }
                 }
             }
@@ -1468,8 +1618,12 @@ private fun CenterArea(state: GameUiState, events: TableEvents, onShowDiscardPil
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("mortos").tourTarget("mortos")) {
                 view.mortoStatus.forEachIndexed { i, status ->
+                    // §3.8.1 R12 (achado do usuário, 19/11/2026): a pilha só conta as cartas da distribuição
+                    // inicial que já pousaram nela (ver `mortoPending`) — começa vazia e cresce carta a carta,
+                    // como a mão, em vez de aparecer cheia desde o 1º quadro, antes de qualquer voo pousar.
+                    val landedSize = (view.mortoSizes[i] - state.mortoPending.getOrDefault(i, 0)).coerceAtLeast(0)
                     val statusText = when (status) {
-                        MortoStatus.Available -> countText(R.plurals.card_count, R.string.card_count_zero, view.mortoSizes[i])
+                        MortoStatus.Available -> countText(R.plurals.card_count, R.string.card_count_zero, landedSize)
                         MortoStatus.BecameStock -> stringResource(R.string.morto_became_stock)
                         is MortoStatus.Taken -> mortoTakerName(state, status)?.let { stringResource(R.string.morto_taken_by, it) }
                             ?: stringResource(mortoTakenRes(view.mode, own = status.side == view.side))
@@ -1482,10 +1636,15 @@ private fun CenterArea(state: GameUiState, events: TableEvents, onShowDiscardPil
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         val available = status == MortoStatus.Available
-                        if (available) DeckStack(view.mortoSizes[i], AnimAnchor.Morto(i))
+                        if (available) {
+                            // Ainda sem nenhuma carta pousada: só a âncora (sem ela, o voo não sabe para onde ir),
+                            // sem desenhar a pilha — mesmo tratamento do monte vazio, logo acima.
+                            if (landedSize > 0) DeckStack(landedSize, AnimAnchor.Morto(i))
+                            else Spacer(Modifier.width(CardSize.SMALL.width).anchor(AnimAnchor.Morto(i)))
+                        }
                         Column(if (available) Modifier else Modifier.anchor(AnimAnchor.Morto(i))) {
                             Text(title, color = OnTable, style = MaterialTheme.typography.labelMedium)
-                            if (available) GCounterPill(view.mortoSizes[i].toString(), icon = { CardsGlyph(TableAccent) })
+                            if (available) GCounterPill(landedSize.toString(), icon = { CardsGlyph(TableAccent) })
                             else if (status is MortoStatus.Taken && mortoTakerName(state, status) != null) {
                                 // Quem pegou: ícone verde (você ou parceiro) ou vermelho (rival) e o nome.
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1836,6 +1995,7 @@ private data class HandCardStrings(
     val new: String,
     val newDescription: String,
     val dealing: String,
+    val guessing: String,
     val hidden: String,
 )
 
@@ -1850,6 +2010,7 @@ private fun rememberHandCardStrings() = HandCardStrings(
     new = stringResource(R.string.card_new),
     newDescription = stringResource(R.string.card_new_description),
     dealing = stringResource(R.string.card_dealing),
+    guessing = stringResource(R.string.card_guessing),
     hidden = stringResource(R.string.card_hidden),
 )
 
@@ -1926,6 +2087,7 @@ private fun CardFlow(
     val currentViewport by rememberUpdatedState(LocalTableViewport.current)
     val currentState by rememberUpdatedState(state)
     // Pedido do usuário (17/11/2026): segurar pra arrastar a carta fica 50% mais rápido que o toque longo padrão.
+    // Pedido do usuário (18/11/2026): mais 50% mais rápido ainda (um quarto do toque longo padrão no total).
     val baseViewConfiguration = LocalViewConfiguration.current
     val fastLongPress = remember(baseViewConfiguration) { FastLongPressViewConfiguration(baseViewConfiguration) }
     CompositionLocalProvider(LocalViewConfiguration provides fastLongPress) {
@@ -1944,6 +2106,12 @@ private fun CardFlow(
                 var lastRect by remember { mutableStateOf<Rect?>(null) }
                 val animX = remember { Animatable(0f) }
                 val animY = remember { Animatable(0f) }
+                // Pedido do usuário (18/11/2026): enquanto a carta corrige de posição (reordenar na mão, ou
+                // acomodar as vizinhas depois de soltar), ela também "respira" de tamanho no meio do caminho —
+                // mesma curva de seno do voo de verdade ([FlyingCard], `1f + 0.18f * sin(PI * t)`), só mais sutil
+                // — dá a sensação de profundidade 3D (a carta se aproxima do jogador) sem concorrer com o
+                // crescimento da SELEÇÃO ([PlayingCard.scale], que é quem decide o tamanho "parado").
+                val animLift = remember { Animatable(0f) }
                 val rect = bounds[card]
                 // 17/11/2026: ida-e-volta rápida (ex.: arrastar pra fora da mão e `draft` reverter na sequência)
                 // cancela esta corrotina NO MEIO da 1ª animação (antes de `lastRect = rect` rodar, que ficava por
@@ -1956,12 +2124,19 @@ private fun CardFlow(
                     val old = lastRect
                     lastRect = rect
                     if (dragging) return@LaunchedEffect
-                    if (old != null && old.topLeft != rect.topLeft) {
+                    val moved = old != null && old.topLeft != rect.topLeft
+                    if (moved) {
                         animX.snapTo(animX.value + old.left - rect.left)
                         animY.snapTo(animY.value + old.top - rect.top)
                     }
-                    launch { animX.animateTo(0f, tween(220, easing = FastOutSlowInEasing)) }
-                    launch { animY.animateTo(0f, tween(220, easing = FastOutSlowInEasing)) }
+                    launch { animX.animateTo(0f, tween(FlipMillis, easing = FastOutSlowInEasing)) }
+                    launch { animY.animateTo(0f, tween(FlipMillis, easing = FastOutSlowInEasing)) }
+                    if (moved) {
+                        launch {
+                            animLift.snapTo(0f)
+                            animLift.animateTo(1f, tween(FlipMillis, easing = FastOutSlowInEasing))
+                        }
+                    }
                 }
                 val extra = Modifier
                     .zIndex(if (dragging) 2f else 0f)
@@ -1981,6 +2156,9 @@ private fun CardFlow(
                         } else if (!dragging) {
                             translationX = animX.value
                             translationY = animY.value
+                            val bump = 1f + CardFlipLiftBump * sin(PI.toFloat() * animLift.value)
+                            scaleX = bump
+                            scaleY = bump
                         }
                     }
                     // `shown` na chave (como `layout` já é em SeatComponents.kt): sem isso, um gesto criado antes
@@ -2031,7 +2209,11 @@ private fun CardFlow(
                                 // ordem VISÍVEL (`toFullHand`, que já junta as 2 colunas de "separar" na ordem
                                 // da tela), não a de `state.hand` puro — as duas divergem com "separar" ligado.
                                 val ordered = currentToFullHand(dragStartOrder).filter { it in groupSet }
-                                if (start != null) tableDrag?.payload = TableDragPayload(ordered, start)
+                                // Pedido do usuário (18/11/2026): o `TableDragOverlay` precisa do lugar de ORIGEM
+                                // de cada carta do grupo (não só da tocada) pra animar dali até a posição arrastada,
+                                // em vez de "pular" direto pra lá.
+                                val origins = ordered.associateWith { bounds[it] ?: start ?: Rect.Zero }
+                                if (start != null) tableDrag?.payload = TableDragPayload(ordered, start, origins = origins)
                             },
                             onDrag = { change, amount ->
                                 change.consume()
@@ -2139,7 +2321,10 @@ private fun CardFlow(
                                             },
                                         )
                                     } else {
-                                        tableDrag?.payload = null
+                                        // Soltou fora de qualquer alvo válido (pedido do usuário, 19/11/2026):
+                                        // em vez de apagar o overlay na hora (a carta "piscava" de volta pro
+                                        // lugar original sem transição), anima a volta — ver `cancelDrop`.
+                                        payload?.let { tableDrag?.cancelDrop(it) }
                                     }
                                 } else {
                                     // Nunca saiu da mão: confirma a reordenação do bloco (mesmo que o bloco seja
@@ -2173,8 +2358,14 @@ private fun CardFlow(
                                 // cancelada. Só quem é dono do arrasto ativo (`dragCard == card`) pode tocar no
                                 // estado compartilhado.
                                 if (dragCard != card) return@detectDragGesturesAfterLongPress
-                                if (!carryingThis) draft = dragStartOrder
-                                tableDrag?.payload = null
+                                if (!carryingThis) {
+                                    draft = dragStartOrder
+                                    tableDrag?.payload = null
+                                } else {
+                                    // Gesto cancelado já fora da mão (ex.: o sistema interrompeu o toque) — mesma
+                                    // animação de volta do solto inválido, não um desaparecimento seco.
+                                    tableDrag?.payload?.let { tableDrag.cancelDrop(it) }
+                                }
                                 dragCard = null; dragOffset = Offset.Zero; dragStartRect = null; dragStartSlots = emptyList()
                             },
                         )
@@ -2186,9 +2377,9 @@ private fun CardFlow(
     }
 }
 
-/** Metade do toque longo padrão, só pro arrasto da mão ([CardFlow]); delega o resto do [ViewConfiguration]. */
+/** Um quarto do toque longo padrão (17/11 + 18/11/2026), só pro arrasto da mão ([CardFlow]); delega o resto do [ViewConfiguration]. */
 private class FastLongPressViewConfiguration(private val base: ViewConfiguration) : ViewConfiguration by base {
-    override val longPressTimeoutMillis: Long get() = base.longPressTimeoutMillis / 2
+    override val longPressTimeoutMillis: Long get() = base.longPressTimeoutMillis / 4
 }
 
 /** Distância (ao quadrado) de [point] até a borda de [this]; zero se [point] já está dentro. */
@@ -2239,10 +2430,24 @@ private fun HandCardItem(
         CardEmphasis.DIMMED -> strings.notWithSelection
         CardEmphasis.NONE -> ""
     }
-    // §3.8.1/§3.8.2 (15/11/2026): [OwnHandCover.DEALING] (distribuição em andamento, só apresentação
-    // local) tem prioridade sobre [OwnHandCover.HIDDEN] ("Esconder cartas" do multijogador) — ver
-    // [ownHandCover]. Nenhum dos dois é uma jogada: nenhum entra em `legalActions`.
-    when (ownHandCover(state.dealPending, state.handHidden)) {
+    // §3.8.1/§3.8.2 (15/11/2026, ampliado 19/11/2026 com GUESSING): [OwnHandCover.GUESSING] (palpite da
+    // distribuição certeira ainda não resolvido) e [OwnHandCover.DEALING] (distribuição em andamento, só
+    // apresentação local) têm prioridade sobre [OwnHandCover.HIDDEN] ("Esconder cartas" do multijogador) — ver
+    // [ownHandCover]. Nenhum dos três é uma jogada: nenhum entra em `legalActions`.
+    when (ownHandCover(state.dealPending, state.handHidden, state.isDealGuessing)) {
+        OwnHandCover.GUESSING -> {
+            // Achado do usuário (19/11/2026): a mão do motor já está completa durante o palpite (§3.6 não muda
+            // cartas), mas não deve aparecer — só o monte ficava escondido antes desta correção. Vira sozinha,
+            // sem toque, quando os dois palpites resolvem e a distribuição de verdade começa (dealPending liga).
+            Box(
+                Modifier
+                    .anchor(AnimAnchor.HandCard(card))
+                    .semantics { contentDescription = strings.guessing }
+                    .testTag("hand-card-guessing")
+                    .then(extra),
+            ) { com.gtranca.ui.cards.CardBack(size = CardSize.MEDIUM) }
+            return
+        }
         OwnHandCover.DEALING -> {
             // Não é uma jogada nem precisa ser sincronizado pela rede (a distribuição que conta é a desta
             // tela); vira sozinha, sem toque nenhum, quando `dealPending` zera (`dealDone`). Sem clique
@@ -2511,17 +2716,20 @@ private fun DestinationMeld(option: Action, view: PlayerView) {
 @Composable
 private fun PlanChoiceDialog(options: List<Action.TakeDiscardPile>, view: PlayerView, events: TableEvents) {
     val top = view.discardTop
+    // Planos que só diferem pelo coringa usado aparecem uma vez (com o primeiro coringa), depois agrupados e
+    // ordenados por PlanRanking.forDiscardDialog (pedido do usuário, 27/11/2026: ver docs/telas-app.md §4).
+    val display = remember(options, view) { PlanRanking.forDiscardDialog(options.distinctBy { planKey(it) }, view) }
     GDialog(
         onDismissRequest = events::onDismissPlanChoice,
         title = { Text(stringResource(R.string.plan_choice_title)) },
         text = {
-            // Todos os planos, com rolagem; cada um diz o destino e as cartas da mão que usa (§5.1).
+            // Todos os planos, com rolagem; cada um diz o destino, as cartas da mão que usa (§5.1) e os pontos.
             Column(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).testTag("plan-choice"),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                // Planos que só diferem pelo coringa usado aparecem uma vez (com o primeiro coringa).
-                options.distinctBy { planKey(it) }.sortedBy { planUsesWild(it) }.forEach { option ->
+                display.forEach { entry ->
+                    val option = entry.action
                     val plan = option.plan
                     val handCards = when (plan) {
                         is DiscardPlan.NewMeld -> plan.handCards
@@ -2539,16 +2747,18 @@ private fun PlanChoiceDialog(options: List<Action.TakeDiscardPile>, view: Player
                             )
                         }
                     }
+                    val pointsText = stringResource(R.string.plan_choice_points, entry.pointsBefore, entry.pointsAfter)
                     val used = listOfNotNull(top) + handCards
-                    val description = used.labels() + ": " + destination
+                    val description = used.labels() + ": " + destination + ", " + pointsText
                     GButton(
                         onClick = { events.onPlanChosen(option) },
                         kind = GButtonKind.Secondary,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = description },
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            PlannedMeld(planResult(plan, top, view), top)
+                            PlannedMeld(planResult(plan, top, view), top, handCards)
                             Text(destination, textAlign = TextAlign.Center)
+                            PlanPointsRow(entry.pointsBefore, entry.pointsAfter)
                         }
                     }
                 }
@@ -2557,6 +2767,20 @@ private fun PlanChoiceDialog(options: List<Action.TakeDiscardPile>, view: Player
         },
         confirmButton = {},
         dismissButton = { TextButton(events::onDismissPlanChoice) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/**
+ * Pontos do conjunto antes desta jogada (à esquerda, 0 num jogo novo) e depois dela, se o jogador a fizer (à
+ * direita, já com a canastra que fecharia) — pedido do usuário, 27/11/2026. Destaque dourado quando a jogada
+ * acrescenta pontos.
+ */
+@Composable
+private fun PlanPointsRow(before: Int, after: Int) {
+    Text(
+        stringResource(R.string.plan_choice_points, before, after),
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (after > before) FontWeight.Bold else FontWeight.Normal),
+        color = if (after > before) GColors.Gold else OnTable.copy(alpha = 0.85f),
     )
 }
 
@@ -2577,21 +2801,32 @@ private fun planResult(plan: DiscardPlan, top: Card?, view: PlayerView): List<Ca
 }
 
 /**
- * Jogo sobreposto como na mesa (cada carta por baixo da que está à direita, inclusive a destacada), com a carta do
- * descarte ([top]) elevada e com borda dourada.
+ * Jogo sobreposto como na mesa (cada carta por baixo da que está à direita, inclusive a destacada), com três
+ * realces (pedido do usuário, 27/11/2026) para o jogador identificar a origem de cada carta: a do **descarte**
+ * ([top], borda dourada e elevada), as da **mão** usadas no plano ([handCards], borda azul — [CardEmphasis.STRONG],
+ * o mesmo realce de "completa a jogada" da própria mão) e as **já baixadas** no conjunto antes desta jogada (um
+ * pouco escurecidas — [CardEmphasis.DIMMED]; só existem num acréscimo, nunca num jogo novo).
  */
 @Composable
-private fun PlannedMeld(cards: List<Card>, top: Card?) {
+private fun PlannedMeld(cards: List<Card>, top: Card?, handCards: List<Card>) {
     val step = 14.dp
     val size = CardSize.SMALL
+    val handPool = handCards.toMutableList()
     Box(Modifier.width(size.width + step * (cards.size - 1).coerceAtLeast(0)).height(size.height + 6.dp)) {
         cards.forEachIndexed { i, card ->
-            val highlight = card == top
-            val position = Modifier.offset(x = step * i, y = if (highlight) 0.dp else 6.dp)
+            val isDiscard = card == top
+            val isFromHand = !isDiscard && handPool.remove(card)
+            val position = Modifier.offset(x = step * i, y = if (isDiscard) 0.dp else 6.dp)
+            val emphasis = when {
+                isFromHand -> CardEmphasis.STRONG
+                !isDiscard -> CardEmphasis.DIMMED
+                else -> CardEmphasis.NONE
+            }
             PlayingCard(
                 card,
-                if (highlight) position.border(2.dp, GColors.Gold, RoundedCornerShape(Corner.xs)).testTag("plan-discard-card") else position,
+                if (isDiscard) position.border(2.dp, GColors.Gold, RoundedCornerShape(Corner.xs)).testTag("plan-discard-card") else position,
                 size = size,
+                emphasis = emphasis,
                 describe = false,
             )
         }
@@ -2689,6 +2924,11 @@ internal class TableDragState(
     var payload by mutableStateOf<TableDragPayload?>(null, referentialEqualityPolicy())
     var offset by mutableStateOf(Offset.Zero)
 
+    /** Verdadeiro enquanto o grupo largado numa área inválida (ou com o gesto cancelado fora da mão) está
+     * voltando pro lugar de origem (ver [cancelDrop]) — [DraggedHandCard] usa para tocar a animação de volta e
+     * encolher de novo ao tamanho normal (`moving = false`), em vez de simplesmente desaparecer. */
+    var returning by mutableStateOf(false)
+
     /** Cartas do grupo carregado cujo voo de verdade já começou a aparecer ([FlyingCard] saiu da fase `BEFORE`,
      * via [takeoff]) — o [TableDragOverlay] para de desenhá-las assim que entram aqui, senão ficaria uma cópia
      * parada no ponto da solta por baixo da carta voando de verdade (ver [confirmDrop]). */
@@ -2784,11 +3024,54 @@ internal class TableDragState(
             }
         }
     }
+
+    /**
+     * Solto fora de qualquer alvo válido, ou gesto cancelado já fora da mão (pedido do usuário, 19/11/2026): sem
+     * isto, o overlay era apagado na hora (`payload = null`) e a carta de verdade reaparecia no lugar original
+     * já no quadro seguinte — um "pisca" sem transição nenhuma, já que o overlay e a mão nunca se sobrepunham
+     * durante a volta. Agora o payload continua vivo (só com `target = null`) por [ReturnMillis] enquanto
+     * [returning] fica `true`: cada [DraggedHandCard] anima a própria posição de volta ao lugar de origem (a
+     * mesma trilha de entrada, ao contrário) e encolhe de novo ao tamanho normal (`moving` cai), só então o
+     * overlay desaparece e a carta de verdade (que nunca parou de existir, só ficou invisível) reassume o lugar
+     * — sem salto, porque os dois terminam exatamente no mesmo ponto.
+     */
+    fun cancelDrop(held: TableDragPayload) {
+        if (payload !== held) return
+        val cancelled = held.copy(target = null)
+        payload = cancelled
+        returning = true
+        scope.launch {
+            delay(ReturnMillis.toLong())
+            if (payload === cancelled) payload = null
+            returning = false
+        }
+    }
 }
 
-internal data class TableDragPayload(val cards: List<Card>, val origin: Rect, val target: DropTarget? = null)
+internal data class TableDragPayload(
+    val cards: List<Card>,
+    val origin: Rect,
+    val target: DropTarget? = null,
+    /** Retângulo de cada carta do grupo no instante em que o arrasto começou (coordenadas de raiz, igual a
+     * [origin]) — alimenta a animação de entrada do [TableDragOverlay] (do lugar na mão até a posição arrastada). */
+    val origins: Map<Card, Rect> = emptyMap(),
+)
 
 private val LocalTableDrag = staticCompositionLocalOf<TableDragState?> { null }
+
+/** Duração do FLIP de posição das cartas da mão (reordenar, ou acomodar as vizinhas ao soltar) — ver [CardFlow]. */
+private const val FlipMillis = 220
+
+/** Quanto a carta "respira" de tamanho (crescimento no meio do caminho) durante o FLIP de posição — ver [CardFlow]. */
+private const val CardFlipLiftBump = 0.08f
+
+/** Duração da animação de entrada do [TableDragOverlay] (do lugar na mão até a posição arrastada) — mesmo tanto
+ * do crescimento ([com.gtranca.ui.cards.PlayingCard]'s `CardLiftMillis`), pra subida/crescimento/posição andarem juntos. */
+private const val DragEnterMillis = 150
+
+/** Duração da animação de volta pro lugar de origem quando o solto é inválido ou o gesto é cancelado fora da
+ * mão (pedido do usuário, 19/11/2026) — ver [TableDragState.cancelDrop]. */
+private const val ReturnMillis = 200
 
 /** Arrasto até a mesa (17/11/2026, pedido do usuário): a carta (ou o grupo) sobe esse tanto acima do ponto que o
  * dedo define, pra não ficar escondida embaixo do próprio dedo durante o arrasto. O alvo embaixo do dedo
@@ -2796,9 +3079,9 @@ private val LocalTableDrag = staticCompositionLocalOf<TableDragState?> { null }
  * no ponto de baixo (onde o dedo de fato está) — os dois têm que combinar. */
 private val TableDragLift = 56.dp
 
-/** Quanto tempo a carta fica parada onde foi solta antes de confirmar a jogada (pedido do usuário, 17/11/2026) —
- * dá tempo do jogador ver que acertou o alvo antes dela "sumir" da mão de vez. */
-private const val TableDragHoldMillis = 300L
+/** Quanto tempo a carta fica parada onde foi solta antes de confirmar a jogada (pedido do usuário, 17/11/2026,
+ * reduzido à metade em 18/11/2026) — dá tempo do jogador ver que acertou o alvo antes dela "sumir" da mão de vez. */
+private const val TableDragHoldMillis = 150L
 
 /** Limite de espera pela carta sumir mesmo da mão (depois de despachada) antes de desistir de segurar o overlay
  * — cobre uma recusa do motor ou uma resposta mais lenta num convidado do multijogador; nunca trava pra sempre. */
@@ -2836,17 +3119,43 @@ private fun TableDragOverlay(tableDrag: TableDragState) {
             // Já decolou (o voo de verdade está aparecendo): para de desenhar a cópia parada aqui, senão fica
             // uma carta "fantasma" no ponto da solta por baixo da que está voando de verdade.
             if (card in tableDrag.tookOff) return@forEachIndexed
-            Box(
-                Modifier.offset {
-                    val point = dragCardTopLeft(payload, tableDrag.offset, index, density) - origin
-                    IntOffset(point.x.roundToInt(), point.y.roundToInt())
-                },
-                // 17/11/2026: a mesma borda de "selecionada" da mão — senão, com a carta tocada entrando na
-                // seleção só ao começar o arrasto (e a cópia na mão escondida pelo overlay o tempo todo), o
-                // jogador nunca veria esse "marcada como selecionada" até soltar o dedo.
-            ) { PlayingCard(card, size = CardSize.MEDIUM, emphasis = CardEmphasis.SELECTED) }
+            key(card) { DraggedHandCard(card, index, payload, tableDrag, origin, density) }
         }
     }
+}
+
+/**
+ * Uma carta do grupo arrastado, de [TableDragOverlay]: pedido do usuário (18/11/2026), ela não pode "pular"
+ * direto pro ponto do arrasto — nasce no lugar em que estava na mão ([TableDragPayload.origins]) e desliza até a
+ * posição arrastada ([dragCardTopLeft]) na primeira vez que entra no grupo ([enter], único por [card] — nunca
+ * reanima nos quadros seguintes, só acompanha o dedo em tempo real). O crescimento (ver [PlayingCard], `moving`)
+ * acontece no mesmo intervalo, pela mesma razão do voo de verdade: dar a sensação de a carta vir mais para perto
+ * do jogador enquanto sai da mão.
+ */
+@Composable
+private fun DraggedHandCard(card: Card, index: Int, payload: TableDragPayload, tableDrag: TableDragState, origin: Offset, density: Density) {
+    val enter = remember(card) { Animatable(0f) }
+    LaunchedEffect(card) { enter.animateTo(1f, tween(DragEnterMillis, easing = FastOutSlowInEasing)) }
+    // Solto inválido ou gesto cancelado fora da mão (ver `TableDragState.cancelDrop`): a mesma trilha de
+    // entrada, ao contrário — desliza de volta pra `restPoint` em vez de desaparecer. `moving = false` abaixo
+    // encolhe a carta de novo ao tamanho normal no mesmo intervalo.
+    val returning = tableDrag.returning
+    LaunchedEffect(card, returning) {
+        if (returning) enter.animateTo(0f, tween(ReturnMillis, easing = FastOutSlowInEasing))
+    }
+    val restPoint = remember(card) { (payload.origins[card] ?: payload.origin).topLeft }
+    Box(
+        Modifier.offset {
+            val live = dragCardTopLeft(payload, tableDrag.offset, index, density) - origin
+            val rest = restPoint - origin
+            val t = enter.value
+            val point = Offset(rest.x + (live.x - rest.x) * t, rest.y + (live.y - rest.y) * t)
+            IntOffset(point.x.roundToInt(), point.y.roundToInt())
+        },
+        // 17/11/2026: a mesma borda de "selecionada" da mão — senão, com a carta tocada entrando na
+        // seleção só ao começar o arrasto (e a cópia na mão escondida pelo overlay o tempo todo), o
+        // jogador nunca veria esse "marcada como selecionada" até soltar o dedo.
+    ) { PlayingCard(card, size = CardSize.MEDIUM, emphasis = CardEmphasis.SELECTED, moving = !returning) }
 }
 
 /** Registra a posição deste elemento como [key] para as animações da mesa. */
@@ -2879,14 +3188,15 @@ private fun FlightsLayer(
     // [durationMillis] e os atrasos dos voos já vêm escalados pelo ViewModel (escala 0 = nenhum voo).
     if (durationMillis <= 0 || flights.isEmpty()) return
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val clock = remember { mutableFloatStateOf(0f) }
+    // §3.8.1 (regressão de 0519489, 25/11/2026): o valor inicial já é o tempo atual na MESMA base do relógio. Com 0f,
+    // uma carta liberada antes do primeiro quadro (comum na mesa online, que monta a camada a cada lote de voos)
+    // gravava readyAtMillis = 0 e, no quadro seguinte, o relógio saltava para o tempo do processo: voo "já pousado".
+    val clock = remember { mutableFloatStateOf((System.nanoTime() - FLIGHT_CLOCK_EPOCH_NANOS) / 1_000_000f) }
     LaunchedEffect(Unit) {
-        var startNanos = -1L
         while (true) {
-            withFrameNanos { now ->
-                if (startNanos < 0L) startNanos = now
-                clock.floatValue = (now - startNanos) / 1_000_000f
-            }
+            // §3.8.1 (achado do usuário, 20/11/2026): o relógio conta a partir de FLIGHT_CLOCK_EPOCH_NANOS (fixo
+            // do processo), nunca do instante em que ESTA composição do efeito começou — ver o KDoc da constante.
+            withFrameNanos { now -> clock.floatValue = (now - FLIGHT_CLOCK_EPOCH_NANOS) / 1_000_000f }
         }
     }
     Box(
@@ -3033,6 +3343,23 @@ internal fun dealEntryOrigin(edge: TableEdge, tableBounds: Rect?, ownHandBounds:
 private enum class FlightPhase { BEFORE, FLYING, ARRIVED }
 
 /**
+ * §3.8.1 (achado do usuário, 20/11/2026): âncora FIXA do processo (não da composição) para o relógio de
+ * [FlightsLayer] — `System.nanoTime()`, lido uma única vez quando esta classe carrega, bem antes de qualquer
+ * distribuição começar. Antes, o relógio contava a partir de quando `FlightsLayer` tinha montado (`startNanos`
+ * capturado dentro do próprio `LaunchedEffect`): se ALGO fizesse a mesa recompor inteira a ponto de `FlightsLayer`
+ * ser desmontada e remontada no meio de uma distribuição (ex.: silenciar o som, que muda um `CompositionLocal`
+ * `static` e força a recomposição de toda a árvore abaixo dele), o relógio voltava a zero, mas cada [FlyingCard]
+ * já tinha gravado `readyAtMillis` contra o relógio ANTIGO (um número bem maior) — o resultado era as cartas
+ * ficarem invisíveis (fase `BEFORE`) até o relógio NOVO, contando de novo desde zero, alcançar aquele número
+ * antigo, o que podia nunca acontecer dentro da distribuição (achado do usuário: "as cartas pararam de aparecer",
+ * só naquela distribuição — a seguinte já nascia com voos e `readyAtMillis` novos, consistentes entre si).
+ * Ancorando em `System.nanoTime()` (a mesma base de tempo de `withFrameNanos`, documentada pelo Android) em vez
+ * de "desde que este efeito começou", o relógio nunca pula para trás: mesmo que `FlightsLayer`/[FlyingCard] sejam
+ * desmontados e remontados, o novo `LaunchedEffect` recomeça a contar do mesmo ponto de sempre, sem descontinuidade.
+ */
+private val FLIGHT_CLOCK_EPOCH_NANOS = System.nanoTime()
+
+/**
  * Folga que a carta some depois de pousar (docs: a piscada ao chegar). [onArrived] avisa o pouso por um estado à
  * parte (`arrived`, lá na tela), que só troca a carta real de invisível para visível numa recomposição separada;
  * sem essa folga, um quadro em que a voando já sumiu mas a real ainda não apareceu pisca. Com ela, as duas ficam
@@ -3150,12 +3477,6 @@ private fun planKey(action: Action.TakeDiscardPile): Any {
         is DiscardPlan.AddToMeld -> plan.meldId to plan.handCards
     }
     return Triple(destination, cards.count { it.isWild }, cards.filterNot { it.isWild }.map { it.toString() }.sorted())
-}
-
-/** Planos sem coringa vêm primeiro na lista (a ordem se mantém dentro de cada grupo). */
-private fun planUsesWild(action: Action.TakeDiscardPile): Boolean = when (val plan = action.plan) {
-    is DiscardPlan.NewMeld -> plan.handCards.any { it.isWild }
-    is DiscardPlan.AddToMeld -> plan.handCards.any { it.isWild }
 }
 
 /** Cartas por camada de profundidade do monte e dos mortos (a pilha afina a cada tantas cartas). */

@@ -7,6 +7,7 @@ import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.Rank
 import com.gtranca.engine.model.Suit
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
@@ -49,5 +50,42 @@ class TableDragStateTest {
 
         advanceUntilIdle()
         dispatched shouldBe true
+    }
+
+    /**
+     * 19/11/2026, pedido do usuário: soltar fora de qualquer alvo válido (ou cancelar o gesto já fora da mão)
+     * não pode apagar o overlay na hora — a carta "piscava" de volta pro lugar original sem transição, já que
+     * a mão de verdade só reaparece no mesmo quadro em que o overlay desaparece. `cancelDrop` mantém o payload
+     * vivo (com `returning = true`) por um tempo pra animar a volta antes de liberar o overlay de vez.
+     */
+    @Test
+    fun `cancelDrop mantem o overlay durante a animacao de volta e so libera depois`() = runTest {
+        val state = TableDragState(this, { listOf(card) }, { emptySet() })
+        val held = TableDragPayload(listOf(card), Rect.Zero)
+        state.payload = held
+
+        state.cancelDrop(held)
+
+        state.returning shouldBe true
+        state.payload shouldNotBe null
+
+        advanceUntilIdle()
+
+        state.returning shouldBe false
+        state.payload shouldBe null
+    }
+
+    @Test
+    fun `cancelDrop nao faz nada se outro arrasto ja assumiu o payload`() = runTest {
+        val state = TableDragState(this, { listOf(card) }, { emptySet() })
+        val held = TableDragPayload(listOf(card), Rect.Zero)
+        state.payload = held
+        val other = TableDragPayload(listOf(card), Rect.Zero, target = DropTarget.Discard)
+        state.payload = other
+
+        state.cancelDrop(held)
+        advanceUntilIdle()
+
+        state.payload shouldBe other
     }
 }

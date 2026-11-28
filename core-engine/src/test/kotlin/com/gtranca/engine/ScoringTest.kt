@@ -434,4 +434,40 @@ class ScoringTest {
         // §12 pontuação ao final de cada partida
         shouldThrow<IllegalArgumentException> { scoreRound(round { hand(0, "KS") }) }
     }
+
+    @Test
+    fun `liveSideScore bate com tablePoints mais o bonus do palpite, sem esperar a partida acabar`() {
+        // §17.11 booster "placar": a barra ao vivo soma tablePoints + bonusFor (ver TableAnimations.liveSideTotal);
+        // liveSideScore tem que render exatamente esse mesmo total, detalhado item a item, a partir de uma partida
+        // AINDA EM ANDAMENTO (não FINISHED) — só com o que o PlayerView já expõe (melds, contagem de 3 vermelhos,
+        // morto pego, DealGuess público).
+        val s = round {
+            redThrees(0, "3H 3D")
+            meld(0, "4H 5H 6H 7H 8H 9H TH") // canastra limpa
+            mortoTaken(0, 0) // lado 0 pegou; lado 1 não
+        }
+        s.phase shouldBe Phase.AWAITING_DRAW // em andamento, não encerrada
+        val melds0 = s.table(0).melds.map { it.meld }
+        val live0 = liveSideScore(melds0, s.redThreesOf(Side(0)).size, s.hasTakenMorto(Side(0)), dealGuess = null, s.mode, Side(0))
+        live0.total shouldBe tablePoints(melds0, s.redThreesOf(Side(0)).size, s.hasTakenMorto(Side(0)))
+        live0.goOut shouldBe 0
+        live0.hand.points shouldBe 0
+
+        val melds1 = s.table(1).melds.map { it.meld }
+        val live1 = liveSideScore(melds1, s.redThreesOf(Side(1)).size, s.hasTakenMorto(Side(1)), dealGuess = null, s.mode, Side(1))
+        live1.total shouldBe tablePoints(melds1, s.redThreesOf(Side(1)).size, s.hasTakenMorto(Side(1)))
+        live1.mortoNotTaken shouldBe RuleSet.DEFAULT.mortoNotTakenPoints // lado 1 não pegou o morto dele
+    }
+
+    @Test
+    fun `liveSideScore soma o bonus do palpite certo ja resolvido`() {
+        // §3.6 / §17.11 o bônus da distribuição certeira conta desde já na barra ao vivo, antes de qualquer
+        // carta pousar (ver TableAnimations.liveSideTotal) — liveSideScore tem que refletir o mesmo valor.
+        val s = round { mortoTaken(0, 0); mortoTaken(1, 1) }
+        val guess = com.gtranca.engine.model.DealGuess(dealerSeat = Seat(1), mortoDealerSeat = Seat(0), hand = com.gtranca.engine.model.Guess(1, 45, correct = true))
+        val melds = s.table(1).melds.map { it.meld }
+        val live = liveSideScore(melds, 0, mortoTaken = true, dealGuess = guess, s.mode, Side(1))
+        live.dealGuessBonus shouldBe RuleSet.DEFAULT.dealGuessBonusPoints
+        live.total shouldBe RuleSet.DEFAULT.dealGuessBonusPoints
+    }
 }

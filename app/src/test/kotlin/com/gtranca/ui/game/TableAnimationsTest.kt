@@ -493,12 +493,18 @@ class TableAnimationsTest {
         )
 
         // 4 assentos × 3 cartas + 2 mortos × 11 cartas: os mortos são distribuídos por completo, não só 1 carta.
-        flights.size shouldBe 4 * 3 + 2 * 11
+        flights.size shouldBe 4 * 3 + TableAnimations.STOCK_DEAL_FLIGHTS + 2 * 11
         // §3.8.1 entram de fora da mesa, nunca do monte: view() tem firstSeat 0, logo dealerSeat é o assento 3
         // (anterior a quem começa, §4.2), visto do assento 0 (viewer) como LEFT_OPPONENT; mortoDealerSeat é o 2
         // (anterior ao anterior), PARTNER.
         flights.take(12).all { it.from == AnimAnchor.DealEntry(TableEdge.LEFT) } shouldBe true
         flights.drop(12).all { it.from == AnimAnchor.DealEntry(TableEdge.TOP) } shouldBe true
+        // telas-app.md 3.8.1 R12 (25/11/2026): o monte vem do canto de quem distribui o morto, antes dos mortos.
+        val stockFlights = flights.filter { it.to == AnimAnchor.Stock }
+        stockFlights.size shouldBe TableAnimations.STOCK_DEAL_FLIGHTS
+        stockFlights.sumOf { it.holds } shouldBe 30
+        // Cada carta para outro assento segura 1 na pílula até pousar (a pílula começa vazia).
+        flights.filter { it.to is AnimAnchor.SeatHand }.all { it.holds == 1 } shouldBe true
         // Lote de 3 para cada assento, em rodízio a partir de quem começa.
         flights.take(12).map { it.to } shouldBe listOf(
             AnimAnchor.OwnHand, AnimAnchor.OwnHand, AnimAnchor.OwnHand,
@@ -507,7 +513,7 @@ class TableAnimationsTest {
             AnimAnchor.SeatHand(3), AnimAnchor.SeatHand(3), AnimAnchor.SeatHand(3),
         )
         // Depois, os mortos no mesmo rodízio de lotes de 3 (3 para o 1º, 3 para o 2º, e por aí vai) até esvaziar os 11 de cada um.
-        val mortoFlights = flights.drop(12)
+        val mortoFlights = flights.filter { it.to is AnimAnchor.Morto }
         mortoFlights.size shouldBe 22
         mortoFlights.take(6).map { it.to } shouldBe listOf(
             AnimAnchor.Morto(0), AnimAnchor.Morto(0), AnimAnchor.Morto(0),
@@ -522,9 +528,11 @@ class TableAnimationsTest {
         val seat1Start = flights.first { it.to == AnimAnchor.SeatHand(1) }.delayMillis
         val ownLast = flights.filter { it.to == AnimAnchor.OwnHand }.maxOf { it.delayMillis }
         (seat1Start >= ownLast + dur / 2) shouldBe true
-        // Os mortos só começam quando o lote do último assento chega à metade do caminho.
+        // R12: mãos e (monte + mortos) correm em paralelo; os mortos começam quando o monte chega à metade do caminho.
+        stockFlights.first().delayMillis shouldBe 0L
         val seat3Last = flights.filter { it.to == AnimAnchor.SeatHand(3) }.maxOf { it.delayMillis }
-        (mortoFlights.first().delayMillis >= seat3Last + dur / 2) shouldBe true
+        (mortoFlights.first().delayMillis < seat3Last) shouldBe true
+        mortoFlights.first().delayMillis shouldBe stockFlights.maxOf { it.delayMillis } + dur / 2
         flights.map { it.id }.toSet().size shouldBe flights.size
     }
 
@@ -539,16 +547,22 @@ class TableAnimationsTest {
         )
 
         // 4 assentos × 3 cartas + 2 mortos × 11 cartas: os mortos são distribuídos por completo, não só 1 carta.
-        flights.size shouldBe 4 * 3 + 2 * 11
+        flights.size shouldBe 4 * 3 + TableAnimations.STOCK_DEAL_FLIGHTS + 2 * 11
         // §3.8.1 entram de fora da mesa (mesmos papéis do teste de lotes de 3 acima: dealerSeat 3 = LEFT, mortoDealerSeat 2 = TOP).
         flights.take(12).all { it.from == AnimAnchor.DealEntry(TableEdge.LEFT) } shouldBe true
         flights.drop(12).all { it.from == AnimAnchor.DealEntry(TableEdge.TOP) } shouldBe true
+        // telas-app.md 3.8.1 R12 (25/11/2026): o monte vem do canto de quem distribui o morto, antes dos mortos.
+        val stockFlights = flights.filter { it.to == AnimAnchor.Stock }
+        stockFlights.size shouldBe TableAnimations.STOCK_DEAL_FLIGHTS
+        stockFlights.sumOf { it.holds } shouldBe 30
+        // Cada carta para outro assento segura 1 na pílula até pousar (a pílula começa vazia).
+        flights.filter { it.to is AnimAnchor.SeatHand }.all { it.holds == 1 } shouldBe true
         // Rodízio a partir de quem começa: você, assento 1, 2, 3, e de novo (3 levas, a mão é de 3 cartas).
         flights.take(12).map { it.to } shouldBe List(3) {
             listOf(AnimAnchor.OwnHand, AnimAnchor.SeatHand(1), AnimAnchor.SeatHand(2), AnimAnchor.SeatHand(3))
         }.flatten()
         // Depois, os mortos em levas de 1 carta cada (11 levas, os 11 de cada morto).
-        val mortoFlights = flights.drop(12)
+        val mortoFlights = flights.filter { it.to is AnimAnchor.Morto }
         mortoFlights.size shouldBe 22
         mortoFlights.take(4).map { it.to } shouldBe listOf(AnimAnchor.Morto(0), AnimAnchor.Morto(1), AnimAnchor.Morto(0), AnimAnchor.Morto(1))
         flights.filter { it.to == AnimAnchor.OwnHand }.map { it.card } shouldBe hand
@@ -557,9 +571,10 @@ class TableAnimationsTest {
         val wave1End = flights.take(4).maxOf { it.delayMillis }
         val wave2Start = flights[4].delayMillis
         (wave2Start >= wave1End + dur / 2) shouldBe true
-        // Os mortos só começam quando a última leva dos assentos chega à metade do caminho.
+        // R12: os mortos não esperam as mãos (paralelo), só o voo do monte chegar à metade do caminho.
         val lastSeatWaveEnd = flights.take(12).maxOf { it.delayMillis }
-        (mortoFlights.first().delayMillis >= lastSeatWaveEnd + dur / 2) shouldBe true
+        (mortoFlights.first().delayMillis < lastSeatWaveEnd) shouldBe true
+        mortoFlights.first().delayMillis shouldBe stockFlights.maxOf { it.delayMillis } + dur / 2
         flights.map { it.id }.toSet().size shouldBe flights.size
     }
 
@@ -585,6 +600,8 @@ class TableAnimationsTest {
             var id = 0L
             val flights = TableAnimations.deal(snapshot(v, List(4) { emptyList() }), hand, { id++ })
             flights.none { it.from == AnimAnchor.Stock } shouldBe true
+            // R12 (25/11/2026): o voo até o monte sai do mesmo canto dos mortos.
+            flights.filter { it.to == AnimAnchor.Stock }.all { it.from == AnimAnchor.DealEntry(case.mortoEdge) } shouldBe true
             flights.filter { it.to == AnimAnchor.OwnHand || it.to is AnimAnchor.SeatHand }
                 .all { it.from == AnimAnchor.DealEntry(case.handEdge) } shouldBe true
             flights.filter { it.to is AnimAnchor.Morto }.all { it.from == AnimAnchor.DealEntry(case.mortoEdge) } shouldBe true
@@ -753,6 +770,44 @@ class TableAnimationsTest {
     }
 
     /**
+     * §3.8.1 R8 (achado do usuário, 26/11/2026): a troca de 3 vermelho do início da vez só aparece no símbolo da
+     * pílula depois que a mão daquele assento já saiu de zero na tela (mesmo gate de R12 para a contagem) —
+     * mesmo que o motor já tenha feito a troca (`turnReds` não-vazio) antes disso.
+     */
+    @Test
+    fun `§3_8_1 R8 showsTurnRedThreeBadge espera a mao do assento sair de zero`() {
+        val turnReds = listOf(c("3H"))
+        // Abertura da rodada (Prepare-se!, palpite do §3.6 ou cartas ainda no ar para este assento): escondido.
+        showsTurnRedThreeBadge(shownHandSize = 0, turnReds) shouldBe false
+        // A mão daquele assento já recebeu ao menos 1 carta na tela: aparece.
+        showsTurnRedThreeBadge(shownHandSize = 1, turnReds) shouldBe true
+        showsTurnRedThreeBadge(shownHandSize = 11, turnReds) shouldBe true
+        // Sem troca nenhuma registrada, nunca aparece, mesmo com a mão cheia.
+        showsTurnRedThreeBadge(shownHandSize = 11, emptyList()) shouldBe false
+    }
+
+    /** telas-app.md 3.8 (27/11/2026): os jogos só encolhem a partir da soma de 8 jogos dos dois lados. */
+    @Test
+    fun `§3_8 shouldCompactMelds so a partir do limite`() {
+        shouldCompactMelds(0) shouldBe false
+        shouldCompactMelds(7) shouldBe false
+        shouldCompactMelds(8) shouldBe true
+        shouldCompactMelds(20) shouldBe true
+    }
+
+    /**
+     * §3.6 (19/11/2026, achado do usuário): enquanto o palpite da distribuição certeira não resolveu, a mão não
+     * deve aparecer — mesma prioridade máxima de [OwnHandCover.DEALING]/[OwnHandCover.HIDDEN].
+     */
+    @Test
+    fun `§3_6 ownHandCover prioriza GUESSING sobre DEALING e HIDDEN`() {
+        ownHandCover(dealPending = false, handHidden = false, dealGuessing = true) shouldBe OwnHandCover.GUESSING
+        ownHandCover(dealPending = true, handHidden = false, dealGuessing = true) shouldBe OwnHandCover.GUESSING
+        ownHandCover(dealPending = false, handHidden = true, dealGuessing = true) shouldBe OwnHandCover.GUESSING
+        ownHandCover(dealPending = false, handHidden = false, dealGuessing = false) shouldBe OwnHandCover.NONE
+    }
+
+    /**
      * §3.6 (15/11/2026, pedido do usuário) selos permanentes por assento: [dealGuessBadges] só devolve a etapa
      * (mão/morto) cujo [seat] é mesmo o `dealerSeat`/`mortoDealerSeat` correspondente, e só depois de resolvida.
      */
@@ -833,5 +888,17 @@ class TableAnimationsTest {
         liveSideTotal(0, hit, GameMode.INDIVIDUAL, Side(1), RuleSet.DEFAULT.copy(dealGuessBonusPoints = 0)) shouldBe 0
         // O total da mesa sempre passa adiante, sem bônus nenhum.
         liveSideTotal(-100, null, GameMode.INDIVIDUAL, Side(0), RuleSet.DEFAULT) shouldBe -100
+    }
+}
+
+class StockDealSharesTest {
+    @org.junit.jupiter.api.Test
+    fun `telas-app 3_8_1 R12 partes do monte somam o total e nunca passam de STOCK_DEAL_FLIGHTS voos`() {
+        listOf(0, 1, 5, 6, 7, 38, 60).forEach { n ->
+            val shares = TableAnimations.stockFlights(n)
+            shares.sum() shouldBe n
+            (shares.size <= TableAnimations.STOCK_DEAL_FLIGHTS) shouldBe true
+            shares.all { it > 0 } shouldBe true
+        }
     }
 }

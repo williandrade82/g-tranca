@@ -10,6 +10,8 @@ import kotlinx.serialization.Serializable
  * 4 (etapa 2.5, §17.3/§18.3): seletor de boosters online no inicio do jogo (`boosterPrompt`, `selectBoosters`,
  * `boostersConfirmed`, `boosterConfirmFailed`), `choosingBoosters` em `SeatInfo` e `BOOSTERS_CHOSEN` em `SeatChange`.
  * game-service e o APK precisam subir juntos (app antigo nao entende as mensagens novas; servidor antigo nao as envia).
+ * Sem subir a versao (25/11/2026, §17.8): reacoes online (`react`, `reactionShown`, `seatReactions`, `reactionsUsed`);
+ * app antigo ignora mensagens desconhecidas; o app novo so envia `react` com o b3, que servidor antigo nunca confirma.
  */
 const val ONLINE_PROTOCOL_VERSION: Int = 4
 

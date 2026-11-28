@@ -216,6 +216,24 @@ class FakeLobby : LobbyApi {
         return vacate(t, t.seats[seat].guestId!!)
     }
 
+    override suspend fun fillRobots(token: String, tableId: String): TableView {
+        enter("fillRobots", token)
+        val t = host(token, tableId)
+        if (t.state != TableState.ABERTA) error(ErrorCode.MESA_JA_INICIADA)
+        val free = com.gtranca.online.contracts.BotProfile.entries.iterator()
+        return put(t, t.seats.map { if (it.kind == SeatKind.VAGO) SeatView(it.index, SeatKind.ROBO, profile = free.next()) else it })
+    }
+
+    override suspend fun swapSeats(token: String, tableId: String, from: Int, to: Int): TableView {
+        enter("swapSeats", token)
+        val t = host(token, tableId)
+        if (t.state != TableState.ABERTA) error(ErrorCode.MESA_JA_INICIADA)
+        val seats = t.seats.toMutableList()
+        seats[from] = t.seats[to].copy(index = from)
+        seats[to] = t.seats[from].copy(index = to)
+        return put(t, seats)
+    }
+
     override suspend fun start(token: String, tableId: String): TableView {
         enter("start", token)
         val t = host(token, tableId)

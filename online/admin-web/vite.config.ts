@@ -7,10 +7,24 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   server: {
+    // Ambiente de desenvolvimento em Docker (docker-compose.devenv.yml): o Docker Desktop no Windows nao
+    // propaga inotify de edicoes no NTFS, entao o watcher usa polling quando VITE_USE_POLLING=true. So
+    // afeta o servidor de dev; o `vite build` ignora "server".
+    watch: process.env.VITE_USE_POLLING === 'true' ? { usePolling: true, interval: 300 } : undefined,
+    // Mesmos cabecalhos do nginx.conf de producao, menos a CSP: o dev server injeta script inline
+    // (preambulo do React Refresh/HMR), que "default-src 'self'" bloquearia. A CSP so vale na imagem.
+    headers: {
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+    },
     proxy: {
+      // Como o "location /admin/" do nginx.conf: Host original preservado (changeOrigin false) e
+      // X-Forwarded-For/-Proto (xfwd). Cookies e Set-Cookie passam sem reescrita.
       '/admin': {
         target: process.env.ADMIN_API_URL ?? 'http://localhost:8080',
-        changeOrigin: true,
+        changeOrigin: false,
+        xfwd: true,
       },
     },
   },

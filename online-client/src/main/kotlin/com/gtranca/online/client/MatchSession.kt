@@ -105,6 +105,9 @@ class MatchSession internal constructor(
      */
     suspend fun selectBoosters(boosters: List<String>, final: Boolean = true): Boolean = send { SelectBoosters(boosters, final) }
 
+    /** §17.8 envia a reação [reaction] (código de `Reaction`) na partida [round]; o servidor valida e repassa a todos. */
+    suspend fun react(round: Int, reaction: String): Boolean = send { com.gtranca.online.contracts.SendReaction(nextSeq(), round, reaction) }
+
     private suspend fun send(build: () -> ClientMessage): Boolean {
         val channel = outbox ?: return false
         val message = build()

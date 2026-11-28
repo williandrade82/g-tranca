@@ -210,6 +210,30 @@ class MatchSessionTest {
         }
     }
 
+    // §17.8
+    @Test
+    fun `reacao sai numerada na mesma sequencia das jogadas e a reacao repassada chega como evento`() {
+        val server = FakeMatchServer()
+        server.scripts = listOf({
+            with(server) {
+                send(Fixtures.welcome())
+                send(com.gtranca.online.contracts.ReactionShown(1, "love"))
+                collectClientMessages()
+            }
+        })
+        server.run { client ->
+            val session = client.matchSession("t", "ABC234", FAST)
+            val c = Collector(this, session)
+            c.message()
+            c.message() shouldBe com.gtranca.online.contracts.ReactionShown(1, "love")
+            session.resign() shouldBe true
+            session.react(1, "clap") shouldBe true
+            withTimeout(10_000) { while (server.received.size < 2) delay(10) }
+            server.received[1] shouldBe com.gtranca.online.contracts.SendReaction(2, 1, "clap")
+            c.job.cancel()
+        }
+    }
+
     // §18.3
     @Test
     fun `mensagem Rejected e entregue como evento`() {

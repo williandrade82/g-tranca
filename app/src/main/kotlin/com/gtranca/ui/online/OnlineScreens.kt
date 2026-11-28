@@ -1,7 +1,6 @@
 package com.gtranca.ui.online
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -25,11 +22,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -37,24 +34,27 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.zIndex
 import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.Seat
 import com.gtranca.game.Persona
 import com.gtranca.game.SeatRole
-import com.gtranca.ui.persona.PersonaAvatar
-import com.gtranca.ui.selection.Felt
-import com.gtranca.ui.selection.FeltDark
-import com.gtranca.ui.selection.RobotPhoto
-import com.gtranca.ui.selection.Wood
+import com.gtranca.ui.selection.PersonaStandee
+import com.gtranca.ui.selection.RobotStandee
+import com.gtranca.ui.selection.VacantAvatar
 import com.gtranca.R
 import com.gtranca.game.BotCharacter
 import com.gtranca.online.contracts.AccountLimits
@@ -350,9 +350,12 @@ private fun TableCard(table: TableView, myId: String, self: Persona, photos: Map
 }
 
 /**
- * A mesa de lugares online (o desenho de 3.3, §18.2): feltro com aro de madeira e as quatro posições em cruz; quem olha
- * fica embaixo se está sentado (senão, o lugar 0). Cada lugar mostra foto e nome; VAGO é tracejado. [onSeatTap] (nulo =
- * só leitura) recebe o toque num lugar; [busySeat] marca o lugar pedido ao servidor.
+ * A mesa de lugares online (19/11/2026, pedido do usuário: mesmo estilo da seleção de jogadores offline/nearby —
+ * `com.gtranca.ui.selection.SeatTable` —, no lugar do desenho redondo de feltro anterior): a imagem de madeira
+ * `home_table` com os lugares **acima** dela (em duplas, adversário esquerda / parceiro / adversário direita; no
+ * individual, só o adversário) e quem olha ([myId]) sempre **embaixo**, do mesmo jeito que a mesa local. Cada lugar
+ * mostra a foto/boneco inteiro (ou o robô, ou o quadrado VAGO) e o nome; [onSeatTap] (nulo = só leitura) recebe o
+ * toque num lugar; [busySeat] marca o lugar pedido ao servidor.
  */
 @Composable
 fun OnlineSeatTable(
@@ -365,85 +368,122 @@ fun OnlineSeatTable(
     tagPrefix: String = "online-seat",
     busySeat: Int? = null,
     onSeatTap: ((Int) -> Unit)? = null,
-    /** Também aceita toque nos humanos (menos o próprio): sala do anfitrião, para remover. */
+    /** Também aceita toque nos lugares ocupados (humanos, robôs e o próprio): sala do anfitrião, para trocar e remover (3.23). */
     tapsFilled: Boolean = false,
+    /** Lugar escolhido pelo anfitrião para a troca (3.23): destacado com borda dourada. */
+    selectedSeat: Int? = null,
 ) {
     val gameMode = if (table.rules.mode == TableMode.DUPLAS) GameMode.DUPLAS else GameMode.INDIVIDUAL
     val viewer = table.seats.indexOfFirst { it.guestId == myId }.takeIf { it >= 0 } ?: 0
-    Box(modifier.aspectRatio(if (gameMode.seatCount == 2) 1.15f else 1f), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize().padding(if (gameMode.seatCount == 2) 28.dp else 36.dp)) {
-            val radius = size.minDimension / 2
-            drawCircle(Brush.radialGradient(listOf(Felt, FeltDark), center, radius), radius)
-            drawCircle(Wood, radius, style = Stroke(radius * 0.09f))
-            drawCircle(GColors.Gold.copy(alpha = 0.5f), radius * 0.955f, style = Stroke(2f))
-            drawCircle(GColors.Gold.copy(alpha = 0.25f), radius * 0.35f, center, style = Stroke(2f))
+
+    @Composable
+    fun SeatItem(seat: SeatView, avatarSize: Dp, itemModifier: Modifier = Modifier) {
+        val isMine = seat.guestId != null && seat.guestId == myId
+        val isHost = seat.guestId != null && seat.guestId == table.hostId
+        val highlighted = isMine || isHost
+        val name = when (seat.kind) {
+            SeatKind.VAGO -> stringResource(R.string.selection_seat_vacant)
+            SeatKind.ROBO -> seat.profile?.let { robotCharacter(it, seat.level).profile.botName } ?: stringResource(R.string.online_seat_robot)
+            SeatKind.HUMANO -> if (isMine) self.firstName else seat.name.orEmpty()
         }
-        table.seats.forEach { seat ->
-            val align = when (SeatRole.of(gameMode, Seat(seat.index), Seat(viewer))) {
-                SeatRole.YOU -> Alignment.BottomCenter
-                SeatRole.PARTNER, SeatRole.OPPONENT -> Alignment.TopCenter
-                SeatRole.LEFT_OPPONENT -> Alignment.CenterStart
-                SeatRole.RIGHT_OPPONENT -> Alignment.CenterEnd
-            }
-            val isMine = seat.guestId != null && seat.guestId == myId
-            val isHost = seat.guestId != null && seat.guestId == table.hostId
-            val name = when (seat.kind) {
-                SeatKind.VAGO -> stringResource(R.string.selection_seat_vacant)
-                SeatKind.ROBO -> seat.profile?.let { robotCharacter(it, seat.level).profile.botName } ?: stringResource(R.string.online_seat_robot)
-                SeatKind.HUMANO -> if (isMine) self.firstName else seat.name.orEmpty()
-            }
-            val (dupla, pos) = duplaPosition(seat.index)
-            val where = stringResource(R.string.online_dupla_seat, dupla, pos)
-            val tappable = onSeatTap != null && busySeat == null &&
-                (seat.kind == SeatKind.VAGO || tapsFilled && seat.kind == SeatKind.HUMANO && !isMine)
-            Column(
-                Modifier
-                    .align(align)
-                    .widthIn(max = 96.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = "$where: $name" }
-                    .testTag("$tagPrefix-${seat.index}")
-                    .then(if (tappable) Modifier.clickable { onSeatTap?.invoke(seat.index) } else Modifier),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(Modifier.size(SeatAvatarSize + 6.dp), contentAlignment = Alignment.Center) {
-                    when {
-                        busySeat == seat.index -> CircularProgressIndicator(color = GColors.Gold, modifier = Modifier.size(SeatAvatarSize))
-                        seat.kind == SeatKind.VAGO -> Box(
-                            Modifier
-                                .size(SeatAvatarSize)
-                                .clip(CircleShape)
-                                .background(GColors.Midnight.copy(alpha = 0.55f))
-                                .border(if (tappable) 2.dp else 1.5.dp, if (tappable) GColors.Gold.copy(alpha = 0.8f) else GColors.Steel.copy(alpha = 0.7f), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(stringResource(R.string.selection_seat_vacant), color = GColors.Steel, style = MaterialTheme.typography.labelMedium)
-                        }
-                        seat.kind == SeatKind.ROBO && seat.profile != null -> {
-                            val c = robotCharacter(seat.profile!!, seat.level)
-                            RobotPhoto(c.profile, c.level, SeatAvatarSize)
-                        }
-                        isMine -> PersonaAvatar(self, SeatAvatarSize)
-                        else -> PersonaAvatar(
-                            Persona(name.ifBlank { "?" }, color = (seat.guestId ?: name).hashCode().mod(Persona.COLORS), photoBytes = seat.guestId?.let(photos::get)),
-                            SeatAvatarSize,
-                        )
-                    }
-                    if (isMine || isHost) Box(Modifier.matchParentSize().border(if (isMine) 3.dp else 1.5.dp, GColors.Gold, CircleShape))
+        val (dupla, pos) = duplaPosition(seat.index)
+        val where = stringResource(R.string.online_dupla_seat, dupla, pos)
+        val tappable = onSeatTap != null && busySeat == null &&
+            (seat.kind == SeatKind.VAGO || tapsFilled)
+        val selected = selectedSeat == seat.index
+        Column(
+            itemModifier
+                .widthIn(max = avatarSize + 24.dp)
+                .semantics(mergeDescendants = true) { contentDescription = "$where: $name" }
+                .testTag("$tagPrefix-${seat.index}")
+                .then(if (selected) Modifier.border(2.dp, GColors.Gold, androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).semantics { this.selected = true } else Modifier)
+                .then(if (tappable) Modifier.clickable { onSeatTap?.invoke(seat.index) } else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // O nome fica acima da imagem (mesma ordem da mesa local), alinhado com ela.
+            Text(name, color = GColors.Champagne, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+            when {
+                busySeat == seat.index -> Box(Modifier.size(avatarSize), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = GColors.Gold, modifier = Modifier.size(avatarSize * 0.4f))
                 }
-                Text(name, color = GColors.Champagne, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
-                val tag = when {
-                    isHost && isMine -> stringResource(R.string.online_seat_host) + " · " + stringResource(R.string.online_seat_you)
-                    isHost -> stringResource(R.string.online_seat_host)
-                    isMine -> stringResource(R.string.online_seat_you)
-                    else -> where
+                seat.kind == SeatKind.VAGO -> VacantAvatar(avatarSize, highlighted, Modifier.testTag("$tagPrefix-${seat.index}-vacant"))
+                seat.kind == SeatKind.ROBO && seat.profile != null -> {
+                    val c = robotCharacter(seat.profile!!, seat.level)
+                    RobotStandee(c.profile, c.level, avatarSize, highlighted, Modifier.testTag("$tagPrefix-${seat.index}-filled"))
                 }
-                Text(tag, color = if (isHost || isMine) GColors.Gold else GColors.Steel, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                isMine -> PersonaStandee(self, avatarSize, highlighted, Modifier.testTag("$tagPrefix-${seat.index}-filled"))
+                else -> PersonaStandee(
+                    Persona(name.ifBlank { "?" }, color = (seat.guestId ?: name).hashCode().mod(Persona.COLORS), photoBytes = seat.guestId?.let(photos::get)),
+                    avatarSize, highlighted, Modifier.testTag("$tagPrefix-${seat.index}-filled"),
+                )
+            }
+            // Identidade que a posição sozinha não entrega (ao contrário da mesa local, o anfitrião online pode
+            // estar em qualquer lugar): anfitrião e/ou "Você"; nos demais, a posição Dupla N - M (docs/telas-app.md).
+            val tag = when {
+                isHost && isMine -> stringResource(R.string.online_seat_host) + " · " + stringResource(R.string.online_seat_you)
+                isHost -> stringResource(R.string.online_seat_host)
+                isMine -> stringResource(R.string.online_seat_you)
+                else -> where
+            }
+            Text(tag, color = if (isHost || isMine) GColors.Gold else GColors.Steel, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+
+    val roleOf = table.seats.indices.associateWith { SeatRole.of(gameMode, Seat(it), Seat(viewer)) }
+    val partnerIndex = roleOf.entries.firstOrNull { it.value == SeatRole.PARTNER }?.key
+    val leftIndex = roleOf.entries.firstOrNull { it.value == SeatRole.LEFT_OPPONENT }?.key
+    val rightIndex = roleOf.entries.firstOrNull { it.value == SeatRole.RIGHT_OPPONENT }?.key
+    val soleOpponentIndex = roleOf.entries.firstOrNull { it.value == SeatRole.OPPONENT }?.key
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (partnerIndex != null) {
+            Box(Modifier.fillMaxWidth().zIndex(1f)) {
+                leftIndex?.let { SeatItem(table.seats[it], OnlineOpponentAvatar, Modifier.align(Alignment.TopStart).offset(x = -OnlineOpponentShift, y = OnlineOpponentDrop)) }
+                rightIndex?.let { SeatItem(table.seats[it], OnlineOpponentAvatar, Modifier.align(Alignment.TopEnd).offset(x = OnlineOpponentShift, y = OnlineOpponentDrop)) }
+                SeatItem(table.seats[partnerIndex], OnlinePartnerAvatar, Modifier.align(Alignment.TopCenter))
+            }
+        } else if (soleOpponentIndex != null) {
+            Box(Modifier.fillMaxWidth()) {
+                SeatItem(table.seats[soleOpponentIndex], OnlinePartnerAvatar, Modifier.align(Alignment.Center))
             }
         }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            Image(
+                painterResource(R.drawable.home_table),
+                contentDescription = null,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .requiredWidth(maxWidth * OnlineTableWidthFraction)
+                    .aspectRatio(1080f / 316f)
+                    .offset(y = -OnlineTableRise)
+                    .padding(bottom = 4.dp),
+                contentScale = ContentScale.FillWidth,
+            )
+        }
+        SeatItem(table.seats[viewer], OnlineSeatAvatar)
     }
 }
 
-private val SeatAvatarSize = 52.dp
+// §18.2 (19/11/2026): mesmos tamanhos/deslocamentos de com.gtranca.ui.selection.SeatTable, pelo mesmo estilo.
+/** Altura do próprio jogador, embaixo da mesa. */
+private val OnlineSeatAvatar = 56.dp
+
+/** Altura do parceiro (duplas) ou do único adversário (individual): maior, à frente dos demais. */
+private val OnlinePartnerAvatar = 140.dp
+
+/** Altura dos adversários em duplas: um pouco menor que a do parceiro. */
+private val OnlineOpponentAvatar = 104.dp
+
+/** Fração da largura da coluna que a mesa ocupa; pode passar de 100 %. */
+private const val OnlineTableWidthFraction = 1.2f
+
+/** Quanto os adversários descem em relação ao parceiro, quase encostando na mesa. */
+private val OnlineOpponentDrop = 18.dp
+
+/** Quanto os adversários deslocam para a própria borda (esquerda foge mais à esquerda, direita mais à direita). */
+private val OnlineOpponentShift = OnlineOpponentAvatar * 0.4f
+
+/** Quanto a mesa sobe por cima dos perfis: precisa sobrepor pelo menos um pouco. */
+private val OnlineTableRise = 14.dp
 
 /** Personagem do app para o robô do servidor (mesmos perfis; Fácil = Iniciante, Médio = Maduro, Difícil = Sênior). */
 private fun robotCharacter(profile: BotProfile, level: BotLevel?): BotCharacter = BotCharacter(
@@ -609,7 +649,9 @@ fun OnlineRoomScreen(
                 state.started -> BottomButton(stringResource(R.string.back), "online-table-back", GButtonKind.Secondary, onClick = onBack)
                 state.isHost -> {
                     BottomButton(stringResource(R.string.online_leave), "online-table-leave", GButtonKind.Secondary, enabled = !state.busy, weight = 0.8f, onClick = viewModel::onLeave)
-                    BottomButton(stringResource(R.string.online_start), "online-table-start", GButtonKind.Primary, enabled = state.canStart, weight = 1.2f, onClick = viewModel::onStart)
+                        // 3.23: em 2 passos como a Seleção (3.3): com lugar livre, só sorteia os robôs; cheia, inicia.
+                    val startLabel = if (state.hasVacant) stringResource(R.string.online_fill_robots) else stringResource(R.string.online_start)
+                    BottomButton(startLabel, "online-table-start", GButtonKind.Primary, enabled = state.canStart, weight = 1.2f, onClick = viewModel::onStart)
                 }
                 else -> {
                     BottomButton(stringResource(R.string.online_leave), "online-table-leave", GButtonKind.Secondary, enabled = !state.busy && table != null, weight = 0.8f, onClick = viewModel::onLeave)
@@ -656,12 +698,15 @@ fun OnlineRoomScreen(
             OnlineSeatTable(
                 table, state.myId, self, photos,
                 modifier = Modifier.fillMaxWidth(0.85f).align(Alignment.CenterHorizontally),
-                // Antes do jogo: tocar num VAGO troca de lugar; o anfitrião, tocando num jogador, pergunta se o remove.
-                onSeatTap = if (!state.busy && !state.started) { seat ->
-                    if (table.seats[seat].kind == SeatKind.VAGO) viewModel.onMove(seat) else viewModel.onAskRemove(seat)
-                } else null,
+                // Antes do jogo: tocar num VAGO troca de lugar; o anfitrião escolhe um lugar e toca em outro para trocar,
+                // ou de novo no mesmo para remover (3.23).
+                onSeatTap = if (!state.busy && !state.started) viewModel::onSeatTap else null,
                 tapsFilled = state.isHost,
+                selectedSeat = state.selectedSeat,
             )
+            if (state.isHost && state.selectedSeat != null) {
+                Text(stringResource(R.string.online_hint_swap), Modifier.fillMaxWidth().testTag("online-table-swap-hint"), style = MaterialTheme.typography.bodySmall, color = GColors.Steel, textAlign = TextAlign.Center)
+            }
             if (state.isHost && state.passCandidates.isNotEmpty()) {
                 GButton(viewModel::onAskPass, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-table-pass"), kind = GButtonKind.Secondary, enabled = !state.busy) {
                     Text(stringResource(R.string.online_pass_host), style = MaterialTheme.typography.titleSmall)

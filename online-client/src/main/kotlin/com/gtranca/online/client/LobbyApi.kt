@@ -47,6 +47,12 @@ interface LobbyApi {
     /** A foto de outro jogador pelo caminho do lugar ([com.gtranca.online.contracts.SeatView.photoUrl]); `null` = sem foto. */
     suspend fun photo(token: String, photoUrl: String): String?
 
+    /** Anfitrião: sorteia robôs nos lugares livres antes do jogo (telas-app 3.23). */
+    suspend fun fillRobots(token: String, tableId: String): TableView = throw UnsupportedOperationException("fillRobots")
+
+    /** Anfitrião: troca dois lugares antes do jogo (telas-app 3.23). */
+    suspend fun swapSeats(token: String, tableId: String, from: Int, to: Int): TableView = throw UnsupportedOperationException("swapSeats")
+
     /** Entregar a mesa (§18.2). */
     suspend fun passHost(token: String, tableId: String, seat: Int): TableView
 

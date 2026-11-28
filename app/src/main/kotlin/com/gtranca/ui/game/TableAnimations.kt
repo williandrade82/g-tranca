@@ -98,17 +98,24 @@ data class CanastaFlash(val id: Long, val side: Int, val meldId: Int, val clean:
 
 /**
  * §3.8.1/§3.8.2 (15/11/2026, pedido do usuário) qual verso (se algum) cobre as cartas da própria mão na mesa:
- * [DEALING] enquanto a distribuição inicial ainda está em andamento (`GameUiState.dealPending`, "não é uma jogada
- * nem precisa ser sincronizado pela rede: é só apresentação local" — vira sozinho, sem toque, quando a distribuição
- * termina); [HIDDEN] é o "Esconder cartas" do multijogador local (`GameUiState.handHidden`, um toque do jogador).
- * [DEALING] tem prioridade sobre [HIDDEN] quando os dois coincidem (a distribuição é transitória; o "esconder" é
- * uma escolha explícita, que continua valendo depois). Pura (sem Compose), testável na JVM — `CardFlow`,
- * `TableScreen.kt`, só lê o resultado.
+ * [GUESSING] enquanto o palpite da distribuição certeira (§3.6) ainda não resolveu os dois (mão e morto,
+ * `GameUiState.isDealGuessing`) — achado do usuário em 19/11/2026: com a regra ligada a mão do motor já está
+ * completa desde o início (o palpite não muda cartas), mas só o monte ficava escondido nessa fase
+ * (`TableScreen.kt`, `state.isDealGuessing`); a própria mão aparecia cheia, reta, sem nenhuma animação, antes mesmo
+ * do "Prepare-se!" e da distribuição de verdade começarem — não fazia sentido a distribuição "acontecer" depois já
+ * com as cartas todas na mão. [DEALING] enquanto a distribuição inicial ainda está em andamento
+ * (`GameUiState.dealPending`, "não é uma jogada nem precisa ser sincronizado pela rede: é só apresentação local" —
+ * vira sozinho, sem toque, quando a distribuição termina); [HIDDEN] é o "Esconder cartas" do multijogador local
+ * (`GameUiState.handHidden`, um toque do jogador). [GUESSING] e [DEALING] nunca coincidem na prática (o palpite
+ * termina antes de `dealPending` ligar), mas [GUESSING] tem prioridade se algum dia coincidirem (ainda é cedo
+ * demais pra mostrar qualquer coisa); [DEALING] continua com prioridade sobre [HIDDEN]. Pura (sem Compose),
+ * testável na JVM — `CardFlow`, `TableScreen.kt`, só lê o resultado.
  */
-internal enum class OwnHandCover { NONE, DEALING, HIDDEN }
+internal enum class OwnHandCover { NONE, DEALING, GUESSING, HIDDEN }
 
 /** Ver [OwnHandCover]. */
-internal fun ownHandCover(dealPending: Boolean, handHidden: Boolean): OwnHandCover = when {
+internal fun ownHandCover(dealPending: Boolean, handHidden: Boolean, dealGuessing: Boolean = false): OwnHandCover = when {
+    dealGuessing -> OwnHandCover.GUESSING
     dealPending -> OwnHandCover.DEALING
     handHidden -> OwnHandCover.HIDDEN
     else -> OwnHandCover.NONE
@@ -226,7 +233,9 @@ object TableAnimations {
         fun ceilDiv(a: Int, b: Int) = (a + b - 1) / b
         val groupsOfThree = (seats * ceilDiv(handSize, DEAL_GROUP_SIZE) + mortoCount * ceilDiv(mortoSize, DEAL_GROUP_SIZE)) * groupMillis(DEAL_GROUP_SIZE)
         val waves = handSize.toLong() * groupMillis(seats) + mortoSize.toLong() * groupMillis(mortoCount)
-        return maxOf(groupsOfThree, waves)
+        // Mãos e (monte + mortos) correm em paralelo (R12, 25/11/2026); a soma continua sendo um teto seguro e
+        // cobre o voo do monte.
+        return maxOf(groupsOfThree, waves) + groupMillis(STOCK_DEAL_FLIGHTS)
     }
 
     /**
@@ -259,20 +268,40 @@ object TableAnimations {
         val mortoEntry = AnimAnchor.DealEntry(dealEntryEdge(SeatRole.of(view.mode, mortoDealerSeat, viewer)))
 
         val flights = mutableListOf<CardFlight>()
-        var cursor = 0L
-        fun emit(groups: List<List<Pair<AnimAnchor, Card?>>>, entry: AnimAnchor) {
+        // telas-app.md 3.8.1 R12 (25/11/2026): duas frentes em paralelo, cada uma com o seu cursor — as mãos, e o
+        // monte seguido dos mortos (do canto de quem distribui o morto). Cada carta para outro assento segura 1 na
+        // contagem da pílula ([CardFlight.holds]) até pousar: a pílula começa vazia e cresce.
+        fun emit(groups: List<List<Pair<AnimAnchor, Card?>>>, entry: AnimAnchor, start: Long): Long {
+            var cursor = start
             groups.forEach { group ->
                 group.forEachIndexed { i, (target, card) ->
-                    flights += CardFlight(nextId(), entry, target, card, cursor + STAGGER_MILLIS * i)
+                    val holds = if (target is AnimAnchor.SeatHand) 1 else 0
+                    flights += CardFlight(nextId(), entry, target, card, cursor + STAGGER_MILLIS * i, holds = holds)
                 }
                 // O próximo lote já começa na metade do caminho do atual (não espera ele pousar): mais ágil sem perder
                 // a leitura de "lote por lote", para os dois estilos, assentos e mortos.
                 cursor += STAGGER_MILLIS * (group.size - 1) + durationMillis / 2
             }
+            return cursor
         }
-        emit(dealGroups(seatPlaces, style), seatEntry)
-        emit(dealGroups(mortoPlaces, style), mortoEntry)
+        emit(dealGroups(seatPlaces, style), seatEntry, 0L)
+        val mortoStart = stockFlights(view.stockSize).let { shares ->
+            shares.forEachIndexed { i, share ->
+                flights += CardFlight(nextId(), mortoEntry, AnimAnchor.Stock, null, STAGGER_MILLIS * i, holds = share)
+            }
+            if (shares.isEmpty()) 0L else STAGGER_MILLIS * (shares.size - 1) + durationMillis / 2
+        }
+        emit(dealGroups(mortoPlaces, style), mortoEntry, mortoStart)
         return flights
+    }
+
+    /** Quantas cartas representativas voam até o monte na distribuição (telas-app.md 3.8.1 R12). */
+    const val STOCK_DEAL_FLIGHTS: Int = 6
+
+    /** Parte do monte que cada voo representativo soma ao pousar (a soma é [stockSize]). */
+    internal fun stockFlights(stockSize: Int): List<Int> {
+        val n = minOf(stockSize, STOCK_DEAL_FLIGHTS)
+        return (0 until n).map { i -> stockSize / n + if (i < stockSize % n) 1 else 0 }
     }
 
     /** Borda da tela por onde entra a leva de quem distribui, do ponto de vista de quem vê a tela (telas.md 3.8.1):
@@ -540,3 +569,45 @@ object TableAnimations {
         return flights
     }
 }
+
+/**
+ * telas-app.md 3.8.1 R12/3.8.2 (correção do usuário, 25/11/2026): durante o "Prepare-se!" ([GameUiState.opening]) e os
+ * palpites do §3.6 ([GameUiState.isDealGuessing]) nenhuma carta da distribuição apareceu ainda — a própria mão fica
+ * vazia (nem de costas) e cada carta só entra quando o voo dela pousa. Só apresentação: não toca em `legalActions`.
+ */
+internal val GameUiState.beforeDeal: Boolean get() = opening || isDealGuessing
+
+/** Ver [beforeDeal]: tira a própria mão (e a seleção/realce dela) do estado enquanto a distribuição não começou. */
+internal fun GameUiState.withoutCardsBeforeDeal(): GameUiState =
+    if (beforeDeal) copy(hand = emptyList(), customHand = null, selected = emptyList(), highlighted = emptySet()) else this
+
+/**
+ * telas-app.md 3.8.1 R8 (achado do usuário, 26/11/2026): a troca de 3 vermelho do início da vez de um assento só
+ * aparece no símbolo da **pílula** dele depois que a mão daquele assento já saiu de zero na tela — o mesmo gate que
+ * R12 já usa para a contagem (`handSize` na pílula, zerado durante o palpite do §3.6 e crescendo conforme cada carta
+ * da distribuição pousa, `heldBack`). Sem isso, a troca automática do início da 1ª vez da rodada (feita pelo motor
+ * no mesmo instante em que ele distribui, bem antes de qualquer animação) aparecia na pílula do 1º jogador antes
+ * mesmo do "Prepare-se!" ou da distribuição acontecerem na tela. [shownHandSize] é o valor já usado para a contagem
+ * da pílula (`view.handSizes[seat] - heldBack`, zerado durante o palpite): reaproveitá-lo aqui garante que os dois
+ * elementos da mesma pílula saem do zero juntos, sem duplicar a conta. No meio da partida (vez qualquer, mão desse
+ * assento sempre > 0) isto nunca esconde nada: a troca continua aparecendo antes da compra, como em R8.
+ */
+internal fun showsTurnRedThreeBadge(shownHandSize: Int, turnReds: List<Card>): Boolean =
+    turnReds.isNotEmpty() && shownHandSize > 0
+
+/** telas-app.md 3.8: a partir de quantos jogos baixados somados dos dois lados os conjuntos passam a usar
+ * [com.gtranca.ui.cards.CardSize.COMPACT] em vez de [com.gtranca.ui.cards.CardSize.SMALL] — pedido do usuário
+ * (27/11/2026) para a mesa crescer mais devagar quando acumula muitos jogos. */
+internal const val CompactMeldsThreshold = 8
+
+/** [totalMelds] = soma dos jogos baixados dos dois lados (`view.tables.sumOf { it.melds.size }`). */
+internal fun shouldCompactMelds(totalMelds: Int): Boolean = totalMelds >= CompactMeldsThreshold
+
+/**
+ * telas-app.md 3.8.1 R12: quantas cartas de cada morto ainda não pousaram ([notYetLanded] = voos no ar ou na fila).
+ * Antes da distribuição ([beforeDeal]) os voos ainda nem existem (palpite) — o morto inteiro conta como pendente, e a
+ * pilha começa vazia.
+ */
+internal fun mortoPendingOf(mortoSizes: List<Int>, beforeDeal: Boolean, notYetLanded: List<CardFlight>): Map<Int, Int> =
+    if (beforeDeal) mortoSizes.withIndex().associate { (i, n) -> i to n }
+    else notYetLanded.mapNotNull { (it.to as? AnimAnchor.Morto)?.index }.groupingBy { it }.eachCount()

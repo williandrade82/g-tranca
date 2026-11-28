@@ -249,14 +249,22 @@ class MultiplayerDriver private constructor(
     }
 }
 
-/** §16.4 a vista recebida no formato da tela (a mesma do jogo local); [answered] = pedido já respondido. */
-fun SeatView.toSnapshot(rules: TableRules, answered: Long): GameSnapshot = GameSnapshot(
+/**
+ * §16.4 a vista recebida no formato da tela (a mesma do jogo local); [answered] = pedido já respondido.
+ *
+ * [history] é a já resolvida pelo chamador (achado do usuário, 27/11/2026, igual no online): no protocolo,
+ * `this.history` vem `null` em toda vista que não seja a 1ª do convidado, o fim de partida ou o fim de jogo
+ * ("igual à última enviada"); usar `this.history.orEmpty()` direto aqui perdia o histórico já visto a cada vista
+ * do meio da partida, mostrando "Nenhuma partida terminou ainda" nas Informações do jogo mesmo com partidas já
+ * pontuadas. Quem chama fora de [MultiplayerTable.watchGuest] (ex.: testes) continua resolvendo sozinho.
+ */
+fun SeatView.toSnapshot(rules: TableRules, answered: Long, history: List<com.gtranca.engine.model.RoundRecord> = this.history.orEmpty()): GameSnapshot = GameSnapshot(
     config = MultiplayerTable.configOf(rules),
     viewerSeat = seat,
     view = toPlayerView(rules.rules),
     roundNumber = roundNumber,
     totals = totals,
-    history = history.orEmpty(),
+    history = history,
     stage = when (stage) {
         TableStage.PLAYING -> Stage.PLAYING
         TableStage.ROUND_OVER -> Stage.ROUND_OVER

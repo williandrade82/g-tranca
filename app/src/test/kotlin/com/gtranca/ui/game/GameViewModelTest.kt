@@ -2,9 +2,11 @@ package com.gtranca.ui.game
 
 import com.gtranca.ai.Difficulty
 import com.gtranca.engine.Action
+import com.gtranca.engine.DiscardPlan
 import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.MeldError
+import com.gtranca.engine.model.MeldId
 import com.gtranca.engine.model.Phase
 import com.gtranca.engine.model.Seat
 import com.gtranca.engine.model.Side
@@ -377,6 +379,25 @@ class GameViewModelTest {
     }
 
     @Test
+    fun `§17_6 ponto verde tambem marca o conjunto que aceitaria o topo do lixo`() = runTest(dispatcher) {
+        // §17.6 (achado do usuário, 19/11/2026): além das cartas da mão, o conjunto já baixado que aceitaria o
+        // topo do lixo também ganha o ponto verde (discardAddableMelds) — só com o b1 e só pelos planos de
+        // TakeDiscardPile.AddToMeld em legalActions, nunca pela seleção atual (ao contrário de addableMelds).
+        val vm = newGame(seed = 7, boosters = listOf("b1"))
+        val meldId = MeldId(0)
+        val plan = Action.TakeDiscardPile(DiscardPlan.AddToMeld(meldId, listOf(vm.uiState.value.hand.first())))
+        val withPlan = vm.uiState.value.let { it.copy(snapshot = it.snapshot.copy(humanLegal = listOf(plan))) }
+        withPlan.discardAddableMelds shouldBe setOf(meldId)
+
+        // Sem o b1, nada é calculado (como `highlighted`).
+        withPlan.copy(boosters = emptyList()).discardAddableMelds.shouldBeEmpty()
+
+        // Um `CreateMeld` ou `AddToMeld` comum (não pegar o lixo) não marca nenhum conjunto por aqui.
+        val withOther = withPlan.copy(snapshot = withPlan.snapshot.copy(humanLegal = listOf(Action.CreateMeld(listOf(vm.uiState.value.hand.first())))))
+        withOther.discardAddableMelds.shouldBeEmpty()
+    }
+
+    @Test
     fun `§4_3 carta comprada fica destacada como nova ate a proxima jogada`() = runTest(dispatcher) {
         val vm = newGame(seed = 3)
         val before = vm.uiState.value.snapshot.view.hand.toSet()
@@ -634,6 +655,30 @@ class GameViewModelTest {
     }
 
     @Test
+    fun `telas-app 3_8_1 R12 mao e morto vazios durante o Prepare-se, depois so as cartas que pousam`() = runTest(dispatcher) {
+        val vm = GameViewModel(
+            GameConfig(GameMode.INDIVIDUAL, Difficulty.FACIL, 3000, rules = NO_DEAL_GUESS), gameSeed = 5, computeDispatcher = dispatcher,
+            botDelayMillis = 0, swapAnimationMillis = 0, animationMillis = 450,
+        )
+        val start = vm.uiState.value
+        start.opening shouldBe true
+        start.hand shouldBe emptyList()
+        val sizes = start.snapshot.view.mortoSizes
+        mortoPendingOf(sizes, start.beforeDeal, start.flights) shouldBe sizes.withIndex().associate { (i, n) -> i to n }
+        advanceTimeBy(com.gtranca.net.PREPARE_MILLIS + 1)
+        runCurrent()
+        val after = vm.uiState.value
+        after.opening shouldBe false
+        after.beforeDeal shouldBe false
+        after.hand.isNotEmpty() shouldBe true
+        // Sem nada pousado ainda, toda carta da mão está num voo da distribuição (a tela a esconde até pousar) e o
+        // morto conta como pendente só pelos voos dele.
+        val dealCards = after.flights.filter { it.id in after.dealFlightIds }.mapNotNull { it.card }.toSet()
+        after.hand.all { it in dealCards } shouldBe true
+        mortoPendingOf(sizes, after.beforeDeal, after.flights) shouldBe sizes.withIndex().associate { (i, n) -> i to n }
+    }
+
+    @Test
     fun `§3_5 trocas do inicio da vez encenadas uma a uma na ordem do registro, antes de o dono jogar`() = runTest(dispatcher) {
         var checked = false
         var playBanner: RedThreeNotice? = null
@@ -774,6 +819,38 @@ class GameViewModelTest {
         advanceUntilIdle()
         vm.uiState.value.endScreen shouldBe EndScreen.FINAL
         vm.uiState.value.snapshot.resigned shouldBe false
+    }
+
+    @Test
+    fun `achado 19_11_2026 mesa online - 1a vista ja na vez do humano, com animacao ligada, destrava sozinha sem a tela avisar`() = runTest(dispatcher) {
+        // Reproduz a mesa online: o GameViewModel nasce com [externalDriver] já na 1ª vista PLAYING (pós-boosters,
+        // mão distribuída, como vem o 1º SeatUpdate do servidor), multiplayer=true, e ANIMAÇÕES LIGADAS (diferente do
+        // único teste existente com externalDriver, que usa animationMillis=0 e por isso nunca passa pelo
+        // dealDone/turnHeld de verdade). A tela real (TableScreen) nunca chama onDealAnimationFinished() aqui de
+        // propósito: só a rede de segurança (GameViewModel.kt ~642-654) deveria destravar.
+        val reference = newGame(seed = 4, mode = GameMode.DUPLAS, animationMillis = 0)
+        val initial = reference.uiState.value.snapshot
+        initial.stage shouldBe Stage.PLAYING
+        initial.roundNumber shouldBe 1
+        initial.view.hand.shouldNotBeEmpty()
+        val driver = FakeDriver(initial)
+        val vm = GameViewModel(
+            initial.config, gameSeed = 4, computeDispatcher = dispatcher,
+            externalDriver = driver, multiplayer = true, animationMillis = GameViewModel.DEFAULT_ANIMATION_MILLIS,
+        )
+        runCurrent() // só o trabalho já pronto agora (sem avançar o relógio virtual pelos delay()s agendados)
+        // Logo após nascer: se era a vez do humano, a tela de verdade travaria em "Aguarde" até a distribuição acabar.
+        withClue("estado logo após a 1ª vista, antes de qualquer sinal da tela") {
+            vm.uiState.value.dealPending shouldBe true
+            vm.uiState.value.flights.shouldNotBeEmpty()
+        }
+        // Avança bastante tempo (bem mais que qualquer duração de animação real) SEM nunca chamar onDealAnimationFinished.
+        advanceTimeBy(30_000)
+        advanceUntilIdle()
+        withClue("depois de 30s sem a tela nunca avisar, a rede de segurança deveria ter destravado sozinha") {
+            vm.uiState.value.dealPending shouldBe false
+            vm.uiState.value.flights.shouldBeEmpty()
+        }
     }
 
     @Test

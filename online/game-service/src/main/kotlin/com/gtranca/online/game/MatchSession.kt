@@ -19,10 +19,15 @@ import com.gtranca.engine.model.Side
 import com.gtranca.engine.play
 import com.gtranca.engine.startMatch
 import com.gtranca.engine.startNextRound
+import com.gtranca.engine.Reaction
+import com.gtranca.engine.Reactions
 import com.gtranca.engine.viewFor
 import com.gtranca.online.contracts.AbandonReason
 import com.gtranca.online.contracts.BoosterConfirmFailed
 import com.gtranca.online.contracts.BoosterPrompt
+import com.gtranca.online.contracts.ReactionShown
+import com.gtranca.online.contracts.SeatReactions
+import com.gtranca.online.contracts.SendReaction
 import com.gtranca.online.contracts.BoostersConfirmed
 import com.gtranca.online.contracts.BotLevel
 import com.gtranca.online.contracts.BotProfile
@@ -191,8 +196,9 @@ class MatchSession(
     private val wallClock: () -> Long = System::currentTimeMillis,
     /** Chamado UMA vez quando o jogo termina ou e encerrado (dentro do ator: nao pode bloquear nem fazer rede). */
     private val onEnded: (MatchEnd) -> Unit = {},
-    /** Quem esta conectado e quem abandonou, a cada mudanca (§18.2: o lobby faz a sucessao do anfitriao). */
-    private val onPresence: (connected: Set<String>, abandoned: Set<String>) -> Unit = { _, _ -> },
+    /** Quem esta conectado e quem abandonou, a cada mudanca (§18.2: o lobby faz a sucessao do anfitriao), e o robo que
+     * assumiu cada assento abandonado (§18.4, chave = guestId de quem desistiu) para o lobby atualizar a listagem. */
+    private val onPresence: (connected: Set<String>, abandoned: Set<String>, replacements: Map<String, SeatSpec.Robot>) -> Unit = { _, _, _ -> },
     /** §17.3/§18.3: inventario online dos boosters (§18.5). `null` = sem economia: o seletor nem aparece (boosters desligados). */
     private val economy: EconomyClient? = null,
     /** §17.3 prazo do seletor, a partir de quando ele aparece a cada assento (30 s). */
@@ -253,6 +259,12 @@ class MatchSession(
     private val lastSeq = LongArray(seatCount)
     private val refusals = IntArray(seatCount)
     private val turnEvents: Array<List<PublicEvent>> = Array(seatCount) { emptyList() }
+
+    // §3.5, §6.5 3 vermelhos da vez de cada assento (mesma logica do GameController da mesa local).
+    private val turnReds = TurnRedThrees(seatCount).also {
+        it.reset(match.currentRound.redThreeLog)
+        it.beginTurn(match.currentRound.currentSeat)
+    }
     private val abandonments = mutableListOf<AbandonEvent>()
 
     // --- seletor de boosters online (§17.3/§18.3): so ativo com [economy] configurado.
@@ -460,14 +472,14 @@ class MatchSession(
         if (stage == TableStage.GAME_OVER) {
             when {
                 isBoosterConfirmed(seat) -> {
-                    if (economy != null) send(seat, link, BoostersConfirmed(tableBoosters.of(seat).boosters))
+                    if (economy != null) send(seat, link, BoostersConfirmed(tableBoosters.of(seat).boosters, tableBoosters.of(seat).reactionsUsed))
                     send(seat, link, SeatUpdate(null, viewOf(seat, includeHistory = true)))
                 }
                 boosterPending[seat] -> Unit
                 else -> confirmBoosters(seat, emptyList()) // manda tudo: BoostersConfirmed + fila guardada + vista fresca
             }
         } else if (isBoosterConfirmed(seat)) {
-            if (economy != null) send(seat, link, BoostersConfirmed(tableBoosters.of(seat).boosters))
+            if (economy != null) send(seat, link, BoostersConfirmed(tableBoosters.of(seat).boosters, tableBoosters.of(seat).reactionsUsed))
             send(seat, link, SeatUpdate(null, viewOf(seat, includeHistory = true)))
         } else {
             armBoosterDeadlineIfNeeded(seat)
@@ -501,7 +513,25 @@ class MatchSession(
                 abandon(seat, AbandonReason.DESISTIU)
             }
             is SelectBoosters -> onSelectBoosters(seat, message)
+            is SendReaction -> onReaction(seat, message)
         }
+    }
+
+    /**
+     * §17.8: aceita so com o b3 confirmado (debitado) no assento, usos restantes e a partida atual; nunca confia no
+     * cliente. Recusa sem resposta (nao altera o jogo). A taxa por conexao ja e limitada no canal (PlayerChannel).
+     */
+    private fun onReaction(seat: Int, msg: SendReaction) {
+        if (msg.seq <= lastSeq[seat]) return
+        lastSeq[seat] = msg.seq
+        if (economy == null || stage == TableStage.GAME_OVER || seat in forfeited) return
+        if (msg.round != match.roundNumber) return
+        val reaction = Reaction.ofCode(msg.reaction) ?: return
+        val used = tableBoosters.useReaction(seat, msg.round) ?: return
+        tableBoosters = used
+        links[seat]?.let { send(seat, it, SeatReactions(match.roundNumber, used.of(seat).reactionsUsed)) }
+        val shown = ReactionShown(seat, reaction.code)
+        links.forEachIndexed { i, l -> if (l != null) send(i, l, shown) }
     }
 
     private fun onPlay(seat: Int, link: PlayerLink, msg: PlayAction) {
@@ -545,14 +575,12 @@ class MatchSession(
     }
 
     /**
-     * Tira do que o cliente mandou: ids fora do catalogo, b3 (mesas online nao retransmitem reacoes ainda, telas.md
-     * 3.19 Online), boosters de skill se a mesa nao os permite (§17.9) e o excedente de [Loadout.MAX]. Nunca confia no
+     * Tira do que o cliente mandou: ids fora do catalogo, boosters de skill se a mesa nao os permite (§17.9) e o excedente de [Loadout.MAX]. Nunca confia no
      * cliente: a economia confere de novo o estoque antes de debitar.
      */
     private fun sanitizeBoosterSelection(ids: List<String>): List<String> {
         val catalogIds = BoosterCatalog.DEFAULT.map { it.id }.toSet()
         return ids.filter { it in catalogIds }
-            .filterNot { it == BoosterCatalog.REACTIONS }
             .filter { table.skillBoostersAllowed || !BoosterCatalog.isSkill(it) }
             .distinct()
             .take(Loadout.MAX)
@@ -783,7 +811,15 @@ class MatchSession(
         val round = match.currentRound
         val event = PublicEvent.of(round.discardPile, seat, action)
         match = match.play(seat, action)
-        turnEvents[seat.index] = if (event.startsTurn()) listOf(event) else turnEvents[seat.index] + event
+        // §3.6 o palpite nao e jogada da vez: fora do registro da pilula/detalhe (igual a GameController.recordEvent).
+        if (action !is Action.GuessDealRange) {
+            turnEvents[seat.index] = if (event.startsTurn()) listOf(event) else turnEvents[seat.index] + event
+        }
+        val laid = match.currentRound.redThreeLog.drop(round.redThreeLog.size)
+        turnReds.record(seat, event.startsTurn(), laid, eventsInTurn = turnEvents[seat.index].size)
+        match.currentRound.let { next ->
+            if (next.phase != Phase.FINISHED && next.currentSeat != seat) turnReds.beginTurn(next.currentSeat)
+        }
         bots.forEach { it?.observe(event) }
         version++
         if (match.currentRound.phase == Phase.FINISHED) {
@@ -803,7 +839,14 @@ class MatchSession(
     private fun nextRound() {
         match = match.startNextRound() // §4.1 o jogador seguinte inicia
         turnEvents.fill(emptyList())
+        turnReds.reset(match.currentRound.redThreeLog)
+        turnReds.beginTurn(match.currentRound.currentSeat)
         bots.forEach { it?.onNewRound() }
+        // §17.8 os usos de reacao recomecam a cada partida; o dono do b3 recebe a contagem zerada.
+        tableBoosters = tableBoosters.newRound()
+        for (i in 0 until seatCount) {
+            if (Reactions.canUse(tableBoosters.of(i).boosters, 0)) links[i]?.let { send(i, it, SeatReactions(match.roundNumber, 0)) }
+        }
         stage = TableStage.PLAYING
         version++
         syncTurn()
@@ -984,11 +1027,14 @@ class MatchSession(
                 is Slot.Human -> if (i in forfeited) s.guestId else null
             }
         }.toSet()
+        val replacements = slots.filterIsInstance<Slot.Robot>()
+            .mapNotNull { s -> s.replacedGuestId?.let { it to SeatSpec.Robot(s.profile, s.level) } }
+            .toMap()
         val presence = connected to abandoned
         if (presence != lastPresence) {
             lastPresence = presence
             try {
-                onPresence(connected, abandoned)
+                onPresence(connected, abandoned, replacements)
             } catch (ex: Exception) {
                 log.warn("Aviso de presenca falhou table={}: {}", tableId, ex.toString())
             }
@@ -1052,6 +1098,7 @@ class MatchSession(
             stockSize = pv.stockSize, mortoStatus = pv.mortoStatus, mortoSizes = pv.mortoSizes,
             redThrees = pv.redThrees, tables = pv.tables, redThreeLog = pv.redThreeLog, turnsBegun = pv.turnsBegun,
             unsettledMortoSeats = pv.unsettledMortoSeats, turnEvents = turnEvents.toList(),
+            dealGuess = pv.dealGuess, turnRedThrees = turnReds.current, turnRedThreeAfter = turnReds.currentAfter,
             thinkingSeat = current.takeIf { stage == TableStage.PLAYING && slots[it.index] is Slot.Robot },
             legal = if (stage == TableStage.PLAYING && current.index == seat) {
                 RoundEngine.legalActions(round, Seat(seat), rules)

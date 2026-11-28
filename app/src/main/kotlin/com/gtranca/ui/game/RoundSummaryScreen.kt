@@ -47,6 +47,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -70,6 +71,8 @@ import com.gtranca.ui.tour.tourTarget
 import com.gtranca.engine.model.Rank
 import com.gtranca.engine.model.Suit
 import androidx.compose.ui.semantics.contentDescription
+import com.gtranca.engine.liveSideScore
+import com.gtranca.ui.theme.GDialog
 
 
 /**
@@ -431,4 +434,110 @@ private fun ScoreRow(label: String, values: List<ScoreCell>, bold: Boolean = fal
             }
         }
     }
+}
+
+/**
+ * §17.11 b4 "Placar": modal aberto ao tocar a barra do booster ([TableScoreBar]), pedido do usuário (19/11/2026).
+ * Ao contrário de [RoundSummaryScreen] (só no fim de cada partida), aqui o jogo pode estar em QUALQUER fase — os
+ * pontos da mesa vêm de [liveSideScore] (só o que já é público: cartas na mesa, 3 vermelhos, morto pego e o bônus
+ * da distribuição certeira já resolvido — nunca a mão de ninguém) e recompõem ao vivo a cada jogada, já que
+ * [snapshot] é lido direto da composição (o chamador passa o [com.gtranca.game.GameSnapshot] mais recente a cada
+ * recomposição, o mesmo que já alimenta [TableScoreBar]), sem fechar o modal.
+ *
+ * Reaproveita o modelo visual da tabela de fim de partida: apresentação dos dois lados lado a lado (jogador e
+ * parceiro, se houver, à esquerda; adversários à direita — [personasOfSide] já junta os dois do mesmo lado em
+ * duplas), o placar acumulado do jogo ("Nós" × "Eles") e, por último, a mesma tabela item a item ([ScoreRow],
+ * [ScoreSectionBox]) — só que com a seção "Cartas na mão" fora (sempre oculta, nunca pontuada ao vivo).
+ */
+@Composable
+fun BoosterScoreboardDialog(snapshot: GameSnapshot, personas: List<Persona>, animationMillis: Long, onClose: () -> Unit) {
+    val view = snapshot.view
+    val mode = view.mode
+    val sides = listOf(view.side) + mode.sides.filter { it != view.side }
+    val rules = LocalTableRules.current
+    val poses = leaderPoses(snapshot.totals, sides)
+    GDialog(
+        onDismissRequest = onClose,
+        modifier = Modifier.testTag("booster-scoreboard"),
+        title = { Text(stringResource(R.string.booster_scoreboard_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).testTag("booster-scoreboard-content"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Apresentação: jogador (+ parceiro) à esquerda, adversários à direita — mesma arte da tabela final.
+                Row(Modifier.fillMaxWidth()) {
+                    sides.forEach { side ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            AvatarRow(personasOfSide(mode, side, personas), 32.dp, pose = poses.getValue(side))
+                            com.gtranca.ui.theme.FitText(
+                                sideLabel(mode, side, view.side, personas),
+                                MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, color = GColors.Champagne, textAlign = TextAlign.Center),
+                                minFontSp = 10,
+                            )
+                        }
+                    }
+                }
+
+                ScoreboardSection(stringResource(R.string.booster_scoreboard_game))
+                Row(Modifier.fillMaxWidth()) {
+                    sides.forEach { side ->
+                        val total = snapshot.totals.getOrElse(side.index) { 0 }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            RollingNumber(
+                                total,
+                                if (animationMillis > 0) ScoreBarTiming.LIVE_MILLIS else 0,
+                                if (total < 0) ScoreBarRed else GColors.Gold,
+                                Modifier.testTag("booster-scoreboard-game-${side.index}"),
+                            )
+                        }
+                    }
+                }
+
+                ScoreboardSection(stringResource(R.string.score_table_header))
+                Row(Modifier.fillMaxWidth()) {
+                    Box(Modifier.weight(LABEL_WEIGHT + VALUE_WEIGHT))
+                    sides.forEach { side -> Text(sideLabel(mode, side, view.side, personas), Modifier.weight(COUNT_WEIGHT + POINTS_WEIGHT), fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1) }
+                }
+                ColumnHeaders(sides.size)
+                HorizontalDivider(color = GColors.Divider, thickness = 2.dp)
+                val live = sides.map { side ->
+                    liveSideScore(
+                        melds = view.tables[side.index].melds.map { it.meld },
+                        redThrees = view.redThrees[side.index].size,
+                        mortoTaken = view.hasTakenMorto(side),
+                        dealGuess = view.dealGuess,
+                        mode = mode,
+                        side = side,
+                        rules = rules,
+                    )
+                }
+                val lines = live.map { ScoreBreakdown.lines(it, rules) }
+                val specialHidden = setOf(ScoreItem.GO_OUT).let { if (rules.dealGuessBonusEnabled) it else it + ScoreItem.DEAL_GUESS_BONUS }
+                ScoreItem.entries.filter { it.section == ScoreSection.SPECIAL && it !in specialHidden }.forEach { item ->
+                    ScoreRow(
+                        stringResource(item.labelRes()),
+                        examples = item.examples(),
+                        value = item.unitValue(rules),
+                        values = lines.mapIndexed { i, side -> side.getValue(item).cell(item, sides[i].index) },
+                    )
+                }
+                ScoreSectionBox(ScoreSection.TABLE, live, lines)
+                HorizontalDivider(color = GColors.Divider, thickness = 2.dp)
+                ScoreRow(
+                    stringResource(R.string.booster_scoreboard_table_total),
+                    live.map { ScoreCell(null, signed(it.total)) },
+                    bold = true,
+                    pill = true,
+                    tag = "booster-scoreboard-table-total",
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClose, Modifier.heightIn(min = 48.dp).testTag("booster-scoreboard-close")) { Text(stringResource(R.string.match_info_close)) }
+        },
+    )
+}
+
+/** Mesmo estilo de [Section] ([MatchInfo.kt]), aqui direto (visibilidade de arquivo do Kotlin). */
+@Composable
+private fun ScoreboardSection(title: String) {
+    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = GColors.Gold)
 }

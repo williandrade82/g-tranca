@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.zIndex
@@ -64,6 +66,14 @@ enum class CardSize(val width: Dp, val height: Dp, val cornerFont: Dp, val cente
     /** Conjuntos na mesa e lixo. */
     SMALL(34.dp, 50.dp, 12.dp, 17.dp, true),
 
+    /**
+     * Jogos baixados quando a mesa cresce muito (telas-app.md 3.8, pedido do usuário, 27/11/2026): mesma largura
+     * de [SMALL] — não muda a disposição horizontal dos conjuntos — mas sem o naipe grande decorativo do canto
+     * inferior; só o índice do canto superior (valor + naipe, no mesmo tamanho de sempre) continua visível, então
+     * a carta fica mais baixa em vez de encolhida (nada nela é redesenhado menor).
+     */
+    COMPACT(34.dp, 38.dp, 12.dp, 0.dp, false),
+
     /** Mão do jogador (largura mínima de 48dp para o toque). */
     MEDIUM(48.dp, 70.dp, 14.dp, 26.dp, true),
 
@@ -84,6 +94,12 @@ enum class CardSize(val width: Dp, val height: Dp, val cornerFont: Dp, val cente
  * - [DIMMED]: há seleção e a carta não combina com ela: esmaecida (continua tocável).
  */
 enum class CardEmphasis { NONE, SUBTLE, STRONG, SELECTED, DIMMED }
+
+/** Duração da subida+crescimento da carta selecionada (pedido do usuário, 18/11/2026) — ver [PlayingCard]. */
+private const val CardLiftMillis = 150
+
+/** Quanto a carta selecionada sobe (mais perto do jogador), junto com o crescimento — ver [PlayingCard]. */
+private val CardLiftRise = 6.dp
 
 /** Símbolo do naipe, com o seletor de apresentação em texto (evita a versão emoji). */
 val Suit.glyph: String
@@ -136,8 +152,12 @@ private fun Dp.asFont(): TextUnit = with(LocalDensity.current) { this@asFont.toS
  * nos cantos (o de baixo invertido) e o naipe grande no centro; copas e ouros em vermelho, espadas e paus
  * em preto. Isolada para poder ser trocada por imagens no futuro.
  *
- * @param emphasis realce na mão (ver [CardEmphasis]).
+ * @param emphasis realce na mão (ver [CardEmphasis]); por si só NÃO aumenta a carta — ver [moving].
  * @param describe define o `contentDescription` (desligue quando o pai já descreve a carta).
+ * @param moving a carta está sendo arrastada agora (não só selecionada em repouso na mão) — sobe de leve e
+ * cresce (sensação 3D de vir mais perto do jogador). Pedido do usuário (18/11/2026): isto é só da carta que o
+ * jogador está de fato movimentando ([com.gtranca.ui.game.TableScreen]'s `TableDragOverlay`); uma carta
+ * meramente selecionada, em repouso na mão, continua do tamanho normal (só a borda/sombra de [CardEmphasis.SELECTED] muda).
  */
 @Composable
 fun PlayingCard(
@@ -149,6 +169,7 @@ fun PlayingCard(
     describe: Boolean = true,
     /** §17.7 b2 Yellow-LED: como a carta se encaixa nos jogos do adversário (círculo amarelo; pulsa se fecha uma canastra dele). */
     opponentFit: com.gtranca.engine.OpponentFit = com.gtranca.engine.OpponentFit.NONE,
+    moving: Boolean = false,
 ) {
     val description = cardDescription(card)
     val color = if (card.suit.isRed) GColors.CardRed else GColors.CardBlack
@@ -165,15 +186,25 @@ fun PlayingCard(
         fontWeight = FontWeight.Bold,
         fontFamily = CardFont,
     )
-    // Marcada: cresce de leve (e volta ao desmarcar), com animação; fica por cima das vizinhas.
-    val scale by animateFloatAsState(if (emphasis == CardEmphasis.SELECTED) 1.1f else 1f, label = "card-scale")
+    // Sendo arrastada agora (não só selecionada em repouso): sobe de leve (mais perto do jogador, sensação 3D) e
+    // cresce no mesmo ritmo, com animação; fica por cima das vizinhas. As duas coisas (subida e crescimento)
+    // andam juntas, no mesmo "caminho" — por isso dividem a mesma animação (`liftT`).
+    val liftT by animateFloatAsState(
+        if (moving) 1f else 0f,
+        animationSpec = tween(CardLiftMillis, easing = FastOutSlowInEasing),
+        label = "card-lift",
+    )
+    // Pedido do usuário (19/11/2026): a carta em movimento ficava "só um pouco" maior (10%); agora cresce mais
+    // (18%, o mesmo tanto da respirada do FLIP em CardFlow) pra destacar melhor do resto da mão enquanto arrasta.
+    val scale = 1f + 0.18f * liftT
+    val liftPx = with(LocalDensity.current) { CardLiftRise.toPx() } * liftT
     Box(
         modifier
-            .zIndex(if (emphasis == CardEmphasis.SELECTED) 1f else 0f)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .zIndex(if (emphasis == CardEmphasis.SELECTED || moving) 1f else 0f)
+            .graphicsLayer { scaleX = scale; scaleY = scale; translationY = -liftPx }
             .size(size.width, size.height)
             .then(if (describe) Modifier.semantics { contentDescription = description } else Modifier)
-            // Selecionada: borda ouro e leve elevação (sombra dourada).
+            // Selecionada: borda ouro e leve elevação (sombra dourada) — independente de estar sendo arrastada.
             .shadow(if (emphasis == CardEmphasis.SELECTED) 8.dp else 1.dp, shape, ambientColor = GColors.GoldDeep, spotColor = GColors.GoldDeep)
             .clip(shape)
             .background(if (emphasis == CardEmphasis.SELECTED) GColors.CardSelectedFill else GColors.CardFace)
@@ -216,7 +247,7 @@ fun PlayingCard(
                     .padding(end = if (size == CardSize.SMALL) 2.dp else 0.dp, bottom = if (size == CardSize.SMALL) 1.dp else 0.dp),
             )
         }
-        if (size != CardSize.SMALL && size != CardSize.MINI) {
+        if (size != CardSize.SMALL && size != CardSize.MINI && size != CardSize.COMPACT) {
             CornerIndex(card, cornerStyle, Modifier.align(Alignment.BottomEnd).padding(end = 3.dp, bottom = 2.dp).rotate(180f))
         }
         if (emphasis == CardEmphasis.DIMMED) Box(Modifier.matchParentSize().background(GColors.CardDim))
