@@ -178,8 +178,8 @@ Voltar do jogo leva ao Início (as telas de mesa saem da pilha). Voltar da Sele�
 ### 3.7 Estatísticas (`StatsScreen`)
 **Objetivo:** histórico de jogos e moedas.
 **Visual:** acima do título, o **brasão** (`home_crest`) flutuando com um reflexo ocasional, sobre o topo do salão (fundo padrão da tela, §0); parado com as animações do sistema desligadas.
-**Conteúdo:** painel de **moedas** (saldo, ganho/perda total); um painel por modo (individual, duplas) com anel de vitórias, **gráfico de barras** por dificuldade (jogos × vitórias) e tabela com os mesmos números; nota sobre derrotas; **Zerar estatísticas** (abre confirmação) e **Voltar**.
-**Tags:** `stats-screen`, `stats-coins`, `stats-individual`, `stats-duplas`, `stats-chart-*`, `stats-reset`.
+**Conteúdo:** painel de **moedas** (saldo, ganho/perda total); painel de **XP de desempenho** (`docs/plano-xp.md`, independente de vitória/derrota, só do jogo offline contra robôs): o nível acumulado (ou "—" sem nenhuma partida registrada ainda) e, quando há uma última partida com XP, um **gráfico de linha** com os "momentos" dela (qualidade de cada jogada, 0 a 100, na ordem em que aconteceram); um painel por modo (individual, duplas) com anel de vitórias, **gráfico de barras** por dificuldade (jogos × vitórias) e tabela com os mesmos números; nota sobre derrotas; **Zerar estatísticas** (abre confirmação, zera também a XP) e **Voltar**.
+**Tags:** `stats-screen`, `stats-coins`, `stats-xp`, `stats-xp-chart`, `stats-individual`, `stats-duplas`, `stats-chart-*`, `stats-reset`.
 
 ### 3.8 Mesa de jogo (`TableScreen`, dentro de `GameScreen`)
 **Objetivo:** jogar. Desenhada só a partir da `PlayerView`; controles habilitados por `legalActions`.

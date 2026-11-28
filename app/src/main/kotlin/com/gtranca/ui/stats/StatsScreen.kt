@@ -75,6 +75,8 @@ import com.gtranca.ai.Difficulty
 import com.gtranca.data.GameStats
 import com.gtranca.data.StatsRepository
 import com.gtranca.data.WalletRepository
+import com.gtranca.data.XpRepository
+import com.gtranca.data.XpState
 import com.gtranca.engine.Coins
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -91,7 +93,14 @@ import kotlinx.coroutines.launch
 data class CoinsSummary(val balance: Int = Coins.INITIAL_BALANCE, val net: Int = 0)
 
 /** Estatísticas por modo e dificuldade (jogos, vitórias, %); zerar com confirmação. */
-class StatsViewModel(private val repository: StatsRepository, wallet: WalletRepository? = null) : ViewModel() {
+class StatsViewModel(
+    private val repository: StatsRepository,
+    wallet: WalletRepository? = null,
+    /** XP de desempenho (`docs/plano-xp.md`); `null` = sem XP (testes). */
+    xp: XpRepository? = null,
+) : ViewModel() {
+    private val xpRepository = xp
+
     /** Estatísticas ilegíveis aparecem zeradas (nunca derrubam o app). */
     val stats: StateFlow<GameStats> = repository.stats
         .catch { emit(GameStats()) }
@@ -104,10 +113,22 @@ class StatsViewModel(private val repository: StatsRepository, wallet: WalletRepo
         .catch { emit(CoinsSummary()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, CoinsSummary())
 
+    /** XP de desempenho (`docs/plano-xp.md`): nível acumulado e os "momentos" da última partida. */
+    val xp: StateFlow<XpState> = (xpRepository?.state ?: flowOf(XpState()))
+        .catch { emit(XpState()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, XpState())
+
     fun onReset() {
         viewModelScope.launch {
             try {
                 repository.reset()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Falha de disco: os números continuam os de antes.
+            }
+            try {
+                xpRepository?.reset()
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -121,6 +142,7 @@ class StatsViewModel(private val repository: StatsRepository, wallet: WalletRepo
 fun StatsScreen(viewModel: StatsViewModel, onBack: () -> Unit) {
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val coins by viewModel.coins.collectAsStateWithLifecycle()
+    val xp by viewModel.xp.collectAsStateWithLifecycle()
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     val motion = rememberHomeMotion()
     GBackground(Modifier.fillMaxSize().testTag("stats-screen")) {
@@ -141,6 +163,18 @@ fun StatsScreen(viewModel: StatsViewModel, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (coins.net >= 0) GColors.Emerald else GColors.Ruby,
                 )
+            }
+            // XP de desempenho (`docs/plano-xp.md`): nível acumulado e, se houver, os "momentos" da última partida.
+            GPanel(Modifier.fillMaxWidth().testTag("stats-xp")) {
+                Text(stringResource(R.string.stats_xp_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = GColors.Champagne)
+                Text(
+                    xp.level?.let { stringResource(R.string.stats_xp_level, it.toInt()) } ?: stringResource(R.string.stats_xp_level_none),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = GColors.Ivory,
+                )
+                if (xp.lastMatch.isNotEmpty()) {
+                    StatsLineChart(xp.lastMatch, Modifier.fillMaxWidth().testTag("stats-xp-chart"))
+                }
             }
             GameMode.entries.forEach { mode ->
                 GPanel(Modifier.fillMaxWidth().testTag("stats-${mode.name.lowercase()}")) {
@@ -250,6 +284,9 @@ private fun WinRing(wins: Int, games: Int) {
 private val ChartGames = Color(0xFF6EB8EC)
 private val ChartWins = Color(0xFFC8921A)
 
+/** Cor da linha do gráfico de XP de desempenho. */
+private val ChartXp = Color(0xFF7ED957)
+
 /**
  * Barras agrupadas por dificuldade: jogos (azul) e vitórias (ouro), com o valor sobre cada barra e
  * legenda; a tabela logo abaixo traz os mesmos números.
@@ -292,6 +329,43 @@ private fun StatsBarChart(labels: List<String>, games: List<Int>, wins: List<Int
         Box(Modifier.fillMaxWidth().height(1.dp).background(GColors.Steel.copy(alpha = 0.4f)))
         Row(Modifier.fillMaxWidth()) {
             labels.forEach { Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = GColors.Steel, textAlign = TextAlign.Center) }
+        }
+    }
+}
+
+/**
+ * XP de desempenho (`docs/plano-xp.md`): linha dos "momentos" (qualidade de cada jogada, 0 a 100) da última
+ * partida com XP registrada, na ordem em que aconteceram. Eixo Y fixo em 0..100 (linha de base e topo); eixo X é
+ * só a ordem das decisões, sem rótulo (não é tempo real).
+ */
+@Composable
+private fun StatsLineChart(values: List<Double>, modifier: Modifier = Modifier) {
+    val description = stringResource(R.string.stats_xp_chart_description, values.size)
+    Canvas(modifier.height(120.dp).semantics { contentDescription = description }) {
+        val axisStroke = 1.dp.toPx()
+        drawLine(
+            GColors.Steel.copy(alpha = 0.4f),
+            androidx.compose.ui.geometry.Offset(0f, size.height),
+            androidx.compose.ui.geometry.Offset(size.width, size.height),
+            axisStroke,
+        )
+        drawLine(
+            GColors.Steel.copy(alpha = 0.2f),
+            androidx.compose.ui.geometry.Offset(0f, 0f),
+            androidx.compose.ui.geometry.Offset(size.width, 0f),
+            axisStroke,
+        )
+        fun yOf(value: Double): Float = size.height * (1f - (value / 100.0).toFloat().coerceIn(0f, 1f))
+        if (values.size == 1) {
+            drawCircle(ChartXp, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width / 2f, yOf(values[0])))
+        } else if (values.size > 1) {
+            val stepX = size.width / (values.size - 1)
+            val path = androidx.compose.ui.graphics.Path()
+            values.forEachIndexed { i, value ->
+                val point = androidx.compose.ui.geometry.Offset(stepX * i, yOf(value))
+                if (i == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+            }
+            drawPath(path, ChartXp, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
         }
     }
 }

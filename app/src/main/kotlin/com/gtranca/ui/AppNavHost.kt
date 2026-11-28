@@ -371,7 +371,7 @@ fun AppNavHost() {
             ) { navController.popBackStack() }
         }
         composable<StatsRoute> {
-            StatsScreen(viewModel { StatsViewModel(data.stats, data.wallet) }) { navController.popBackStack() }
+            StatsScreen(viewModel { StatsViewModel(data.stats, data.wallet, data.xp) }) { navController.popBackStack() }
         }
     }
     }

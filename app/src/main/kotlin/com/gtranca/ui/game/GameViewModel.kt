@@ -693,6 +693,12 @@ class GameViewModel(
                     }
                     // Na fila durável: sair da tela não interrompe o fim (apagar o salvo e contar o jogo).
                     writes.enqueue { persistence.finish(gameId, playedConfig.toSaved(), result) }
+                    // XP de desempenho (`docs/plano-xp.md`): só o jogo offline contra robôs grava (nunca o
+                    // multijogador/online — a Fase 4 ainda não decidiu como isso vale por assento remoto).
+                    if (!multiplayer) {
+                        val samples = (controller as? LocalTableDriver)?.controller?.xpSamples().orEmpty()
+                        writes.enqueue { persistence.recordXp(gameId, samples) }
+                    }
                 }
             }
         }

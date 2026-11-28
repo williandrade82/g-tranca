@@ -457,4 +457,48 @@ class GameControllerTest {
         }
         checked shouldBe true
     }
+
+    /**
+     * XP de desempenho (`docs/plano-xp.md`, Fase 3): cada jogada do humano é avaliada pela régua do Médio e
+     * acumulada em `xpSamples`. O humano joga sempre a primeira ação de descarte legal (ou a primeira de todas)
+     * até a partida acabar, como em "fim de partida espera a confirmacao do humano".
+     */
+    @Test
+    fun `xpSamples acumula a qualidade das jogadas do humano ao longo da partida`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val (controller, human, _) = humanGame(dispatcher, target = 1)
+        val job = launch { controller.run() }
+        var guard = 0
+        while (controller.state.value.stage == Stage.PLAYING && guard++ < 5_000) {
+            advanceUntilIdle()
+            val state = controller.state.value
+            if (state.isHumanTurn) {
+                val legal = state.humanLegal
+                human.submit(legal.firstOrNull { it is Action.Discard } ?: legal.first())
+            }
+        }
+        advanceUntilIdle()
+
+        val samples = controller.xpSamples(Seat(0))
+        samples.isEmpty() shouldBe false
+        samples.forEach { (it in 0.0..100.0) shouldBe true }
+        job.cancel()
+    }
+
+    /** XP de desempenho (`docs/plano-xp.md`): só o humano é avaliado; o assento do bot nunca aparece. */
+    @Test
+    fun `xpSamples nunca acumula o assento de um bot`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val config = GameConfig(GameMode.INDIVIDUAL, Difficulty.MEDIO, targetScore = 1000, rules = NO_DEAL_GUESS)
+        val seed = 11L
+        val controller = GameController(
+            config, seed, simLikePlayers(GameMode.INDIVIDUAL, listOf(Difficulty.MEDIO, Difficulty.FACIL), seed),
+            computeDispatcher = dispatcher, botDelayMillis = 0,
+        )
+        controller.run()
+
+        controller.state.value.stage shouldBe Stage.GAME_OVER
+        controller.xpSamples(Seat(0)) shouldBe emptyList()
+        controller.xpSamples(Seat(1)) shouldBe emptyList()
+    }
 }

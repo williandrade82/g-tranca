@@ -98,6 +98,11 @@
     <string name="stats_reset_title">Zerar estatísticas?</string>
     <string name="stats_reset_text">Todas as contagens voltam a zero.</string>
     <string name="stats_reset_confirm">Zerar</string>
+    <!-- XP de desempenho (docs/plano-xp.md): independente de vitória/derrota, só do jogo offline contra robôs. -->
+    <string name="stats_xp_title">XP de desempenho</string>
+    <string name="stats_xp_level">Nível: %1$d</string>
+    <string name="stats_xp_level_none">Nível: —</string>
+    <string name="stats_xp_chart_description">Qualidade de cada jogada da última partida, de 0 a 100, em %1$d decisões</string>
     <string name="back">Voltar</string>
 
     <!-- Cartas -->
