@@ -7,10 +7,10 @@ import com.gtranca.engine.model.Seat
 
 /**
  * Monta o resumo do Jogo (`docs/plano-xp.md`, extensão "histórico jogada a jogada dos últimos Jogos") ao fim dele
- * (§13, `Stage.GAME_OVER`): participantes (robô: nome e dificuldade; humano: sem nível ainda, fora de escopo —
- * ver `humanLevel` em [XpParticipant]), pontuação final de cada lado, as Partidas já pontuadas (§12, dá o nº de
- * Partidas e quem bateu em cada uma) e as [decisions] avaliáveis do humano já capturadas por
- * [GameController.xpDecisions].
+ * (§13, `Stage.GAME_OVER`): participantes (robô: nome, dificuldade e o personagem sorteado [XpParticipant.profileCode];
+ * humano: o nível de XP dele no início do Jogo, [humanLevelAtStart]), pontuação final de cada lado, as Partidas já
+ * pontuadas (§12, dá o nº de Partidas e quem bateu em cada uma) e as [decisions] avaliáveis do humano já capturadas
+ * por [GameController.xpDecisions].
  *
  * Função pura (sem Android, testável na JVM): só os campos primitivos/serializáveis de [snapshot] (o mesmo que a
  * tela ao vivo usa para montar `MatchInfoDialog`) entram no [MatchRecord] — o `GameSnapshot` em si não é
@@ -22,6 +22,8 @@ import com.gtranca.engine.model.Seat
  * @param personas identidade de cada assento (nome; robô também tem [Persona.character]).
  * @param humanSeat assento do humano (sempre `Seat(0)` no jogo offline contra robôs).
  * @param decisions decisões avaliáveis do humano nesta Jogo, na ordem em que aconteceram.
+ * @param humanLevelAtStart nível de XP do humano ao começar este Jogo (`XpRepository`/`GamePersistence.currentXpLevel`,
+ *   lido uma vez antes de qualquer decisão deste Jogo poder alterá-lo); `null` sem XP ainda.
  * @param now instante do fim do Jogo (`MatchRecord.playedAt`); injetável nos testes.
  */
 fun buildMatchRecord(
@@ -31,6 +33,7 @@ fun buildMatchRecord(
     personas: List<Persona>,
     humanSeat: Seat,
     decisions: List<XpDecision>,
+    humanLevelAtStart: Double? = null,
     now: () -> Long = { System.currentTimeMillis() },
 ): MatchRecord {
     val mode = config.mode
@@ -43,8 +46,8 @@ fun buildMatchRecord(
             isHuman = isHuman,
             // §14 todos os jogadores virtuais (parceiro e adversários) usam a mesma dificuldade escolhida.
             difficultyId = if (isHuman) null else config.difficulty.id,
-            // Fora de escopo por ora (Fase 4/5, `docs/plano-xp.md`): o humano ainda não tem XP fora do jogo offline.
-            humanLevel = null,
+            humanLevel = if (isHuman) humanLevelAtStart else null,
+            profileCode = if (isHuman) null else personas.getOrNull(seat.index)?.character?.profile?.code,
         )
     }
     return MatchRecord(

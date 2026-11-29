@@ -139,6 +139,27 @@ class XpRepositoryTest {
         state.matches shouldBe emptyList()
     }
 
+    /**
+     * Extensão 2 (`docs/plano-xp.md`, 29/11/2026): os campos novos de [XpParticipant]/[XpDecision] (`profileCode`,
+     * `humanLevel`, `discardTop`, `redThreesLaid`, `redThreeAfter`) sobrevivem ao round-trip JSON do blob da
+     * DataStore, preenchidos.
+     */
+    @Test
+    fun `campos novos da Extensao 2 sobrevivem ao round-trip JSON`() = runBlocking<Unit> {
+        val m1 = record("m1", listOf(50.0)).let { base ->
+            base.copy(
+                participants = listOf(
+                    base.participants[0].copy(humanLevel = 42.5),
+                    base.participants[1].copy(profileCode = "bolt"),
+                ),
+                decisions = base.decisions.map { it.copy(discardTop = someCard, redThreesLaid = listOf(someCard), redThreeAfter = listOf(1)) },
+            )
+        }
+        repo.recordMatch(m1) shouldBe true
+        val state = repo.state.first()
+        state.matches shouldBe listOf(m1)
+    }
+
     @Test
     fun `reset zera nivel e matches mas nao esquece ids ja registrados`() = runBlocking<Unit> {
         repo.recordMatch(record("m1", listOf(40.0, 60.0)))

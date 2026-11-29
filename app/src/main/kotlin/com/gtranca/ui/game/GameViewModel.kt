@@ -42,6 +42,7 @@ import com.gtranca.game.Resolution
 import com.gtranca.game.Stage
 import com.gtranca.game.cardClass
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.UUID
 import com.gtranca.game.WriteQueue
@@ -469,6 +470,15 @@ class GameViewModel(
     /** Laço do controlador local (parado quando o jogo vira online, §16.7). */
     private var runJob: kotlinx.coroutines.Job? = null
 
+    /**
+     * XP de desempenho (`docs/plano-xp.md`, Extensão 2): nível de XP do humano capturado uma vez, antes de qualquer
+     * jogada deste Jogo poder alterá-lo (só muda em `recordMatch`, no fim de um Jogo) — seguro mesmo num jogo
+     * retomado. `null` sem [persistence] (testes) ou sem XP ainda.
+     */
+    private val humanLevelAtStart: kotlinx.coroutines.Deferred<Double?> = viewModelScope.async {
+        persistence?.currentXpLevel()
+    }
+
     /** Grava a foto do jogo (na fila, em ordem; falha só é registrada). */
     /**
      * §14.6 a aposta foi mesmo debitada ao começar. Se o saldo já não cobria (a tela da mesa estava desatualizada), o jogo
@@ -710,6 +720,7 @@ class GameViewModel(
                                 personas = personas,
                                 humanSeat = humanSeat,
                                 decisions = gameController.xpDecisions(humanSeat),
+                                humanLevelAtStart = humanLevelAtStart.await(),
                                 now = now,
                             )
                             writes.enqueue { persistence.recordXp(record) }

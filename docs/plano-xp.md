@@ -105,3 +105,65 @@ Isso é bem mais pesado que um `Double` por amostra, mas ainda pequeno: uma mão
 - **Nível do adversário humano no início do Jogo:** só faz sentido quando o XP existir fora do jogo offline contra robôs (Fase 4, multijogador local, ou Fase 5, online) — nenhuma das duas está feita ainda. Até lá, o campo fica vazio/nulo para assentos humanos.
 - **Migração do dado já gravado em testes:** decidido (28/11/2026) — **descartar** o que houver no formato antigo (um `Double` por amostra) ao trocar para `MatchRecord`; sem migração.
 - **Tamanho exato do histórico por decisão:** se 5 Jogos completos (mão + eventos por decisão) se mostrarem pesados demais na prática, cair para menos Jogos guardados antes de reduzir o que cada decisão guarda — o conteúdo por decisão é o que torna a lista de jogadas útil.
+
+## Extensão 2: tela de Estatísticas reestruturada e jogadas reais agrupadas (decidido 29/11/2026)
+
+### O que é, em uma frase
+A Extensão 1 (acima) guarda o Jogo inteiro mas ainda trata cada **decisão pontuada isolada** como uma linha da lista e mostra as informações do Jogo só num modal separado. Esta extensão (a) agrupa as decisões em **jogadas reais** (a vez inteira do jogador, do jeito que ele vive na mesa), e (b) tira as informações do Jogo do modal e as põe **direto na tela de Estatísticas**, junto com o nível do jogador e navegação explícita entre Jogos.
+
+### Pedido do usuário (29/11/2026), reformulado
+**Tela de Estatísticas** — no painel de XP:
+1. Onde hoje está o botão "Informações do Jogo" (`stats-xp-info`), mostrar o **nível do jogador** (o que já aparece abaixo, `stats_xp_level`).
+2. Abaixo, nesta ordem (números só para referência, não aparecem na tela):
+   1. "Analise seus XX último(s) jogo(s)" (XX = quantos Jogos há guardados, até 5).
+   2. "Quando: DD/MM/AAAA HH:MM" do Jogo mostrado no carrossel.
+   3. "Tipo: Individual|Duplas — Contra robôs locais" (hoje só existe esse "contra quem"; os outros — próximos/online — dependem da Fase 4/5, que ainda não existe).
+   4. Tabela **Equipe | Adversário**: linha 1 é sempre o próprio jogador (miniatura + nome + nível de XP no início do Jogo, ex. "Willian (81xp)") na coluna Equipe, e o adversário à sua direita na tela do jogo (miniatura + nome + estrelas, ex. "Bolt ★★★") na coluna Adversário; a linha 2 só existe em Duplas e traz o parceiro (Equipe) e o adversário à esquerda (Adversário), no mesmo formato.
+   5. "Desempenho do jogador no jogo".
+   6. O gráfico de XP, como já é hoje (tocável, com divisórias, dentro do carrossel).
+   7. Tabela de **resultados das partidas** do Jogo: nº da Partida, pontos do jogador (ou da dupla dele), pontos do adversário (ou da dupla adversária) e quem bateu em cada uma — *(pedido à parte, 29/11/2026, encaixado aqui)*.
+   8. Botões explícitos "« Jogo anterior" / "Próximo jogo »" (além do arrastar que já existe) para o mesmo carrossel.
+
+**Modal "Jogadas do jogo"** — agrupar as linhas por **jogada real** (a vez inteira, não cada decisão pontuada isolada): começa na distribuição ou quando o jogador anterior descarta, termina quando o jogador bate, descarta ou (sem carta no monte) não aceita o descarte. Tocar numa jogada abre o detalhe dela com: a mão no início da jogada, a troca de 3 vermelho (se houve), o descarte recebido (ou "início do Jogo"), a decisão de comprar/pegar (com a carta ganha) e cada baixa/descarte seguinte, cada uma com a sua pontuação.
+
+**Modal de detalhe da jogada** — *(correção enviada no meio desta investigação)*: os botões de navegação são "« Jogada anterior" / "Próxima jogada »", entre as **jogadas do Jogo atual** (não entre Jogos — isso já é o carrossel da tela de Estatísticas).
+
+### Por que isso também é mais barato do que parece
+- **Agrupar por jogada real não precisa de um dado novo armazenado**: `XpDecision.roundNumber`/`turnNumber` (Extensão 1) já marcam exatamente isso. Agrupar é uma função pura sobre `MatchRecord.decisions` (`groupBy { it.roundNumber to it.turnNumber }`, ordem preservada — `LinkedHashMap` do Kotlin), não um novo formato gravado.
+- **A troca de 3 vermelho dentro da jogada já tem um mecanismo ao vivo pronto**: `turnTimeline(events, redThrees, redThreeAfter)` (`TurnRecord.kt:53`) já intercala `TurnItem.RedThrees` entre as ações na posição certa — é a mesma função que o detalhe ao vivo (`SeatDetailDialog`) usa. Só falta gravar `redThrees`/`redThreeAfter` por decisão (`GameController` já os calcula a cada jogada, em `turnReds.current`/`turnReds.currentAfter`, só não grava).
+- **"O descarte recebido"** é `PlayerView.discardTop` (`PlayerView.kt:73`), já disponível no mesmo ponto de captura (`view` já existe em `GameController.kt:443`); só falta gravar.
+- **"Adversário à direita/esquerda"** já é um conceito pronto: `SeatRole.of(mode, seat, viewer)` (`SeatRole.kt:32`) devolve `PARTNER`/`RIGHT_OPPONENT`/`LEFT_OPPONENT`/`OPPONENT` exatamente como a mesa os posiciona — não precisa reinventar "direita"/"esquerda".
+- **A tabela de resultados das partidas** (linha 7) já existe pronta: é `MatchInfo.rows(match.rounds)` (`MatchInfo.kt:61`, tag `match-info-rounds`), a mesma que o modal *Informações do jogo* ao vivo e o `MatchXpInfoDialog` (Extensão 1, Fase 2) já montam — só muda de lugar na tela (sai do modal, entra inline, logo depois do gráfico).
+- **O avatar do robô** (miniatura + estrelas) é `PersonaAvatar` sobre um `BotCharacter(BotProfile, BotLevel)` (`Persona.kt:32`) — o mesmo componente da pílula ao vivo. Falta só guardar **qual** `BotProfile` foi sorteado para aquele robô naquele Jogo (`difficultyId` já existe desde a Extensão 1, mas dá só o nível/estrelas, não o personagem) — `GameViewModel` já tem essa informação em `personas` (`GameViewModel.kt:610-621`), só não a repassa para o `XpParticipant`.
+- **O nível do jogador no início do Jogo** não existe hoje em `XpParticipant.humanLevel` (fica sempre `null`, Extensão 1). Passa a existir: ler `XpState.level` **uma vez**, no começo do Jogo (antes de qualquer decisão dele alterar a média), e guardar nesse campo — não precisa esperar a Fase 4/5 (isso só era necessário para o nível do *adversário humano*, que continua fora de escopo).
+
+### Modelo de dados — o que muda em `:data` (`XpRepository.kt`)
+- `XpParticipant` ganha `val profileCode: String? = null` — o `BotProfile.code` sorteado para aquele robô (mesmo texto que `SavedGame.robots` já grava hoje, `Persistence.kt:38`); continua `null` para o humano. `:data` continua sem depender de `:ai`/`:app` (é só uma `String`, como já é `difficultyId`).
+- `XpDecision` ganha:
+  - `val discardTop: Card? = null` — `PlayerView.discardTop` no momento da decisão (o que estava visível no lixo).
+  - `val redThreesLaid: List<Card> = emptyList()` e `val redThreeAfter: List<Int> = emptyList()` — o mesmo par que `GameSnapshot.turnRedThrees`/`turnRedThreeAfter` já publicam ao vivo, mas por decisão (a última decisão de uma jogada tem a lista completa da vez; é dela que a tela lê ao montar o detalhe).
+- `XpParticipant.humanLevel` passa a ser preenchido (para o assento do humano **deste** jogo) com o nível de XP dele ao começar o Jogo — não depende de mais nada.
+
+### Onde cada parte mora
+- **`:data` (android-ui-dev):** os três campos novos acima (com default, para não quebrar os testes existentes da Extensão 1).
+- **`:app` (android-ui-dev):**
+  - `GameController.kt:438-453`: ao montar cada `XpDecision`, gravar também `discardTop = view.discardTop`, `redThreesLaid = turnReds.current[seat.index]`, `redThreeAfter = turnReds.currentAfter[seat.index]`.
+  - `GamePersistence` (`Persistence.kt`) ganha `suspend fun currentXpLevel(): Double? = null`; `DataGamePersistence` implementa lendo `xp?.state`'s primeiro valor (`.first()`/equivalente). `GameViewModel` lê isso **uma vez**, ao construir (igual ao padrão já usado para `debitStake`), guarda em um campo e repassa para `buildMatchRecord`.
+  - `XpMatchRecord.kt` (`buildMatchRecord`): recebe o nível capturado e preenche `humanLevel` do assento humano; preenche `profileCode = personas[seat.index].character?.profile?.code` para os robôs.
+  - Novo helper puro (ex. `XpTurns.kt`, sem Android, testável na JVM): `data class XpTurn(val roundNumber: Int, val turnNumber: Int, val decisions: List<XpDecision>)` e `fun MatchRecord.turns(): List<XpTurn>` — agrupa `decisions` preservando a ordem.
+  - `StatsXpDetail.kt`:
+    - `MatchMovesDialog` passa a listar `match.turns()`: uma linha por jogada real, símbolo da **última** ação da jogada (a mesma convenção da pílula ao vivo, que também mostra a ação mais recente da vez) e qualidade = **média** das decisões pontuadas daquela jogada.
+    - `MatchMoveDetailDialog` passa a receber a `XpTurn` inteira (não uma `XpDecision` só): mão do início (primeira decisão do grupo), `turnTimeline` com todos os eventos da jogada concatenados + `redThreesLaid`/`redThreeAfter` da última decisão do grupo, e a qualidade de cada passo que foi mesmo pontuado (os outros — ex. baixar 3 vermelho — só aparecem descritos, sem nota). Ganha os botões "« Jogada anterior" / "Próxima jogada »" (navegam dentro de `match.turns()`; a correção de 29/11/2026 — **não** confundir com o carrossel de Jogos, que já existe).
+    - `MatchXpInfoDialog` deixa de ser modal: as partes dele (quando, tipo, participantes) passam a ser composables comuns, chamados direto pelo `StatsScreen`, nos lugares das linhas 1–4 do pedido.
+  - `StatsScreen.kt`: remove o botão/estado `showInfo` e o modal; no lugar do botão, mostra o nível; insere as linhas 1–8; a tabela Equipe/Adversário usa `SeatRole.of` para montar as linhas (1 em Individual, 2 em Duplas) e miniaturas via `PersonaAvatar` — para o robô, reconstrói um `Persona`/`BotCharacter` a partir de `profileCode`+`difficultyId`; para o humano (linha 1, Equipe), usa o `persona` já recebido pela tela; estrelas do robô: `BotLevel.stars` repetido em "★" (não asterisco); nível do humano: `"$nome ($nivelxp)"` (ou "sem XP ainda" se `humanLevel` vier nulo — Jogo gravado antes desta extensão). Logo depois do gráfico (linha 7), a tabela de resultados das partidas (`MatchInfo.rows`, igual ao que o `MatchXpInfoDialog` já desenhava). Por fim (linha 8), os botões "« Jogo anterior" / "Próximo jogo »" ao lado do indicador do carrossel, movendo `pagerState` com `animateScrollToPage`, desabilitados na ponta (mais antigo/mais recente).
+  - `docs/telas-app.md` (seção 3.7): reescrever **antes** do código das Fases 5 e 6 abaixo, com a nova sequência de linhas, a tabela e os botões de navegação (de Jogo e de jogada).
+
+### Fases de entrega
+4. **Dados (`:app`+`:data`):** os três campos novos (`profileCode`, `discardTop`, `redThreesLaid`/`redThreeAfter`), `currentXpLevel()`/`humanLevel` preenchido, helper `MatchRecord.turns()`. Sem UI nova — só testes (TDD, como as fases anteriores).
+5. **Modal de jogadas agrupado (`:app`):** `MatchMovesDialog` por jogada real, `MatchMoveDetailDialog` reescrito com a linha do tempo completa da jogada e os botões "jogada anterior/próxima". Atualizar `docs/telas-app.md` antes.
+6. **Tela de Estatísticas reestruturada (`:app`):** nível no lugar do botão, linhas 1–8 (inclui a tabela Equipe/Adversário com miniaturas/estrelas/xp e a tabela de resultados das partidas), botões explícitos "Jogo anterior/próximo". Atualizar `docs/telas-app.md` antes (pode ser no mesmo commit de doc da Fase 5, já que as duas mexem na mesma seção).
+
+### Fora de escopo / pontos em aberto
+- **"Contra Humanos Próximos/Online" e variações:** continuam dependendo da Fase 4 (multijogador local) e Fase 5 (online) do XP em si, que ainda não existem (ver Extensão 1). Até lá, "Tipo" só mostra "Contra robôs locais".
+- **Nível do adversário/parceiro humano:** mesma situação — só o **próprio jogador** tem `humanLevel` preenchido por esta extensão; parceiro/adversário humano (quando existir) continua sem XP cruzado entre aparelhos.
+- **Jogos já gravados pela Extensão 1 (Fases 1–3), antes desta extensão:** ficam sem `profileCode`/`discardTop`/`redThreesLaid`/`humanLevel` (tudo com o default `null`/vazio dos campos novos — sem migração, mesma decisão de 28/11/2026). A tela deve lidar com isso de forma degradada (sem quebrar): avatar genérico se faltar `profileCode`, "sem XP ainda" se faltar `humanLevel`, jogada sem 3 vermelho/descarte se faltar o resto.

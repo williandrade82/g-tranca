@@ -449,6 +449,9 @@ class GameController(
                             action = action,
                             events = listOf(event),
                             quality = quality.quality,
+                            discardTop = view.discardTop,
+                            redThreesLaid = turnReds.current[seat.index],
+                            redThreeAfter = turnReds.currentAfter[seat.index],
                         )
                     }
                 }

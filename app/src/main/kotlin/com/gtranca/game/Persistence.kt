@@ -15,6 +15,7 @@ import com.gtranca.data.SettingsRepository
 import com.gtranca.data.StatsRepository
 import com.gtranca.data.XpRepository
 import com.gtranca.engine.model.Seat
+import kotlinx.coroutines.flow.first
 
 /** Conversões entre os tipos do jogo e os DTOs do `:data` (que não depende do `:ai`). */
 fun PublicEvent.toSaved(): SavedEvent = SavedEvent(seat.index, action, takenFromDiscard, takenTop)
@@ -62,6 +63,10 @@ interface GamePersistence {
     /** XP de desempenho (`docs/plano-xp.md`), independente de vencer ou perder: grava o Jogo [record] (resumo +
      * decisões do humano). Sem XP (fora do escopo desta fase, ex. multijogador/online), não faz nada. */
     suspend fun recordXp(record: MatchRecord) = Unit
+
+    /** XP de desempenho (`docs/plano-xp.md`, Extensão 2): nível acumulado agora, para gravar como "nível no início do
+     * Jogo" de quem está começando um Jogo novo. `null` sem XP ainda (ou sem XP configurado, ex. testes). */
+    suspend fun currentXpLevel(): Double? = null
 }
 
 /** Persistência real, no `:data`. */
@@ -92,4 +97,6 @@ class DataGamePersistence(
     override suspend fun recordXp(record: MatchRecord) {
         xp?.recordMatch(record)
     }
+
+    override suspend fun currentXpLevel(): Double? = xp?.state?.first()?.level
 }

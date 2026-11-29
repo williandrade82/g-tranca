@@ -24,6 +24,13 @@ import java.io.IOException
  *
  * @property roundNumber nº da Partida (`Match.roundNumber`) em que a decisão aconteceu.
  * @property turnNumber nº do turno (`PlayerView.turnsBegun`) no momento da decisão.
+ * @property discardTop o que estava no topo do lixo (`PlayerView.discardTop`) no momento da decisão; `null` sem
+ *   lixo visível (ex. ainda não há descarte na partida) ou em Jogos gravados antes desta extensão (§12, 29/11/2026).
+ * @property redThreesLaid os 3 vermelhos baixados pelo humano na vez em que esta decisão aconteceu, na ordem do
+ *   registro (`GameController.turnReds.current` no momento da decisão); a última decisão de uma jogada real tem a
+ *   lista completa da vez. Vazia em Jogos gravados antes desta extensão.
+ * @property redThreeAfter para cada carta de [redThreesLaid], quantas ações da vez já tinham acontecido quando ela
+ *   foi baixada (mesma convenção de `GameSnapshot.turnRedThreeAfter`); mesmo tamanho de [redThreesLaid].
  */
 @Serializable
 data class XpDecision(
@@ -33,12 +40,16 @@ data class XpDecision(
     val action: Action,
     val events: List<PublicEvent>,
     val quality: Double,
+    val discardTop: Card? = null,
+    val redThreesLaid: List<Card> = emptyList(),
+    val redThreeAfter: List<Int> = emptyList(),
 )
 
 /**
  * Um participante do Jogo (§14.1, §14.5), do ponto de vista da XP: assento/lado, nome e, para robô, a dificuldade
  * (identificador de `Difficulty.id`, sem o `:data` depender do `:ai`). [humanLevel] é o nível de XP do humano no
- * início do Jogo; fica sempre `null` por ora — só faz sentido fora do jogo offline contra robôs (Fase 4/5).
+ * início do Jogo (`XpState.level` lido uma vez, antes de qualquer decisão deste Jogo poder alterá-lo); `null` para
+ * assentos de robô, ou para o humano sem XP ainda (ou em Jogos gravados antes desta extensão).
  */
 @Serializable
 data class XpParticipant(
@@ -48,6 +59,9 @@ data class XpParticipant(
     val isHuman: Boolean,
     val difficultyId: String? = null,
     val humanLevel: Double? = null,
+    /** `BotProfile.code` sorteado para este robô (`:data` não depende de `:ai`/`:app`, por isso é só uma `String`);
+     * `null` para o humano, ou para robôs de Jogos gravados antes desta extensão. */
+    val profileCode: String? = null,
 )
 
 /**

@@ -103,4 +103,27 @@ class XpMatchRecordTest {
         robot.sideIndex shouldBe Side(1).index
         robot.name shouldBe "Bolt"
     }
+
+    /**
+     * Extensão 2 (`docs/plano-xp.md`, 29/11/2026): `profileCode` do personagem sorteado entra para o robô (nunca
+     * para o humano) e `humanLevelAtStart` entra só como `humanLevel` do assento humano.
+     */
+    @Test
+    fun `robo leva o profileCode do personagem e o humano leva o nivel de XP no inicio do Jogo`() = runTest {
+        val config = GameConfig(GameMode.INDIVIDUAL, Difficulty.DIFICIL, targetScore = 1000, rules = NO_DEAL_GUESS)
+        val snapshot = finishedSnapshot(config, seed = 12L)
+        val personas = listOf(Persona("Ana"), Persona("Bolt", character = BotCharacter(BotProfile.JOVEM, BotLevel.of(config.difficulty))))
+
+        val record = buildMatchRecord(
+            "g3", snapshot, config, personas, humanSeat = Seat(0), decisions = emptyList(), humanLevelAtStart = 81.0,
+        )
+
+        val human = record.participants.single { it.seatIndex == 0 }
+        human.humanLevel shouldBe 81.0
+        human.profileCode shouldBe null
+
+        val robot = record.participants.single { it.seatIndex == 1 }
+        robot.profileCode shouldBe BotProfile.JOVEM.code
+        robot.humanLevel shouldBe null
+    }
 }

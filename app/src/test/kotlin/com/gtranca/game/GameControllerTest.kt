@@ -2,6 +2,7 @@ package com.gtranca.game
 
 import com.gtranca.ai.BotPlayer
 import com.gtranca.ai.Difficulty
+import com.gtranca.data.XpDecision
 import com.gtranca.engine.PublicEvent
 import com.gtranca.ai.createBot
 import com.gtranca.engine.Action
@@ -518,8 +519,44 @@ class GameControllerTest {
             decision.events.single().action shouldBe decision.action
             // Descartar é a única ação que consome exatamente uma carta já visível na mão registrada.
             (decision.action as? Action.Discard)?.let { it.card shouldBeIn decision.hand }
+            // Extensão 2 (`docs/plano-xp.md`, 29/11/2026): pegar o lixo leva exatamente o topo visto por
+            // `discardTop` para a mesa (`PublicEvent.of` monta `takenTop` do mesmo lixo-antes-da-jogada).
+            (decision.action as? Action.TakeDiscardPile)?.let { decision.discardTop shouldBe decision.events.single().takenTop }
+            decision.redThreesLaid.size shouldBe decision.redThreeAfter.size
         }
         job.cancel()
+    }
+
+    /**
+     * Extensão 2 (`docs/plano-xp.md`, 29/11/2026): quando o humano é o 1º a jogar na partida e já tem um 3
+     * vermelho na mão distribuída, ele entra em `turnReds.current` antes da 1ª decisão dele ser capturada
+     * ([TurnRedThrees.beginTurn] acontece antes da vez começar) — por isso a 1ª decisão avaliável da vez já
+     * carrega esse 3 vermelho em [XpDecision.redThreesLaid]. Procura uma semente com esse cenário (como os demais
+     * testes "procura uma semente" desta classe).
+     */
+    @Test
+    fun `xpDecision carrega os 3 vermelhos ja baixados na vez, nao so o da propria acao`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var found: XpDecision? = null
+        for (seed in 1L..150L) {
+            val (controller, human, _) = humanGame(dispatcher, seed = seed, target = 1)
+            val job = launch { controller.run() }
+            var guard = 0
+            while (controller.state.value.stage == Stage.PLAYING && guard++ < 5_000) {
+                advanceUntilIdle()
+                val state = controller.state.value
+                if (state.isHumanTurn) {
+                    val legal = state.humanLegal
+                    human.submit(legal.firstOrNull { it is Action.Discard } ?: legal.first())
+                }
+            }
+            advanceUntilIdle()
+            found = controller.xpDecisions(Seat(0)).firstOrNull { it.redThreesLaid.isNotEmpty() }
+            job.cancel()
+            if (found != null) break
+        }
+        found.shouldNotBeNull()
+        found.redThreesLaid.size shouldBe found.redThreeAfter.size
     }
 
     /** XP de desempenho (`docs/plano-xp.md`): só o humano é avaliado; o assento do bot nunca aparece. */
