@@ -452,11 +452,16 @@ private fun StatsBarChart(labels: List<String>, games: List<Int>, wins: List<Int
  * [com.gtranca.data.XpDecision.hardQuality], ganha uma **segunda linha dourada** com a nota do Difícil (e a
  * legenda acima explicando as duas cores) — só liga os pontos que já têm nota; um buraco onde falta (jogada
  * recém-avaliada ainda em segundo plano, ou Jogo antigo), sem interpolar.
+ *
+ * Extensão 5 (`docs/plano-xp.md`, 29/11/2026): [decisions] pode trazer decisões forçadas (sem nota do Médio,
+ * gravadas para o modal de jogadas) — este gráfico continua mostrando só os **momentos avaliáveis** (filtra por
+ * `quality != null` antes de montar os pontos e as divisórias), igual a antes da extensão.
  */
 @Composable
-private fun StatsLineChart(decisions: List<com.gtranca.data.XpDecision>, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun StatsLineChart(allDecisions: List<com.gtranca.data.XpDecision>, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val decisions = allDecisions.filter { it.quality != null }
     val description = stringResource(R.string.stats_xp_chart_description, decisions.size)
-    val values = decisions.map { it.quality }
+    val values = decisions.map { it.quality!! }
     val hardValues = decisions.map { it.hardQuality }
     val hasHard = hardValues.any { it != null }
     val mediumLabel = stringResource(R.string.stats_xp_chart_legend_medium)

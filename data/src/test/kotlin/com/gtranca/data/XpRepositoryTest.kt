@@ -199,6 +199,38 @@ class XpRepositoryTest {
         state.matches.single().decisions.single().hardQuality shouldBe 72.5
     }
 
+    /**
+     * Extensão 5 (`docs/plano-xp.md`, 29/11/2026): decisões forçadas (`quality == null`) são gravadas, mas não
+     * entram na média do nível acumulado — só as avaliáveis contam.
+     */
+    @Test
+    fun `decisoes com quality nulo nao entram na media do nivel`() = runBlocking<Unit> {
+        val m1 = record("m1", listOf(40.0, 60.0)).let { base ->
+            base.copy(decisions = base.decisions + base.decisions[0].copy(quality = null))
+        }
+        repo.recordMatch(m1) shouldBe true
+        val state = repo.state.first()
+        // Média de 40 e 60 (a terceira decisão, sem nota, não entra); nível novo = média (1º Jogo).
+        state.level!! shouldBe (50.0 plusOrMinus 0.0001)
+        state.matches.single().decisions.size shouldBe 3
+        state.lastMatch shouldBe listOf(40.0, 60.0)
+    }
+
+    /**
+     * Extensão 5 (`docs/plano-xp.md`, 29/11/2026): um Jogo sem NENHUMA decisão avaliável (só forçadas) não muda o
+     * nível acumulado, mas ainda é guardado (histórico jogada a jogada continua completo).
+     */
+    @Test
+    fun `jogo so com decisoes forcadas nao muda o nivel mas e guardado`() = runBlocking<Unit> {
+        repo.recordMatch(record("m1", listOf(40.0, 60.0))) // nível = 50
+        val m2 = record("m2", listOf(90.0)).let { base -> base.copy(decisions = base.decisions.map { it.copy(quality = null) }) }
+        repo.recordMatch(m2) shouldBe true
+        val state = repo.state.first()
+        state.level!! shouldBe (50.0 plusOrMinus 0.0001)
+        state.matches.map { it.matchId } shouldBe listOf("m1", "m2")
+        state.lastMatch shouldBe emptyList()
+    }
+
     @Test
     fun `reset zera nivel e matches mas nao esquece ids ja registrados`() = runBlocking<Unit> {
         repo.recordMatch(record("m1", listOf(40.0, 60.0)))

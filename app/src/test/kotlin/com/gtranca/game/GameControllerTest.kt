@@ -484,7 +484,8 @@ class GameControllerTest {
 
         val decisions = controller.xpDecisions(Seat(0))
         decisions.isEmpty() shouldBe false
-        decisions.forEach { (it.quality in 0.0..100.0) shouldBe true }
+        // Extensão 5 (`docs/plano-xp.md`, 29/11/2026): decisões forçadas também são gravadas, com quality nulo.
+        decisions.forEach { it.quality?.let { quality -> (quality in 0.0..100.0) shouldBe true } }
         job.cancel()
     }
 
@@ -608,6 +609,39 @@ class GameControllerTest {
         controller.state.value.stage shouldBe Stage.GAME_OVER
         controller.xpDecisions(Seat(0)) shouldBe emptyList()
         controller.xpDecisions(Seat(1)) shouldBe emptyList()
+    }
+
+    /**
+     * Extensão 5 (`docs/plano-xp.md`, 29/11/2026): achado do usuário — uma decisão forçada (única ação legal, ex.
+     * comprar do monte obrigatoriamente com 3 preto travando o lixo, §5.3) sumia inteira da tela "Jogadas do jogo"
+     * porque nem virava `XpDecision`. Agora toda decisão do humano é gravada, com `quality == null` quando não dá
+     * pra avaliar. Procura uma semente com esse cenário (como os demais testes "procura uma semente" desta classe).
+     */
+    @Test
+    fun `xpDecisions captura tambem decisoes forcadas, com quality nulo`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var found: XpDecision? = null
+        for (seed in 1L..300L) {
+            val (controller, human, _) = humanGame(dispatcher, seed = seed, target = 1)
+            val job = launch { controller.run() }
+            var guard = 0
+            while (controller.state.value.stage == Stage.PLAYING && guard++ < 5_000) {
+                advanceUntilIdle()
+                val state = controller.state.value
+                if (state.isHumanTurn) {
+                    val legal = state.humanLegal
+                    human.submit(legal.firstOrNull { it is Action.Discard } ?: legal.first())
+                }
+            }
+            advanceUntilIdle()
+            found = controller.xpDecisions(Seat(0)).firstOrNull { it.quality == null }
+            job.cancel()
+            if (found != null) break
+        }
+        found.shouldNotBeNull()
+        // A decisão forçada ainda carrega tudo que não depende de nota: mão, ação e evento (pra não sumir da tela).
+        found.events.size shouldBe 1
+        found.hardQuality shouldBe null
     }
 
     /**

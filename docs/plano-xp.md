@@ -175,7 +175,7 @@ Os botões "« Jogada anterior" / "Próxima jogada »" são um **atalho de rolag
 - **"Contra Humanos Próximos/Online" e variações:** continuam dependendo da Fase 4 (multijogador local) e Fase 5 (online) do XP em si, que ainda não existem (ver Extensão 1). Até lá, "Tipo" só mostra "Contra robôs locais".
 - **Nível do adversário/parceiro humano:** mesma situação — só o **próprio jogador** tem `humanLevel` preenchido por esta extensão; parceiro/adversário humano (quando existir) continua sem XP cruzado entre aparelhos.
 - **Jogos já gravados pela Extensão 1 (Fases 1–3), antes desta extensão:** ficam sem `profileCode`/`discardTop`/`redThreesLaid`/`humanLevel` (tudo com o default `null`/vazio dos campos novos — sem migração, mesma decisão de 28/11/2026). A tela deve lidar com isso de forma degradada (sem quebrar): avatar genérico se faltar `profileCode`, "sem XP ainda" se faltar `humanLevel`, jogada sem 3 vermelho/descarte se faltar o resto.
-- **Carta comprada do monte, sem decisão seguinte pontuada na mesma jogada:** o motor nunca registra em lugar nenhum qual carta foi comprada do monte (ao contrário do lixo, que é público — `PublicEvent.takenTop`/`takenFromDiscard`). O jeito de mostrá-la (diferença de mão com a próxima decisão pontuada da mesma jogada) só funciona quando essa próxima decisão existe; sem ela, a tela mostra só a ação "Comprou do monte", sem a carta.
+- **Carta comprada do monte, sem decisão seguinte na mesma jogada:** o motor nunca registra em lugar nenhum qual carta foi comprada do monte (ao contrário do lixo, que é público — `PublicEvent.takenTop`/`takenFromDiscard`). O jeito de mostrá-la (diferença de mão com a próxima decisão da mesma jogada) só funciona quando essa próxima decisão existe; sem ela, a tela mostra só a ação "Comprou do monte", sem a carta. **Restrição relaxada na Extensão 5** (29/11/2026): antes só contava uma próxima decisão **pontuada**; agora conta qualquer próxima decisão (pontuada ou forçada), já que toda decisão do humano é gravada — na prática, só falta a carta quando a compra foi mesmo a última ação da jogada (bateu sem mais nenhuma escolha depois).
 
 ## Extensão 3: marcas dos boosters b1/b2 nas jogadas gravadas (decidido 29/11/2026)
 
@@ -270,3 +270,26 @@ Nota do Difícil = `(vantagem da ação escolhida − pior vantagem entre as can
 - **Reavaliar jogadas antigas já gravadas** (sem `hardQuality`) com o Difícil: fora de escopo — seriam dezenas de jogadas × ~800 ms cada, rodando em segundo plano sem o usuário pedir. Se for desejado depois, é uma ação explícita do usuário (ex. um botão "avaliar com o Difícil" à parte), não automática.
 - **O que exatamente é "pior"** quando a ação escolhida não é uma desafiante natural das `rankedCandidates`: resolvido na Fase 9 (acima) — "pior" é o mínimo entre as vantagens médias das candidatas realmente avaliadas na raiz (a preferida do Médio mais as que o recorte trouxe mais a escolhida, forçada), nunca entre todas as `legal` (caro demais). Uma consequência aceita: duas chamadas de `evaluate` com `chosen` diferentes não estão necessariamente na mesma escala 0–100 entre si (cada uma normaliza pelo próprio conjunto de candidatas avaliadas) — sem problema para o uso real (uma chamada por decisão, a escolha de fato do jogador).
 - **Multijogador local / online** (Fases 4/5 do plano original): a avaliação do Difícil em segundo plano tem o mesmo "de graça" das outras fases (cada aparelho avalia só o seu humano), mas nunca foi testada com ~800 ms rodando num celular mais fraco durante uma partida ao vivo com outros jogadores esperando — atenção quando chegar lá.
+
+## Extensão 5: decisões forçadas também aparecem no histórico (correção, 29/11/2026)
+
+### O que é, em uma frase
+Achado do usuário ao testar o APK: numa jogada em que o 3 preto no topo travava o lixo (§5.3), a única ação legal era comprar do monte — e essa compra **sumia inteira** do modal "Jogadas do jogo" (nem a ação, nem a carta), indo direto da mão inicial pro descarte, como se a compra nunca tivesse acontecido.
+
+### Causa
+`GameController` só grava uma `XpDecision` quando `MediumBot.evaluate`/`HardBot.evaluate` conseguem dar uma nota (`legal.size > 1` e as candidatas não empatam, §1 da V1: "se todas as ações legais empatam, a decisão não entra na média"). Isso estava certo para a MÉDIA/gráfico (não pune nem premia uma jogada forçada), mas a Extensão 2 reaproveitou `XpDecision.events` para montar a linha do tempo inteira da jogada (`turnTimeline`) — então uma decisão sem nota também não tinha evento, e o passo inteiro desaparecia da história, não só a nota dele.
+
+### Correção
+- `XpDecision.quality` passa de `Double` para `Double? = null` — `null` quando a decisão não tem como ser avaliada (mesmos casos de antes: fase fora da V1, única ação legal, ou candidatas empatadas), mas a decisão **sempre** é gravada (mão, ação, evento, marcas de booster, 3 vermelho) independente de ter nota.
+- `GameController`: `xpScorer.evaluate(...)` deixa de decidir SE grava; só decide o valor de `quality`. A avaliação do Difícil (Extensão 4) continua só rodando quando `quality != null` (nada para comparar numa decisão forçada).
+- `DataStoreXpRepository.recordMatch`: a média do nível usa só as decisões com `quality` não nulo (`mapNotNull`); sem nenhuma decisão avaliável no Jogo (caso raro), o nível acumulado não muda, mas o Jogo ainda é guardado (histórico continua completo).
+- `StatsLineChart` (gráfico "momentos"): continua mostrando só as decisões **avaliáveis** (filtra `quality != null` antes de montar os pontos e as divisórias) — o efeito visual do gráfico não muda, só o que alimenta o modal de jogadas.
+- `StatsXpDetail`/`MoveBlock` (modal "Jogadas do jogo"): nenhuma mudança de código — já tratava `quality`/`hardQuality` como "pode faltar nota" (`if (quality != null ...)`); o que estava faltando era o PASSO em si, que agora chega. Como efeito colateral bom: a carta comprada do monte, que só aparecia quando havia uma decisão pontuada seguinte na mesma jogada (ver "Fora de escopo" da Extensão 2), agora aparece sempre que houver qualquer ação seguinte (pontuada ou não) — a lacuna documentada ali praticamente deixa de existir.
+- Sem migração: Jogos já gravados não tinham decisões forçadas guardadas mesmo (elas simplesmente não existiam), então não há nada para converter.
+
+### Onde cada parte mora
+- `:data` (`XpRepository.kt`): `quality: Double?`, `recordMatch`/`lastMatch` com `mapNotNull`.
+- `:app` (`GameController.kt`): captura incondicional; `StatsScreen.kt` (`StatsLineChart`): filtra por `quality != null` antes de montar os pontos.
+
+### Testes
+`GameControllerTest`: decisão forçada (única ação legal) aparece em `xpDecisions` com `quality == null` (antes da correção, não aparecia). `XpRepositoryTest`: `recordMatch` com decisões de `quality` nulo misturadas não quebra a média (ignora as nulas) e o Jogo todo sobrevive ao round-trip JSON.

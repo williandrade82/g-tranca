@@ -513,31 +513,35 @@ class GameController(
                 val event = PublicEvent.of(round.discardPile, seat, action)
                 if (player is HumanPlayer) {
                     val view = round.viewFor(seat, match.rules)
-                    xpScorer.evaluate(view, legal, action)?.let { quality ->
-                        // §17.6/§17.7 marcas dos boosters b1/b2: sempre calculadas (função pura de view/legal, como
-                        // discardTop); a tela histórica é que decide se desenha, conforme o Jogo tinha o booster
-                        // (`docs/plano-xp.md`, Extensão 3) — GameController não precisa saber do inventário.
-                        val yellowMarks = com.gtranca.engine.RedLed.marks(view)
-                        val decisions = xpDecisions.getOrPut(seat.index) { mutableListOf() }
-                        val decisionIndex = decisions.size
-                        decisions += XpDecision(
-                            roundNumber = match.roundNumber,
-                            turnNumber = view.turnsBegun,
-                            hand = view.hand,
-                            action = action,
-                            events = listOf(event),
-                            quality = quality.quality,
-                            discardTop = view.discardTop,
-                            redThreesLaid = turnReds.current[seat.index],
-                            redThreeAfter = turnReds.currentAfter[seat.index],
-                            greenLed = HumanTurnResolver.highlightedCards(view.hand, legal, selection = emptyList()),
-                            yellowLed = yellowMarks.keys.toList(),
-                            yellowLedFit = yellowMarks.values.toList(),
-                        )
-                        // Extensão 4 (`docs/plano-xp.md`): nota do Difícil em segundo plano, fora do caminho
-                        // síncrono desta jogada — nunca atrasa a vez do humano nem a dos bots.
-                        if (enableHardXp) scheduleHardEvaluation(seat, decisionIndex, view, legal, action)
-                    }
+                    // Extensão 5 (`docs/plano-xp.md`, 29/11/2026): TODA decisão do humano é gravada, mesmo sem nota
+                    // (única ação legal, ou candidatas empatadas) — antes, uma decisão forçada nem virava
+                    // `XpDecision`, e o passo (ex. compra obrigatória com 3 preto travando o lixo, §5.3) sumia
+                    // inteiro da tela "Jogadas do jogo", não só a nota dele.
+                    val quality = xpScorer.evaluate(view, legal, action)?.quality
+                    // §17.6/§17.7 marcas dos boosters b1/b2: sempre calculadas (função pura de view/legal, como
+                    // discardTop); a tela histórica é que decide se desenha, conforme o Jogo tinha o booster
+                    // (`docs/plano-xp.md`, Extensão 3) — GameController não precisa saber do inventário.
+                    val yellowMarks = com.gtranca.engine.RedLed.marks(view)
+                    val decisions = xpDecisions.getOrPut(seat.index) { mutableListOf() }
+                    val decisionIndex = decisions.size
+                    decisions += XpDecision(
+                        roundNumber = match.roundNumber,
+                        turnNumber = view.turnsBegun,
+                        hand = view.hand,
+                        action = action,
+                        events = listOf(event),
+                        quality = quality,
+                        discardTop = view.discardTop,
+                        redThreesLaid = turnReds.current[seat.index],
+                        redThreeAfter = turnReds.currentAfter[seat.index],
+                        greenLed = HumanTurnResolver.highlightedCards(view.hand, legal, selection = emptyList()),
+                        yellowLed = yellowMarks.keys.toList(),
+                        yellowLedFit = yellowMarks.values.toList(),
+                    )
+                    // Extensão 4 (`docs/plano-xp.md`): nota do Difícil em segundo plano, fora do caminho síncrono
+                    // desta jogada — nunca atrasa a vez do humano nem a dos bots; sem nota do Médio não há o que
+                    // comparar, então nem agenda.
+                    if (enableHardXp && quality != null) scheduleHardEvaluation(seat, decisionIndex, view, legal, action)
                 }
                 val waitSwaps: Boolean? = synchronized(lock) {
                     // §13.1 desistência durante a decisão (ex.: bot pensando): nada mais é aplicado.

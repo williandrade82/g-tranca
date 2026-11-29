@@ -19,9 +19,10 @@ import kotlinx.serialization.json.Json
 import java.io.IOException
 
 /**
- * Uma decisão avaliável do humano (`docs/plano-xp.md`, extensão "histórico jogada a jogada dos últimos Jogos"):
- * a mão antes da jogada, a ação escolhida, os eventos públicos dela (o mesmo conteúdo da pílula do jogador, §3.5) e
- * a qualidade (0..100) pela régua do Médio.
+ * Uma decisão do humano (`docs/plano-xp.md`, extensão "histórico jogada a jogada dos últimos Jogos"): a mão antes
+ * da jogada, a ação escolhida, os eventos públicos dela (o mesmo conteúdo da pílula do jogador, §3.5) e, quando
+ * avaliável, a qualidade (0..100) pela régua do Médio — **toda** decisão do humano é gravada, mesmo sem nota
+ * (Extensão 5, 29/11/2026: antes, uma decisão forçada nem entrava aqui, e o passo sumia da história).
  *
  * @property roundNumber nº da Partida (`Match.roundNumber`) em que a decisão aconteceu.
  * @property turnNumber nº do turno (`PlayerView.turnsBegun`) no momento da decisão.
@@ -40,6 +41,8 @@ import java.io.IOException
  *   índice, como cada uma se encaixa (mesma convenção de pares por índice de [redThreesLaid]/[redThreeAfter] —
  *   `Map<Card, OpponentFit>` não é usado porque o `Json` padrão deste arquivo não serializa chaves que não são
  *   primitivas/enum). Mesmo tamanho de [yellowLedFit].
+ * @property quality qualidade (0..100) pela régua do Médio; `null` quando a decisão não dá pra avaliar (única
+ *   ação legal, ou todas as legais empatadas, §1 da V1) — a decisão é gravada do mesmo jeito (Extensão 5).
  * @property hardQuality qualidade (0..100) da mesma decisão pela régua do Difícil (`HardBot.evaluate`,
  *   `docs/plano-xp.md`, Extensão 4); `null` sem avaliação — Jogo gravado antes desta extensão, decisão sem
  *   avaliação possível (mesmos casos de [quality]), ou avaliação ainda não concluída quando o Jogo terminou (ela
@@ -52,7 +55,7 @@ data class XpDecision(
     val hand: List<Card>,
     val action: Action,
     val events: List<PublicEvent>,
-    val quality: Double,
+    val quality: Double? = null,
     val discardTop: Card? = null,
     val redThreesLaid: List<Card> = emptyList(),
     val redThreeAfter: List<Int> = emptyList(),
@@ -111,18 +114,22 @@ data class MatchRecord(
  */
 @Serializable
 data class XpState(val level: Double? = null, val matches: List<MatchRecord> = emptyList()) {
-    /** Qualidades (0..100) das decisões do Jogo mais recente, na ordem em que aconteceram; vazia sem nenhum Jogo. */
-    val lastMatch: List<Double> get() = matches.lastOrNull()?.decisions?.map { it.quality }.orEmpty()
+    /**
+     * Qualidades (0..100) das decisões **avaliáveis** do Jogo mais recente, na ordem em que aconteceram (decisões
+     * forçadas, `quality` nulo, Extensão 5, não entram aqui); vazia sem nenhum Jogo.
+     */
+    val lastMatch: List<Double> get() = matches.lastOrNull()?.decisions?.mapNotNull { it.quality }.orEmpty()
 }
 
 interface XpRepository {
     val state: Flow<XpState>
 
     /**
-     * Registra a XP do Jogo [record]: as qualidades das suas [MatchRecord.decisions] (0..100) entram na média que
-     * atualiza [XpState.level] (média móvel exponencial) e o próprio [record] entra em [XpState.matches] (capada
-     * nos últimos [MAX_RECORDED_MATCHES]). Devolve `false` (sem mudar nada) se [MatchRecord.matchId] já foi
-     * registrado antes ou se [MatchRecord.decisions] está vazia (Jogo sem nenhuma decisão avaliável).
+     * Registra a XP do Jogo [record]: as qualidades não nulas das suas [MatchRecord.decisions] (0..100) entram na
+     * média que atualiza [XpState.level] (média móvel exponencial; sem nenhuma decisão avaliável, o nível não
+     * muda) e o próprio [record] entra em [XpState.matches] (capada nos últimos [MAX_RECORDED_MATCHES]). Devolve
+     * `false` (sem mudar nada) se [MatchRecord.matchId] já foi registrado antes ou se [MatchRecord.decisions] está
+     * vazia (Jogo sem nenhuma decisão do humano).
      */
     suspend fun recordMatch(record: MatchRecord): Boolean
 
@@ -146,8 +153,15 @@ class DataStoreXpRepository(private val store: DataStore<Preferences>) : XpRepos
             val ids = prefs[RECORDED_IDS].orEmpty().split(',').filter { it.isNotEmpty() }
             if (record.matchId in ids) return@edit
             val previous = stateOf(prefs)
-            val average = record.decisions.map { it.quality }.average()
-            val newLevel = previous.level?.let { it + LEVEL_SMOOTHING * (average - it) } ?: average
+            // Extensão 5 (29/11/2026): decisões forçadas (quality nulo) são gravadas, mas não entram na média —
+            // sem nenhuma avaliável (caso raro), o nível acumulado não muda; o Jogo é guardado do mesmo jeito.
+            val scored = record.decisions.mapNotNull { it.quality }
+            val newLevel = if (scored.isEmpty()) {
+                previous.level
+            } else {
+                val average = scored.average()
+                previous.level?.let { it + LEVEL_SMOOTHING * (average - it) } ?: average
+            }
             val matches = (previous.matches + record).takeLast(MAX_RECORDED_MATCHES)
             prefs[STATE] = Json.encodeToString(XpState.serializer(), XpState(newLevel, matches))
             prefs[RECORDED_IDS] = (ids + record.matchId).takeLast(MAX_REMEMBERED_IDS).joinToString(",")
