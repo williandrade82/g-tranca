@@ -187,6 +187,18 @@ class XpRepositoryTest {
         state.matches shouldBe listOf(m1)
     }
 
+    /** Extensão 4 (`docs/plano-xp.md`, 29/11/2026): `XpDecision.hardQuality` sobrevive ao round-trip JSON. */
+    @Test
+    fun `hardQuality da Extensao 4 sobrevive ao round-trip JSON`() = runBlocking<Unit> {
+        val m1 = record("m1", listOf(50.0)).let { base ->
+            base.copy(decisions = base.decisions.map { it.copy(hardQuality = 72.5) })
+        }
+        repo.recordMatch(m1) shouldBe true
+        val state = repo.state.first()
+        state.matches shouldBe listOf(m1)
+        state.matches.single().decisions.single().hardQuality shouldBe 72.5
+    }
+
     @Test
     fun `reset zera nivel e matches mas nao esquece ids ja registrados`() = runBlocking<Unit> {
         repo.recordMatch(record("m1", listOf(40.0, 60.0)))

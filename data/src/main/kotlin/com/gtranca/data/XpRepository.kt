@@ -40,6 +40,10 @@ import java.io.IOException
  *   índice, como cada uma se encaixa (mesma convenção de pares por índice de [redThreesLaid]/[redThreeAfter] —
  *   `Map<Card, OpponentFit>` não é usado porque o `Json` padrão deste arquivo não serializa chaves que não são
  *   primitivas/enum). Mesmo tamanho de [yellowLedFit].
+ * @property hardQuality qualidade (0..100) da mesma decisão pela régua do Difícil (`HardBot.evaluate`,
+ *   `docs/plano-xp.md`, Extensão 4); `null` sem avaliação — Jogo gravado antes desta extensão, decisão sem
+ *   avaliação possível (mesmos casos de [quality]), ou avaliação ainda não concluída quando o Jogo terminou (ela
+ *   roda em segundo plano, fora do caminho síncrono da jogada do humano, por ser bem mais cara que a do Médio).
  */
 @Serializable
 data class XpDecision(
@@ -55,6 +59,7 @@ data class XpDecision(
     val greenLed: Set<Card> = emptySet(),
     val yellowLed: List<Card> = emptyList(),
     val yellowLedFit: List<OpponentFit> = emptyList(),
+    val hardQuality: Double? = null,
 )
 
 /**

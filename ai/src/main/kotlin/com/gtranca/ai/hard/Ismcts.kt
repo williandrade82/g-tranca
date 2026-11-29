@@ -123,6 +123,61 @@ internal class Ismcts(
         return Result(finalChoice(root, rootCandidates), iterations, baseline, hitTimeLimit)
     }
 
+    /**
+     * Avalia [forced] (e as demais candidatas da raiz) com o MESMO mecanismo de [search] — determinização,
+     * seleção UCB, simulação pareada, redução de variância —, mas sem escolher uma ação: devolve a
+     * vantagem média (sobre a preferida do Médio) de cada candidata realmente avaliada. Usada por
+     * [com.gtranca.ai.hard.HardBot.evaluate] (XP de desempenho, `docs/plano-xp.md`, Extensão 4) para notar
+     * uma ação qualquer, não só para escolher a melhor.
+     *
+     * Duas diferenças em relação a [search]:
+     * - [forced] sempre entra em `rootCandidates` (comparada por [Action.key], que canonicaliza as duas
+     *   cópias do baralho), mesmo fora do recorte de [MediumBot.rankedCandidates] e mesmo quando a
+     *   preferida do Médio esvazia a mão e [forced] não esvazia — o filtro de "esvaziar a mão" em [search]
+     *   é uma poda tática para a ESCOLHA do bot; aqui a intenção é conseguir notar qualquer ação legal, não
+     *   decidir a melhor, então ele nunca exclui [forced] (mas ainda poda as OUTRAS candidatas, como em
+     *   [search], quando a preferida do Médio esvazia a mão).
+     * - Não aplica a escolha final conservadora ([finalChoice]/[passesOverride]): devolve a vantagem média
+     *   crua de cada candidata da raiz (a preferida do Médio sempre com `0.0`, por definição — é a própria
+     *   referência, nunca ganha um nó na árvore; as demais com `node.mean`, `0.0` se nunca visitada).
+     *
+     * Mesmo orçamento de [search] ([HardBotConfig.iterations]/[HardBotConfig.timeLimitMillis]): o número de
+     * candidatas da raiz não entra no critério de parada do laço de iterações, só no de cada iteração
+     * individual (mais uma candidata para a seleção UCB escolher entre, não mais busca).
+     */
+    fun evaluate(
+        view: PlayerView,
+        legal: List<Action>,
+        scorer: MediumBot,
+        known: Map<Seat, List<Card>>,
+        events: List<PublicEvent>,
+        forced: Action,
+    ): Map<Action, Double> {
+        rules = view.rules
+        val ranked = scorer.rankedCandidates(view, legal, config.candidatesPerKind)
+        val baseline = ranked.first()
+        val filtered = if (emptiesHand(baseline, view)) ranked.filter { emptiesHand(it, view) } else ranked
+        val rootCandidates = if (filtered.any { it.key() == forced.key() }) filtered else filtered + forced
+        if (rootCandidates.size == 1) return mapOf(baseline.key() to 0.0)
+
+        val root = Node()
+        val deadline = config.timeLimitMillis?.let { clock() + it * NANOS_PER_MILLI }
+        var iterations = 0
+        while (iterations < config.iterations && (deadline == null || clock() < deadline)) {
+            val world = sampleWorld(view, known) ?: break
+            iterate(root, world, view.seat, rootCandidates, scorer, events)
+            iterations++
+        }
+        // Chaveado por Action.key() (não pelas instâncias de rootCandidates): assim o chamador compara com
+        // qualquer ação de `legal`/`forced` sem se preocupar com qual cópia do baralho o motor escolheu.
+        val result = LinkedHashMap<Action, Double>()
+        result[baseline.key()] = 0.0
+        for (action in rootCandidates.drop(1)) {
+            result[action.key()] = root.children[action.key()]?.mean ?: 0.0
+        }
+        return result
+    }
+
     /** A [action] baixa todas as cartas da mão da [view] (conjunto novo ou acréscimo). */
     private fun emptiesHand(action: Action, view: PlayerView): Boolean = when (action) {
         is Action.CreateMeld -> action.cards.size == view.hand.size
