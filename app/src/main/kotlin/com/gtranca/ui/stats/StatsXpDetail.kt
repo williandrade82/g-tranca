@@ -37,7 +37,10 @@ import androidx.compose.ui.unit.dp
 import com.gtranca.R
 import com.gtranca.ai.Difficulty
 import com.gtranca.data.MatchRecord
+import com.gtranca.data.XpDecision
 import com.gtranca.data.XpParticipant
+import com.gtranca.engine.BoosterCatalog
+import com.gtranca.engine.OpponentFit
 import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.Seat
@@ -48,6 +51,7 @@ import com.gtranca.game.Persona
 import com.gtranca.game.SeatRole
 import com.gtranca.game.XpTurn
 import com.gtranca.game.turns
+import com.gtranca.ui.cards.CardEmphasis
 import com.gtranca.ui.cards.CardSize
 import com.gtranca.ui.cards.PlayingCard
 import com.gtranca.ui.game.ActionIcon
@@ -83,6 +87,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun MatchMovesDialog(match: MatchRecord, persona: Persona, name: String, onDismiss: () -> Unit) {
     val turns = match.turns()
+    // Extensão 3 (`docs/plano-xp.md`, 29/11/2026): as marcas de b1/b2 só aparecem quando o Jogo realmente tinha
+    // o booster — igual ao vivo, "sem o booster na partida, nada disso aparece" (§17.6/§17.7).
+    val humanBoosters = match.participants.firstOrNull { it.isHuman }?.boosters.orEmpty()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var index by rememberSaveable { mutableStateOf(0) }
@@ -107,7 +114,7 @@ fun MatchMovesDialog(match: MatchRecord, persona: Persona, name: String, onDismi
                     ) {
                         itemsIndexed(turns) { i, turn ->
                             Column(Modifier.testTag("stats-xp-move-$i")) {
-                                MoveBlock(turn, i)
+                                MoveBlock(turn, i, humanBoosters)
                                 if (i < turns.lastIndex) {
                                     HorizontalDivider(Modifier.padding(top = Spacing.sm), color = GColors.Divider)
                                 }
@@ -146,11 +153,13 @@ fun MatchMovesDialog(match: MatchRecord, persona: Persona, name: String, onDismi
  * vermelho no meio da jogada e cada ação, com a qualidade ao lado quando pontuada. Comprar do monte
  * (`Action.DrawFromStock`) também mostra a carta ganha quando existe uma próxima decisão pontuada na mesma
  * jogada: a diferença (multiset) entre a mão dela e a mão desta decisão ([drawnCard]) — derivada aqui, não
- * gravada. [index] só serve para as tags de teste do bloco.
+ * gravada. [humanBoosters] são os boosters do Jogo (`XpParticipant.boosters`): decide se a mão do início da
+ * jogada ganha as marcas de b1/b2 (Extensão 3, `docs/plano-xp.md`, 29/11/2026) — [index] só serve para as tags de
+ * teste do bloco.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MoveBlock(turn: XpTurn, index: Int) {
+private fun MoveBlock(turn: XpTurn, index: Int, humanBoosters: List<String>) {
     val firstDecision = turn.decisions.first()
     val lastDecision = turn.decisions.last()
     // §29/11/2026 cada decisão contribui exatamente 1 evento (GameController), então o índice dentro de `events`
@@ -168,7 +177,15 @@ private fun MoveBlock(turn: XpTurn, index: Int) {
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
-                firstDecision.hand.forEach { PlayingCard(it, size = CardSize.SMALL, describe = false) }
+                firstDecision.hand.forEach {
+                    PlayingCard(
+                        it,
+                        size = CardSize.SMALL,
+                        describe = false,
+                        emphasis = firstDecision.greenLedEmphasis(it, humanBoosters),
+                        opponentFit = firstDecision.yellowLedFitOf(it, humanBoosters),
+                    )
+                }
             }
         }
         leadingRedThrees.filterIsInstance<TurnItem.RedThrees>().forEach { RedThreesRow(it) }
@@ -249,6 +266,22 @@ private fun drawnCard(before: List<Card>, after: List<Card>): Card? {
         if (!remaining.remove(card)) return card
     }
     return null
+}
+
+/**
+ * Extensão 3 (`docs/plano-xp.md`, 29/11/2026): ponto verde do b1 em [card], só quando o Jogo tinha o booster —
+ * mesma convenção do vivo, "sem o b1 na partida, nada disso aparece" (§17.6). [XpDecision.greenLed] é sempre
+ * calculado (vazio sem o booster não distingue de "nenhuma carta se qualificou"), por isso quem decide é
+ * [boosters], não o conteúdo do campo.
+ */
+private fun XpDecision.greenLedEmphasis(card: Card, boosters: List<String>): CardEmphasis =
+    if (BoosterCatalog.GREEN_LED in boosters && card in greenLed) CardEmphasis.SUBTLE else CardEmphasis.NONE
+
+/** Como [greenLedEmphasis], para o círculo amarelo do b2 (§17.7); [yellowLed]/[yellowLedFit] são pares por índice. */
+private fun XpDecision.yellowLedFitOf(card: Card, boosters: List<String>): OpponentFit {
+    if (BoosterCatalog.RED_LED !in boosters) return OpponentFit.NONE
+    val index = yellowLed.indexOf(card)
+    return if (index >= 0) yellowLedFit[index] else OpponentFit.NONE
 }
 
 /** Verde (boa), ouro (mediana) ou bordô (fraca) — a mesma escala 0..100 da fórmula (`docs/plano-xp.md`). */

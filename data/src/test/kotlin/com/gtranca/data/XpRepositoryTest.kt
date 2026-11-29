@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.gtranca.engine.Action
+import com.gtranca.engine.OpponentFit
 import com.gtranca.engine.PublicEvent
 import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.GameMode
@@ -153,6 +154,32 @@ class XpRepositoryTest {
                     base.participants[1].copy(profileCode = "bolt"),
                 ),
                 decisions = base.decisions.map { it.copy(discardTop = someCard, redThreesLaid = listOf(someCard), redThreeAfter = listOf(1)) },
+            )
+        }
+        repo.recordMatch(m1) shouldBe true
+        val state = repo.state.first()
+        state.matches shouldBe listOf(m1)
+    }
+
+    /**
+     * Extensão 3 (`docs/plano-xp.md`, 29/11/2026): `XpParticipant.boosters` e as marcas de b1/b2 em [XpDecision]
+     * (`greenLed`, `yellowLed`/`yellowLedFit`) sobrevivem ao round-trip JSON — em particular, `yellowLed` é uma
+     * lista pareada por índice (não um `Map<Card, OpponentFit>`, que o `Json` padrão não serializa com chave não
+     * primitiva).
+     */
+    @Test
+    fun `campos novos da Extensao 3 sobrevivem ao round-trip JSON`() = runBlocking<Unit> {
+        val otherCard = Card.parse("5S")
+        val m1 = record("m1", listOf(50.0)).let { base ->
+            base.copy(
+                participants = listOf(base.participants[0].copy(boosters = listOf("b1", "b2")), base.participants[1]),
+                decisions = base.decisions.map {
+                    it.copy(
+                        greenLed = setOf(someCard),
+                        yellowLed = listOf(someCard, otherCard),
+                        yellowLedFit = listOf(OpponentFit.FITS, OpponentFit.CLOSES_CANASTA),
+                    )
+                },
             )
         }
         repo.recordMatch(m1) shouldBe true

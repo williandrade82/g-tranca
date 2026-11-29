@@ -3,8 +3,10 @@ package com.gtranca.engine
 import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.Phase
 import com.gtranca.engine.model.RuleResult
+import kotlinx.serialization.Serializable
 
 /** §17.7 como uma carta da mão se encaixa nos jogos do adversário. */
+@Serializable
 enum class OpponentFit { NONE, FITS, CLOSES_CANASTA }
 
 /**

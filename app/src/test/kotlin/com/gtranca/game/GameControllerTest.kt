@@ -3,6 +3,7 @@ package com.gtranca.game
 import com.gtranca.ai.BotPlayer
 import com.gtranca.ai.Difficulty
 import com.gtranca.data.XpDecision
+import com.gtranca.engine.OpponentFit
 import com.gtranca.engine.PublicEvent
 import com.gtranca.ai.createBot
 import com.gtranca.engine.Action
@@ -523,6 +524,38 @@ class GameControllerTest {
             // `discardTop` para a mesa (`PublicEvent.of` monta `takenTop` do mesmo lixo-antes-da-jogada).
             (decision.action as? Action.TakeDiscardPile)?.let { decision.discardTop shouldBe decision.events.single().takenTop }
             decision.redThreesLaid.size shouldBe decision.redThreeAfter.size
+        }
+        job.cancel()
+    }
+
+    /**
+     * Extensão 3 (`docs/plano-xp.md`, 29/11/2026): as marcas dos boosters b1/b2 são sempre calculadas (é a tela,
+     * olhando `XpParticipant.boosters`, que decide se desenha) — por isso toda `XpDecision` tem `greenLed`/
+     * `yellowLed` consistentes com a própria `hand`, mesmo num jogo sem nenhum booster na mesa.
+     */
+    @Test
+    fun `xpDecision guarda as marcas dos boosters b1 e b2 consistentes com a mao`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val (controller, human, _) = humanGame(dispatcher, target = 1)
+        val job = launch { controller.run() }
+        var guard = 0
+        while (controller.state.value.stage == Stage.PLAYING && guard++ < 5_000) {
+            advanceUntilIdle()
+            val state = controller.state.value
+            if (state.isHumanTurn) {
+                val legal = state.humanLegal
+                human.submit(legal.firstOrNull { it is Action.Discard } ?: legal.first())
+            }
+        }
+        advanceUntilIdle()
+
+        val decisions = controller.xpDecisions(Seat(0))
+        decisions.isEmpty() shouldBe false
+        decisions.forEach { decision ->
+            decision.greenLed.all { it in decision.hand } shouldBe true
+            decision.yellowLed.size shouldBe decision.yellowLedFit.size
+            decision.yellowLed.all { it in decision.hand } shouldBe true
+            decision.yellowLedFit.none { it == OpponentFit.NONE } shouldBe true
         }
         job.cancel()
     }

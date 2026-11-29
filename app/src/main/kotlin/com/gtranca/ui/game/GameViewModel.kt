@@ -721,6 +721,7 @@ class GameViewModel(
                                 humanSeat = humanSeat,
                                 decisions = gameController.xpDecisions(humanSeat),
                                 humanLevelAtStart = humanLevelAtStart.await(),
+                                humanBoosters = boosters,
                                 now = now,
                             )
                             writes.enqueue { persistence.recordXp(record) }

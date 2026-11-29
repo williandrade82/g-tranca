@@ -189,28 +189,32 @@ Quando o jogador estiver com o booster de melhoramento ativado, as informações
 As duas marcas já são funções puras existentes sobre a mesma `PlayerView`/`legal` que o ponto de captura já tem em mãos (`GameController.kt:443-444`, onde `xpScorer.evaluate(view, legal, action)` já roda):
 - **b1 (verde):** `HumanTurnResolver.highlightedCards(view.hand, legal, selection = emptyList())` já dá o conjunto-base (sem seleção, que é só interação de tela e não existe mais depois da jogada) — é a mesma função que `TableScreen` usa ao vivo.
 - **b2 (amarelo):** `RedLed.marks(view)` (`core-engine`, apesar do nome `RedLed`/`RED_LED` no código — o booster é o Yellow-LED) já devolve `Map<Card, OpponentFit>` pronto, com `OpponentFit.CLOSES_CANASTA` para o pulso de fechar canastra (§17.7).
-- Não cria heurística nova nenhuma: só grava o resultado das duas quando o booster correspondente estava confirmado para o assento do humano naquela Partida (`tableBoosters.forRound(seat.index, match.roundNumber)`).
+- Não cria heurística nova nenhuma: só grava o resultado das duas.
+
+**Ajuste descoberto na implementação:** `GameController` não sabe quais boosters o humano tem — isso só existe em `GameViewModel`/`TableScreen` (camada de interface, `TableBoosters`/`boosters: List<String>`). Em vez de furar essa separação, `greenLed`/`yellowLed` são calculados **sempre** (são baratos e dependem só de `view`/`legal`, já em mãos); quem decide se a marca **aparece** na tela histórica é o booster gravado uma única vez por Jogo em `XpParticipant.boosters` (abaixo), não um cálculo condicional por decisão.
 
 **Limite consciente:** o segundo ponto verde do b1 (§17.6, segundo parágrafo — um conjunto já baixado na mesa que aceitaria o topo do lixo agora) decora um conjunto da **mesa**, não uma carta da **mão**; o bloco de jogada gravada mostra mão e eventos, não o estado completo da mesa a cada passo, então fica fora desta extensão. Se isso for importante de revisitar, é uma decisão à parte.
 
 ### Modelo de dados — o que muda em `:data`/`:core-engine`
-- `OpponentFit` (hoje em `core-engine/RedLed.kt`) passa a `@Serializable` (é um enum simples, sem campos — mudança mecânica).
+- `OpponentFit` (`core-engine/RedLed.kt`) passa a `@Serializable` (enum simples, sem campos — mudança mecânica).
+- `XpParticipant` ganha `val boosters: List<String> = emptyList()` — os boosters do humano confirmados pro Jogo todo (vazio para robô, sem booster, ou Jogo gravado antes desta extensão); é o que a tela consulta para decidir se desenha as marcas.
 - `XpDecision` ganha:
   - `val greenLed: Set<Card> = emptySet()` — cartas da mão com ponto verde no momento da decisão.
-  - `val yellowLed: Map<Card, OpponentFit> = emptyMap()` — cartas da mão com círculo amarelo (e como, para o pulso).
-- Vazio quando o booster correspondente não estava ativo para o humano naquela Partida (mesma convenção de "sem o booster, nada aparece", §17.6/§17.7) ou em Jogos gravados antes desta extensão.
+  - `val yellowLed: List<Card> = emptyList()` e `val yellowLedFit: List<OpponentFit> = emptyList()` — cartas da mão com círculo amarelo e como cada uma se encaixa, **pares por índice** (mesma convenção de `redThreesLaid`/`redThreeAfter`), não um `Map<Card, OpponentFit>`: o `Json` padrão usado neste arquivo não serializa chaves que não são primitivas/enum (`allowStructuredMapKeys = false`), e `Card` não é nem uma coisa nem outra.
 
 ### Onde cada parte mora
 - **`:core-engine`:** `OpponentFit` serializável.
-- **`:data` (android-ui-dev):** os dois campos novos em `XpDecision`, com default (não quebra os Jogos já gravados).
+- **`:data` (android-ui-dev):** os campos novos em `XpParticipant`/`XpDecision`, com default (não quebra os Jogos já gravados).
 - **`:app` (android-ui-dev):**
-  - `GameController.kt:444`: ao montar o `XpDecision`, gravar `greenLed`/`yellowLed` condicionados ao booster confirmado do assento (acima).
-  - `StatsXpDetail.kt`: a carta da mão desenhada no bloco da jogada ganha a mesma decoração (ponto verde / círculo amarelo / pulso) que `HandCardItem` (`TableScreen.kt`) já desenha ao vivo — extrair esse desenho (hoje preso ao `HandCardItem` da mesa) para um composable reaproveitável, em vez de duplicar cor/posição/pulso numa segunda implementação.
+  - `GameController.kt:444`: ao montar o `XpDecision`, gravar `greenLed`/`yellowLed`/`yellowLedFit` incondicionalmente (acima).
+  - `XpMatchRecord.kt`/`buildMatchRecord`: novo parâmetro `humanBoosters: List<String>`, preenchendo `XpParticipant.boosters` do assento humano.
+  - `GameViewModel.kt`: no ponto onde já chama `buildMatchRecord` (fim do Jogo), repassa a propriedade `boosters` que já existe ali (os boosters deste aparelho, já filtrados pela permissão da mesa, §17.9).
+  - `StatsXpDetail.kt`: **achado na implementação** — a decoração (ponto verde / círculo amarelo / pulso) não está em `HandCardItem`; já é parâmetro do próprio `PlayingCard` (`emphasis: CardEmphasis`, `opponentFit: OpponentFit`, `ui/cards/PlayingCard.kt`), reaproveitado tanto pela mesa ao vivo quanto por `StatsXpDetail` — nada para extrair. Na "mão no início da jogada" (`MoveBlock`), cada carta passa a chamar `PlayingCard(..., emphasis = ..., opponentFit = ...)`, derivados de `XpDecision.greenLed`/`yellowLed`/`yellowLedFit`, só quando `match.participants.first { it.isHuman }.boosters` contém o booster correspondente.
   - `docs/telas-app.md` (seção 3.7): atualizar com a nova decoração da carta no histórico, **antes** do código.
 
 ### Fases de entrega
-7. **Dados (`:core-engine`+`:data`+`:app`):** `OpponentFit` serializável, campos novos em `XpDecision`, captura condicionada ao booster em `GameController`. Sem UI nova — só testes (TDD).
-8. **Tela (`:app`):** extrair a decoração do ponto/círculo num composable comum; usá-lo no modal "Jogadas do jogo". Atualizar `docs/telas-app.md` antes.
+7. **Dados (`:core-engine`+`:data`+`:app`):** `OpponentFit` serializável, campos novos em `XpParticipant`/`XpDecision`, captura incondicional em `GameController`, `humanBoosters` passado por `buildMatchRecord`/`GameViewModel`. Sem UI nova — só testes (TDD). ✅ feito 29/11/2026.
+8. **Tela (`:app`):** `MoveBlock` passa `emphasis`/`opponentFit` ao `PlayingCard` da mão inicial, condicionado a `XpParticipant.boosters` (sem composable novo — `PlayingCard` já serve). Atualizar `docs/telas-app.md` antes. ✅ feito 29/11/2026.
 
 ### Fora de escopo / pontos em aberto
 - Segundo ponto verde do b1 nos conjuntos da mesa (acima, "Limite consciente").

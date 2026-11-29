@@ -126,4 +126,26 @@ class XpMatchRecordTest {
         robot.profileCode shouldBe BotProfile.JOVEM.code
         robot.humanLevel shouldBe null
     }
+
+    /**
+     * Extensão 3 (`docs/plano-xp.md`, 29/11/2026): `humanBoosters` entra só como `boosters` do assento humano
+     * (nunca do robô) — é o que a tela consulta para decidir se desenha as marcas de b1/b2 nas jogadas gravadas.
+     */
+    @Test
+    fun `humano leva os boosters confirmados no Jogo e o robo fica sem booster`() = runTest {
+        val config = GameConfig(GameMode.INDIVIDUAL, Difficulty.DIFICIL, targetScore = 1000, rules = NO_DEAL_GUESS)
+        val snapshot = finishedSnapshot(config, seed = 12L)
+        val personas = listOf(Persona("Ana"), Persona("Bolt", character = BotCharacter(BotProfile.JOVEM, BotLevel.of(config.difficulty))))
+
+        val record = buildMatchRecord(
+            "g4", snapshot, config, personas, humanSeat = Seat(0), decisions = emptyList(),
+            humanBoosters = listOf("b1", "b2"),
+        )
+
+        val human = record.participants.single { it.seatIndex == 0 }
+        human.boosters shouldBe listOf("b1", "b2")
+
+        val robot = record.participants.single { it.seatIndex == 1 }
+        robot.boosters shouldBe emptyList()
+    }
 }

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.gtranca.engine.Action
+import com.gtranca.engine.OpponentFit
 import com.gtranca.engine.PublicEvent
 import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.GameMode
@@ -31,6 +32,14 @@ import java.io.IOException
  *   lista completa da vez. Vazia em Jogos gravados antes desta extensão.
  * @property redThreeAfter para cada carta de [redThreesLaid], quantas ações da vez já tinham acontecido quando ela
  *   foi baixada (mesma convenção de `GameSnapshot.turnRedThreeAfter`); mesmo tamanho de [redThreesLaid].
+ * @property greenLed cartas de [hand] com o ponto verde do booster b1 (§17.6) no momento da decisão — sempre
+ *   calculado (é uma função pura de mão+`legalActions`, como [discardTop]); a tela só desenha a marca quando o
+ *   Jogo realmente tinha o b1 ativo (`XpParticipant.boosters` do humano, `docs/plano-xp.md`, Extensão 3). Vazio
+ *   também quando nenhuma carta se qualifica, ou em Jogos gravados antes desta extensão.
+ * @property yellowLed cartas de [hand] com o círculo amarelo do booster b2 (§17.7); [yellowLedFit] dá, por
+ *   índice, como cada uma se encaixa (mesma convenção de pares por índice de [redThreesLaid]/[redThreeAfter] —
+ *   `Map<Card, OpponentFit>` não é usado porque o `Json` padrão deste arquivo não serializa chaves que não são
+ *   primitivas/enum). Mesmo tamanho de [yellowLedFit].
  */
 @Serializable
 data class XpDecision(
@@ -43,6 +52,9 @@ data class XpDecision(
     val discardTop: Card? = null,
     val redThreesLaid: List<Card> = emptyList(),
     val redThreeAfter: List<Int> = emptyList(),
+    val greenLed: Set<Card> = emptySet(),
+    val yellowLed: List<Card> = emptyList(),
+    val yellowLedFit: List<OpponentFit> = emptyList(),
 )
 
 /**
@@ -62,6 +74,10 @@ data class XpParticipant(
     /** `BotProfile.code` sorteado para este robô (`:data` não depende de `:ai`/`:app`, por isso é só uma `String`);
      * `null` para o humano, ou para robôs de Jogos gravados antes desta extensão. */
     val profileCode: String? = null,
+    /** §17.4 boosters do humano, confirmados para o Jogo todo (`BoosterCatalog`, ex. `"b1"`); vazio para robô, sem
+     * booster algum, ou em Jogos gravados antes da Extensão 3 (`docs/plano-xp.md`). Decide se a tela desenha as
+     * marcas de [XpDecision.greenLed]/[XpDecision.yellowLed]. */
+    val boosters: List<String> = emptyList(),
 )
 
 /**

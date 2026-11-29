@@ -442,6 +442,10 @@ class GameController(
                 if (player is HumanPlayer) {
                     val view = round.viewFor(seat, match.rules)
                     xpScorer.evaluate(view, legal, action)?.let { quality ->
+                        // §17.6/§17.7 marcas dos boosters b1/b2: sempre calculadas (função pura de view/legal, como
+                        // discardTop); a tela histórica é que decide se desenha, conforme o Jogo tinha o booster
+                        // (`docs/plano-xp.md`, Extensão 3) — GameController não precisa saber do inventário.
+                        val yellowMarks = com.gtranca.engine.RedLed.marks(view)
                         xpDecisions.getOrPut(seat.index) { mutableListOf() } += XpDecision(
                             roundNumber = match.roundNumber,
                             turnNumber = view.turnsBegun,
@@ -452,6 +456,9 @@ class GameController(
                             discardTop = view.discardTop,
                             redThreesLaid = turnReds.current[seat.index],
                             redThreeAfter = turnReds.currentAfter[seat.index],
+                            greenLed = HumanTurnResolver.highlightedCards(view.hand, legal, selection = emptyList()),
+                            yellowLed = yellowMarks.keys.toList(),
+                            yellowLedFit = yellowMarks.values.toList(),
                         )
                     }
                 }
