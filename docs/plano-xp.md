@@ -6,7 +6,7 @@ Uma pontuação de desempenho (XP) por jogador, independente de vencer ou perder
 ## Decisões do usuário (28/11/2026)
 | # | Decisão |
 |---|---|
-| 1 | Referência da "jogada certa": a heurística do **Médio** (`MediumBot`) por agora. O **Difícil** (ISMCTS) fica como possibilidade futura, não comprometida nesta entrega — é caro (até 800 ms/decisão) e tem ruído de amostragem, então não serve para reavaliar jogadas em lote. |
+| 1 | Referência da "jogada certa": a heurística do **Médio** (`MediumBot`) por agora. O **Difícil** (ISMCTS) fica como possibilidade futura, não comprometida nesta entrega — é caro (até 800 ms/decisão) e tem ruído de amostragem, então não serve para reavaliar jogadas em lote. *(Revista em 29/11/2026 — ver [Extensão 4](#extensão-4-avaliação-também-pela-métrica-do-difícil-decidido-29112026-revê-a-decisão-1): o usuário pediu para ter as duas métricas, aceitando o custo maior.)* |
 | 2 | Escopo: faseado. **Offline contra robôs primeiro**, avaliar, depois multijogador local, por fim online com ranking. O usuário quer chegar a tudo, mas pediu para eu avaliar a ordem — ver justificativa abaixo. |
 | 3 | Ranking entre jogadores reais só quando existir o online (depende de um placar central). Localmente, sem comparar com ninguém: cada jogador acompanha a própria evolução. |
 | 4 | Na tela de estatísticas, um **gráfico de linha** mostrando os "principais momentos" da XP — ela varia a cada jogada, não é um número fixo por partida. |
@@ -176,3 +176,81 @@ Os botões "« Jogada anterior" / "Próxima jogada »" são um **atalho de rolag
 - **Nível do adversário/parceiro humano:** mesma situação — só o **próprio jogador** tem `humanLevel` preenchido por esta extensão; parceiro/adversário humano (quando existir) continua sem XP cruzado entre aparelhos.
 - **Jogos já gravados pela Extensão 1 (Fases 1–3), antes desta extensão:** ficam sem `profileCode`/`discardTop`/`redThreesLaid`/`humanLevel` (tudo com o default `null`/vazio dos campos novos — sem migração, mesma decisão de 28/11/2026). A tela deve lidar com isso de forma degradada (sem quebrar): avatar genérico se faltar `profileCode`, "sem XP ainda" se faltar `humanLevel`, jogada sem 3 vermelho/descarte se faltar o resto.
 - **Carta comprada do monte, sem decisão seguinte pontuada na mesma jogada:** o motor nunca registra em lugar nenhum qual carta foi comprada do monte (ao contrário do lixo, que é público — `PublicEvent.takenTop`/`takenFromDiscard`). O jeito de mostrá-la (diferença de mão com a próxima decisão pontuada da mesma jogada) só funciona quando essa próxima decisão existe; sem ela, a tela mostra só a ação "Comprou do monte", sem a carta.
+
+## Extensão 3: marcas dos boosters b1/b2 nas jogadas gravadas (decidido 29/11/2026)
+
+### O que é, em uma frase
+Com o booster **b1 Green-LED** (§17.6) e/ou **b2 Yellow-LED** (§17.7) ativos na mesa, o jogador via ao vivo pontos verdes (cartas que participam de alguma jogada) e círculos amarelos (cartas que se encaixam no jogo do adversário) sobre a própria mão — mas essa informação nunca ficou gravada. Ao rever uma jogada antiga no modal "Jogadas do jogo", não dá para saber o que o booster estava indicando naquele instante. Esta extensão grava essas marcas por decisão (quando o booster correspondente estava confirmado para o humano naquela Partida) e as desenha nas cartas da mão do bloco gravado, exatamente como aparecem ao vivo.
+
+### Pedido do usuário (29/11/2026), reformulado
+Quando o jogador estiver com o booster de melhoramento ativado, as informações que ele dá devem ficar no registro da jogada: as cartas que poderiam ser baixadas com o LED verde e as que se encaixam no jogo do adversário com o LED amarelo.
+
+### Por que isso é mais barato do que parece
+As duas marcas já são funções puras existentes sobre a mesma `PlayerView`/`legal` que o ponto de captura já tem em mãos (`GameController.kt:443-444`, onde `xpScorer.evaluate(view, legal, action)` já roda):
+- **b1 (verde):** `HumanTurnResolver.highlightedCards(view.hand, legal, selection = emptyList())` já dá o conjunto-base (sem seleção, que é só interação de tela e não existe mais depois da jogada) — é a mesma função que `TableScreen` usa ao vivo.
+- **b2 (amarelo):** `RedLed.marks(view)` (`core-engine`, apesar do nome `RedLed`/`RED_LED` no código — o booster é o Yellow-LED) já devolve `Map<Card, OpponentFit>` pronto, com `OpponentFit.CLOSES_CANASTA` para o pulso de fechar canastra (§17.7).
+- Não cria heurística nova nenhuma: só grava o resultado das duas quando o booster correspondente estava confirmado para o assento do humano naquela Partida (`tableBoosters.forRound(seat.index, match.roundNumber)`).
+
+**Limite consciente:** o segundo ponto verde do b1 (§17.6, segundo parágrafo — um conjunto já baixado na mesa que aceitaria o topo do lixo agora) decora um conjunto da **mesa**, não uma carta da **mão**; o bloco de jogada gravada mostra mão e eventos, não o estado completo da mesa a cada passo, então fica fora desta extensão. Se isso for importante de revisitar, é uma decisão à parte.
+
+### Modelo de dados — o que muda em `:data`/`:core-engine`
+- `OpponentFit` (hoje em `core-engine/RedLed.kt`) passa a `@Serializable` (é um enum simples, sem campos — mudança mecânica).
+- `XpDecision` ganha:
+  - `val greenLed: Set<Card> = emptySet()` — cartas da mão com ponto verde no momento da decisão.
+  - `val yellowLed: Map<Card, OpponentFit> = emptyMap()` — cartas da mão com círculo amarelo (e como, para o pulso).
+- Vazio quando o booster correspondente não estava ativo para o humano naquela Partida (mesma convenção de "sem o booster, nada aparece", §17.6/§17.7) ou em Jogos gravados antes desta extensão.
+
+### Onde cada parte mora
+- **`:core-engine`:** `OpponentFit` serializável.
+- **`:data` (android-ui-dev):** os dois campos novos em `XpDecision`, com default (não quebra os Jogos já gravados).
+- **`:app` (android-ui-dev):**
+  - `GameController.kt:444`: ao montar o `XpDecision`, gravar `greenLed`/`yellowLed` condicionados ao booster confirmado do assento (acima).
+  - `StatsXpDetail.kt`: a carta da mão desenhada no bloco da jogada ganha a mesma decoração (ponto verde / círculo amarelo / pulso) que `HandCardItem` (`TableScreen.kt`) já desenha ao vivo — extrair esse desenho (hoje preso ao `HandCardItem` da mesa) para um composable reaproveitável, em vez de duplicar cor/posição/pulso numa segunda implementação.
+  - `docs/telas-app.md` (seção 3.7): atualizar com a nova decoração da carta no histórico, **antes** do código.
+
+### Fases de entrega
+7. **Dados (`:core-engine`+`:data`+`:app`):** `OpponentFit` serializável, campos novos em `XpDecision`, captura condicionada ao booster em `GameController`. Sem UI nova — só testes (TDD).
+8. **Tela (`:app`):** extrair a decoração do ponto/círculo num composable comum; usá-lo no modal "Jogadas do jogo". Atualizar `docs/telas-app.md` antes.
+
+### Fora de escopo / pontos em aberto
+- Segundo ponto verde do b1 nos conjuntos da mesa (acima, "Limite consciente").
+- Boosters b3 (reações) e b4 (placar) não geram marca na mão; não entram aqui.
+
+## Extensão 4: avaliação também pela métrica do Difícil (decidido 29/11/2026, revê a Decisão 1)
+
+### O que é, em uma frase
+A Decisão 1 (28/11/2026) deixou a métrica do **Difícil** como possibilidade futura, não comprometida, por ser cara (até 800 ms/decisão) e ruidosa (amostragem do ISMCTS). O usuário pediu agora para ter **as duas**, aceitando o custo maior: o gráfico de XP ganha uma segunda linha (qualidade pela métrica do Difícil) e o modal "Jogadas do jogo" ganha uma segunda coluna de nota (Médio | Difícil) em cada jogada pontuada.
+
+### Pedido do usuário (29/11/2026), reformulado
+Mesmo pagando um custo maior, avaliar cada jogada também pela métrica do Difícil: no gráfico, uma linha para a nota do Médio (como hoje) e outra para a nota do Difícil; no detalhe das jogadas, uma coluna com a nota do Médio e uma nova coluna à direita com a nota do Difícil da mesma jogada.
+
+### Por que isso é trabalho novo de verdade (ao contrário da Extensão 3)
+Hoje só o Médio tem um `evaluate(view, legal, chosen): MoveQuality` (nota 0–100 normalizada entre a pior e a melhor ação legal). O Difícil (`HardBot`/`Ismcts`) não tem nada parecido — ele só **escolhe** uma ação (`chooseAction`), comparando a preferida do Médio contra um punhado de "desafiantes" tiradas de `MediumBot.rankedCandidates` (um recorte, não todas as `legal`), por **vantagem pareada** relativa à preferida do Médio — não uma pontuação absoluta. Faltam duas peças para virar uma nota comparável à do Médio:
+1. **Garantir que a ação escolhida pelo humano entre na busca**, mesmo quando não é uma das candidatas que o recorte do Médio traria sozinho (ex.: um descarte claramente ruim) — hoje a busca simplesmente não a considera.
+2. **Um "melhor" e um "pior" comparáveis**: o ISMCTS mede vantagem relativa à preferida do Médio, não um mínimo/máximo entre todas as `legal` — é preciso decidir o que "pior" significa aqui (ex.: a pior entre os desafiantes efetivamente avaliados, não entre todas as `legal`, que seria caro demais de rodar inteiras).
+
+**Custo:** o orçamento de ~800 ms já é para escolher UMA ação (poucas desafiantes, iterações compartilhadas). Avaliar a nota do Difícil para uma jogada específica provavelmente consome o mesmo orçamento de novo — e não dá para rodar isso de forma síncrona durante a jogada do humano sem travar a interface. Precisa rodar em segundo plano (fora da thread principal), depois que a jogada já foi aplicada, preenchendo a nota do Difícil quando terminar.
+
+**Ruído:** o ISMCTS é estocástico (mundos sorteados a cada iteração); reavaliar a mesma jogada pode dar uma nota um pouco diferente. Aceitável para uma nota histórica gravada **uma vez** (como já se faz com a do Médio) — mas é uma amostra, não uma verdade fixa recalculável, e isso deve ficar visível ao usuário (ex. nota de rodapé no modal).
+
+### Proposta técnica (a confirmar antes da Fase 9)
+Nota do Difícil = `(vantagem da ação escolhida − pior vantagem entre as candidatas avaliadas) / (melhor − pior) × 100`, rodando a busca com a ação escolhida do humano **forçada** a entrar nas candidatas da raiz (além das que o Médio já traria), com o mesmo `HardBotConfig` (os ~800 ms já calibrados). Reaproveita o motor do `Ismcts`, mas por uma chamada nova (ex. `HardBot.evaluate`), não pelo `chooseAction` existente.
+
+### Modelo de dados
+- `XpDecision` ganha `val hardQuality: Double? = null` — `null` sem avaliação do Difícil (Jogos antes desta extensão, decisão forçada/única ação legal, ou avaliação ainda não concluída quando o Jogo termina — ver "Fora de escopo").
+- Gráfico de XP: segunda série de pontos sobre a mesma escala (0–100), com legenda indicando qual linha é qual.
+
+### Onde cada parte mora
+- **`:ai` (bot-ai-dev):** a peça nova de verdade — projetar e implementar a avaliação do Difícil (forçar a ação escolhida nas candidatas da raiz, definir pior/melhor, expor um `MoveQuality`-like). Testes novos, não citam seção do `definition.md` (como a Fase 1 do Médio) e incluem o equivalente à "Validação" da V1: o próprio Difícil deveria tirar nota alta pela própria régua.
+- **`:data` (android-ui-dev):** campo novo em `XpDecision`.
+- **`:app` (android-ui-dev):** `GameController` dispara a avaliação do Difícil **depois** de aplicar a jogada, fora do caminho síncrono da jogada do humano (coroutine própria); decidir como isso interage com o Jogo já ter terminado e sido persistido antes do resultado voltar (ex.: segurar o fim do Jogo até as avaliações pendentes voltarem, com um teto de tempo — a decidir na Fase 11). Tela de Estatísticas: segunda linha no gráfico. Modal "Jogadas do jogo": segunda coluna de nota ao lado da do Médio (ou "—" enquanto não chegou / Jogo antigo sem o dado). `docs/telas-app.md` atualizado antes.
+
+### Fases de entrega
+9. **`:ai` — avaliação do Difícil (`bot-ai-dev`, TDD):** nova função pura cobrindo a ação escolhida fora do recorte de candidatas do Médio e o teste de sanidade (o próprio Difícil tira nota alta pela própria régua).
+10. **`:data` — campo novo (`android-ui-dev`):** `hardQuality` em `XpDecision`, default `null`, sem migração (mesma convenção das extensões anteriores).
+11. **`:app` — disparo assíncrono e telas (`android-ui-dev`):** avaliação em segundo plano no `GameController`, decisão sobre persistência tardia, segunda linha no gráfico, segunda coluna no modal. Atualizar `docs/telas-app.md` antes.
+
+### Fora de escopo / pontos em aberto
+- **Reavaliar jogadas antigas já gravadas** (sem `hardQuality`) com o Difícil: fora de escopo — seriam dezenas de jogadas × ~800 ms cada, rodando em segundo plano sem o usuário pedir. Se for desejado depois, é uma ação explícita do usuário (ex. um botão "avaliar com o Difícil" à parte), não automática.
+- **O que exatamente é "pior"** quando a ação escolhida não é uma desafiante natural das `rankedCandidates`: a proposta técnica acima não é uma decisão fechada — confirmar com o usuário antes de começar a Fase 9.
+- **Multijogador local / online** (Fases 4/5 do plano original): a avaliação do Difícil em segundo plano tem o mesmo "de graça" das outras fases (cada aparelho avalia só o seu humano), mas nunca foi testada com ~800 ms rodando num celular mais fraco durante uma partida ao vivo com outros jogadores esperando — atenção quando chegar lá.
