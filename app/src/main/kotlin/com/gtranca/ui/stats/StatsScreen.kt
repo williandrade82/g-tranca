@@ -389,8 +389,11 @@ private fun WinRing(wins: Int, games: Int) {
 private val ChartGames = Color(0xFF6EB8EC)
 private val ChartWins = Color(0xFFC8921A)
 
-/** Cor da linha do gráfico de XP de desempenho. */
+/** Cor da linha do gráfico de XP de desempenho (nota do Médio). */
 private val ChartXp = Color(0xFF7ED957)
+
+/** Extensão 4 (`docs/plano-xp.md`): cor fixa da nota do Difícil — no gráfico e junto da nota do Médio no modal de jogadas. */
+private val ChartXpHard = GColors.Gold
 
 /**
  * Barras agrupadas por dificuldade: jogos (azul) e vitórias (ouro), com o valor sobre cada barra e
@@ -444,53 +447,91 @@ private fun StatsBarChart(labels: List<String>, games: List<Int>, wins: List<Int
  * cada início de Partida ([XpDecision.roundNumber] mudando). Eixo Y fixo em 0..100 (linha de base e topo); eixo
  * X é só a ordem das decisões, sem rótulo (não é tempo real). O gráfico inteiro é **tocável** (sem tooltip por
  * ponto): qualquer toque chama [onClick], que abre a lista de jogadas.
+ *
+ * Extensão 4 (`docs/plano-xp.md`, 29/11/2026): quando pelo menos uma decisão já tem
+ * [com.gtranca.data.XpDecision.hardQuality], ganha uma **segunda linha dourada** com a nota do Difícil (e a
+ * legenda acima explicando as duas cores) — só liga os pontos que já têm nota; um buraco onde falta (jogada
+ * recém-avaliada ainda em segundo plano, ou Jogo antigo), sem interpolar.
  */
 @Composable
 private fun StatsLineChart(decisions: List<com.gtranca.data.XpDecision>, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val description = stringResource(R.string.stats_xp_chart_description, decisions.size)
     val values = decisions.map { it.quality }
-    Canvas(
-        modifier
-            .height(120.dp)
-            .clickable(onClickLabel = description) { onClick() }
-            .semantics { contentDescription = description },
-    ) {
-        val axisStroke = 1.dp.toPx()
-        drawLine(
-            GColors.Steel.copy(alpha = 0.4f),
-            androidx.compose.ui.geometry.Offset(0f, size.height),
-            androidx.compose.ui.geometry.Offset(size.width, size.height),
-            axisStroke,
-        )
-        drawLine(
-            GColors.Steel.copy(alpha = 0.2f),
-            androidx.compose.ui.geometry.Offset(0f, 0f),
-            androidx.compose.ui.geometry.Offset(size.width, 0f),
-            axisStroke,
-        )
-        fun yOf(value: Double): Float = size.height * (1f - (value / 100.0).toFloat().coerceIn(0f, 1f))
-        if (values.size == 1) {
-            drawCircle(ChartXp, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width / 2f, yOf(values[0])))
-        } else if (values.size > 1) {
-            val stepX = size.width / (values.size - 1)
-            // §3.7 divisória nos índices onde a Partida muda (início de uma nova Partida).
-            for (i in 1 until decisions.size) {
-                if (decisions[i].roundNumber != decisions[i - 1].roundNumber) {
-                    val x = stepX * (i - 0.5f)
-                    drawLine(
-                        GColors.Steel.copy(alpha = 0.3f),
-                        androidx.compose.ui.geometry.Offset(x, 0f),
-                        androidx.compose.ui.geometry.Offset(x, size.height),
-                        axisStroke,
-                    )
+    val hardValues = decisions.map { it.hardQuality }
+    val hasHard = hardValues.any { it != null }
+    val mediumLabel = stringResource(R.string.stats_xp_chart_legend_medium)
+    val hardLabel = stringResource(R.string.stats_xp_chart_legend_hard)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        if (hasHard) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                listOf(ChartXp to mediumLabel, ChartXpHard to hardLabel).forEach { (color, label) ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.size(10.dp).background(color, RoundedCornerShape(2.dp)))
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = GColors.Steel)
+                    }
                 }
             }
-            val path = androidx.compose.ui.graphics.Path()
-            values.forEachIndexed { i, value ->
-                val point = androidx.compose.ui.geometry.Offset(stepX * i, yOf(value))
-                if (i == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+        }
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(120.dp)
+                .clickable(onClickLabel = description) { onClick() }
+                .semantics { contentDescription = description },
+        ) {
+            val axisStroke = 1.dp.toPx()
+            drawLine(
+                GColors.Steel.copy(alpha = 0.4f),
+                androidx.compose.ui.geometry.Offset(0f, size.height),
+                androidx.compose.ui.geometry.Offset(size.width, size.height),
+                axisStroke,
+            )
+            drawLine(
+                GColors.Steel.copy(alpha = 0.2f),
+                androidx.compose.ui.geometry.Offset(0f, 0f),
+                androidx.compose.ui.geometry.Offset(size.width, 0f),
+                axisStroke,
+            )
+            fun yOf(value: Double): Float = size.height * (1f - (value / 100.0).toFloat().coerceIn(0f, 1f))
+            if (values.size == 1) {
+                drawCircle(ChartXp, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width / 2f, yOf(values[0])))
+                hardValues[0]?.let { drawCircle(ChartXpHard, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width / 2f, yOf(it))) }
+            } else if (values.size > 1) {
+                val stepX = size.width / (values.size - 1)
+                // §3.7 divisória nos índices onde a Partida muda (início de uma nova Partida).
+                for (i in 1 until decisions.size) {
+                    if (decisions[i].roundNumber != decisions[i - 1].roundNumber) {
+                        val x = stepX * (i - 0.5f)
+                        drawLine(
+                            GColors.Steel.copy(alpha = 0.3f),
+                            androidx.compose.ui.geometry.Offset(x, 0f),
+                            androidx.compose.ui.geometry.Offset(x, size.height),
+                            axisStroke,
+                        )
+                    }
+                }
+                val path = androidx.compose.ui.graphics.Path()
+                values.forEachIndexed { i, value ->
+                    val point = androidx.compose.ui.geometry.Offset(stepX * i, yOf(value))
+                    if (i == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+                }
+                drawPath(path, ChartXp, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                if (hasHard) {
+                    // Um `moveTo` por início de trecho contínuo: os buracos (nota ainda não calculada) não ligam.
+                    val hardPath = androidx.compose.ui.graphics.Path()
+                    var segmentOpen = false
+                    hardValues.forEachIndexed { i, value ->
+                        if (value == null) {
+                            segmentOpen = false
+                        } else {
+                            val point = androidx.compose.ui.geometry.Offset(stepX * i, yOf(value))
+                            if (segmentOpen) hardPath.lineTo(point.x, point.y) else hardPath.moveTo(point.x, point.y)
+                            segmentOpen = true
+                        }
+                    }
+                    drawPath(hardPath, ChartXpHard, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                }
             }
-            drawPath(path, ChartXp, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
         }
     }
 }

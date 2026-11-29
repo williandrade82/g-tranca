@@ -1,7 +1,9 @@
 package com.gtranca.game
 
 import com.gtranca.ai.BotPlayer
+import com.gtranca.ai.HardBotConfig
 import com.gtranca.ai.MediumBot
+import com.gtranca.ai.hard.HardBot
 import com.gtranca.data.XpDecision
 import com.gtranca.engine.PublicEvent
 import com.gtranca.ai.createBot
@@ -23,6 +25,7 @@ import com.gtranca.engine.startMatch
 import com.gtranca.engine.startNextRound
 import com.gtranca.engine.viewFor
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -36,9 +39,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -147,6 +152,16 @@ class GameController(
      * partida e ao distribuir a próxima. Deve só repassar a foto (a gravação fica fora do laço).
      */
     private val onSave: ((SaveSnapshot) -> Unit)? = null,
+    /**
+     * XP de desempenho (`docs/plano-xp.md`, Extensão 4): também avaliar cada jogada do humano pela métrica do
+     * Difícil, em segundo plano. Custa até [HardBotConfig.timeLimitMillis] por decisão (bem mais que o Médio), por
+     * isso **desligado por padrão**: só vale ligar onde o resultado é de fato gravado (hoje o jogo offline contra
+     * robôs; nunca o multijogador local, que ainda não lê `hardQuality`) — e nunca nos testes que não testam isto,
+     * para não pagar ~800 ms por jogada do humano à toa.
+     */
+    private val enableHardXp: Boolean = false,
+    /** Orçamento da avaliação do Difícil quando [enableHardXp]; testável com um `HardBotConfig` barato. */
+    private val hardXpConfig: HardBotConfig = HardBotConfig.DEFAULT,
     private val pacing: PacingPolicy = PacingPolicy.LOCAL_ANIMATED,
 ) {
     init {
@@ -230,12 +245,64 @@ class GameController(
     private val xpDecisions = mutableMapOf<Int, MutableList<XpDecision>>()
 
     /**
+     * XP de desempenho (Extensão 4): instância dedicada só para [HardBot.evaluate] (nunca joga, só pontua) —
+     * mesmo padrão de [xpScorer]. Ao contrário dele, o Difícil consome o RNG de verdade (busca estocástica); a
+     * semente fixa só define o ponto de partida, cada chamada segue dali. Recebe os mesmos [onNewRound]/[observe]
+     * que os bots de verdade (ver [loop]), para que a determinização das cartas ocultas use o mesmo histórico
+     * público que um Difícil jogando este assento teria.
+     */
+    private val xpHardScorer = HardBot(Random(1), hardXpConfig)
+
+    /**
+     * Notas do Difícil (Extensão 4) já concluídas, por assento e índice da decisão em `xpDecisions[seat]`.
+     * `ConcurrentHashMap` porque [scheduleHardEvaluation] escreve em segundo plano enquanto [xpDecisions] (função)
+     * pode ser lida de fora do laço principal, ao fim do Jogo.
+     */
+    private val hardQualities = ConcurrentHashMap<Pair<Int, Int>, Double>()
+
+    /** Avaliações do Difícil agendadas, concluídas ou não — para [awaitPendingHardEvaluations] poder esperá-las. */
+    private val hardEvalJobs = CopyOnWriteArrayList<Job>()
+
+    /**
+     * Uma instância de [HardBot] não é segura para uso concorrente ("uma decisão por vez"): todo
+     * [scheduleHardEvaluation] roda neste dispatcher de paralelismo 1 — em fila, nunca duas avaliações ao mesmo
+     * tempo, sem travar o laço principal do jogo (que continua em [computeDispatcher]).
+     */
+    private val hardEvalDispatcher = computeDispatcher.limitedParallelism(1)
+
+    /** Escopo das avaliações do Difícil: o `coroutineScope` de [run] — cancela junto com o jogo. */
+    private lateinit var hardEvalScope: CoroutineScope
+
+    /**
      * Decisões (`docs/plano-xp.md`, extensão "histórico jogada a jogada") do humano do [seat] ao longo deste
      * jogo, na ordem em que aconteceram; vazia para um assento de bot ou sem nenhuma jogada avaliável. Decidir se
      * isso é gravado (e quando) é responsabilidade de quem chama (hoje só o jogo offline contra robôs, nunca o
-     * multijogador).
+     * multijogador). Cada decisão já vem com [XpDecision.hardQuality] preenchido, se [enableHardXp] e a avaliação
+     * já tiver terminado (ver [awaitPendingHardEvaluations]).
      */
-    fun xpDecisions(seat: Seat = primarySeat()): List<XpDecision> = xpDecisions[seat.index]?.toList().orEmpty()
+    fun xpDecisions(seat: Seat = primarySeat()): List<XpDecision> =
+        xpDecisions[seat.index]?.mapIndexed { i, decision ->
+            hardQualities[seat.index to i]?.let { decision.copy(hardQuality = it) } ?: decision
+        }.orEmpty()
+
+    /**
+     * Espera as avaliações do Difícil (Extensão 4) ainda pendentes, até [timeoutMillis] — rede de segurança para
+     * não segurar o fim do Jogo por muito tempo (cada uma custa até [HardBotConfig.timeLimitMillis]); as que não
+     * derem tempo ficam com `hardQuality` nulo, mesma convenção de "sem avaliação" das outras extensões. Chamar
+     * depois do `Stage.GAME_OVER` (ex. antes de montar o `MatchRecord`), nunca durante o jogo.
+     */
+    suspend fun awaitPendingHardEvaluations(timeoutMillis: Long = DEFAULT_HARD_EVAL_AWAIT_MILLIS) {
+        withTimeoutOrNull(timeoutMillis) { hardEvalJobs.toList().joinAll() }
+    }
+
+    /** Agenda a nota do Difícil da decisão [decisionIndex] de [seat] em segundo plano (ver [hardEvalDispatcher]). */
+    private fun scheduleHardEvaluation(seat: Seat, decisionIndex: Int, view: PlayerView, legal: List<Action>, action: Action) {
+        val job = hardEvalScope.launch(hardEvalDispatcher) {
+            val hardQuality = runCatching { xpHardScorer.evaluate(view, legal, action) }.getOrNull()?.quality
+            if (hardQuality != null) hardQualities[seat.index to decisionIndex] = hardQuality
+        }
+        hardEvalJobs += job
+    }
 
     init {
         require(restored == null || restored.match.mode == config.mode) { "Jogo salvo de outro modo" }
@@ -325,6 +392,7 @@ class GameController(
     suspend fun run() {
         check(started.compareAndSet(false, true)) { "O jogo já foi iniciado" }
         coroutineScope {
+            hardEvalScope = this
             val job = launch(computeDispatcher) { loop() }
             loopJob = job
             if (resigned) job.cancel()
@@ -357,9 +425,13 @@ class GameController(
             val waitDeal = synchronized(lock) {
                 if (match.isOver || resigned) return
                 bots().forEach { it.onNewRound() }
+                if (enableHardXp) xpHardScorer.onNewRound()
                 if (resuming) {
                     // Retomada no meio da partida: os bots reconstroem a memória com os eventos públicos já aplicados.
-                    roundEvents.forEach { event -> bots().forEach { it.observe(event) } }
+                    roundEvents.forEach { event ->
+                        bots().forEach { it.observe(event) }
+                        if (enableHardXp) xpHardScorer.observe(event)
+                    }
                     publishLocked(Stage.PLAYING)
                     return@synchronized false
                 }
@@ -446,7 +518,9 @@ class GameController(
                         // discardTop); a tela histórica é que decide se desenha, conforme o Jogo tinha o booster
                         // (`docs/plano-xp.md`, Extensão 3) — GameController não precisa saber do inventário.
                         val yellowMarks = com.gtranca.engine.RedLed.marks(view)
-                        xpDecisions.getOrPut(seat.index) { mutableListOf() } += XpDecision(
+                        val decisions = xpDecisions.getOrPut(seat.index) { mutableListOf() }
+                        val decisionIndex = decisions.size
+                        decisions += XpDecision(
                             roundNumber = match.roundNumber,
                             turnNumber = view.turnsBegun,
                             hand = view.hand,
@@ -460,6 +534,9 @@ class GameController(
                             yellowLed = yellowMarks.keys.toList(),
                             yellowLedFit = yellowMarks.values.toList(),
                         )
+                        // Extensão 4 (`docs/plano-xp.md`): nota do Difícil em segundo plano, fora do caminho
+                        // síncrono desta jogada — nunca atrasa a vez do humano nem a dos bots.
+                        if (enableHardXp) scheduleHardEvaluation(seat, decisionIndex, view, legal, action)
                     }
                 }
                 val waitSwaps: Boolean? = synchronized(lock) {
@@ -478,6 +555,7 @@ class GameController(
                     }
                     roundEvents = roundEvents + event
                     bots().forEach { it.observe(event) }
+                    if (enableHardXp) xpHardScorer.observe(event)
                     _events.tryEmit(GameEvent.ActionApplied(match.roundNumber, event, laid))
                     save()
                     // §4.3/§6.5 com humano, uma ação que fez alguém trocar 3 vermelho (compra, reposição em cadeia,
@@ -800,6 +878,9 @@ class GameController(
     companion object {
         /** Pausa padrão antes de cada jogada de bot. */
         const val DEFAULT_BOT_DELAY_MILLIS: Long = 700
+
+        /** Teto padrão de [awaitPendingHardEvaluations] (Extensão 4, `docs/plano-xp.md`). */
+        const val DEFAULT_HARD_EVAL_AWAIT_MILLIS: Long = 5_000
 
         /** Folga da espera pelo aviso da interface de que a distribuição terminou (rede de segurança). */
         private const val DEAL_SIGNAL_GRACE_MILLIS: Long = 4_000

@@ -576,10 +576,13 @@ private fun GameDestination(route: GameRoute, data: GameData, navController: Nav
                             slowAnimations = ready.slow,
                             robots = saved.robots,
                             boosterInventory = data.inventory,
+                            // XP de desempenho (`docs/plano-xp.md`, Extensão 4): jogo offline contra robôs grava a XP (ver
+                            // `!multiplayer` em GameViewModel), então vale a pena pagar a nota do Difícil em segundo plano.
+                            enableHardXp = true,
                         )
                     } else {
                         // §4.1 jogador inicial da 1ª partida: aleatório (startMatch sorteia quando firstSeat não é passado).
-                        GameViewModel(route.toConfig(), gameSeed = route.seed ?: Random.nextLong(), gameId = newGameId, persistence = persistence, initialHand = ready.hand, playerProfile = ready.profile, playerPhoto = photoPath, slowAnimations = ready.slow, robots = route.robotMap(), initialBoosters = firstBoosters, boosterInventory = data.inventory)
+                        GameViewModel(route.toConfig(), gameSeed = route.seed ?: Random.nextLong(), gameId = newGameId, persistence = persistence, initialHand = ready.hand, playerProfile = ready.profile, playerPhoto = photoPath, slowAnimations = ready.slow, robots = route.robotMap(), initialBoosters = firstBoosters, boosterInventory = data.inventory, enableHardXp = true)
                     }
                 }
                 session.started = true

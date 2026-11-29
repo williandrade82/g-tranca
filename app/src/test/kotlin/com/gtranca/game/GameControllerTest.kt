@@ -2,6 +2,7 @@ package com.gtranca.game
 
 import com.gtranca.ai.BotPlayer
 import com.gtranca.ai.Difficulty
+import com.gtranca.ai.HardBotConfig
 import com.gtranca.data.XpDecision
 import com.gtranca.engine.OpponentFit
 import com.gtranca.engine.PublicEvent
@@ -607,5 +608,71 @@ class GameControllerTest {
         controller.state.value.stage shouldBe Stage.GAME_OVER
         controller.xpDecisions(Seat(0)) shouldBe emptyList()
         controller.xpDecisions(Seat(1)) shouldBe emptyList()
+    }
+
+    /**
+     * Extensão 4 (`docs/plano-xp.md`, 29/11/2026): sem `enableHardXp` (padrão), `hardQuality` nunca é calculado —
+     * nenhum teste desta classe paga o custo da busca do Difícil à toa.
+     */
+    @Test
+    fun `sem enableHardXp, hardQuality fica sempre nulo`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val (controller, human, _) = humanGame(dispatcher, target = 1)
+        val job = launch { controller.run() }
+        var guard = 0
+        while (controller.state.value.stage == Stage.PLAYING && guard++ < 5_000) {
+            advanceUntilIdle()
+            val state = controller.state.value
+            if (state.isHumanTurn) {
+                val legal = state.humanLegal
+                human.submit(legal.firstOrNull { it is Action.Discard } ?: legal.first())
+            }
+        }
+        advanceUntilIdle()
+        controller.awaitPendingHardEvaluations()
+
+        val decisions = controller.xpDecisions(Seat(0))
+        decisions.isEmpty() shouldBe false
+        decisions.all { it.hardQuality == null } shouldBe true
+        job.cancel()
+    }
+
+    /**
+     * Extensão 4 (`docs/plano-xp.md`, 29/11/2026): com `enableHardXp`, cada `XpDecision` eventualmente ganha
+     * `hardQuality` (calculada em segundo plano, fila de paralelismo 1); `awaitPendingHardEvaluations` espera as
+     * pendentes terminarem antes de ler o resultado.
+     */
+    @Test
+    fun `com enableHardXp, hardQuality e preenchido apos awaitPendingHardEvaluations`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val human = HumanPlayer()
+        val seed = 5L
+        val controller = GameController(
+            GameConfig(GameMode.INDIVIDUAL, Difficulty.FACIL, targetScore = 1, rules = NO_DEAL_GUESS),
+            seed,
+            listOf(human, BotSeatPlayer(createBot(Difficulty.FACIL, Random(seed)))),
+            computeDispatcher = dispatcher,
+            enableHardXp = true,
+            hardXpConfig = HardBotConfig(iterations = 2, timeLimitMillis = null, rolloutTurns = 1),
+        )
+        acknowledgeDeals(controller)
+        val job = launch { controller.run() }
+        var guard = 0
+        while (controller.state.value.stage == Stage.PLAYING && guard++ < 5_000) {
+            advanceUntilIdle()
+            val state = controller.state.value
+            if (state.isHumanTurn) {
+                val legal = state.humanLegal
+                human.submit(legal.firstOrNull { it is Action.Discard } ?: legal.first())
+            }
+        }
+        advanceUntilIdle()
+        controller.awaitPendingHardEvaluations()
+
+        val decisions = controller.xpDecisions(Seat(0))
+        decisions.isEmpty() shouldBe false
+        decisions.any { it.hardQuality != null } shouldBe true
+        decisions.forEach { decision -> decision.hardQuality?.let { (it in 0.0..100.0) shouldBe true } }
+        job.cancel()
     }
 }

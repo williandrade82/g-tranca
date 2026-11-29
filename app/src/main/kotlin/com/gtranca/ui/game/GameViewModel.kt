@@ -459,6 +459,13 @@ class GameViewModel(
      * gravado no resumo (`MatchRecord.playedAt`). Injetável nos testes; o padrão é o relógio real.
      */
     private val now: () -> Long = { System.currentTimeMillis() },
+    /**
+     * XP de desempenho (Extensão 4): também avalia pela métrica do Difícil, em segundo plano — custa até
+     * `HardBotConfig.timeLimitMillis` (~800 ms) por jogada do humano. **Desligado por padrão** (nos testes e em
+     * qualquer tela que não peça explicitamente): quem monta a tela do jogo offline contra robôs liga isto de
+     * propósito. Nunca vale no multijogador local (`multiplayer`), mesmo que `true` aqui.
+     */
+    private val enableHardXp: Boolean = false,
 ) : ViewModel(), TableEvents {
 
     private val config = config
@@ -646,6 +653,10 @@ class GameViewModel(
             restored = restored,
             // Só repassa a foto; serializar e gravar fica com o consumidor em IO (não atrasa o laço).
             onSave = if (persistence == null) null else ::enqueueSave,
+            // XP de desempenho (`docs/plano-xp.md`, Extensão 4): nota do Difícil só vale a pena onde o Jogo é
+            // gravado — nunca no multijogador local, que ainda não lê `hardQuality` (mesma condição de `!multiplayer`
+            // usada mais abaixo para decidir se o Jogo inteiro é gravado), nem quando quem montou esta tela não pediu.
+            enableHardXp = enableHardXp && !multiplayer,
         ),
         human,
     )
@@ -713,6 +724,9 @@ class GameViewModel(
                     // multijogador/online — a Fase 4 ainda não decidiu como isso vale por assento remoto).
                     if (!multiplayer) {
                         (controller as? LocalTableDriver)?.controller?.let { gameController ->
+                            // Extensão 4 (`docs/plano-xp.md`): dá um tempo pras avaliações do Difícil ainda em
+                            // segundo plano terminarem antes de gravar o Jogo (teto de segurança, não trava para sempre).
+                            gameController.awaitPendingHardEvaluations()
                             val record = buildMatchRecord(
                                 gameId = gameId,
                                 snapshot = snapshot,

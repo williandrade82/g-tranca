@@ -103,10 +103,15 @@
     <string name="stats_xp_level">Nível: %1$d</string>
     <string name="stats_xp_level_none">Nível: —</string>
     <string name="stats_xp_chart_description">Qualidade de cada jogada deste Jogo, de 0 a 100, em %1$d decisões; toque para ver a lista de jogadas</string>
+    <!-- Extensão 4 (docs/plano-xp.md), 29/11/2026: legenda da segunda linha do gráfico (nota do Difícil). -->
+    <string name="stats_xp_chart_legend_medium">Médio</string>
+    <string name="stats_xp_chart_legend_hard">Difícil</string>
     <string name="stats_xp_moves_title">Jogadas do Jogo</string>
     <string name="stats_xp_moves_empty">Nenhuma jogada avaliável neste Jogo.</string>
     <string name="stats_xp_move_hand">Mão no início da jogada</string>
     <string name="stats_xp_move_quality">Qualidade: %1$d</string>
+    <!-- Extensão 4 (docs/plano-xp.md), 29/11/2026: nota pela métrica do Difícil, ao lado da do Médio. -->
+    <string name="stats_xp_move_quality_hard">Qualidade pelo Difícil: %1$d</string>
     <!-- Extensão 2 (docs/plano-xp.md), correção 29/11/2026: tela única rolável, um bloco por jogada real; o
          descarte recebido agora é desenhado como carta, este texto é só o rótulo ao lado dela. -->
     <string name="stats_xp_move_discard_received">Descarte recebido:</string>

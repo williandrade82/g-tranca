@@ -209,7 +209,9 @@ private fun MoveBlock(turn: XpTurn, index: Int, humanBoosters: List<String>) {
                     val entry = item.entry
                     // Mesmo evento (referência) de qual decisão, pra anotar a nota daquele passo ao lado.
                     val stepIndex = events.indexOfFirst { it === item.event }
-                    val quality = turn.decisions.getOrNull(stepIndex)?.quality
+                    val stepDecision = turn.decisions.getOrNull(stepIndex)
+                    val quality = stepDecision?.quality
+                    val hardQuality = stepDecision?.hardQuality
                     val cardsToShow = if (entry.kind == ActionKind.DRAW) {
                         val before = turn.decisions.getOrNull(stepIndex)?.hand
                         val after = turn.decisions.getOrNull(stepIndex + 1)?.hand
@@ -229,14 +231,29 @@ private fun MoveBlock(turn: XpTurn, index: Int, humanBoosters: List<String>) {
                                 }
                             }
                         }
-                        if (quality != null) {
-                            val qualityDescription = stringResource(R.string.stats_xp_move_quality, quality.roundToInt())
-                            Text(
-                                quality.roundToInt().toString(),
-                                Modifier.semantics { contentDescription = qualityDescription },
-                                fontWeight = FontWeight.Bold,
-                                color = qualityColor(quality),
-                            )
+                        if (quality != null || hardQuality != null) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                if (quality != null) {
+                                    val qualityDescription = stringResource(R.string.stats_xp_move_quality, quality.roundToInt())
+                                    Text(
+                                        quality.roundToInt().toString(),
+                                        Modifier.semantics { contentDescription = qualityDescription },
+                                        fontWeight = FontWeight.Bold,
+                                        color = qualityColor(quality),
+                                    )
+                                }
+                                // Extensão 4 (`docs/plano-xp.md`, 29/11/2026): nota do Difícil, sempre dourada — cor
+                                // fixa (não varia com a faixa), igual à segunda linha do gráfico de XP.
+                                if (hardQuality != null) {
+                                    val hardDescription = stringResource(R.string.stats_xp_move_quality_hard, hardQuality.roundToInt())
+                                    Text(
+                                        hardQuality.roundToInt().toString(),
+                                        Modifier.semantics { contentDescription = hardDescription },
+                                        fontWeight = FontWeight.Bold,
+                                        color = GColors.Gold,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
