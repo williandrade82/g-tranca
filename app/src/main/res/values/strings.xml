@@ -118,6 +118,8 @@
     <string name="stats_xp_move_discard_none">Início do Jogo</string>
     <string name="stats_xp_move_previous">« Jogada anterior</string>
     <string name="stats_xp_move_next">Próxima jogada »</string>
+    <!-- Extensão 6 (docs/plano-xp.md), 29/11/2026: linha de fim de Partida entre os blocos de jogada. -->
+    <string name="stats_xp_move_round_end">Partida %1$d encerrada</string>
     <!-- Extensão 2, Fase 6 (docs/plano-xp.md): painel de XP reestruturado, sem o modal "Informações do Jogo". -->
     <string name="stats_xp_when">Quando: %1$s</string>
     <string name="stats_xp_type">Tipo: %1$s — Contra robôs locais</string>

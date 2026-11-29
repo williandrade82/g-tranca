@@ -57,6 +57,7 @@ import com.gtranca.ui.cards.PlayingCard
 import com.gtranca.ui.game.ActionIcon
 import com.gtranca.ui.game.ActionKind
 import com.gtranca.ui.game.MatchInfo
+import com.gtranca.ui.game.MatchRoundRow
 import com.gtranca.ui.game.TurnItem
 import com.gtranca.ui.game.entryText
 import com.gtranca.ui.game.plainPoints
@@ -90,6 +91,8 @@ fun MatchMovesDialog(match: MatchRecord, persona: Persona, name: String, onDismi
     // Extensão 3 (`docs/plano-xp.md`, 29/11/2026): as marcas de b1/b2 só aparecem quando o Jogo realmente tinha
     // o booster — igual ao vivo, "sem o booster na partida, nada disso aparece" (§17.6/§17.7).
     val humanBoosters = match.participants.firstOrNull { it.isHuman }?.boosters.orEmpty()
+    // Extensão 6 (`docs/plano-xp.md`, 29/11/2026): placar de cada Partida, pra fechar o grupo de jogadas dela.
+    val roundRows = MatchInfo.rows(match.rounds)
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var index by rememberSaveable { mutableStateOf(0) }
@@ -115,6 +118,14 @@ fun MatchMovesDialog(match: MatchRecord, persona: Persona, name: String, onDismi
                         itemsIndexed(turns) { i, turn ->
                             Column(Modifier.testTag("stats-xp-move-$i")) {
                                 MoveBlock(turn, i, humanBoosters)
+                                // Extensão 6: última jogada da Partida na lista (a próxima já é de outra Partida,
+                                // ou esta é mesmo a última jogada do Jogo) — fecha o grupo com o placar dela.
+                                val lastOfRound = i == turns.lastIndex || turns[i + 1].roundNumber != turn.roundNumber
+                                if (lastOfRound) {
+                                    roundRows.firstOrNull { it.number == turn.roundNumber }?.let { row ->
+                                        RoundEndRow(match, row)
+                                    }
+                                }
                                 if (i < turns.lastIndex) {
                                     HorizontalDivider(Modifier.padding(top = Spacing.sm), color = GColors.Divider)
                                 }
@@ -258,6 +269,45 @@ private fun MoveBlock(turn: XpTurn, index: Int, humanBoosters: List<String>) {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Extensão 6 (`docs/plano-xp.md`, 29/11/2026): bloco "Partida N encerrada" entre o fim de uma Partida e o início
+ * da próxima (ou o fim do Jogo, na última) — o placar daquela Partida específica, mesmos números de
+ * [MatchInfo.rows] (`MatchRoundsTable`, item 7 do painel), só que no ponto da história em que ela terminou.
+ */
+@Composable
+private fun RoundEndRow(match: MatchRecord, row: MatchRoundRow) {
+    val mode = match.mode
+    val viewerSideIndex = match.participants.firstOrNull { it.isHuman }?.sideIndex ?: 0
+    val numbers = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TabularNums, textAlign = TextAlign.End)
+    HorizontalDivider(Modifier.padding(vertical = Spacing.xs), color = GColors.Divider)
+    Column(
+        Modifier.fillMaxWidth().testTag("stats-xp-round-end-${row.number}"),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        Text(
+            stringResource(R.string.stats_xp_move_round_end, row.number),
+            Modifier.semantics { heading() },
+            fontWeight = FontWeight.Bold,
+            color = GColors.Gold,
+        )
+        row.totals.forEachIndexed { side, total ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(sideLabelOf(mode, side, viewerSideIndex), color = GColors.Ivory)
+                Text(signed(total), style = numbers)
+            }
+        }
+        val who = row.wentOut?.let { seat ->
+            match.participants.firstOrNull { it.seatIndex == seat.index }?.let {
+                if (it.isHuman) stringResource(R.string.side_you) else it.name
+            }
+        } ?: stringResource(R.string.match_info_no_go_out)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.match_info_went_out), color = GColors.Steel)
+            Text(who, color = GColors.Ivory)
         }
     }
 }

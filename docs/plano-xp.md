@@ -271,6 +271,22 @@ Nota do Difícil = `(vantagem da ação escolhida − pior vantagem entre as can
 - **O que exatamente é "pior"** quando a ação escolhida não é uma desafiante natural das `rankedCandidates`: resolvido na Fase 9 (acima) — "pior" é o mínimo entre as vantagens médias das candidatas realmente avaliadas na raiz (a preferida do Médio mais as que o recorte trouxe mais a escolhida, forçada), nunca entre todas as `legal` (caro demais). Uma consequência aceita: duas chamadas de `evaluate` com `chosen` diferentes não estão necessariamente na mesma escala 0–100 entre si (cada uma normaliza pelo próprio conjunto de candidatas avaliadas) — sem problema para o uso real (uma chamada por decisão, a escolha de fato do jogador).
 - **Multijogador local / online** (Fases 4/5 do plano original): a avaliação do Difícil em segundo plano tem o mesmo "de graça" das outras fases (cada aparelho avalia só o seu humano), mas nunca foi testada com ~800 ms rodando num celular mais fraco durante uma partida ao vivo com outros jogadores esperando — atenção quando chegar lá.
 
+## Extensão 6: linha de fim de Partida no modal de jogadas (29/11/2026)
+
+### O que é, em uma frase
+No modal "Jogadas do Jogo", depois da última jogada de cada Partida (inclusive a última do Jogo todo), mostrar um bloco "Partida N encerrada" com o placar daquela Partida — a mesma informação que já existe em `MatchInfo.rows`/`MatchRoundsTable` (item 7 do painel), só que no ponto da história em que a Partida de fato terminou, não só reunida numa tabela à parte.
+
+### Por que é barato
+`MatchRecord.rounds` (já carregado) e `MatchInfo.rows(match.rounds)` (já existe, usado por `MatchRoundsTable`) já dão tudo: número da Partida, total de cada lado e quem bateu. Só falta decidir ONDE, dentro do `LazyColumn` de `MatchMovesDialog`, encaixar essa informação: depois do `MoveBlock` de um `XpTurn` cujo `roundNumber` é o último de sua Partida (o próximo turno tem `roundNumber` diferente, ou é o último turno da lista).
+
+### Onde mora
+- `:app` (`StatsXpDetail.kt`): `MatchMovesDialog` calcula `MatchInfo.rows(match.rounds)` uma vez; para cada `XpTurn` que é o último da sua Partida na lista (`i == turns.lastIndex || turns[i+1].roundNumber != turn.roundNumber`), renderiza a linha correspondente (`rows.firstOrNull { it.number == turn.roundNumber }`) num bloco novo (reaproveita `sideLabelOf`/`signed` já usados por `MatchRoundsTable`, sem precisar extrair nada do `:core-engine`/`:data`).
+- Uma Partida sem nenhuma jogada do humano nela (os robôs resolveram antes da vez dele) não tem `XpTurn` nenhum, então também não ganha a linha — ela só fecha um grupo que já apareceu na tela.
+- `docs/telas-app.md` (§3.7) atualizado antes do código.
+
+### Teste
+Compose UI (androidTest) não existe hoje para este modal (como as extensões anteriores); verificação visual no celular.
+
 ## Extensão 5: decisões forçadas também aparecem no histórico (correção, 29/11/2026)
 
 ### O que é, em uma frase
