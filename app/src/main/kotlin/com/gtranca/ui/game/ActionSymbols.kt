@@ -100,8 +100,9 @@ fun LastTurnSymbols(events: List<PublicEvent>, modifier: Modifier = Modifier, re
     }
 }
 
+/** Reaproveitado na lista de jogadas da XP (`docs/plano-xp.md`, extensão): símbolo + detalhe curto, como na pílula. */
 @Composable
-private fun SymbolWithDetail(symbol: ActionSymbol) {
+fun SymbolWithDetail(symbol: ActionSymbol) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         ActionIcon(symbol.kind, GColors.Gold, Modifier.size(15.dp))
         symbol.detail?.let {

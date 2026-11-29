@@ -371,7 +371,10 @@ fun AppNavHost() {
             ) { navController.popBackStack() }
         }
         composable<StatsRoute> {
-            StatsScreen(viewModel { StatsViewModel(data.stats, data.wallet, data.xp) }) { navController.popBackStack() }
+            // XP de desempenho (`docs/plano-xp.md`, extensão): medalhão do próprio jogador nos modais de jogada histórica.
+            val profile = rememberProfile(data)
+            val persona = (profile ?: PlayerProfile()).persona(PlayerProfile.DEFAULT_NAME, com.gtranca.ui.profile.ProfilePhoto.savedPath(context))
+            StatsScreen(viewModel { StatsViewModel(data.stats, data.wallet, data.xp) }, persona) { navController.popBackStack() }
         }
     }
     }

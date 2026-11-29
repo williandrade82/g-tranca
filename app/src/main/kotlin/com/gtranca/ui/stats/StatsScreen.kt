@@ -1,6 +1,7 @@
 package com.gtranca.ui.stats
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -139,11 +140,17 @@ class StatsViewModel(
 }
 
 @Composable
-fun StatsScreen(viewModel: StatsViewModel, onBack: () -> Unit) {
+fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = null, onBack: () -> Unit) {
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val coins by viewModel.coins.collectAsStateWithLifecycle()
     val xp by viewModel.xp.collectAsStateWithLifecycle()
     var confirmReset by rememberSaveable { mutableStateOf(false) }
+    // XP de desempenho (`docs/plano-xp.md`, extensão): Jogo mostrado no gráfico e nos modais (o mais recente dos
+    // até 5 guardados; navegar entre eles é uma etapa futura, docs/plano-xp.md "Fases de entrega" nº3).
+    val lastMatch = xp.matches.lastOrNull()
+    var showMoves by rememberSaveable { mutableStateOf(false) }
+    var showInfo by rememberSaveable { mutableStateOf(false) }
+    var selectedMove by rememberSaveable { mutableStateOf<Int?>(null) }
     val motion = rememberHomeMotion()
     GBackground(Modifier.fillMaxSize().testTag("stats-screen")) {
         Column(
@@ -164,16 +171,27 @@ fun StatsScreen(viewModel: StatsViewModel, onBack: () -> Unit) {
                     color = if (coins.net >= 0) GColors.Emerald else GColors.Ruby,
                 )
             }
-            // XP de desempenho (`docs/plano-xp.md`): nível acumulado e, se houver, os "momentos" da última partida.
+            // XP de desempenho (`docs/plano-xp.md`): nível acumulado e, se houver, os "momentos" do último Jogo.
             GPanel(Modifier.fillMaxWidth().testTag("stats-xp")) {
-                Text(stringResource(R.string.stats_xp_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = GColors.Champagne)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.stats_xp_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = GColors.Champagne)
+                    if (lastMatch != null) {
+                        TextButton(onClick = { showInfo = true }, Modifier.heightIn(min = 48.dp).testTag("stats-xp-info")) {
+                            Text(stringResource(R.string.stats_xp_info_open))
+                        }
+                    }
+                }
                 Text(
                     xp.level?.let { stringResource(R.string.stats_xp_level, it.toInt()) } ?: stringResource(R.string.stats_xp_level_none),
                     style = MaterialTheme.typography.bodyMedium,
                     color = GColors.Ivory,
                 )
-                if (xp.lastMatch.isNotEmpty()) {
-                    StatsLineChart(xp.lastMatch, Modifier.fillMaxWidth().testTag("stats-xp-chart"))
+                if (lastMatch != null && lastMatch.decisions.isNotEmpty()) {
+                    StatsLineChart(
+                        lastMatch.decisions,
+                        onClick = { showMoves = true },
+                        modifier = Modifier.fillMaxWidth().testTag("stats-xp-chart"),
+                    )
                 }
             }
             GameMode.entries.forEach { mode ->
@@ -235,6 +253,32 @@ fun StatsScreen(viewModel: StatsViewModel, onBack: () -> Unit) {
             dismissText = stringResource(R.string.cancel),
             onDismissRequest = { confirmReset = false },
         )
+    }
+    // XP de desempenho (`docs/plano-xp.md`, extensão "histórico jogada a jogada"): lista das jogadas do Jogo
+    // mostrado, detalhe de uma jogada e informações do Jogo.
+    if (showMoves && lastMatch != null) {
+        MatchMovesDialog(
+            match = lastMatch,
+            onMoveClick = { index -> selectedMove = index },
+            onDismiss = { showMoves = false },
+        )
+    }
+    val moveIndex = selectedMove
+    if (moveIndex != null && lastMatch != null) {
+        val decision = lastMatch.decisions.getOrNull(moveIndex)
+        if (decision != null) {
+            MatchMoveDetailDialog(
+                persona = persona ?: com.gtranca.game.Persona(stringResource(R.string.side_you)),
+                name = persona?.fullName ?: stringResource(R.string.side_you),
+                decision = decision,
+                onDismiss = { selectedMove = null },
+            )
+        } else {
+            selectedMove = null
+        }
+    }
+    if (showInfo && lastMatch != null) {
+        MatchXpInfoDialog(match = lastMatch, onDismiss = { showInfo = false })
     }
 }
 
@@ -334,14 +378,22 @@ private fun StatsBarChart(labels: List<String>, games: List<Int>, wins: List<Int
 }
 
 /**
- * XP de desempenho (`docs/plano-xp.md`): linha dos "momentos" (qualidade de cada jogada, 0 a 100) da última
- * partida com XP registrada, na ordem em que aconteceram. Eixo Y fixo em 0..100 (linha de base e topo); eixo X é
- * só a ordem das decisões, sem rótulo (não é tempo real).
+ * XP de desempenho (`docs/plano-xp.md`, extensão "histórico jogada a jogada"): linha dos "momentos" (qualidade
+ * de cada jogada, 0 a 100) do Jogo mostrado, na ordem em que aconteceram, com uma **divisória vertical fina** em
+ * cada início de Partida ([XpDecision.roundNumber] mudando). Eixo Y fixo em 0..100 (linha de base e topo); eixo
+ * X é só a ordem das decisões, sem rótulo (não é tempo real). O gráfico inteiro é **tocável** (sem tooltip por
+ * ponto): qualquer toque chama [onClick], que abre a lista de jogadas.
  */
 @Composable
-private fun StatsLineChart(values: List<Double>, modifier: Modifier = Modifier) {
-    val description = stringResource(R.string.stats_xp_chart_description, values.size)
-    Canvas(modifier.height(120.dp).semantics { contentDescription = description }) {
+private fun StatsLineChart(decisions: List<com.gtranca.data.XpDecision>, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val description = stringResource(R.string.stats_xp_chart_description, decisions.size)
+    val values = decisions.map { it.quality }
+    Canvas(
+        modifier
+            .height(120.dp)
+            .clickable(onClickLabel = description) { onClick() }
+            .semantics { contentDescription = description },
+    ) {
         val axisStroke = 1.dp.toPx()
         drawLine(
             GColors.Steel.copy(alpha = 0.4f),
@@ -360,6 +412,18 @@ private fun StatsLineChart(values: List<Double>, modifier: Modifier = Modifier) 
             drawCircle(ChartXp, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width / 2f, yOf(values[0])))
         } else if (values.size > 1) {
             val stepX = size.width / (values.size - 1)
+            // §3.7 divisória nos índices onde a Partida muda (início de uma nova Partida).
+            for (i in 1 until decisions.size) {
+                if (decisions[i].roundNumber != decisions[i - 1].roundNumber) {
+                    val x = stepX * (i - 0.5f)
+                    drawLine(
+                        GColors.Steel.copy(alpha = 0.3f),
+                        androidx.compose.ui.geometry.Offset(x, 0f),
+                        androidx.compose.ui.geometry.Offset(x, size.height),
+                        axisStroke,
+                    )
+                }
+            }
             val path = androidx.compose.ui.graphics.Path()
             values.forEachIndexed { i, value ->
                 val point = androidx.compose.ui.geometry.Offset(stepX * i, yOf(value))
