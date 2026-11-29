@@ -103,7 +103,6 @@
     <string name="stats_xp_level">Nível: %1$d</string>
     <string name="stats_xp_level_none">Nível: —</string>
     <string name="stats_xp_chart_description">Qualidade de cada jogada deste Jogo, de 0 a 100, em %1$d decisões; toque para ver a lista de jogadas</string>
-    <string name="stats_xp_info_open">Informações do Jogo</string>
     <string name="stats_xp_moves_title">Jogadas do Jogo</string>
     <string name="stats_xp_moves_empty">Nenhuma jogada avaliável neste Jogo.</string>
     <string name="stats_xp_move_description">%1$s, qualidade %2$d</string>
@@ -114,12 +113,20 @@
     <string name="stats_xp_move_discard_none">Início do Jogo</string>
     <string name="stats_xp_move_previous">« Jogada anterior</string>
     <string name="stats_xp_move_next">Próxima jogada »</string>
-    <string name="stats_xp_info_when">Jogado em %1$s</string>
-    <string name="stats_xp_info_mode">%1$s · robôs %2$s</string>
-    <string name="stats_xp_info_robot">%1$s (Robô · %2$s)</string>
+    <!-- Extensão 2, Fase 6 (docs/plano-xp.md): painel de XP reestruturado, sem o modal "Informações do Jogo". -->
+    <string name="stats_xp_when">Quando: %1$s</string>
+    <string name="stats_xp_type">Tipo: %1$s — Contra robôs locais</string>
+    <string name="stats_xp_team_header">Equipe</string>
+    <string name="stats_xp_opponent_header">Adversário</string>
+    <string name="stats_xp_team_human">%1$s (%2$dxp)</string>
+    <string name="stats_xp_team_human_no_xp">%1$s — sem XP ainda</string>
+    <string name="stats_xp_team_bot">%1$s %2$s</string>
+    <string name="stats_xp_performance_title">Desempenho do jogador no jogo</string>
+    <string name="stats_xp_game_previous">« Jogo anterior</string>
+    <string name="stats_xp_game_next">Próximo jogo »</string>
     <!-- Carrossel entre os Jogos guardados (docs/plano-xp.md, extensão "histórico jogada a jogada"). -->
     <string name="stats_xp_pager_label">Jogo %1$d de %2$d · %3$s</string>
-    <string name="stats_xp_pager_description">Jogo %1$d de %2$d, jogado em %3$s; arraste para ver outro Jogo guardado</string>
+    <string name="stats_xp_pager_description">Jogo %1$d de %2$d, jogado em %3$s; arraste ou use os botões para ver outro Jogo guardado</string>
     <string name="back">Voltar</string>
 
     <!-- Cartas -->
@@ -518,6 +525,12 @@
         <item quantity="one">%1$d carta</item>
         <item quantity="other">%1$d cartas</item>
         <item quantity="many">%1$d cartas</item>
+    </plurals>
+    <!-- Painel de XP reestruturado (docs/plano-xp.md, Extensão 2, Fase 6): contagem dos Jogos guardados (até 5). -->
+    <plurals name="stats_xp_analyze_title">
+        <item quantity="one">Analise seu último Jogo</item>
+        <item quantity="other">Analise seus últimos %1$d Jogos</item>
+        <item quantity="many">Analise seus últimos %1$d Jogos</item>
     </plurals>
     <plurals name="seat_detail_red_threes">
         <item quantity="one">Baixou o 3 vermelho</item>

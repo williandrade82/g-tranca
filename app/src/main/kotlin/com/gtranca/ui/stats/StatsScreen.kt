@@ -61,7 +61,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -84,6 +86,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import com.gtranca.engine.model.GameMode
 import com.gtranca.ui.home.labelRes
+import com.gtranca.ui.tables.modeLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
@@ -156,11 +159,11 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
     )
     val selectedMatch = matchesByRecency.getOrNull(pagerState.currentPage)
     var showMoves by rememberSaveable { mutableStateOf(false) }
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     // XP de desempenho (`docs/plano-xp.md`, Extensão 2): índice da jogada real (`MatchRecord.turns()`), não mais
     // da decisão isolada.
     var selectedTurn by rememberSaveable { mutableStateOf<Int?>(null) }
     val motion = rememberHomeMotion()
+    val pagerScope = rememberCoroutineScope()
     GBackground(Modifier.fillMaxSize().testTag("stats-screen")) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(Spacing.lg),
@@ -180,58 +183,96 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
                     color = if (coins.net >= 0) GColors.Emerald else GColors.Ruby,
                 )
             }
-            // XP de desempenho (`docs/plano-xp.md`): nível acumulado e, se houver, os "momentos" do Jogo mostrado
-            // no carrossel (abaixo).
+            // XP de desempenho (`docs/plano-xp.md`, Extensão 2, Fase 6): nível acumulado no lugar do antigo botão
+            // "Informações do Jogo" (modal removido; o conteúdo dele passa a viver direto nesta tela) e, se houver
+            // Jogo guardado, a análise completa do Jogo mostrado no carrossel.
             GPanel(Modifier.fillMaxWidth().testTag("stats-xp")) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.stats_xp_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = GColors.Champagne)
-                    if (selectedMatch != null) {
-                        TextButton(onClick = { showInfo = true }, Modifier.heightIn(min = 48.dp).testTag("stats-xp-info")) {
-                            Text(stringResource(R.string.stats_xp_info_open))
-                        }
-                    }
-                }
-                Text(
-                    xp.level?.let { stringResource(R.string.stats_xp_level, it.toInt()) } ?: stringResource(R.string.stats_xp_level_none),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = GColors.Ivory,
-                )
-                if (matchesByRecency.size > 1) {
-                    // XP de desempenho (`docs/plano-xp.md`, extensão "histórico jogada a jogada"): carrossel
-                    // só aparece com mais de um Jogo guardado; indicador numerado do mais antigo (1) ao mais
-                    // recente (total), mais a data/hora do Jogo mostrado.
-                    val total = matchesByRecency.size
-                    val position = total - pagerState.currentPage
-                    val playedAt = selectedMatch?.playedAt?.let { formatPlayedAt(it) } ?: ""
-                    val pagerDescription = stringResource(R.string.stats_xp_pager_description, position, total, playedAt)
                     Text(
-                        stringResource(R.string.stats_xp_pager_label, position, total, playedAt),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = GColors.Steel,
-                        modifier = Modifier
-                            .testTag("stats-xp-pager")
-                            .semantics { contentDescription = pagerDescription },
+                        xp.level?.let { stringResource(R.string.stats_xp_level, it.toInt()) } ?: stringResource(R.string.stats_xp_level_none),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = GColors.Ivory,
                     )
-                    androidx.compose.foundation.pager.HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { page ->
-                        val pageMatch = matchesByRecency[page]
-                        if (pageMatch.decisions.isNotEmpty()) {
-                            val tag = if (page == pagerState.currentPage) "stats-xp-chart" else "stats-xp-chart-$page"
-                            StatsLineChart(
-                                pageMatch.decisions,
-                                onClick = { showMoves = true },
-                                modifier = Modifier.fillMaxWidth().testTag(tag),
-                            )
+                }
+                if (selectedMatch != null) {
+                    val matchCount = matchesByRecency.size
+                    Text(
+                        pluralStringResource(R.plurals.stats_xp_analyze_title, matchCount, matchCount),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = GColors.Gold,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(stringResource(R.string.stats_xp_when, formatPlayedAt(selectedMatch.playedAt)), color = GColors.Ivory)
+                    Text(stringResource(R.string.stats_xp_type, modeLabel(selectedMatch.mode)), color = GColors.Ivory)
+                    MatchTeamsTable(selectedMatch, persona)
+                    Text(
+                        stringResource(R.string.stats_xp_performance_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = GColors.Champagne,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    if (matchesByRecency.size > 1) {
+                        // XP de desempenho (`docs/plano-xp.md`, extensão "histórico jogada a jogada"): carrossel
+                        // só aparece com mais de um Jogo guardado.
+                        androidx.compose.foundation.pager.HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { page ->
+                            val pageMatch = matchesByRecency[page]
+                            if (pageMatch.decisions.isNotEmpty()) {
+                                val tag = if (page == pagerState.currentPage) "stats-xp-chart" else "stats-xp-chart-$page"
+                                StatsLineChart(
+                                    pageMatch.decisions,
+                                    onClick = { showMoves = true },
+                                    modifier = Modifier.fillMaxWidth().testTag(tag),
+                                )
+                            }
+                        }
+                    } else if (selectedMatch.decisions.isNotEmpty()) {
+                        StatsLineChart(
+                            selectedMatch.decisions,
+                            onClick = { showMoves = true },
+                            modifier = Modifier.fillMaxWidth().testTag("stats-xp-chart"),
+                        )
+                    }
+                    MatchRoundsTable(selectedMatch)
+                    if (matchesByRecency.size > 1) {
+                        // Indicador numerado do mais antigo (1) ao mais recente (total), junto com os botões
+                        // explícitos de navegação (além do gesto de arrastar que já existia no gráfico acima).
+                        val total = matchesByRecency.size
+                        val position = total - pagerState.currentPage
+                        val playedAt = formatPlayedAt(selectedMatch.playedAt)
+                        val pagerDescription = stringResource(R.string.stats_xp_pager_description, position, total, playedAt)
+                        Text(
+                            stringResource(R.string.stats_xp_pager_label, position, total, playedAt),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = GColors.Steel,
+                            modifier = Modifier
+                                .testTag("stats-xp-pager")
+                                .semantics { contentDescription = pagerDescription },
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(
+                                onClick = {
+                                    val previousPage = (pagerState.currentPage + 1).coerceAtMost(matchesByRecency.size - 1)
+                                    pagerScope.launch { pagerState.animateScrollToPage(previousPage) }
+                                },
+                                enabled = pagerState.currentPage < matchesByRecency.size - 1,
+                                modifier = Modifier.testTag("stats-xp-game-previous"),
+                            ) { Text(stringResource(R.string.stats_xp_game_previous)) }
+                            TextButton(
+                                onClick = {
+                                    val nextPage = (pagerState.currentPage - 1).coerceAtLeast(0)
+                                    pagerScope.launch { pagerState.animateScrollToPage(nextPage) }
+                                },
+                                enabled = pagerState.currentPage > 0,
+                                modifier = Modifier.testTag("stats-xp-game-next"),
+                            ) { Text(stringResource(R.string.stats_xp_game_next)) }
                         }
                     }
-                } else if (selectedMatch != null && selectedMatch.decisions.isNotEmpty()) {
-                    StatsLineChart(
-                        selectedMatch.decisions,
-                        onClick = { showMoves = true },
-                        modifier = Modifier.fillMaxWidth().testTag("stats-xp-chart"),
-                    )
                 }
             }
             GameMode.entries.forEach { mode ->
@@ -321,9 +362,6 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
         } else {
             selectedTurn = null
         }
-    }
-    if (showInfo && selectedMatch != null) {
-        MatchXpInfoDialog(match = selectedMatch, onDismiss = { showInfo = false })
     }
 }
 

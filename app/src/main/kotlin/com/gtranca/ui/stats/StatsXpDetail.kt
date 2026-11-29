@@ -32,8 +32,14 @@ import androidx.compose.ui.unit.dp
 import com.gtranca.R
 import com.gtranca.ai.Difficulty
 import com.gtranca.data.MatchRecord
+import com.gtranca.data.XpParticipant
 import com.gtranca.engine.model.GameMode
+import com.gtranca.engine.model.Seat
+import com.gtranca.game.BotCharacter
+import com.gtranca.game.BotLevel
+import com.gtranca.game.BotProfile
 import com.gtranca.game.Persona
+import com.gtranca.game.SeatRole
 import com.gtranca.game.XpTurn
 import com.gtranca.game.turns
 import com.gtranca.ui.cards.CardSize
@@ -51,9 +57,7 @@ import com.gtranca.ui.game.record
 import com.gtranca.ui.game.signed
 import com.gtranca.ui.game.symbol
 import com.gtranca.ui.game.turnTimeline
-import com.gtranca.ui.home.labelRes
 import com.gtranca.ui.persona.PersonaAvatar
-import com.gtranca.ui.tables.modeLabel
 import com.gtranca.ui.theme.GColors
 import com.gtranca.ui.theme.GDialog
 import com.gtranca.ui.theme.Spacing
@@ -242,88 +246,116 @@ fun MatchMoveDetailDialog(
 }
 
 /**
- * Informações do Jogo guardado para a XP: mesmo desenho visual do modal *Informações do jogo* ao vivo
- * (`com.gtranca.ui.game.MatchInfoDialog`), alimentado pelo resumo gravado ao fim do Jogo ([MatchRecord]), sem
- * depender do `GameSnapshot` (que não é serializável).
+ * Tabela **Equipe | Adversário** do Jogo guardado para a XP (`docs/plano-xp.md`, Extensão 2, Fase 6): 1 linha em
+ * Individual (você × adversário), 2 em Duplas (você+parceiro × os dois adversários), cada célula com miniatura,
+ * nome e nível ([TeamCell]). [livePersona] é a persona atual do humano (igual à pílula ao vivo); para os robôs,
+ * o personagem é reconstruído a partir de [XpParticipant.profileCode]/[XpParticipant.difficultyId] (Jogos
+ * gravados antes desta extensão não têm `profileCode`: cai num [BotProfile] qualquer, de forma determinística).
  */
 @Composable
-fun MatchXpInfoDialog(match: MatchRecord, onDismiss: () -> Unit) {
+fun MatchTeamsTable(match: MatchRecord, livePersona: Persona?) {
     val mode = match.mode
-    val viewerSideIndex = match.participants.firstOrNull { it.isHuman }?.sideIndex ?: 0
-    val botDifficulty = match.participants.firstOrNull { !it.isHuman }?.difficultyId
-        ?.let { id -> Difficulty.entries.firstOrNull { it.id == id } }
-    GDialog(
-        modifier = Modifier.testTag("stats-xp-info-dialog"),
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.match_info_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                XpInfoSection(stringResource(R.string.match_info_game))
-                Text(stringResource(R.string.stats_xp_info_when, formatPlayedAt(match.playedAt)))
-                Text(
-                    stringResource(
-                        R.string.stats_xp_info_mode,
-                        modeLabel(mode),
-                        botDifficulty?.let { stringResource(it.labelRes()) } ?: "—",
-                    ),
-                )
-
-                XpInfoSection(stringResource(R.string.match_info_sides))
-                match.participants.sortedBy { it.seatIndex }.forEach { participant ->
-                    val text = if (participant.isHuman) {
-                        stringResource(R.string.side_you)
-                    } else {
-                        val difficultyLabel = participant.difficultyId
-                            ?.let { id -> Difficulty.entries.firstOrNull { it.id == id } }
-                            ?.let { stringResource(it.labelRes()) } ?: "—"
-                        stringResource(R.string.stats_xp_info_robot, participant.name, difficultyLabel)
-                    }
-                    Text(text, Modifier.testTag("stats-xp-info-seat-${participant.seatIndex}"))
-                }
-
-                XpInfoSection(stringResource(R.string.match_info_rounds))
-                val rows = MatchInfo.rows(match.rounds)
-                if (rows.isEmpty()) {
-                    Text(stringResource(R.string.match_info_no_rounds), color = GColors.Steel)
-                } else {
-                    Column(Modifier.fillMaxWidth().testTag("match-info-rounds")) {
-                        val numbers = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TabularNums, textAlign = TextAlign.End)
-                        Row(Modifier.fillMaxWidth()) {
-                            Text("#", Modifier.weight(0.4f), fontWeight = FontWeight.Bold)
-                            (0 until mode.sideCount).forEach { side ->
-                                Text(sideLabelOf(mode, side, viewerSideIndex), Modifier.weight(1f), fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1)
-                            }
-                            Text(stringResource(R.string.match_info_went_out), Modifier.weight(1.1f), fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1)
-                        }
-                        rows.forEach { row ->
-                            Row(Modifier.fillMaxWidth().testTag("match-info-round-${row.number}")) {
-                                Text(row.number.toString(), Modifier.weight(0.4f))
-                                row.totals.forEach { total -> Text(signed(total), Modifier.weight(1f), style = numbers) }
-                                val who = row.wentOut?.let { seat ->
-                                    match.participants.firstOrNull { it.seatIndex == seat.index }?.let {
-                                        if (it.isHuman) stringResource(R.string.side_you) else it.name
-                                    }
-                                } ?: stringResource(R.string.match_info_no_go_out)
-                                Text(who, Modifier.weight(1.1f), textAlign = TextAlign.End, maxLines = 1)
-                            }
-                        }
-                        HorizontalDivider(color = GColors.Divider)
-                        Row(Modifier.fillMaxWidth()) {
-                            Text("", Modifier.weight(0.4f))
-                            match.finalScores.forEach { total -> Text(plainPoints(total), Modifier.weight(1f), style = numbers, fontWeight = FontWeight.Bold) }
-                            Text(stringResource(R.string.score_cumulative), Modifier.weight(1.1f), fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1)
-                        }
-                    }
-                }
+    val humanSeat = Seat(match.participants.first { it.isHuman }.seatIndex)
+    val seatByRole = mode.seats.associateBy { SeatRole.of(mode, it, humanSeat) }
+    fun participantOf(seat: Seat) = match.participants.first { it.seatIndex == seat.index }
+    val opponentSeat = seatByRole[SeatRole.RIGHT_OPPONENT] ?: seatByRole[SeatRole.OPPONENT]
+    val rows = buildList {
+        if (opponentSeat != null) add(humanSeat to opponentSeat)
+        val partnerSeat = seatByRole[SeatRole.PARTNER]
+        val leftOpponentSeat = seatByRole[SeatRole.LEFT_OPPONENT]
+        if (partnerSeat != null && leftOpponentSeat != null) add(partnerSeat to leftOpponentSeat)
+    }
+    Column(Modifier.fillMaxWidth().testTag("stats-xp-teams"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.stats_xp_team_header), Modifier.weight(1f), fontWeight = FontWeight.Bold, color = GColors.Gold)
+            Text(stringResource(R.string.stats_xp_opponent_header), Modifier.weight(1f), fontWeight = FontWeight.Bold, color = GColors.Gold)
+        }
+        rows.forEachIndexed { index, (teamSeat, opponentSeatOfRow) ->
+            Row(Modifier.fillMaxWidth().testTag("stats-xp-teams-row-$index"), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                TeamCell(participantOf(teamSeat), livePersona, Modifier.weight(1f))
+                TeamCell(participantOf(opponentSeatOfRow), livePersona, Modifier.weight(1f))
             }
-        },
-        confirmButton = { TextButton(onDismiss, Modifier.testTag("stats-xp-info-close")) { Text(stringResource(R.string.match_info_close)) } },
-    )
+        }
+    }
 }
 
+/** Uma célula da tabela Equipe/Adversário: miniatura (`PersonaAvatar`), nome e nível (xp do humano, estrelas do robô). */
 @Composable
-private fun XpInfoSection(title: String) {
-    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = GColors.Gold)
+private fun TeamCell(participant: XpParticipant, livePersona: Persona?, modifier: Modifier = Modifier) {
+    val (persona, label) = if (participant.isHuman) {
+        val persona = livePersona ?: Persona(participant.name.ifEmpty { stringResource(R.string.side_you) })
+        val label = participant.humanLevel?.let { stringResource(R.string.stats_xp_team_human, persona.fullName, it.roundToInt()) }
+            ?: stringResource(R.string.stats_xp_team_human_no_xp, persona.fullName)
+        persona to label
+    } else {
+        // §29/11/2026 Jogo gravado antes do `profileCode` existir: cai num perfil qualquer, só para ter avatar.
+        val profile = BotProfile.entries.firstOrNull { it.code == participant.profileCode } ?: BotProfile.entries.first()
+        val difficulty = participant.difficultyId?.let { id -> runCatching { Difficulty.fromId(id) }.getOrNull() } ?: Difficulty.MEDIO
+        val level = BotLevel.of(difficulty)
+        val persona = Persona(participant.name.ifEmpty { profile.botName }, "", BotCharacter(profile, level))
+        persona to stringResource(R.string.stats_xp_team_bot, persona.fullName, "★".repeat(level.stars))
+    }
+    Row(
+        modifier.heightIn(min = 48.dp).testTag("stats-xp-teams-cell-${participant.seatIndex}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        PersonaAvatar(persona, 32.dp)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = GColors.Ivory, maxLines = 2)
+    }
+}
+
+/**
+ * Tabela de **resultados das partidas** do Jogo guardado (nº da Partida, pontos de cada lado e quem bateu),
+ * mesma tabela que o modal *Informações do jogo* ao vivo usa (`MatchInfo.rows`), agora direto na tela de
+ * Estatísticas (`docs/plano-xp.md`, Extensão 2, Fase 6).
+ */
+@Composable
+fun MatchRoundsTable(match: MatchRecord) {
+    val mode = match.mode
+    val viewerSideIndex = match.participants.firstOrNull { it.isHuman }?.sideIndex ?: 0
+    val rows = MatchInfo.rows(match.rounds)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text(
+            stringResource(R.string.match_info_rounds),
+            Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = GColors.Gold,
+        )
+        if (rows.isEmpty()) {
+            Text(stringResource(R.string.match_info_no_rounds), color = GColors.Steel)
+        } else {
+            Column(Modifier.fillMaxWidth().testTag("match-info-rounds")) {
+                val numbers = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TabularNums, textAlign = TextAlign.End)
+                Row(Modifier.fillMaxWidth()) {
+                    Text("#", Modifier.weight(0.4f), fontWeight = FontWeight.Bold)
+                    (0 until mode.sideCount).forEach { side ->
+                        Text(sideLabelOf(mode, side, viewerSideIndex), Modifier.weight(1f), fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1)
+                    }
+                    Text(stringResource(R.string.match_info_went_out), Modifier.weight(1.1f), fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1)
+                }
+                rows.forEach { row ->
+                    Row(Modifier.fillMaxWidth().testTag("match-info-round-${row.number}")) {
+                        Text(row.number.toString(), Modifier.weight(0.4f))
+                        row.totals.forEach { total -> Text(signed(total), Modifier.weight(1f), style = numbers) }
+                        val who = row.wentOut?.let { seat ->
+                            match.participants.firstOrNull { it.seatIndex == seat.index }?.let {
+                                if (it.isHuman) stringResource(R.string.side_you) else it.name
+                            }
+                        } ?: stringResource(R.string.match_info_no_go_out)
+                        Text(who, Modifier.weight(1.1f), textAlign = TextAlign.End, maxLines = 1)
+                    }
+                }
+                HorizontalDivider(color = GColors.Divider)
+                Row(Modifier.fillMaxWidth()) {
+                    Text("", Modifier.weight(0.4f))
+                    match.finalScores.forEach { total -> Text(plainPoints(total), Modifier.weight(1f), style = numbers, fontWeight = FontWeight.Bold) }
+                    Text(stringResource(R.string.score_cumulative), Modifier.weight(1.1f), fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1)
+                }
+            }
+        }
+    }
 }
 
 @Composable
