@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -31,11 +32,13 @@ import androidx.compose.ui.unit.dp
 import com.gtranca.R
 import com.gtranca.ai.Difficulty
 import com.gtranca.data.MatchRecord
-import com.gtranca.data.XpDecision
 import com.gtranca.engine.model.GameMode
 import com.gtranca.game.Persona
+import com.gtranca.game.XpTurn
+import com.gtranca.game.turns
 import com.gtranca.ui.cards.CardSize
 import com.gtranca.ui.cards.PlayingCard
+import com.gtranca.ui.cards.shortLabel
 import com.gtranca.ui.game.ActionIcon
 import com.gtranca.ui.game.ActionKind
 import com.gtranca.ui.game.MatchInfo
@@ -61,26 +64,29 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * XP de desempenho (`docs/plano-xp.md`, extensão "histórico jogada a jogada dos últimos Jogos"): lista das
- * decisões do Jogo [match] na ordem em que aconteceram, com o símbolo da ação (igual à pílula da mesa) e a
- * qualidade (0..100). Tocar numa linha pede o detalhe dela ([onMoveClick]).
+ * XP de desempenho (`docs/plano-xp.md`, Extensão 2): lista das **jogadas reais** (a vez inteira, [MatchRecord.turns])
+ * do Jogo [match] na ordem em que aconteceram, com o símbolo da **última** ação da jogada (igual à pílula da mesa,
+ * que também mostra a ação mais recente da vez) e a qualidade **média** das decisões daquela jogada (0..100).
+ * Tocar numa linha pede o detalhe dela ([onMoveClick], índice em [MatchRecord.turns], não mais em
+ * [MatchRecord.decisions]).
  */
 @Composable
 fun MatchMovesDialog(match: MatchRecord, onMoveClick: (Int) -> Unit, onDismiss: () -> Unit) {
+    val turns = match.turns()
     GDialog(
         modifier = Modifier.testTag("stats-xp-moves"),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.stats_xp_moves_title)) },
         text = {
-            if (match.decisions.isEmpty()) {
+            if (turns.isEmpty()) {
                 Text(stringResource(R.string.stats_xp_moves_empty), color = GColors.Steel)
             } else {
                 Column(
                     Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 ) {
-                    match.decisions.forEachIndexed { index, decision ->
-                        MoveRow(decision, index, onMoveClick)
+                    turns.forEachIndexed { index, turn ->
+                        MoveRow(turn, index, onMoveClick)
                     }
                 }
             }
@@ -90,10 +96,12 @@ fun MatchMovesDialog(match: MatchRecord, onMoveClick: (Int) -> Unit, onDismiss: 
 }
 
 @Composable
-private fun MoveRow(decision: XpDecision, index: Int, onMoveClick: (Int) -> Unit) {
-    val entry = decision.events.firstOrNull()?.record()?.firstOrNull() ?: RecordEntry(ActionKind.DRAW)
-    val quality = decision.quality.roundToInt()
-    val description = stringResource(R.string.stats_xp_move_description, entryText(entry), quality)
+private fun MoveRow(turn: XpTurn, index: Int, onMoveClick: (Int) -> Unit) {
+    // §29/11/2026 símbolo da última ação da jogada, a mesma convenção da pílula ao vivo.
+    val entry = turn.decisions.last().events.single().record().firstOrNull() ?: RecordEntry(ActionKind.DRAW)
+    val quality = turn.decisions.map { it.quality }.average()
+    val qualityRounded = quality.roundToInt()
+    val description = stringResource(R.string.stats_xp_move_description, entryText(entry), qualityRounded)
     Row(
         Modifier
             .fillMaxWidth()
@@ -106,7 +114,7 @@ private fun MoveRow(decision: XpDecision, index: Int, onMoveClick: (Int) -> Unit
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         SymbolWithDetail(entry.symbol())
-        Text(quality.toString(), fontWeight = FontWeight.Bold, color = qualityColor(decision.quality))
+        Text(qualityRounded.toString(), fontWeight = FontWeight.Bold, color = qualityColor(quality))
     }
 }
 
@@ -118,13 +126,31 @@ private fun qualityColor(quality: Double): Color = when {
 }
 
 /**
- * Detalhe de uma jogada histórica da XP: o medalhão do jogador (persona atual, ao vivo), a ação tomada, as
- * cartas da mão naquele momento ([XpDecision.hand]) e a qualidade. Mesmo tipo de conteúdo do modal *Detalhe do
- * jogador* da mesa de jogo, mas sobre uma jogada isolada (não o turno inteiro).
+ * Detalhe de uma jogada real histórica da XP (`docs/plano-xp.md`, Extensão 2): o medalhão do jogador (persona
+ * atual, ao vivo), a mão no início da jogada ([XpTurn.decisions] primeira), o descarte recebido (ou "Início do
+ * Jogo") e a linha do tempo completa da jogada — [turnTimeline] com a troca de 3 vermelho (se houve) e cada
+ * ação, cada uma com a própria qualidade ao lado. Mesmo tipo de conteúdo do modal *Detalhe do jogador* da mesa
+ * de jogo, mas sobre uma jogada histórica. [onPrevious]/[onNext] navegam entre as jogadas **deste Jogo**
+ * ([turnIndex] 0-based em [totalTurns]) — não confundir com o carrossel entre Jogos da tela de Estatísticas.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MatchMoveDetailDialog(persona: Persona, name: String, decision: XpDecision, onDismiss: () -> Unit) {
+fun MatchMoveDetailDialog(
+    persona: Persona,
+    name: String,
+    turn: XpTurn,
+    turnIndex: Int,
+    totalTurns: Int,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val firstDecision = turn.decisions.first()
+    val lastDecision = turn.decisions.last()
+    // §29/11/2026 cada decisão contribui exatamente 1 evento (GameController), então o índice dentro de `events`
+    // corresponde 1:1 a `turn.decisions`; a última decisão da jogada acumula o 3 vermelho da vez inteira.
+    val events = turn.decisions.flatMap { it.events }
+    val items = turnTimeline(events, lastDecision.redThreesLaid, lastDecision.redThreeAfter)
     GDialog(
         modifier = Modifier.testTag("stats-xp-move-detail"),
         onDismissRequest = onDismiss,
@@ -136,22 +162,6 @@ fun MatchMoveDetailDialog(persona: Persona, name: String, decision: XpDecision, 
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                turnTimeline(decision.events, emptyList(), emptyList()).forEach { item ->
-                    if (item is TurnItem.Entry) {
-                        val entry = item.entry
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                            ActionIcon(entry.kind, GColors.Gold, Modifier.padding(top = 2.dp).size(22.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                                Text(entryText(entry).replaceFirstChar { it.uppercase() })
-                                if (entry.cards.isNotEmpty() && entry.kind != ActionKind.DRAW) {
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                                        entry.cards.forEach { PlayingCard(it, size = CardSize.SMALL, describe = false) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Text(stringResource(R.string.stats_xp_move_hand), fontWeight = FontWeight.Bold, color = GColors.Gold)
                     FlowRow(
@@ -159,14 +169,72 @@ fun MatchMoveDetailDialog(persona: Persona, name: String, decision: XpDecision, 
                         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                         verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                     ) {
-                        decision.hand.forEach { PlayingCard(it, size = CardSize.SMALL, describe = false) }
+                        firstDecision.hand.forEach { PlayingCard(it, size = CardSize.SMALL, describe = false) }
                     }
                 }
+                val discardTop = firstDecision.discardTop
                 Text(
-                    stringResource(R.string.stats_xp_move_quality, decision.quality.roundToInt()),
-                    fontWeight = FontWeight.Bold,
-                    color = qualityColor(decision.quality),
+                    if (discardTop != null) stringResource(R.string.stats_xp_move_discard_received, discardTop.shortLabel)
+                    else stringResource(R.string.stats_xp_move_discard_none),
+                    Modifier.testTag("stats-xp-move-detail-discard"),
+                    color = GColors.Steel,
                 )
+                items.forEach { item ->
+                    when (item) {
+                        is TurnItem.RedThrees -> Row(
+                            Modifier.testTag("stats-xp-move-detail-red-threes"),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                        ) {
+                            Text("♥", Modifier.padding(top = 2.dp).size(22.dp), color = GColors.Ruby, fontWeight = FontWeight.Bold)
+                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                Text(pluralStringResource(R.plurals.seat_detail_red_threes, item.cards.size))
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                    item.cards.forEach { PlayingCard(it, size = CardSize.SMALL, describe = false) }
+                                }
+                            }
+                        }
+                        is TurnItem.Entry -> {
+                            val entry = item.entry
+                            // Mesmo evento (referência) de qual decisão, pra anotar a nota daquele passo ao lado.
+                            val stepIndex = events.indexOfFirst { it === item.event }
+                            val quality = turn.decisions.getOrNull(stepIndex)?.quality
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                                    ActionIcon(entry.kind, GColors.Gold, Modifier.padding(top = 2.dp).size(22.dp))
+                                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                        Text(entryText(entry).replaceFirstChar { it.uppercase() })
+                                        if (entry.cards.isNotEmpty() && entry.kind != ActionKind.DRAW) {
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                                entry.cards.forEach { PlayingCard(it, size = CardSize.SMALL, describe = false) }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (quality != null) {
+                                    val qualityDescription = stringResource(R.string.stats_xp_move_quality, quality.roundToInt())
+                                    Text(
+                                        quality.roundToInt().toString(),
+                                        Modifier.semantics { contentDescription = qualityDescription },
+                                        fontWeight = FontWeight.Bold,
+                                        color = qualityColor(quality),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(
+                        onClick = onPrevious,
+                        enabled = turnIndex > 0,
+                        modifier = Modifier.testTag("stats-xp-move-previous"),
+                    ) { Text(stringResource(R.string.stats_xp_move_previous)) }
+                    TextButton(
+                        onClick = onNext,
+                        enabled = turnIndex < totalTurns - 1,
+                        modifier = Modifier.testTag("stats-xp-move-next"),
+                    ) { Text(stringResource(R.string.stats_xp_move_next)) }
+                }
             }
         },
         confirmButton = { TextButton(onDismiss, Modifier.testTag("stats-xp-move-detail-close")) { Text(stringResource(R.string.close)) } },

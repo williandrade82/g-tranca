@@ -79,6 +79,7 @@ import com.gtranca.data.WalletRepository
 import com.gtranca.data.XpRepository
 import com.gtranca.data.XpState
 import com.gtranca.engine.Coins
+import com.gtranca.game.turns
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import com.gtranca.engine.model.GameMode
@@ -156,7 +157,9 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
     val selectedMatch = matchesByRecency.getOrNull(pagerState.currentPage)
     var showMoves by rememberSaveable { mutableStateOf(false) }
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    var selectedMove by rememberSaveable { mutableStateOf<Int?>(null) }
+    // XP de desempenho (`docs/plano-xp.md`, Extensão 2): índice da jogada real (`MatchRecord.turns()`), não mais
+    // da decisão isolada.
+    var selectedTurn by rememberSaveable { mutableStateOf<Int?>(null) }
     val motion = rememberHomeMotion()
     GBackground(Modifier.fillMaxSize().testTag("stats-screen")) {
         Column(
@@ -296,22 +299,27 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
     if (showMoves && selectedMatch != null) {
         MatchMovesDialog(
             match = selectedMatch,
-            onMoveClick = { index -> selectedMove = index },
+            onMoveClick = { index -> selectedTurn = index },
             onDismiss = { showMoves = false },
         )
     }
-    val moveIndex = selectedMove
-    if (moveIndex != null && selectedMatch != null) {
-        val decision = selectedMatch.decisions.getOrNull(moveIndex)
-        if (decision != null) {
+    val turnIndex = selectedTurn
+    if (turnIndex != null && selectedMatch != null) {
+        val turns = selectedMatch.turns()
+        val turn = turns.getOrNull(turnIndex)
+        if (turn != null) {
             MatchMoveDetailDialog(
                 persona = persona ?: com.gtranca.game.Persona(stringResource(R.string.side_you)),
                 name = persona?.fullName ?: stringResource(R.string.side_you),
-                decision = decision,
-                onDismiss = { selectedMove = null },
+                turn = turn,
+                turnIndex = turnIndex,
+                totalTurns = turns.size,
+                onPrevious = { selectedTurn = (turnIndex - 1).coerceAtLeast(0) },
+                onNext = { selectedTurn = (turnIndex + 1).coerceAtMost(turns.size - 1) },
+                onDismiss = { selectedTurn = null },
             )
         } else {
-            selectedMove = null
+            selectedTurn = null
         }
     }
     if (showInfo && selectedMatch != null) {
