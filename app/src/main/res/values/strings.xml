@@ -102,7 +102,7 @@
     <string name="stats_xp_title">XP de desempenho</string>
     <string name="stats_xp_level">Nível: %1$d</string>
     <string name="stats_xp_level_none">Nível: —</string>
-    <string name="stats_xp_chart_description">Qualidade de cada jogada da última partida, de 0 a 100, em %1$d decisões; toque para ver a lista de jogadas</string>
+    <string name="stats_xp_chart_description">Qualidade de cada jogada deste Jogo, de 0 a 100, em %1$d decisões; toque para ver a lista de jogadas</string>
     <string name="stats_xp_info_open">Informações do Jogo</string>
     <string name="stats_xp_moves_title">Jogadas do Jogo</string>
     <string name="stats_xp_moves_empty">Nenhuma jogada avaliável neste Jogo.</string>
@@ -112,6 +112,9 @@
     <string name="stats_xp_info_when">Jogado em %1$s</string>
     <string name="stats_xp_info_mode">%1$s · robôs %2$s</string>
     <string name="stats_xp_info_robot">%1$s (Robô · %2$s)</string>
+    <!-- Carrossel entre os Jogos guardados (docs/plano-xp.md, extensão "histórico jogada a jogada"). -->
+    <string name="stats_xp_pager_label">Jogo %1$d de %2$d · %3$s</string>
+    <string name="stats_xp_pager_description">Jogo %1$d de %2$d, jogado em %3$s; arraste para ver outro Jogo guardado</string>
     <string name="back">Voltar</string>
 
     <!-- Cartas -->

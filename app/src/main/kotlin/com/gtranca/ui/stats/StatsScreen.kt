@@ -145,9 +145,15 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
     val coins by viewModel.coins.collectAsStateWithLifecycle()
     val xp by viewModel.xp.collectAsStateWithLifecycle()
     var confirmReset by rememberSaveable { mutableStateOf(false) }
-    // XP de desempenho (`docs/plano-xp.md`, extensão): Jogo mostrado no gráfico e nos modais (o mais recente dos
-    // até 5 guardados; navegar entre eles é uma etapa futura, docs/plano-xp.md "Fases de entrega" nº3).
-    val lastMatch = xp.matches.lastOrNull()
+    // XP de desempenho (`docs/plano-xp.md`, extensão "histórico jogada a jogada"): carrossel entre os Jogos
+    // guardados (até 5). Ordem de exibição invertida (mais recente primeiro, índice 0) para que o gesto padrão
+    // do HorizontalPager (arrastar p/ esquerda avança a página) resulte em "esquerda = mais antigo, direita =
+    // mais recente", como pedido pelo usuário — `xp.matches` continua guardado do mais antigo ao mais recente.
+    val matchesByRecency = xp.matches.asReversed()
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(
+        pageCount = { matchesByRecency.size.coerceAtLeast(1) },
+    )
+    val selectedMatch = matchesByRecency.getOrNull(pagerState.currentPage)
     var showMoves by rememberSaveable { mutableStateOf(false) }
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var selectedMove by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -171,11 +177,12 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
                     color = if (coins.net >= 0) GColors.Emerald else GColors.Ruby,
                 )
             }
-            // XP de desempenho (`docs/plano-xp.md`): nível acumulado e, se houver, os "momentos" do último Jogo.
+            // XP de desempenho (`docs/plano-xp.md`): nível acumulado e, se houver, os "momentos" do Jogo mostrado
+            // no carrossel (abaixo).
             GPanel(Modifier.fillMaxWidth().testTag("stats-xp")) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.stats_xp_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = GColors.Champagne)
-                    if (lastMatch != null) {
+                    if (selectedMatch != null) {
                         TextButton(onClick = { showInfo = true }, Modifier.heightIn(min = 48.dp).testTag("stats-xp-info")) {
                             Text(stringResource(R.string.stats_xp_info_open))
                         }
@@ -186,9 +193,39 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
                     style = MaterialTheme.typography.bodyMedium,
                     color = GColors.Ivory,
                 )
-                if (lastMatch != null && lastMatch.decisions.isNotEmpty()) {
+                if (matchesByRecency.size > 1) {
+                    // XP de desempenho (`docs/plano-xp.md`, extensão "histórico jogada a jogada"): carrossel
+                    // só aparece com mais de um Jogo guardado; indicador numerado do mais antigo (1) ao mais
+                    // recente (total), mais a data/hora do Jogo mostrado.
+                    val total = matchesByRecency.size
+                    val position = total - pagerState.currentPage
+                    val playedAt = selectedMatch?.playedAt?.let { formatPlayedAt(it) } ?: ""
+                    val pagerDescription = stringResource(R.string.stats_xp_pager_description, position, total, playedAt)
+                    Text(
+                        stringResource(R.string.stats_xp_pager_label, position, total, playedAt),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = GColors.Steel,
+                        modifier = Modifier
+                            .testTag("stats-xp-pager")
+                            .semantics { contentDescription = pagerDescription },
+                    )
+                    androidx.compose.foundation.pager.HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { page ->
+                        val pageMatch = matchesByRecency[page]
+                        if (pageMatch.decisions.isNotEmpty()) {
+                            val tag = if (page == pagerState.currentPage) "stats-xp-chart" else "stats-xp-chart-$page"
+                            StatsLineChart(
+                                pageMatch.decisions,
+                                onClick = { showMoves = true },
+                                modifier = Modifier.fillMaxWidth().testTag(tag),
+                            )
+                        }
+                    }
+                } else if (selectedMatch != null && selectedMatch.decisions.isNotEmpty()) {
                     StatsLineChart(
-                        lastMatch.decisions,
+                        selectedMatch.decisions,
                         onClick = { showMoves = true },
                         modifier = Modifier.fillMaxWidth().testTag("stats-xp-chart"),
                     )
@@ -256,16 +293,16 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
     }
     // XP de desempenho (`docs/plano-xp.md`, extensão "histórico jogada a jogada"): lista das jogadas do Jogo
     // mostrado, detalhe de uma jogada e informações do Jogo.
-    if (showMoves && lastMatch != null) {
+    if (showMoves && selectedMatch != null) {
         MatchMovesDialog(
-            match = lastMatch,
+            match = selectedMatch,
             onMoveClick = { index -> selectedMove = index },
             onDismiss = { showMoves = false },
         )
     }
     val moveIndex = selectedMove
-    if (moveIndex != null && lastMatch != null) {
-        val decision = lastMatch.decisions.getOrNull(moveIndex)
+    if (moveIndex != null && selectedMatch != null) {
+        val decision = selectedMatch.decisions.getOrNull(moveIndex)
         if (decision != null) {
             MatchMoveDetailDialog(
                 persona = persona ?: com.gtranca.game.Persona(stringResource(R.string.side_you)),
@@ -277,8 +314,8 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
             selectedMove = null
         }
     }
-    if (showInfo && lastMatch != null) {
-        MatchXpInfoDialog(match = lastMatch, onDismiss = { showInfo = false })
+    if (showInfo && selectedMatch != null) {
+        MatchXpInfoDialog(match = selectedMatch, onDismiss = { showInfo = false })
     }
 }
 

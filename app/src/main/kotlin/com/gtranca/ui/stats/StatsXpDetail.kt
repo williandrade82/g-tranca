@@ -265,5 +265,5 @@ private fun sideLabelOf(mode: GameMode, sideIndex: Int, viewerSideIndex: Int): S
 }
 
 /** "28/11/2026 14:32" (pt-BR), a partir do instante em que o Jogo terminou ([MatchRecord.playedAt]). */
-private fun formatPlayedAt(epochMillis: Long): String =
+fun formatPlayedAt(epochMillis: Long): String =
     SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("pt-BR")).format(Date(epochMillis))
