@@ -81,7 +81,6 @@ import com.gtranca.data.WalletRepository
 import com.gtranca.data.XpRepository
 import com.gtranca.data.XpState
 import com.gtranca.engine.Coins
-import com.gtranca.game.turns
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import com.gtranca.engine.model.GameMode
@@ -159,9 +158,6 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
     )
     val selectedMatch = matchesByRecency.getOrNull(pagerState.currentPage)
     var showMoves by rememberSaveable { mutableStateOf(false) }
-    // XP de desempenho (`docs/plano-xp.md`, Extensão 2): índice da jogada real (`MatchRecord.turns()`), não mais
-    // da decisão isolada.
-    var selectedTurn by rememberSaveable { mutableStateOf<Int?>(null) }
     val motion = rememberHomeMotion()
     val pagerScope = rememberCoroutineScope()
     GBackground(Modifier.fillMaxSize().testTag("stats-screen")) {
@@ -335,33 +331,15 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
             onDismissRequest = { confirmReset = false },
         )
     }
-    // XP de desempenho (`docs/plano-xp.md`, extensão "histórico jogada a jogada"): lista das jogadas do Jogo
-    // mostrado, detalhe de uma jogada e informações do Jogo.
+    // XP de desempenho (`docs/plano-xp.md`, Extensão 2, correção 29/11/2026): tela única e rolável com todas as
+    // jogadas reais do Jogo mostrado — sem modal de detalhe separado.
     if (showMoves && selectedMatch != null) {
         MatchMovesDialog(
             match = selectedMatch,
-            onMoveClick = { index -> selectedTurn = index },
+            persona = persona ?: com.gtranca.game.Persona(stringResource(R.string.side_you)),
+            name = persona?.fullName ?: stringResource(R.string.side_you),
             onDismiss = { showMoves = false },
         )
-    }
-    val turnIndex = selectedTurn
-    if (turnIndex != null && selectedMatch != null) {
-        val turns = selectedMatch.turns()
-        val turn = turns.getOrNull(turnIndex)
-        if (turn != null) {
-            MatchMoveDetailDialog(
-                persona = persona ?: com.gtranca.game.Persona(stringResource(R.string.side_you)),
-                name = persona?.fullName ?: stringResource(R.string.side_you),
-                turn = turn,
-                turnIndex = turnIndex,
-                totalTurns = turns.size,
-                onPrevious = { selectedTurn = (turnIndex - 1).coerceAtLeast(0) },
-                onNext = { selectedTurn = (turnIndex + 1).coerceAtMost(turns.size - 1) },
-                onDismiss = { selectedTurn = null },
-            )
-        } else {
-            selectedTurn = null
-        }
     }
 }
 

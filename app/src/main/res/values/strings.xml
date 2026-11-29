@@ -105,11 +105,11 @@
     <string name="stats_xp_chart_description">Qualidade de cada jogada deste Jogo, de 0 a 100, em %1$d decisões; toque para ver a lista de jogadas</string>
     <string name="stats_xp_moves_title">Jogadas do Jogo</string>
     <string name="stats_xp_moves_empty">Nenhuma jogada avaliável neste Jogo.</string>
-    <string name="stats_xp_move_description">%1$s, qualidade %2$d</string>
     <string name="stats_xp_move_hand">Mão no início da jogada</string>
     <string name="stats_xp_move_quality">Qualidade: %1$d</string>
-    <!-- Extensão 2 (docs/plano-xp.md): detalhe da jogada agrupada (histórico jogada a jogada). -->
-    <string name="stats_xp_move_discard_received">Descarte recebido: %1$s</string>
+    <!-- Extensão 2 (docs/plano-xp.md), correção 29/11/2026: tela única rolável, um bloco por jogada real; o
+         descarte recebido agora é desenhado como carta, este texto é só o rótulo ao lado dela. -->
+    <string name="stats_xp_move_discard_received">Descarte recebido:</string>
     <string name="stats_xp_move_discard_none">Início do Jogo</string>
     <string name="stats_xp_move_previous">« Jogada anterior</string>
     <string name="stats_xp_move_next">Próxima jogada »</string>
