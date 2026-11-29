@@ -4,6 +4,7 @@ import com.gtranca.ai.Difficulty
 import com.gtranca.engine.PublicEvent
 import com.gtranca.data.GameData
 import com.gtranca.data.GameResult
+import com.gtranca.data.MatchRecord
 import com.gtranca.data.SavedConfig
 import com.gtranca.data.SavedEvent
 import com.gtranca.data.SavedGame
@@ -58,9 +59,9 @@ interface GamePersistence {
     /** §16.7, §16.12 o jogo virou online: apaga o jogo salvo (sem estatística; o jogo segue na mesa). */
     suspend fun discard() = Unit
 
-    /** XP de desempenho (`docs/plano-xp.md`), independente de vencer ou perder: grava as qualidades de jogada do
-     * humano nesta partida. Sem XP (fora do escopo desta fase, ex. multijogador/online), não faz nada. */
-    suspend fun recordXp(gameId: String, samples: List<Double>) = Unit
+    /** XP de desempenho (`docs/plano-xp.md`), independente de vencer ou perder: grava o Jogo [record] (resumo +
+     * decisões do humano). Sem XP (fora do escopo desta fase, ex. multijogador/online), não faz nada. */
+    suspend fun recordXp(record: MatchRecord) = Unit
 }
 
 /** Persistência real, no `:data`. */
@@ -88,7 +89,7 @@ class DataGamePersistence(
 
     override suspend fun saveHandSort(id: String) = settings.setHandSort(id)
 
-    override suspend fun recordXp(gameId: String, samples: List<Double>) {
-        xp?.recordMatch(gameId, samples)
+    override suspend fun recordXp(record: MatchRecord) {
+        xp?.recordMatch(record)
     }
 }

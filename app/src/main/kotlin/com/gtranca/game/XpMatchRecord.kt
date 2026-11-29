@@ -1,0 +1,59 @@
+package com.gtranca.game
+
+import com.gtranca.data.MatchRecord
+import com.gtranca.data.XpDecision
+import com.gtranca.data.XpParticipant
+import com.gtranca.engine.model.Seat
+
+/**
+ * Monta o resumo do Jogo (`docs/plano-xp.md`, extensão "histórico jogada a jogada dos últimos Jogos") ao fim dele
+ * (§13, `Stage.GAME_OVER`): participantes (robô: nome e dificuldade; humano: sem nível ainda, fora de escopo —
+ * ver `humanLevel` em [XpParticipant]), pontuação final de cada lado, as Partidas já pontuadas (§12, dá o nº de
+ * Partidas e quem bateu em cada uma) e as [decisions] avaliáveis do humano já capturadas por
+ * [GameController.xpDecisions].
+ *
+ * Função pura (sem Android, testável na JVM): só os campos primitivos/serializáveis de [snapshot] (o mesmo que a
+ * tela ao vivo usa para montar `MatchInfoDialog`) entram no [MatchRecord] — o `GameSnapshot` em si não é
+ * serializável e nunca é persistido.
+ *
+ * @param gameId identificador do Jogo (`MatchRecord.matchId`; o mesmo das estatísticas e do jogo salvo).
+ * @param snapshot estado do jogo ao terminar (`GameController.state.value` na hora do `GAME_OVER`).
+ * @param config configuração realmente jogada (modo e dificuldade de todos os robôs, §14).
+ * @param personas identidade de cada assento (nome; robô também tem [Persona.character]).
+ * @param humanSeat assento do humano (sempre `Seat(0)` no jogo offline contra robôs).
+ * @param decisions decisões avaliáveis do humano nesta Jogo, na ordem em que aconteceram.
+ * @param now instante do fim do Jogo (`MatchRecord.playedAt`); injetável nos testes.
+ */
+fun buildMatchRecord(
+    gameId: String,
+    snapshot: GameSnapshot,
+    config: GameConfig,
+    personas: List<Persona>,
+    humanSeat: Seat,
+    decisions: List<XpDecision>,
+    now: () -> Long = { System.currentTimeMillis() },
+): MatchRecord {
+    val mode = config.mode
+    val participants = mode.seats.map { seat ->
+        val isHuman = seat == humanSeat
+        XpParticipant(
+            seatIndex = seat.index,
+            sideIndex = mode.sideOf(seat).index,
+            name = personas.getOrNull(seat.index)?.fullName.orEmpty(),
+            isHuman = isHuman,
+            // §14 todos os jogadores virtuais (parceiro e adversários) usam a mesma dificuldade escolhida.
+            difficultyId = if (isHuman) null else config.difficulty.id,
+            // Fora de escopo por ora (Fase 4/5, `docs/plano-xp.md`): o humano ainda não tem XP fora do jogo offline.
+            humanLevel = null,
+        )
+    }
+    return MatchRecord(
+        matchId = gameId,
+        playedAt = now(),
+        mode = mode,
+        participants = participants,
+        finalScores = snapshot.totals,
+        rounds = snapshot.history,
+        decisions = decisions,
+    )
+}

@@ -2,6 +2,7 @@ package com.gtranca.game
 
 import com.gtranca.ai.BotPlayer
 import com.gtranca.ai.MediumBot
+import com.gtranca.data.XpDecision
 import com.gtranca.engine.PublicEvent
 import com.gtranca.ai.createBot
 import com.gtranca.engine.Action
@@ -225,15 +226,16 @@ class GameController(
      */
     private val xpScorer = MediumBot(Random(0))
 
-    /** Qualidades (0..100) das jogadas avaliáveis do humano nesta partida, por assento ([Seat.index]). */
-    private val xpSamples = mutableMapOf<Int, MutableList<Double>>()
+    /** Decisões avaliáveis (`docs/plano-xp.md`) do humano nesta partida, por assento ([Seat.index]), em ordem. */
+    private val xpDecisions = mutableMapOf<Int, MutableList<XpDecision>>()
 
     /**
-     * Qualidades (`docs/plano-xp.md`) das jogadas do humano do [seat] ao longo deste jogo, na ordem em que
-     * aconteceram; vazia para um assento de bot ou sem nenhuma jogada avaliável. Decidir se isso é gravado (e
-     * quando) é responsabilidade de quem chama (hoje só o jogo offline contra robôs, nunca o multijogador).
+     * Decisões (`docs/plano-xp.md`, extensão "histórico jogada a jogada") do humano do [seat] ao longo deste
+     * jogo, na ordem em que aconteceram; vazia para um assento de bot ou sem nenhuma jogada avaliável. Decidir se
+     * isso é gravado (e quando) é responsabilidade de quem chama (hoje só o jogo offline contra robôs, nunca o
+     * multijogador).
      */
-    fun xpSamples(seat: Seat = primarySeat()): List<Double> = xpSamples[seat.index]?.toList().orEmpty()
+    fun xpDecisions(seat: Seat = primarySeat()): List<XpDecision> = xpDecisions[seat.index]?.toList().orEmpty()
 
     init {
         require(restored == null || restored.match.mode == config.mode) { "Jogo salvo de outro modo" }
@@ -434,16 +436,26 @@ class GameController(
                 // Assento trocado durante a decisão (§16.8, §16.9): a escolha do antigo dono é descartada.
                 val action = chosen ?: continue
                 check(action in legal) { "Assento ${seat.index}: ação fora de legalActions: $action" }
+                // Monta o evento antes de aplicar a ação (depois o lixo já foi levado); a XP e o laço reaproveitam
+                // o mesmo evento (`PublicEvent.of` é pura: montá-lo antes da trava não muda nada).
+                val event = PublicEvent.of(round.discardPile, seat, action)
                 if (player is HumanPlayer) {
-                    xpScorer.evaluate(round.viewFor(seat, match.rules), legal, action)?.let {
-                        xpSamples.getOrPut(seat.index) { mutableListOf() } += it.quality
+                    val view = round.viewFor(seat, match.rules)
+                    xpScorer.evaluate(view, legal, action)?.let { quality ->
+                        xpDecisions.getOrPut(seat.index) { mutableListOf() } += XpDecision(
+                            roundNumber = match.roundNumber,
+                            turnNumber = view.turnsBegun,
+                            hand = view.hand,
+                            action = action,
+                            events = listOf(event),
+                            quality = quality.quality,
+                        )
                     }
                 }
                 val waitSwaps: Boolean? = synchronized(lock) {
                     // §13.1 desistência durante a decisão (ex.: bot pensando): nada mais é aplicado.
                     if (resigned) return
                     if (current[seat.index] !== player) return@synchronized null
-                    val event = PublicEvent.of(round.discardPile, seat, action)
                     match = match.play(seat, action)
                     recordEvent(event)
                     val laid = match.currentRound.redThreeLog.drop(round.redThreeLog.size)

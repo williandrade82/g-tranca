@@ -5,6 +5,11 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.gtranca.engine.Action
+import com.gtranca.engine.PublicEvent
+import com.gtranca.engine.model.Card
+import com.gtranca.engine.model.GameMode
+import com.gtranca.engine.model.RoundRecord
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -13,24 +18,80 @@ import kotlinx.serialization.json.Json
 import java.io.IOException
 
 /**
- * XP de desempenho (plano `docs/plano-xp.md`): [level] é a média acumulada entre partidas (nulo até a primeira
- * partida registrada) e [lastMatch] é a série de qualidades (0..100) da última partida, uma por decisão avaliável,
- * na ordem em que aconteceram — alimenta o gráfico de linha. Independente de vitória/derrota (ver [StatsRepository]).
+ * Uma decisão avaliável do humano (`docs/plano-xp.md`, extensão "histórico jogada a jogada dos últimos Jogos"):
+ * a mão antes da jogada, a ação escolhida, os eventos públicos dela (o mesmo conteúdo da pílula do jogador, §3.5) e
+ * a qualidade (0..100) pela régua do Médio.
+ *
+ * @property roundNumber nº da Partida (`Match.roundNumber`) em que a decisão aconteceu.
+ * @property turnNumber nº do turno (`PlayerView.turnsBegun`) no momento da decisão.
  */
 @Serializable
-data class XpState(val level: Double? = null, val lastMatch: List<Double> = emptyList())
+data class XpDecision(
+    val roundNumber: Int,
+    val turnNumber: Int,
+    val hand: List<Card>,
+    val action: Action,
+    val events: List<PublicEvent>,
+    val quality: Double,
+)
+
+/**
+ * Um participante do Jogo (§14.1, §14.5), do ponto de vista da XP: assento/lado, nome e, para robô, a dificuldade
+ * (identificador de `Difficulty.id`, sem o `:data` depender do `:ai`). [humanLevel] é o nível de XP do humano no
+ * início do Jogo; fica sempre `null` por ora — só faz sentido fora do jogo offline contra robôs (Fase 4/5).
+ */
+@Serializable
+data class XpParticipant(
+    val seatIndex: Int,
+    val sideIndex: Int,
+    val name: String,
+    val isHuman: Boolean,
+    val difficultyId: String? = null,
+    val humanLevel: Double? = null,
+)
+
+/**
+ * Um Jogo completo guardado para a XP (`docs/plano-xp.md`, extensão "histórico jogada a jogada"): resumo
+ * (participantes, pontuação final, as Partidas §12) e a lista ordenada de decisões avaliáveis do humano.
+ */
+@Serializable
+data class MatchRecord(
+    val matchId: String,
+    /** Instante (`System.currentTimeMillis()`) em que o Jogo terminou. */
+    val playedAt: Long,
+    val mode: GameMode,
+    val participants: List<XpParticipant>,
+    /** Pontuação final de cada lado, indexada por `Side.index`. */
+    val finalScores: List<Int>,
+    /** As Partidas do Jogo, já pontuadas (§12); dá o nº de Partidas e quem bateu em cada uma. */
+    val rounds: List<RoundRecord>,
+    /** Decisões avaliáveis do humano, na ordem em que aconteceram. */
+    val decisions: List<XpDecision>,
+)
+
+/**
+ * XP de desempenho (plano `docs/plano-xp.md`): [level] é a média acumulada entre Jogos (nulo até o primeiro
+ * registrado) e [matches] são os últimos [MAX_RECORDED_MATCHES] Jogos completos, do mais antigo ao mais recente —
+ * alimentam o gráfico de linha e o histórico jogada a jogada. Independente de vitória/derrota (ver [StatsRepository]).
+ */
+@Serializable
+data class XpState(val level: Double? = null, val matches: List<MatchRecord> = emptyList()) {
+    /** Qualidades (0..100) das decisões do Jogo mais recente, na ordem em que aconteceram; vazia sem nenhum Jogo. */
+    val lastMatch: List<Double> get() = matches.lastOrNull()?.decisions?.map { it.quality }.orEmpty()
+}
 
 interface XpRepository {
     val state: Flow<XpState>
 
     /**
-     * Registra a XP da partida [matchId]: [samples] são as qualidades (0..100) de cada decisão avaliável, na ordem
-     * em que aconteceram. Devolve `false` (sem mudar nada) se [matchId] já foi registrado antes ou se [samples]
-     * está vazia (partida sem nenhuma decisão avaliável).
+     * Registra a XP do Jogo [record]: as qualidades das suas [MatchRecord.decisions] (0..100) entram na média que
+     * atualiza [XpState.level] (média móvel exponencial) e o próprio [record] entra em [XpState.matches] (capada
+     * nos últimos [MAX_RECORDED_MATCHES]). Devolve `false` (sem mudar nada) se [MatchRecord.matchId] já foi
+     * registrado antes ou se [MatchRecord.decisions] está vazia (Jogo sem nenhuma decisão avaliável).
      */
-    suspend fun recordMatch(matchId: String, samples: List<Double>): Boolean
+    suspend fun recordMatch(record: MatchRecord): Boolean
 
-    /** Zera [level] e [lastMatch] (os ids já registrados continuam lembrados, para não contar de novo). */
+    /** Zera [level] e [matches] (os ids já registrados continuam lembrados, para não contar de novo). */
     suspend fun reset()
 }
 
@@ -43,17 +104,18 @@ class DataStoreXpRepository(private val store: DataStore<Preferences>) : XpRepos
 
     override val state: Flow<XpState> = prefsFlow.map { stateOf(it) }
 
-    override suspend fun recordMatch(matchId: String, samples: List<Double>): Boolean {
-        if (samples.isEmpty()) return false
+    override suspend fun recordMatch(record: MatchRecord): Boolean {
+        if (record.decisions.isEmpty()) return false
         var recorded = false
         store.edit { prefs ->
             val ids = prefs[RECORDED_IDS].orEmpty().split(',').filter { it.isNotEmpty() }
-            if (matchId in ids) return@edit
+            if (record.matchId in ids) return@edit
             val previous = stateOf(prefs)
-            val average = samples.average()
+            val average = record.decisions.map { it.quality }.average()
             val newLevel = previous.level?.let { it + LEVEL_SMOOTHING * (average - it) } ?: average
-            prefs[STATE] = Json.encodeToString(XpState.serializer(), XpState(newLevel, samples))
-            prefs[RECORDED_IDS] = (ids + matchId).takeLast(MAX_REMEMBERED_IDS).joinToString(",")
+            val matches = (previous.matches + record).takeLast(MAX_RECORDED_MATCHES)
+            prefs[STATE] = Json.encodeToString(XpState.serializer(), XpState(newLevel, matches))
+            prefs[RECORDED_IDS] = (ids + record.matchId).takeLast(MAX_REMEMBERED_IDS).joinToString(",")
             recorded = true
         }
         return recorded
@@ -79,6 +141,9 @@ class DataStoreXpRepository(private val store: DataStore<Preferences>) : XpRepos
         /** Basta lembrar os últimos ids: só há um jogo salvo por vez, então só o atual pode ser recontado. */
         const val MAX_REMEMBERED_IDS = 50
         val RECORDED_IDS = stringPreferencesKey("xp:recorded_match_ids")
+
+        /** `docs/plano-xp.md` (extensão): quantos Jogos completos ficam guardados em [XpState.matches]. */
+        const val MAX_RECORDED_MATCHES = 5
 
         /**
          * Peso da partida nova no nível acumulado (média móvel exponencial): `novoNível = nívelAnterior + α ×

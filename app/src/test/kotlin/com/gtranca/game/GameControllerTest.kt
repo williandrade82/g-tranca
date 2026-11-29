@@ -460,11 +460,11 @@ class GameControllerTest {
 
     /**
      * XP de desempenho (`docs/plano-xp.md`, Fase 3): cada jogada do humano é avaliada pela régua do Médio e
-     * acumulada em `xpSamples`. O humano joga sempre a primeira ação de descarte legal (ou a primeira de todas)
+     * acumulada em `xpDecisions`. O humano joga sempre a primeira ação de descarte legal (ou a primeira de todas)
      * até a partida acabar, como em "fim de partida espera a confirmacao do humano".
      */
     @Test
-    fun `xpSamples acumula a qualidade das jogadas do humano ao longo da partida`() = runTest {
+    fun `xpDecisions acumula a qualidade das jogadas do humano ao longo da partida`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val (controller, human, _) = humanGame(dispatcher, target = 1)
         val job = launch { controller.run() }
@@ -479,15 +479,52 @@ class GameControllerTest {
         }
         advanceUntilIdle()
 
-        val samples = controller.xpSamples(Seat(0))
-        samples.isEmpty() shouldBe false
-        samples.forEach { (it in 0.0..100.0) shouldBe true }
+        val decisions = controller.xpDecisions(Seat(0))
+        decisions.isEmpty() shouldBe false
+        decisions.forEach { (it.quality in 0.0..100.0) shouldBe true }
+        job.cancel()
+    }
+
+    /**
+     * XP de desempenho (`docs/plano-xp.md`, extensão "histórico jogada a jogada"): cada decisão guarda a mão de
+     * onde a ação saiu, a própria ação (consistente com [PlayerView.hand] quando ela a consome, ex. descarte) e o
+     * evento público correspondente (o mesmo que a pílula do jogador mostraria), além de identificar a Partida e
+     * o turno em que aconteceu.
+     */
+    @Test
+    fun `cada xpDecision guarda a mao, a acao, o evento publico e a Partida_turno corretos`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val (controller, human, _) = humanGame(dispatcher, target = 1)
+        val job = launch { controller.run() }
+        var guard = 0
+        while (controller.state.value.stage == Stage.PLAYING && guard++ < 5_000) {
+            advanceUntilIdle()
+            val state = controller.state.value
+            if (state.isHumanTurn) {
+                val legal = state.humanLegal
+                human.submit(legal.firstOrNull { it is Action.Discard } ?: legal.first())
+            }
+        }
+        advanceUntilIdle()
+
+        val decisions = controller.xpDecisions(Seat(0))
+        decisions.isEmpty() shouldBe false
+        decisions.forEach { decision ->
+            decision.roundNumber shouldBeGreaterThan 0
+            decision.turnNumber shouldBeGreaterThan 0
+            // O evento é sempre o do próprio assento com a própria ação escolhida (`PublicEvent.of`, por definição).
+            decision.events.size shouldBe 1
+            decision.events.single().seat shouldBe Seat(0)
+            decision.events.single().action shouldBe decision.action
+            // Descartar é a única ação que consome exatamente uma carta já visível na mão registrada.
+            (decision.action as? Action.Discard)?.let { it.card shouldBeIn decision.hand }
+        }
         job.cancel()
     }
 
     /** XP de desempenho (`docs/plano-xp.md`): só o humano é avaliado; o assento do bot nunca aparece. */
     @Test
-    fun `xpSamples nunca acumula o assento de um bot`() = runTest {
+    fun `xpDecisions nunca acumula o assento de um bot`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val config = GameConfig(GameMode.INDIVIDUAL, Difficulty.MEDIO, targetScore = 1000, rules = NO_DEAL_GUESS)
         val seed = 11L
@@ -498,7 +535,7 @@ class GameControllerTest {
         controller.run()
 
         controller.state.value.stage shouldBe Stage.GAME_OVER
-        controller.xpSamples(Seat(0)) shouldBe emptyList()
-        controller.xpSamples(Seat(1)) shouldBe emptyList()
+        controller.xpDecisions(Seat(0)) shouldBe emptyList()
+        controller.xpDecisions(Seat(1)) shouldBe emptyList()
     }
 }

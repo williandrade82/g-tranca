@@ -37,6 +37,7 @@ import com.gtranca.game.LogRedThreeSource
 import com.gtranca.game.RedThreeNotice
 import com.gtranca.game.RedThreeSwapSource
 import com.gtranca.game.allocateReplacements
+import com.gtranca.game.buildMatchRecord
 import com.gtranca.game.Resolution
 import com.gtranca.game.Stage
 import com.gtranca.game.cardClass
@@ -452,6 +453,11 @@ class GameViewModel(
      * seguem com os mesmos. `null` = sem boosters (testes e mesa multijogador).
      */
     val boosterInventory: com.gtranca.data.InventoryRepository? = null,
+    /**
+     * XP de desempenho (`docs/plano-xp.md`, extensão "histórico jogada a jogada"): instante em que o Jogo terminou,
+     * gravado no resumo (`MatchRecord.playedAt`). Injetável nos testes; o padrão é o relógio real.
+     */
+    private val now: () -> Long = { System.currentTimeMillis() },
 ) : ViewModel(), TableEvents {
 
     private val config = config
@@ -696,8 +702,18 @@ class GameViewModel(
                     // XP de desempenho (`docs/plano-xp.md`): só o jogo offline contra robôs grava (nunca o
                     // multijogador/online — a Fase 4 ainda não decidiu como isso vale por assento remoto).
                     if (!multiplayer) {
-                        val samples = (controller as? LocalTableDriver)?.controller?.xpSamples().orEmpty()
-                        writes.enqueue { persistence.recordXp(gameId, samples) }
+                        (controller as? LocalTableDriver)?.controller?.let { gameController ->
+                            val record = buildMatchRecord(
+                                gameId = gameId,
+                                snapshot = snapshot,
+                                config = playedConfig,
+                                personas = personas,
+                                humanSeat = humanSeat,
+                                decisions = gameController.xpDecisions(humanSeat),
+                                now = now,
+                            )
+                            writes.enqueue { persistence.recordXp(record) }
+                        }
                     }
                 }
             }

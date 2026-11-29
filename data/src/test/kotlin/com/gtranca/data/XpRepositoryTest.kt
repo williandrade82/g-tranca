@@ -4,6 +4,11 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.gtranca.engine.Action
+import com.gtranca.engine.PublicEvent
+import com.gtranca.engine.model.Card
+import com.gtranca.engine.model.GameMode
+import com.gtranca.engine.model.Seat
 import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
@@ -15,7 +20,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.junit.jupiter.api.Test
 
-/** XP de desempenho (`docs/plano-xp.md`): nível acumulado (média móvel exponencial) + série da última partida. */
+/**
+ * XP de desempenho (`docs/plano-xp.md`): nível acumulado (média móvel exponencial) + os últimos Jogos completos
+ * (extensão "histórico jogada a jogada dos últimos Jogos").
+ */
 class XpRepositoryTest {
 
     /** DataStore em memória, como em [PersistenceTest]. */
@@ -31,25 +39,53 @@ class XpRepositoryTest {
     private val store = MemoryDataStore()
     private val repo = DataStoreXpRepository(store)
 
+    private val someCard = Card.parse("7H")
+
+    /** Jogo completo mínimo para os testes: [qualities] vira uma decisão de descarte cada. */
+    private fun record(id: String, qualities: List<Double>, playedAt: Long = 0L): MatchRecord = MatchRecord(
+        matchId = id,
+        playedAt = playedAt,
+        mode = GameMode.INDIVIDUAL,
+        participants = listOf(
+            XpParticipant(seatIndex = 0, sideIndex = 0, name = "Você", isHuman = true),
+            XpParticipant(seatIndex = 1, sideIndex = 1, name = "Bolt", isHuman = false, difficultyId = "medio"),
+        ),
+        finalScores = listOf(100, 50),
+        rounds = emptyList(),
+        decisions = qualities.map { quality ->
+            XpDecision(
+                roundNumber = 1,
+                turnNumber = 1,
+                hand = listOf(someCard),
+                action = Action.Discard(someCard),
+                events = listOf(PublicEvent(Seat(0), Action.Discard(someCard))),
+                quality = quality,
+            )
+        },
+    )
+
     @Test
-    fun `sem nada gravado o nivel e nulo e a ultima partida vazia`() = runBlocking<Unit> {
+    fun `sem nada gravado o nivel e nulo e nenhum jogo guardado`() = runBlocking<Unit> {
         val state = repo.state.first()
         state.level.shouldBeNull()
+        state.matches shouldBe emptyList()
         state.lastMatch shouldBe emptyList()
     }
 
     @Test
-    fun `primeira partida o nivel e a media das amostras e lastMatch e a lista passada`() = runBlocking<Unit> {
-        repo.recordMatch("m1", listOf(40.0, 60.0, 80.0)) shouldBe true
+    fun `primeiro jogo o nivel e a media das qualidades e matches guarda o registro inteiro`() = runBlocking<Unit> {
+        val m1 = record("m1", listOf(40.0, 60.0, 80.0))
+        repo.recordMatch(m1) shouldBe true
         val state = repo.state.first()
         state.level!! shouldBe (60.0 plusOrMinus 0.0001)
+        state.matches shouldBe listOf(m1)
         state.lastMatch shouldBe listOf(40.0, 60.0, 80.0)
     }
 
     @Test
-    fun `segunda partida combina pela media movel exponencial com alfa 0_2`() = runBlocking<Unit> {
-        repo.recordMatch("m1", listOf(40.0, 60.0, 80.0)) // media 60
-        repo.recordMatch("m2", listOf(90.0, 100.0)) // media 95
+    fun `segundo jogo combina pela media movel exponencial com alfa 0_2`() = runBlocking<Unit> {
+        repo.recordMatch(record("m1", listOf(40.0, 60.0, 80.0))) // media 60
+        repo.recordMatch(record("m2", listOf(90.0, 100.0))) // media 95
         // novoNivel = 60 + 0.2 * (95 - 60) = 67
         val state = repo.state.first()
         state.level!! shouldBe (67.0 plusOrMinus 0.0001)
@@ -58,25 +94,26 @@ class XpRepositoryTest {
 
     @Test
     fun `registrar o mesmo matchId de novo nao muda nada`() = runBlocking<Unit> {
-        repo.recordMatch("m1", listOf(40.0, 60.0))
+        repo.recordMatch(record("m1", listOf(40.0, 60.0)))
         val before = repo.state.first()
-        repo.recordMatch("m1", listOf(10.0, 10.0, 10.0)) shouldBe false
+        repo.recordMatch(record("m1", listOf(10.0, 10.0, 10.0))) shouldBe false
         repo.state.first() shouldBe before
     }
 
     @Test
-    fun `samples vazia nao muda nada`() = runBlocking<Unit> {
-        repo.recordMatch("m1", emptyList()) shouldBe false
+    fun `jogo sem nenhuma decisao nao muda nada`() = runBlocking<Unit> {
+        repo.recordMatch(record("m1", emptyList())) shouldBe false
         val state = repo.state.first()
         state.level.shouldBeNull()
-        state.lastMatch shouldBe emptyList()
+        state.matches shouldBe emptyList()
     }
 
     @Test
-    fun `lastMatch reflete sempre a partida mais recente registrada`() = runBlocking<Unit> {
-        repo.recordMatch("m1", listOf(10.0, 20.0))
-        repo.recordMatch("m2", listOf(70.0, 80.0, 90.0))
-        repo.state.first().lastMatch shouldBe listOf(70.0, 80.0, 90.0)
+    fun `matches guarda so os ultimos 5 jogos, do mais antigo ao mais recente`() = runBlocking<Unit> {
+        (1..7).forEach { i -> repo.recordMatch(record("m$i", listOf(i * 10.0))) }
+        val state = repo.state.first()
+        state.matches.map { it.matchId } shouldBe listOf("m3", "m4", "m5", "m6", "m7")
+        state.lastMatch shouldBe listOf(70.0)
     }
 
     @Test
@@ -86,18 +123,31 @@ class XpRepositoryTest {
         }
         val state = repo.state.first()
         state.level.shouldBeNull()
-        state.lastMatch shouldBe emptyList()
+        state.matches shouldBe emptyList()
+    }
+
+    /** Decisão do usuário (28/11/2026): sem migração do formato antigo (`lastMatch: List<Double>`); descarta. */
+    @Test
+    fun `json do formato antigo (so lastMatch, sem matches) vale como estado padrao, sem migracao`() = runBlocking<Unit> {
+        store.updateData { prefs ->
+            prefs.toMutablePreferences().also {
+                it[stringPreferencesKey("xp:state")] = """{"level":55.0,"lastMatch":[10.0,20.0]}"""
+            }
+        }
+        val state = repo.state.first()
+        state.level.shouldBeNull()
+        state.matches shouldBe emptyList()
     }
 
     @Test
-    fun `reset zera nivel e lastMatch mas nao esquece ids ja registrados`() = runBlocking<Unit> {
-        repo.recordMatch("m1", listOf(40.0, 60.0))
+    fun `reset zera nivel e matches mas nao esquece ids ja registrados`() = runBlocking<Unit> {
+        repo.recordMatch(record("m1", listOf(40.0, 60.0)))
         repo.reset()
         val state = repo.state.first()
         state.level.shouldBeNull()
-        state.lastMatch shouldBe emptyList()
+        state.matches shouldBe emptyList()
         // o id de antes do reset continua lembrado
-        repo.recordMatch("m1", listOf(10.0, 10.0)) shouldBe false
+        repo.recordMatch(record("m1", listOf(10.0, 10.0))) shouldBe false
         repo.state.first().level.shouldBeNull()
     }
 }

@@ -2,10 +2,18 @@ package com.gtranca.ui.stats
 
 import com.gtranca.data.GameResult
 import com.gtranca.data.GameStats
+import com.gtranca.data.MatchRecord
 import com.gtranca.data.StatsRepository
+import com.gtranca.data.XpDecision
 import com.gtranca.data.XpRepository
 import com.gtranca.data.XpState
+import com.gtranca.engine.Action
+import com.gtranca.engine.PublicEvent
+import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.GameMode
+import com.gtranca.engine.model.Rank
+import com.gtranca.engine.model.Seat
+import com.gtranca.engine.model.Suit
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -60,21 +68,45 @@ class StatsViewModelTest {
         val stateFlow = MutableStateFlow(initial)
         override val state: Flow<XpState> = stateFlow
         var resets = 0
-        override suspend fun recordMatch(matchId: String, samples: List<Double>): Boolean = false
+        override suspend fun recordMatch(record: MatchRecord): Boolean = false
         override suspend fun reset() {
             resets++
             stateFlow.value = XpState()
         }
     }
 
+    private val someCard = Card(Rank.SEVEN, Suit.HEARTS)
+
+    /** Jogo mínimo (`docs/plano-xp.md`, extensão): uma decisão de descarte por qualidade de [qualities]. */
+    private fun matchOf(id: String, qualities: List<Double>): MatchRecord = MatchRecord(
+        matchId = id,
+        playedAt = 0L,
+        mode = GameMode.INDIVIDUAL,
+        participants = emptyList(),
+        finalScores = emptyList(),
+        rounds = emptyList(),
+        decisions = qualities.map { quality ->
+            XpDecision(
+                roundNumber = 1,
+                turnNumber = 1,
+                hand = listOf(someCard),
+                action = Action.Discard(someCard),
+                events = listOf(PublicEvent(Seat(0), Action.Discard(someCard))),
+                quality = quality,
+            )
+        },
+    )
+
     @Test
     fun `xp exposto pelo view model vem do repositorio de xp`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
-            val xp = FakeXpRepository(XpState(level = 73.4, lastMatch = listOf(10.0, 90.0, 50.0)))
+            val state = XpState(level = 73.4, matches = listOf(matchOf("m1", listOf(10.0, 90.0, 50.0))))
+            val xp = FakeXpRepository(state)
             val vm = StatsViewModel(NoOpStatsRepository(), xp = xp)
             advanceUntilIdle()
-            vm.xp.value shouldBe XpState(level = 73.4, lastMatch = listOf(10.0, 90.0, 50.0))
+            vm.xp.value shouldBe state
+            vm.xp.value.lastMatch shouldBe listOf(10.0, 90.0, 50.0)
         } finally {
             Dispatchers.resetMain()
         }
@@ -96,7 +128,7 @@ class StatsViewModelTest {
     fun `onReset zera tambem a XP (mesma acao do ponto de vista do jogador)`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
-            val xp = FakeXpRepository(XpState(level = 42.0, lastMatch = listOf(1.0)))
+            val xp = FakeXpRepository(XpState(level = 42.0, matches = listOf(matchOf("m1", listOf(1.0)))))
             val vm = StatsViewModel(NoOpStatsRepository(), xp = xp)
             advanceUntilIdle()
             vm.onReset()
