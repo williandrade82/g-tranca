@@ -242,7 +242,9 @@ fun SeatDetailDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            // Achado do usuário (29/11/2026): sem rolagem, uma vez incomum (ex. morto direto, §9.2, com várias
+            // baixas extras) estourava a altura do diálogo e cortava o fim da vez (até o descarte) sem avisar.
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 // §3.5, §6.5 a vez na ordem real (a das animações): 3 vermelhos onde foram baixados, entre as ações.
                 turnTimeline(events, redThrees, redThreeAfter).forEach { item ->
                     when (item) {
