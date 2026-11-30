@@ -408,3 +408,22 @@ Pedido do usuário: no quadro XP de desempenho, mostrar, para o Jogo mostrado no
 
 ### Testes
 `StatsXpFormattingTest` (novo): `formatXpLevel` arredonda e mostra "—" sem nível; `formatMatchNote` tira a média só das decisões pontuadas por aquela métrica (uma lista com `quality`/`hardQuality` misturados, inclusive `null`) e mostra "—" sem nenhuma pontuada (lista vazia ou todas `null`).
+
+## Extensão 11: contador de jogada no modal "Jogadas do Jogo" (30/11/2026)
+
+### O que é, em uma frase
+Pedido do usuário: no modal *Jogadas do Jogo*, cada bloco já tinha um índice interno (`MoveBlock`'s `index`, só usado nas tags de teste) mas nada **visível** dizia a qual jogada do jogador aquele bloco se refere — agora aparece "Jogada N de M" no topo de cada bloco (`index + 1`, 1-based, sobre o total de jogadas do Jogo).
+
+### O que muda
+- `MatchMovesDialog` passa `turns.size` para `MoveBlock` (novo parâmetro `total`).
+- `MoveBlock` ganha uma `Text` com `stringResource(R.string.stats_xp_move_number, index + 1, total)` antes de "Mão no início da jogada" (tag `stats-xp-move-<i>-number`).
+
+### Onde cada parte mora
+- `:app` (`ui/stats/StatsXpDetail.kt`): `MatchMovesDialog`, `MoveBlock`.
+- `:app` (`res/values/strings.xml`): `stats_xp_move_number`.
+
+### Testes
+Sem teste automatizado novo (texto simples derivado de `index`/`total`, já cobertos indiretamente pelos testes existentes de `MatchRecord.turns()`); conferido lendo o código — `index`/`total` já vinham corretos para as tags de teste existentes.
+
+### Pergunta do usuário no mesmo pedido: por que um descarte de 3 preto não teve nota do Difícil?
+Investigado (sem alterar código): o bloco mostrava a nota do Médio (100) mas nenhuma nota do Difícil para o descarte final da jogada, enquanto as ações anteriores da mesma jogada tinham as duas. Descartado como causa: `Ismcts`/`Determinization` só lança por causa de um 3 preto travando o lixo quando o assento da vez **precisa** pegar o lixo para comprar (monte e morto vazios, `Determinization.kt:78`) — não é o caso de uma decisão de **descarte** (fase `PLAYING`, não `AWAITING_DRAW`), então essa exceção não se aplica aqui. A explicação mais provável é de tempo, não de regra: essa nota do Difícil é a avaliação de segundo plano mais recentemente agendada da jogada (Extensão 7, fila sequencial, uma por vez) — se o Jogo acabou de terminar (a jogada parece ser a última da Partida/Jogo, a "batida") e a tela de Estatísticas foi aberta poucos segundos depois, é esperado que justamente a **última** nota ainda esteja na fila ou em andamento (o indicador "robô pensando" da Extensão 9, se visível no momento, confirmaria isso). Ela deve aparecer sozinha quando terminar (`HardEvalMonitor`/`patchHardQuality` corrigem o Jogo já salvo). Causa alternativa, menos provável: a busca rodou mas não discriminou nenhuma candidata (todas as vantagens empatadas, `Ismcts.evaluate` então devolve `null` por definição, `docs/plano-xp.md` Extensão 4) — não dá pra confirmar sem logs do aparelho no momento exato.

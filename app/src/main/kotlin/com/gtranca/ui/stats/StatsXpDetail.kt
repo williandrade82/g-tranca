@@ -117,7 +117,7 @@ fun MatchMovesDialog(match: MatchRecord, persona: Persona, name: String, onDismi
                     ) {
                         itemsIndexed(turns) { i, turn ->
                             Column(Modifier.testTag("stats-xp-move-$i")) {
-                                MoveBlock(turn, i, humanBoosters)
+                                MoveBlock(turn, i, turns.size, humanBoosters)
                                 // Extensão 6: última jogada da Partida na lista (a próxima já é de outra Partida,
                                 // ou esta é mesmo a última jogada do Jogo) — fecha o grupo com o placar dela.
                                 val lastOfRound = i == turns.lastIndex || turns[i + 1].roundNumber != turn.roundNumber
@@ -165,12 +165,13 @@ fun MatchMovesDialog(match: MatchRecord, persona: Persona, name: String, onDismi
  * (`Action.DrawFromStock`) também mostra a carta ganha quando existe uma próxima decisão pontuada na mesma
  * jogada: a diferença (multiset) entre a mão dela e a mão desta decisão ([drawnCard]) — derivada aqui, não
  * gravada. [humanBoosters] são os boosters do Jogo (`XpParticipant.boosters`): decide se a mão do início da
- * jogada ganha as marcas de b1/b2 (Extensão 3, `docs/plano-xp.md`, 29/11/2026) — [index] só serve para as tags de
- * teste do bloco.
+ * jogada ganha as marcas de b1/b2 (Extensão 3, `docs/plano-xp.md`, 29/11/2026) — [index] também numera o bloco pro
+ * jogador (Extensão 11, 30/11/2026: "Jogada N de M", pedido do usuário pra saber a qual jogada os dados se
+ * referem sem precisar contar os blocos acima na tela), além de servir às tags de teste do bloco.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MoveBlock(turn: XpTurn, index: Int, humanBoosters: List<String>) {
+private fun MoveBlock(turn: XpTurn, index: Int, total: Int, humanBoosters: List<String>) {
     val firstDecision = turn.decisions.first()
     val lastDecision = turn.decisions.last()
     // §29/11/2026 cada decisão contribui exatamente 1 evento (GameController), então o índice dentro de `events`
@@ -181,6 +182,13 @@ private fun MoveBlock(turn: XpTurn, index: Int, humanBoosters: List<String>) {
     val leadingRedThrees = items.takeWhile { it is TurnItem.RedThrees }
     val rest = items.drop(leadingRedThrees.size)
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        // Extensão 11 (`docs/plano-xp.md`, 30/11/2026): contador sequencial da jogada, 1-based.
+        Text(
+            stringResource(R.string.stats_xp_move_number, index + 1, total),
+            style = MaterialTheme.typography.labelMedium,
+            color = GColors.Steel,
+            modifier = Modifier.testTag("stats-xp-move-$index-number"),
+        )
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(stringResource(R.string.stats_xp_move_hand), fontWeight = FontWeight.Bold, color = GColors.Gold)
             FlowRow(
