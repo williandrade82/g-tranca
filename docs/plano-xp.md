@@ -255,6 +255,7 @@ Nota do Difícil = `(vantagem da ação escolhida − pior vantagem entre as can
 - **`:app` (android-ui-dev):** `GameController` dispara a avaliação do Difícil **depois** de aplicar a jogada, fora do caminho síncrono da jogada do humano (coroutine própria); decidir como isso interage com o Jogo já ter terminado e sido persistido antes do resultado voltar (ex.: segurar o fim do Jogo até as avaliações pendentes voltarem, com um teto de tempo — a decidir na Fase 11). Tela de Estatísticas: segunda linha no gráfico. Modal "Jogadas do jogo": segunda coluna de nota ao lado da do Médio (ou "—" enquanto não chegou / Jogo antigo sem o dado). `docs/telas-app.md` atualizado antes.
 
 ### Implementação (Fase 11, `:app`, feita 29/11/2026)
+*(O mecanismo de espera/teto descrito aqui — `awaitPendingHardEvaluations` — foi substituído pela [Extensão 7](#extensão-7-avaliação-do-difícil-sobrevive-à-tela-e-corrige-o-jogo-depois-29112026) depois de o usuário achar, testando, que o teto nunca é suficiente para um final de jogo rápido. O texto abaixo fica como registro histórico do desenho original.)*
 - **`GameController`** ganha `enableHardXp: Boolean = false` e `hardXpConfig: HardBotConfig = HardBotConfig.DEFAULT`. `enableHardXp` **desligado por padrão** — decidido durante a implementação: `HardBot.evaluate` com o orçamento calibrado (~800 ms) rodando em todo teste que monta um jogo com humano deixaria a suíte inteira lenta à toa. Quando ligado, cada decisão do humano agenda `scheduleHardEvaluation` numa fila de **paralelismo 1** (`computeDispatcher.limitedParallelism(1)`, já que uma instância de `HardBot` não é segura para uso concorrente), rodando no escopo do próprio `coroutineScope` de `run()` (cancela junto com o jogo, de graça). `xpHardScorer` (uma instância de `HardBot` só para pontuar, nunca joga) recebe os mesmos `observe`/`onNewRound` que os bots de verdade, para a determinização das cartas ocultas usar o mesmo histórico público que um Difícil jogando aquele assento teria. O resultado fica num `ConcurrentHashMap<(seat, índice), Double>` à parte (não no `MutableList<XpDecision>` em si, que só o laço principal toca) — `xpDecisions(seat)` mescla na leitura. Novo `suspend fun awaitPendingHardEvaluations(timeoutMillis = 15_000)`: espera as pendentes, com teto (ajustado para 15 s em 29/11/2026, a pedido do usuário, para sentir o efeito prático; era 5 s).
 - **`GameViewModel`** ganha seu próprio `enableHardXp: Boolean = false` (**também desligado por padrão** — mesmo motivo, agora achado em produção: toda tela que monta um `GameViewModel` real em teste herdaria `true` se o padrão fosse ligado, e `GameViewModelTest` começou a falhar com `UncompletedCoroutinesError` até essa correção) repassado ao `GameController` como `enableHardXp && !multiplayer`. Só os dois pontos reais da tela *offline contra robôs* (`AppNavHost.kt`, jogo novo e retomado) passam `enableHardXp = true`; a mesa multijogador local (`externalDriver` não nulo) nem chega a construir o `GameController` interno, e a tela online (`OnlineGame.kt`) não foi tocada (fora de escopo desta extensão). Antes de `buildMatchRecord`, chama `gameController.awaitPendingHardEvaluations()`.
 - **`StatsScreen.kt`** (gráfico): segunda linha dourada (`GColors.Gold`) só quando alguma decisão do Jogo mostrado já tem `hardQuality`; liga só os pontos com nota (buracos onde falta, sem interpolar); legenda ("● Médio" / "● Difícil") acima do gráfico, só quando a segunda linha existe.
@@ -309,3 +310,57 @@ Achado do usuário ao testar o APK: numa jogada em que o 3 preto no topo travava
 
 ### Testes
 `GameControllerTest`: decisão forçada (única ação legal) aparece em `xpDecisions` com `quality == null` (antes da correção, não aparecia). `XpRepositoryTest`: `recordMatch` com decisões de `quality` nulo misturadas não quebra a média (ignora as nulas) e o Jogo todo sobrevive ao round-trip JSON.
+
+## Extensão 7: avaliação do Difícil sobrevive à tela e corrige o Jogo depois (29/11/2026)
+
+### O que é, em uma frase
+O usuário testou a Fase 11 (acima) com o teto subido pra 15 s e ainda viu faltar nota do Difícil — sempre nas **últimas decisões do Jogo**, nunca nas do meio. Causa: perto do fim de uma Partida o jogador costuma emendar jogadas rápido, a fila de avaliação (uma de cada vez, ~800 ms cada) atrasa, e não existe teto que resolva de vez — só muda o tamanho da cauda que fica de fora. A correção de verdade: parar de esperar no fim do Jogo e deixar a fila continuar em segundo plano **mesmo depois de a tela fechar**, corrigindo o Jogo já gravado conforme cada nota terminar.
+
+### Desenho
+- O escopo das avaliações do Difícil deixa de ser o `coroutineScope` de `GameController.run()` (que morre com o jogo) e vira um `CoroutineScope(SupervisorJob() + hardEvalDispatcher)` próprio, que só morre com o processo — a fila atrasada de uma vez rápida termina de avaliar mesmo com o jogador já na tela de Estatísticas.
+- `GameController` ganha `onHardQualityReady: ((Seat, Int, Double) -> Unit)? = null`: chamado toda vez que uma nota termina, com o mesmo `ConcurrentHashMap` local de antes também sendo atualizado (então uma leitura de `xpDecisions()` enquanto o jogo ainda está rodando continua funcionando igual).
+- `GameViewModel` não espera mais nada no fim do Jogo: grava o `MatchRecord` **na hora**, com o que já estiver pronto. Repassa `onHardQualityReady` para `GameController`, que enfileira na `WriteQueue` (a mesma fila durável usada por `enqueueSave`/`recordXp` — "sobrevive ao fim desta tela") uma chamada a `persistence.patchHardQuality(gameId, decisionIndex, hardQuality)`.
+- `XpRepository.patchHardQuality(matchId, decisionIndex, hardQuality)`: encontra o Jogo entre os últimos guardados e substitui só aquela decisão. Sem efeito (silencioso) se o Jogo não existir mais (saiu da janela dos últimos 5) ou o índice não existir.
+- **Decisão deliberada:** `patchHardQuality` não recalcula `XpState.hardLevel` — a média móvel daquele Jogo já foi fixada com o que existia na hora de `recordMatch`. Desfazer e refazer a média de todos os Jogos seguintes custaria mais do que vale para um ajuste tardio e tipicamente pequeno (poucas decisões da cauda). O efeito prático: o **histórico jogada a jogada** (gráfico e modal) sempre se completa; o **nível acumulado** não, mas isso é aceitável — ele já suaviza ao longo de várias partidas (`LEVEL_SMOOTHING`).
+- `awaitPendingHardEvaluations`/`DEFAULT_HARD_EVAL_AWAIT_MILLIS` removidos: não fazem mais sentido com a fila sobrevivendo.
+
+### Limite consciente
+Isso sobrevive a sair da tela, mas não ao processo do app ser morto pelo sistema (Android pode matar o app em segundo plano a qualquer momento) — nesse caso, a cauda que ainda estava na fila se perde, como acontecia antes. É uma melhoria grande (cobre o caso comum: o jogador sai da tela mas o processo continua vivo por um tempo), não uma garantia absoluta.
+
+### Onde cada parte mora
+- `:data` (`XpRepository.kt`): `patchHardQuality` na interface e em `DataStoreXpRepository`.
+- `:app` (`Persistence.kt`): `GamePersistence.patchHardQuality` (padrão `Unit`) e `DataGamePersistence` delegando ao `:data`.
+- `:app` (`GameController.kt`): escopo durável, `onHardQualityReady`, remoção do mecanismo de espera.
+- `:app` (`GameViewModel.kt`): grava sem esperar; `onHardQualityReady` enfileira o patch na `WriteQueue`.
+
+### Testes
+`XpRepositoryTest`: `patchHardQuality` corrige a decisão certa, não mexe no resto, não recalcula `hardLevel`, e não faz nada com `matchId`/índice inexistentes. `GameControllerTest`: com `enableHardXp`, `onHardQualityReady` é chamado para cada decisão avaliada, com o mesmo valor que acaba em `xpDecisions()`.
+
+## Extensão 8: dois níveis (Médio e Difícil) e nível em estrelas (29/11/2026)
+
+### O que é, em uma frase
+Pedido do usuário: em vez de um nível só (o do Médio), acumular **dois níveis independentes** — um para cada métrica, cada um pela mesma fórmula de sempre (média móvel exponencial, α = 0.2) com a sua própria base de decisões (`quality` para um, `hardQuality` para o outro). O "Nível" mostrado no painel de XP passa a ser uma combinação dos dois, em **estrelas** (1 a 3), no mesmo estilo visual já usado para os robôs (`BotLevel.stars`, "★").
+
+### Regra das estrelas (decisão do usuário, 29/11/2026)
+Avaliada nesta ordem (a primeira que bater decide):
+1. **3 estrelas:** nível do Difícil acima de 95.
+2. **2 estrelas:** senão, nível do Médio acima de 75 **e** acima do nível do Difícil (sem nível do Difícil ainda, conta como "acima" — não é justo travar em 1 estrela só por o Difícil não ter nota nenhuma ainda).
+3. **1 estrela:** nenhuma das duas acima.
+4. Sem XP nenhum (os dois níveis nulos): "—", como já era.
+
+### O que muda em `:data` (`XpRepository.kt`)
+- `XpState.level` vira `XpState.mediumLevel` (mesmo cálculo de sempre, só o nome muda — sem migração, mesma convenção das extensões anteriores) e ganha `XpState.hardLevel` (cálculo idêntico, a partir de `hardQuality`).
+- `recordMatch` calcula os dois de forma independente: cada um só olha as decisões em que a sua métrica não é nula; um Jogo sem nenhum `hardQuality` (`enableHardXp` desligado, ou multijogador) não mexe em `hardLevel`.
+- `XpState.stars: Int?` — propriedade computada com a regra acima.
+
+### Onde cada parte mora
+- `:data`: `XpState`/`DataStoreXpRepository` acima.
+- `:app` (`Persistence.kt`): `currentXpLevel()` continua devolvendo o nível do **Médio** (`mediumLevel`) — é o que grava como "nível do jogador no início do Jogo" na tabela Equipe/Adversário ("Willian (81xp)"); essa tabela não muda nesta extensão, só o "Nível" do topo do painel.
+- `:app` (`StatsScreen.kt`): o "Nível: N" do cabeçalho do painel de XP vira "Nível: ★★" (`xp.stars`), `"★".repeat(n)` como já se faz para os robôs; "Nível: —" sem XP nenhum, como antes.
+
+### Fora de escopo / pontos em aberto
+- **"Willian (81xp)" na tabela Equipe/Adversário** continua um número (nível do Médio), não estrelas — o pedido foi especificamente sobre o "Nível" do painel. Se o usuário quiser estrelas ali também, é uma decisão à parte.
+- **Estrelas "meio caminho"** (ex. 2 e meia): não existe — a régua é sempre um número inteiro de 1 a 3.
+
+### Testes
+`XpRepositoryTest`: `hardLevel` segue `hardQuality` independente de `mediumLevel`; um Jogo sem `hardQuality` nenhum não muda `hardLevel`; `XpState.stars` cobre as três faixas e os casos de borda (sem nível nenhum, sem `hardLevel` ainda).

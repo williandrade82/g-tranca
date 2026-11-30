@@ -663,7 +663,6 @@ class GameControllerTest {
             }
         }
         advanceUntilIdle()
-        controller.awaitPendingHardEvaluations()
 
         val decisions = controller.xpDecisions(Seat(0))
         decisions.isEmpty() shouldBe false
@@ -672,15 +671,17 @@ class GameControllerTest {
     }
 
     /**
-     * Extensão 4 (`docs/plano-xp.md`, 29/11/2026): com `enableHardXp`, cada `XpDecision` eventualmente ganha
-     * `hardQuality` (calculada em segundo plano, fila de paralelismo 1); `awaitPendingHardEvaluations` espera as
-     * pendentes terminarem antes de ler o resultado.
+     * Extensão 7 (`docs/plano-xp.md`, 29/11/2026): com `enableHardXp`, cada `XpDecision` eventualmente ganha
+     * `hardQuality` (calculada em segundo plano, fila de paralelismo 1, num escopo próprio — não há mais um
+     * `awaitPendingHardEvaluations` para esperar; `advanceUntilIdle()` já drena a fila no `TestDispatcher`), e
+     * [onHardQualityReady] é chamado para cada uma, com o mesmo valor.
      */
     @Test
-    fun `com enableHardXp, hardQuality e preenchido apos awaitPendingHardEvaluations`() = runTest {
+    fun `com enableHardXp, hardQuality e preenchido e onHardQualityReady e chamado`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val human = HumanPlayer()
         val seed = 5L
+        val ready = mutableListOf<Triple<Seat, Int, Double>>()
         val controller = GameController(
             GameConfig(GameMode.INDIVIDUAL, Difficulty.FACIL, targetScore = 1, rules = NO_DEAL_GUESS),
             seed,
@@ -688,6 +689,7 @@ class GameControllerTest {
             computeDispatcher = dispatcher,
             enableHardXp = true,
             hardXpConfig = HardBotConfig(iterations = 2, timeLimitMillis = null, rolloutTurns = 1),
+            onHardQualityReady = { seat, decisionIndex, hardQuality -> ready += Triple(seat, decisionIndex, hardQuality) },
         )
         acknowledgeDeals(controller)
         val job = launch { controller.run() }
@@ -701,12 +703,16 @@ class GameControllerTest {
             }
         }
         advanceUntilIdle()
-        controller.awaitPendingHardEvaluations()
 
         val decisions = controller.xpDecisions(Seat(0))
         decisions.isEmpty() shouldBe false
         decisions.any { it.hardQuality != null } shouldBe true
         decisions.forEach { decision -> decision.hardQuality?.let { (it in 0.0..100.0) shouldBe true } }
+        ready.isEmpty() shouldBe false
+        ready.forEach { (seat, decisionIndex, hardQuality) ->
+            seat shouldBe Seat(0)
+            decisions[decisionIndex].hardQuality shouldBe hardQuality
+        }
         job.cancel()
     }
 }

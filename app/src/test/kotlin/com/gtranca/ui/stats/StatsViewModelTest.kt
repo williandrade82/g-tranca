@@ -69,6 +69,7 @@ class StatsViewModelTest {
         override val state: Flow<XpState> = stateFlow
         var resets = 0
         override suspend fun recordMatch(record: MatchRecord): Boolean = false
+        override suspend fun patchHardQuality(matchId: String, decisionIndex: Int, hardQuality: Double): Boolean = false
         override suspend fun reset() {
             resets++
             stateFlow.value = XpState()
@@ -101,7 +102,7 @@ class StatsViewModelTest {
     fun `xp exposto pelo view model vem do repositorio de xp`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
-            val state = XpState(level = 73.4, matches = listOf(matchOf("m1", listOf(10.0, 90.0, 50.0))))
+            val state = XpState(mediumLevel = 73.4, matches = listOf(matchOf("m1", listOf(10.0, 90.0, 50.0))))
             val xp = FakeXpRepository(state)
             val vm = StatsViewModel(NoOpStatsRepository(), xp = xp)
             advanceUntilIdle()
@@ -128,7 +129,7 @@ class StatsViewModelTest {
     fun `onReset zera tambem a XP (mesma acao do ponto de vista do jogador)`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
-            val xp = FakeXpRepository(XpState(level = 42.0, matches = listOf(matchOf("m1", listOf(1.0)))))
+            val xp = FakeXpRepository(XpState(mediumLevel = 42.0, matches = listOf(matchOf("m1", listOf(1.0)))))
             val vm = StatsViewModel(NoOpStatsRepository(), xp = xp)
             advanceUntilIdle()
             vm.onReset()

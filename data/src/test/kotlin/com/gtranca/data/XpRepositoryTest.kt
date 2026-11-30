@@ -68,7 +68,7 @@ class XpRepositoryTest {
     @Test
     fun `sem nada gravado o nivel e nulo e nenhum jogo guardado`() = runBlocking<Unit> {
         val state = repo.state.first()
-        state.level.shouldBeNull()
+        state.mediumLevel.shouldBeNull()
         state.matches shouldBe emptyList()
         state.lastMatch shouldBe emptyList()
     }
@@ -78,7 +78,7 @@ class XpRepositoryTest {
         val m1 = record("m1", listOf(40.0, 60.0, 80.0))
         repo.recordMatch(m1) shouldBe true
         val state = repo.state.first()
-        state.level!! shouldBe (60.0 plusOrMinus 0.0001)
+        state.mediumLevel!! shouldBe (60.0 plusOrMinus 0.0001)
         state.matches shouldBe listOf(m1)
         state.lastMatch shouldBe listOf(40.0, 60.0, 80.0)
     }
@@ -89,7 +89,7 @@ class XpRepositoryTest {
         repo.recordMatch(record("m2", listOf(90.0, 100.0))) // media 95
         // novoNivel = 60 + 0.2 * (95 - 60) = 67
         val state = repo.state.first()
-        state.level!! shouldBe (67.0 plusOrMinus 0.0001)
+        state.mediumLevel!! shouldBe (67.0 plusOrMinus 0.0001)
         state.lastMatch shouldBe listOf(90.0, 100.0)
     }
 
@@ -105,7 +105,7 @@ class XpRepositoryTest {
     fun `jogo sem nenhuma decisao nao muda nada`() = runBlocking<Unit> {
         repo.recordMatch(record("m1", emptyList())) shouldBe false
         val state = repo.state.first()
-        state.level.shouldBeNull()
+        state.mediumLevel.shouldBeNull()
         state.matches shouldBe emptyList()
     }
 
@@ -123,7 +123,7 @@ class XpRepositoryTest {
             prefs.toMutablePreferences().also { it[stringPreferencesKey("xp:state")] = "{lixo" }
         }
         val state = repo.state.first()
-        state.level.shouldBeNull()
+        state.mediumLevel.shouldBeNull()
         state.matches shouldBe emptyList()
     }
 
@@ -136,7 +136,7 @@ class XpRepositoryTest {
             }
         }
         val state = repo.state.first()
-        state.level.shouldBeNull()
+        state.mediumLevel.shouldBeNull()
         state.matches shouldBe emptyList()
     }
 
@@ -211,7 +211,7 @@ class XpRepositoryTest {
         repo.recordMatch(m1) shouldBe true
         val state = repo.state.first()
         // Média de 40 e 60 (a terceira decisão, sem nota, não entra); nível novo = média (1º Jogo).
-        state.level!! shouldBe (50.0 plusOrMinus 0.0001)
+        state.mediumLevel!! shouldBe (50.0 plusOrMinus 0.0001)
         state.matches.single().decisions.size shouldBe 3
         state.lastMatch shouldBe listOf(40.0, 60.0)
     }
@@ -226,9 +226,73 @@ class XpRepositoryTest {
         val m2 = record("m2", listOf(90.0)).let { base -> base.copy(decisions = base.decisions.map { it.copy(quality = null) }) }
         repo.recordMatch(m2) shouldBe true
         val state = repo.state.first()
-        state.level!! shouldBe (50.0 plusOrMinus 0.0001)
+        state.mediumLevel!! shouldBe (50.0 plusOrMinus 0.0001)
         state.matches.map { it.matchId } shouldBe listOf("m1", "m2")
         state.lastMatch shouldBe emptyList()
+    }
+
+    /**
+     * Extensão 8 (`docs/plano-xp.md`, 29/11/2026): `hardLevel` segue a mesma fórmula de `mediumLevel`, mas a
+     * partir de `hardQuality` — as duas médias são independentes uma da outra.
+     */
+    @Test
+    fun `hardLevel acompanha hardQuality, independente de mediumLevel`() = runBlocking<Unit> {
+        val m1 = record("m1", listOf(40.0, 60.0)).let { base ->
+            base.copy(decisions = base.decisions.mapIndexed { i, d -> d.copy(hardQuality = listOf(80.0, 100.0)[i]) })
+        }
+        repo.recordMatch(m1) shouldBe true
+        val state = repo.state.first()
+        state.mediumLevel!! shouldBe (50.0 plusOrMinus 0.0001) // média de quality: 40, 60
+        state.hardLevel!! shouldBe (90.0 plusOrMinus 0.0001) // média de hardQuality: 80, 100
+    }
+
+    /** Extensão 8: um Jogo sem nenhum `hardQuality` (ex. `enableHardXp` desligado) não mexe em `hardLevel`. */
+    @Test
+    fun `jogo sem nenhum hardQuality nao muda hardLevel`() = runBlocking<Unit> {
+        val m1 = record("m1", listOf(40.0, 60.0)).let { base -> base.copy(decisions = base.decisions.map { it.copy(hardQuality = 100.0) }) }
+        repo.recordMatch(m1) shouldBe true
+        repo.recordMatch(record("m2", listOf(90.0))) // sem hardQuality nenhum
+        val state = repo.state.first()
+        state.hardLevel!! shouldBe (100.0 plusOrMinus 0.0001)
+    }
+
+    /** Extensão 8: `XpState.stars` — as três faixas e o caso sem XP nenhum. */
+    @Test
+    fun `stars segue as faixas combinando mediumLevel e hardLevel`() {
+        XpState(mediumLevel = null, hardLevel = null).stars.shouldBeNull()
+        XpState(mediumLevel = 50.0, hardLevel = 40.0).stars shouldBe 1 // nenhuma métrica atinge 75
+        XpState(mediumLevel = 80.0, hardLevel = 60.0).stars shouldBe 2 // médio > 75 e > difícil
+        XpState(mediumLevel = 80.0, hardLevel = null).stars shouldBe 2 // sem difícil ainda conta como "acima"
+        XpState(mediumLevel = 80.0, hardLevel = 85.0).stars shouldBe 1 // médio > 75 mas NÃO > difícil, e difícil <= 95
+        XpState(mediumLevel = 50.0, hardLevel = 96.0).stars shouldBe 3 // difícil > 95 manda, mesmo com médio baixo
+        XpState(mediumLevel = null, hardLevel = 96.0).stars shouldBe 3
+    }
+
+    /**
+     * Extensão 7 (`docs/plano-xp.md`, 29/11/2026): `patchHardQuality` corrige uma decisão de um Jogo já gravado
+     * (a avaliação em segundo plano terminou depois do fim do Jogo) — não mexe em mais nada, nem recalcula
+     * `hardLevel` (fixado na hora de `recordMatch`, não refeito retroativamente).
+     */
+    @Test
+    fun `patchHardQuality corrige a decisao certa sem recalcular hardLevel`() = runBlocking<Unit> {
+        val m1 = record("m1", listOf(40.0, 60.0))
+        repo.recordMatch(m1) shouldBe true
+        val levelBefore = repo.state.first().hardLevel
+
+        repo.patchHardQuality("m1", decisionIndex = 1, hardQuality = 77.0) shouldBe true
+
+        val state = repo.state.first()
+        state.matches.single().decisions[0].hardQuality.shouldBeNull()
+        state.matches.single().decisions[1].hardQuality shouldBe 77.0
+        state.hardLevel shouldBe levelBefore
+    }
+
+    @Test
+    fun `patchHardQuality sem efeito em matchId desconhecido ou indice fora da faixa`() = runBlocking<Unit> {
+        repo.recordMatch(record("m1", listOf(40.0, 60.0)))
+        repo.patchHardQuality("desconhecido", 0, 50.0) shouldBe false
+        repo.patchHardQuality("m1", 99, 50.0) shouldBe false
+        repo.state.first().matches.single().decisions.none { it.hardQuality != null } shouldBe true
     }
 
     @Test
@@ -236,10 +300,10 @@ class XpRepositoryTest {
         repo.recordMatch(record("m1", listOf(40.0, 60.0)))
         repo.reset()
         val state = repo.state.first()
-        state.level.shouldBeNull()
+        state.mediumLevel.shouldBeNull()
         state.matches shouldBe emptyList()
         // o id de antes do reset continua lembrado
         repo.recordMatch(record("m1", listOf(10.0, 10.0))) shouldBe false
-        repo.state.first().level.shouldBeNull()
+        repo.state.first().mediumLevel.shouldBeNull()
     }
 }

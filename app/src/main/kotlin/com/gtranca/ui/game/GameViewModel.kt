@@ -504,6 +504,16 @@ class GameViewModel(
         writes.enqueue { store.save(savedGameOf(gameId, playedConfig, gameSeed, snapshot, drawnForName, robots, tableNow)) }
     }
 
+    /**
+     * XP de desempenho (Extensão 7, `docs/plano-xp.md`): a nota do Difícil de uma decisão terminou em segundo
+     * plano — talvez bem depois do Jogo já ter sido gravado (a fila de `GameController` sobrevive ao fim desta
+     * tela). Corrige o Jogo já salvo pelo [gameId], na fila durável (sobrevive a sair da tela, como [enqueueSave]).
+     */
+    private fun onHardQualityReady(seat: Seat, decisionIndex: Int, hardQuality: Double) {
+        val store = persistence ?: return
+        writes.enqueue { store.patchHardQuality(gameId, decisionIndex, hardQuality) }
+    }
+
     /** O jogo é conduzido por este aparelho (contra robôs), não por uma mesa multijogador. */
     private val playsLocally: Boolean = externalDriver == null
 
@@ -657,6 +667,9 @@ class GameViewModel(
             // gravado — nunca no multijogador local, que ainda não lê `hardQuality` (mesma condição de `!multiplayer`
             // usada mais abaixo para decidir se o Jogo inteiro é gravado), nem quando quem montou esta tela não pediu.
             enableHardXp = enableHardXp && !multiplayer,
+            // Extensão 7: corrige o Jogo já gravado quando uma nota do Difícil termina tarde; sem persistência
+            // (testes), não precisa de nada.
+            onHardQualityReady = if (persistence == null) null else ::onHardQualityReady,
         ),
         human,
     )
@@ -724,9 +737,9 @@ class GameViewModel(
                     // multijogador/online — a Fase 4 ainda não decidiu como isso vale por assento remoto).
                     if (!multiplayer) {
                         (controller as? LocalTableDriver)?.controller?.let { gameController ->
-                            // Extensão 4 (`docs/plano-xp.md`): dá um tempo pras avaliações do Difícil ainda em
-                            // segundo plano terminarem antes de gravar o Jogo (teto de segurança, não trava para sempre).
-                            gameController.awaitPendingHardEvaluations()
+                            // Extensão 7 (`docs/plano-xp.md`, 29/11/2026): não espera mais nada aqui — grava com o
+                            // que já tiver pronto agora; o que faltar chega depois via `onHardQualityReady`, que
+                            // corrige o Jogo já salvo (a fila de avaliação sobrevive ao fim desta tela).
                             val record = buildMatchRecord(
                                 gameId = gameId,
                                 snapshot = snapshot,

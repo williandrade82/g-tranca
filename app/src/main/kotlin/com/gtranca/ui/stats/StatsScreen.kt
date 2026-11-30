@@ -186,7 +186,9 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.stats_xp_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = GColors.Champagne)
                     Text(
-                        xp.level?.let { stringResource(R.string.stats_xp_level, it.toInt()) } ?: stringResource(R.string.stats_xp_level_none),
+                        // Extensão 8 (`docs/plano-xp.md`, 29/11/2026): nível em estrelas, combinando o nível do
+                        // Médio e o do Difícil (`XpState.stars`); "—" sem XP nenhum ainda.
+                        xp.stars?.let { stringResource(R.string.stats_xp_level_stars, "★".repeat(it)) } ?: stringResource(R.string.stats_xp_level_none),
                         style = MaterialTheme.typography.bodyMedium,
                         color = GColors.Ivory,
                     )

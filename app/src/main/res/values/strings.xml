@@ -100,7 +100,8 @@
     <string name="stats_reset_confirm">Zerar</string>
     <!-- XP de desempenho (docs/plano-xp.md): independente de vitória/derrota, só do jogo offline contra robôs. -->
     <string name="stats_xp_title">XP de desempenho</string>
-    <string name="stats_xp_level">Nível: %1$d</string>
+    <!-- Extensão 8 (docs/plano-xp.md), 29/11/2026: nível em estrelas (1 a 3), combinando o nível do Médio e o do Difícil. -->
+    <string name="stats_xp_level_stars">Nível: %1$s</string>
     <string name="stats_xp_level_none">Nível: —</string>
     <string name="stats_xp_chart_description">Qualidade de cada jogada deste Jogo, de 0 a 100, em %1$d decisões; toque para ver a lista de jogadas</string>
     <!-- Extensão 4 (docs/plano-xp.md), 29/11/2026: legenda da segunda linha do gráfico (nota do Difícil). -->

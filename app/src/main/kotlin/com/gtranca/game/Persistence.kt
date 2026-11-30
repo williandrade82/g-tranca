@@ -64,9 +64,15 @@ interface GamePersistence {
      * decisões do humano). Sem XP (fora do escopo desta fase, ex. multijogador/online), não faz nada. */
     suspend fun recordXp(record: MatchRecord) = Unit
 
-    /** XP de desempenho (`docs/plano-xp.md`, Extensão 2): nível acumulado agora, para gravar como "nível no início do
-     * Jogo" de quem está começando um Jogo novo. `null` sem XP ainda (ou sem XP configurado, ex. testes). */
+    /** XP de desempenho (`docs/plano-xp.md`, Extensão 2): nível acumulado do Médio agora, para gravar como "nível
+     * no início do Jogo" de quem está começando um Jogo novo. `null` sem XP ainda (ou sem XP configurado, ex.
+     * testes). Extensão 8: é sempre o nível do Médio (`XpState.mediumLevel`), não o combinado em estrelas. */
     suspend fun currentXpLevel(): Double? = null
+
+    /** XP de desempenho (Extensão 7, `docs/plano-xp.md`): corrige a nota do Difícil de uma decisão já gravada,
+     * quando a avaliação em segundo plano termina depois do Jogo ter sido salvo. Sem XP (fora do escopo desta
+     * fase), não faz nada. */
+    suspend fun patchHardQuality(matchId: String, decisionIndex: Int, hardQuality: Double) = Unit
 }
 
 /** Persistência real, no `:data`. */
@@ -98,5 +104,9 @@ class DataGamePersistence(
         xp?.recordMatch(record)
     }
 
-    override suspend fun currentXpLevel(): Double? = xp?.state?.first()?.level
+    override suspend fun currentXpLevel(): Double? = xp?.state?.first()?.mediumLevel
+
+    override suspend fun patchHardQuality(matchId: String, decisionIndex: Int, hardQuality: Double) {
+        xp?.patchHardQuality(matchId, decisionIndex, hardQuality)
+    }
 }

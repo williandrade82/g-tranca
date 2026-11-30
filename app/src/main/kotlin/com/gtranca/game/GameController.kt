@@ -28,6 +28,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -39,11 +40,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -162,6 +161,12 @@ class GameController(
     private val enableHardXp: Boolean = false,
     /** Orçamento da avaliação do Difícil quando [enableHardXp]; testável com um `HardBotConfig` barato. */
     private val hardXpConfig: HardBotConfig = HardBotConfig.DEFAULT,
+    /**
+     * XP de desempenho (Extensão 7, `docs/plano-xp.md`): chamado (fora da thread principal) toda vez que uma nota
+     * do Difícil termina — mesmo bem depois do Jogo já ter sido gravado (a fila sobrevive ao fim da tela). Quem
+     * chama decide o que fazer com isso (ex. corrigir o Jogo já salvo); `null` não agenda nada a mais.
+     */
+    private val onHardQualityReady: ((seat: Seat, decisionIndex: Int, hardQuality: Double) -> Unit)? = null,
     private val pacing: PacingPolicy = PacingPolicy.LOCAL_ANIMATED,
 ) {
     init {
@@ -260,9 +265,6 @@ class GameController(
      */
     private val hardQualities = ConcurrentHashMap<Pair<Int, Int>, Double>()
 
-    /** Avaliações do Difícil agendadas, concluídas ou não — para [awaitPendingHardEvaluations] poder esperá-las. */
-    private val hardEvalJobs = CopyOnWriteArrayList<Job>()
-
     /**
      * Uma instância de [HardBot] não é segura para uso concorrente ("uma decisão por vez"): todo
      * [scheduleHardEvaluation] roda neste dispatcher de paralelismo 1 — em fila, nunca duas avaliações ao mesmo
@@ -270,38 +272,37 @@ class GameController(
      */
     private val hardEvalDispatcher = computeDispatcher.limitedParallelism(1)
 
-    /** Escopo das avaliações do Difícil: o `coroutineScope` de [run] — cancela junto com o jogo. */
-    private lateinit var hardEvalScope: CoroutineScope
+    /**
+     * Escopo das avaliações do Difícil (Extensão 7, `docs/plano-xp.md`): **não** é o `coroutineScope` de [run] —
+     * de propósito, um `SupervisorJob` próprio, para sobreviver ao fim do jogo e até a tela ser fechada (a fila
+     * atrasada de uma vez rápida no fim da Partida termina de avaliar depois, e [onHardQualityReady] corrige o
+     * Jogo já gravado). Só morre com o processo.
+     */
+    private val hardEvalScope = CoroutineScope(SupervisorJob() + hardEvalDispatcher)
 
     /**
      * Decisões (`docs/plano-xp.md`, extensão "histórico jogada a jogada") do humano do [seat] ao longo deste
      * jogo, na ordem em que aconteceram; vazia para um assento de bot ou sem nenhuma jogada avaliável. Decidir se
      * isso é gravado (e quando) é responsabilidade de quem chama (hoje só o jogo offline contra robôs, nunca o
      * multijogador). Cada decisão já vem com [XpDecision.hardQuality] preenchido, se [enableHardXp] e a avaliação
-     * já tiver terminado (ver [awaitPendingHardEvaluations]).
+     * já tiver terminado a tempo — as que não deram tempo chegam depois por [onHardQualityReady].
      */
     fun xpDecisions(seat: Seat = primarySeat()): List<XpDecision> =
         xpDecisions[seat.index]?.mapIndexed { i, decision ->
             hardQualities[seat.index to i]?.let { decision.copy(hardQuality = it) } ?: decision
         }.orEmpty()
 
-    /**
-     * Espera as avaliações do Difícil (Extensão 4) ainda pendentes, até [timeoutMillis] — rede de segurança para
-     * não segurar o fim do Jogo por muito tempo (cada uma custa até [HardBotConfig.timeLimitMillis]); as que não
-     * derem tempo ficam com `hardQuality` nulo, mesma convenção de "sem avaliação" das outras extensões. Chamar
-     * depois do `Stage.GAME_OVER` (ex. antes de montar o `MatchRecord`), nunca durante o jogo.
-     */
-    suspend fun awaitPendingHardEvaluations(timeoutMillis: Long = DEFAULT_HARD_EVAL_AWAIT_MILLIS) {
-        withTimeoutOrNull(timeoutMillis) { hardEvalJobs.toList().joinAll() }
-    }
-
     /** Agenda a nota do Difícil da decisão [decisionIndex] de [seat] em segundo plano (ver [hardEvalDispatcher]). */
     private fun scheduleHardEvaluation(seat: Seat, decisionIndex: Int, view: PlayerView, legal: List<Action>, action: Action) {
-        val job = hardEvalScope.launch(hardEvalDispatcher) {
+        hardEvalScope.launch {
             val hardQuality = runCatching { xpHardScorer.evaluate(view, legal, action) }.getOrNull()?.quality
-            if (hardQuality != null) hardQualities[seat.index to decisionIndex] = hardQuality
+            if (hardQuality != null) {
+                hardQualities[seat.index to decisionIndex] = hardQuality
+                // Extensão 7: avisa mesmo que o Jogo já tenha sido gravado (a avaliação não deu tempo antes) —
+                // quem estiver ouvindo (`GameViewModel`) corrige o registro já salvo, sem travar nada aqui.
+                onHardQualityReady?.invoke(seat, decisionIndex, hardQuality)
+            }
         }
-        hardEvalJobs += job
     }
 
     init {
@@ -392,7 +393,6 @@ class GameController(
     suspend fun run() {
         check(started.compareAndSet(false, true)) { "O jogo já foi iniciado" }
         coroutineScope {
-            hardEvalScope = this
             val job = launch(computeDispatcher) { loop() }
             loopJob = job
             if (resigned) job.cancel()
@@ -882,9 +882,6 @@ class GameController(
     companion object {
         /** Pausa padrão antes de cada jogada de bot. */
         const val DEFAULT_BOT_DELAY_MILLIS: Long = 700
-
-        /** Teto padrão de [awaitPendingHardEvaluations] (Extensão 4, `docs/plano-xp.md`). */
-        const val DEFAULT_HARD_EVAL_AWAIT_MILLIS: Long = 15_000
 
         /** Folga da espera pelo aviso da interface de que a distribuição terminou (rede de segurança). */
         private const val DEAL_SIGNAL_GRACE_MILLIS: Long = 4_000

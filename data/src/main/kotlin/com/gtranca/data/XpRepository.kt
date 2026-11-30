@@ -108,32 +108,61 @@ data class MatchRecord(
 )
 
 /**
- * XP de desempenho (plano `docs/plano-xp.md`): [level] é a média acumulada entre Jogos (nulo até o primeiro
- * registrado) e [matches] são os últimos [MAX_RECORDED_MATCHES] Jogos completos, do mais antigo ao mais recente —
+ * XP de desempenho (plano `docs/plano-xp.md`): [mediumLevel]/[hardLevel] são as médias acumuladas entre Jogos
+ * (nulas até a primeira avaliação daquela métrica; Extensão 8, 29/11/2026 — antes só existia [mediumLevel], como
+ * `level`) e [matches] são os últimos [MAX_RECORDED_MATCHES] Jogos completos, do mais antigo ao mais recente —
  * alimentam o gráfico de linha e o histórico jogada a jogada. Independente de vitória/derrota (ver [StatsRepository]).
  */
 @Serializable
-data class XpState(val level: Double? = null, val matches: List<MatchRecord> = emptyList()) {
+data class XpState(val mediumLevel: Double? = null, val hardLevel: Double? = null, val matches: List<MatchRecord> = emptyList()) {
     /**
      * Qualidades (0..100) das decisões **avaliáveis** do Jogo mais recente, na ordem em que aconteceram (decisões
      * forçadas, `quality` nulo, Extensão 5, não entram aqui); vazia sem nenhum Jogo.
      */
     val lastMatch: List<Double> get() = matches.lastOrNull()?.decisions?.mapNotNull { it.quality }.orEmpty()
+
+    /**
+     * Nível do jogador em estrelas (1 a 3), combinando [mediumLevel] e [hardLevel] (Extensão 8, decisão do
+     * usuário, 29/11/2026); `null` sem XP nenhum ainda (as duas nulas) — a tela mostra "—" nesse caso.
+     * - **3 estrelas:** [hardLevel] acima de 95.
+     * - **2 estrelas:** senão, [mediumLevel] acima de 75 e acima de [hardLevel] (sem [hardLevel] ainda, conta como
+     *   "acima" — não é justo travar em 1 estrela só porque o Difícil ainda não tem nota nenhuma).
+     * - **1 estrela:** nenhuma das duas condições acima.
+     */
+    val stars: Int?
+        get() {
+            if (mediumLevel == null && hardLevel == null) return null
+            if (hardLevel != null && hardLevel > 95.0) return 3
+            if (mediumLevel != null && mediumLevel > 75.0 && (hardLevel == null || mediumLevel > hardLevel)) return 2
+            return 1
+        }
 }
 
 interface XpRepository {
     val state: Flow<XpState>
 
     /**
-     * Registra a XP do Jogo [record]: as qualidades não nulas das suas [MatchRecord.decisions] (0..100) entram na
-     * média que atualiza [XpState.level] (média móvel exponencial; sem nenhuma decisão avaliável, o nível não
-     * muda) e o próprio [record] entra em [XpState.matches] (capada nos últimos [MAX_RECORDED_MATCHES]). Devolve
-     * `false` (sem mudar nada) se [MatchRecord.matchId] já foi registrado antes ou se [MatchRecord.decisions] está
-     * vazia (Jogo sem nenhuma decisão do humano).
+     * Registra a XP do Jogo [record]: as qualidades não nulas de [MatchRecord.decisions] (`quality`, `hardQuality`)
+     * entram, cada uma na sua média (média móvel exponencial; sem nenhuma decisão avaliável naquela métrica, ela
+     * não muda) que atualiza [XpState.mediumLevel]/[XpState.hardLevel], e o próprio [record] entra em
+     * [XpState.matches] (capada nos últimos [MAX_RECORDED_MATCHES]). Devolve `false` (sem mudar nada) se
+     * [MatchRecord.matchId] já foi registrado antes ou se [MatchRecord.decisions] está vazia (Jogo sem nenhuma
+     * decisão do humano).
      */
     suspend fun recordMatch(record: MatchRecord): Boolean
 
-    /** Zera [level] e [matches] (os ids já registrados continuam lembrados, para não contar de novo). */
+    /**
+     * Corrige a nota do Difícil de uma decisão já gravada (Extensão 7, `docs/plano-xp.md`): a avaliação em
+     * segundo plano pode terminar bem depois do Jogo já ter sido gravado (a fila sobrevive ao fim da tela, nunca
+     * trava o fim do Jogo esperando). Só mexe em [MatchRecord.decisions]; não recalcula [XpState.hardLevel] (ele já
+     * foi fixado com o que existia na hora de [recordMatch] — corrigir a média retroativamente exigiria desfazer e
+     * refazer a média móvel de todos os Jogos seguintes, custo que não compensa para um ajuste tardio e pequeno).
+     * Sem efeito (devolve `false`) se [matchId] não estiver mais entre os últimos guardados, ou [decisionIndex] não
+     * existir nas decisões dele.
+     */
+    suspend fun patchHardQuality(matchId: String, decisionIndex: Int, hardQuality: Double): Boolean
+
+    /** Zera os níveis e [XpState.matches] (os ids já registrados continuam lembrados, para não contar de novo). */
     suspend fun reset()
 }
 
@@ -155,19 +184,39 @@ class DataStoreXpRepository(private val store: DataStore<Preferences>) : XpRepos
             val previous = stateOf(prefs)
             // Extensão 5 (29/11/2026): decisões forçadas (quality nulo) são gravadas, mas não entram na média —
             // sem nenhuma avaliável (caso raro), o nível acumulado não muda; o Jogo é guardado do mesmo jeito.
-            val scored = record.decisions.mapNotNull { it.quality }
-            val newLevel = if (scored.isEmpty()) {
-                previous.level
-            } else {
-                val average = scored.average()
-                previous.level?.let { it + LEVEL_SMOOTHING * (average - it) } ?: average
-            }
+            // Extensão 8 (29/11/2026): o mesmo vale, à parte, para a nota do Difícil (hardQuality).
+            val newMediumLevel = nextLevel(previous.mediumLevel, record.decisions.mapNotNull { it.quality })
+            val newHardLevel = nextLevel(previous.hardLevel, record.decisions.mapNotNull { it.hardQuality })
             val matches = (previous.matches + record).takeLast(MAX_RECORDED_MATCHES)
-            prefs[STATE] = Json.encodeToString(XpState.serializer(), XpState(newLevel, matches))
+            prefs[STATE] = Json.encodeToString(XpState.serializer(), XpState(newMediumLevel, newHardLevel, matches))
             prefs[RECORDED_IDS] = (ids + record.matchId).takeLast(MAX_REMEMBERED_IDS).joinToString(",")
             recorded = true
         }
         return recorded
+    }
+
+    /** Média móvel exponencial de [previous] com a média de [scored]; [previous] sem mudança se [scored] vazia. */
+    private fun nextLevel(previous: Double?, scored: List<Double>): Double? {
+        if (scored.isEmpty()) return previous
+        val average = scored.average()
+        return previous?.let { it + LEVEL_SMOOTHING * (average - it) } ?: average
+    }
+
+    override suspend fun patchHardQuality(matchId: String, decisionIndex: Int, hardQuality: Double): Boolean {
+        var patched = false
+        store.edit { prefs ->
+            val state = stateOf(prefs)
+            val matchIndex = state.matches.indexOfFirst { it.matchId == matchId }
+            if (matchIndex < 0) return@edit
+            val match = state.matches[matchIndex]
+            if (decisionIndex !in match.decisions.indices) return@edit
+            val decisions = match.decisions.toMutableList()
+            decisions[decisionIndex] = decisions[decisionIndex].copy(hardQuality = hardQuality)
+            val matches = state.matches.toMutableList().also { it[matchIndex] = match.copy(decisions = decisions) }
+            prefs[STATE] = Json.encodeToString(XpState.serializer(), state.copy(matches = matches))
+            patched = true
+        }
+        return patched
     }
 
     override suspend fun reset() {
