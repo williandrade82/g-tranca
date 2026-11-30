@@ -56,6 +56,11 @@ próprio humano. ✅ feito 30/11/2026 — ver [Extensão 12](#extensão-12-fase-
 ### Fase 5 (depois, fora deste plano) — Online + ranking
 Depende do `online-backend-dev` e de um serviço/tabela de ranking ainda não desenhados. Não iniciar sem um plano próprio.
 
+**Decisões do usuário (30/11/2026, antes de desenhar o plano próprio):**
+1. **Ranking só entre amigos** (não um placar global público) — reaproveita a lista de amigos da Fase 4 do online (`docs/plano-online.md`, "amigos e presença"), sem a moderação/exposição que um ranking global exigiria.
+2. **XP unificada**: o nível em estrelas do jogador passa a combinar jogos offline, multijogador local **e** online — ao contrário da carteira de moedas (que ficou "local/online coexistem sem migrar"), aqui as três origens entram na mesma régua. Implica o servidor devolver ao aparelho o resultado de cada jogo online para entrar na mesma média móvel local (`XpRepository`), e decidir o que fazer com o jogador que troca de aparelho (carteira não migra; XP talvez devesse, pela decisão de unificar — a confirmar no plano próprio).
+3. **Esperar a Fase 4 do online (amigos/presença, `docs/plano-online.md`) terminar antes de iniciar esta Fase 5** — o ranking escolhido (só entre amigos) depende dela existir. **Não propor trabalho nesta Fase 5 até o usuário pedir de novo.**
+
 ## Validação
 Antes de confiar na fórmula, rodar `:sim` com os três bots contra si mesmos e entre si: o **Médio** deveria tirar qualidade média perto de 100 contra a própria régua (teste de sanidade óbvio); o **Fácil** deveria sair visivelmente mais baixo (seus erros propositais, `mistakeRate`, devem aparecer na média); o **Difícil** deveria igualar ou superar o Médio nas decisões em que diverge dele. Se isso não acontecer, a fórmula (não os bots) está errada.
 
