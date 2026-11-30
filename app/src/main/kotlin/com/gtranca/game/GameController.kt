@@ -884,7 +884,7 @@ class GameController(
         const val DEFAULT_BOT_DELAY_MILLIS: Long = 700
 
         /** Teto padrão de [awaitPendingHardEvaluations] (Extensão 4, `docs/plano-xp.md`). */
-        const val DEFAULT_HARD_EVAL_AWAIT_MILLIS: Long = 5_000
+        const val DEFAULT_HARD_EVAL_AWAIT_MILLIS: Long = 15_000
 
         /** Folga da espera pelo aviso da interface de que a distribuição terminou (rede de segurança). */
         private const val DEAL_SIGNAL_GRACE_MILLIS: Long = 4_000
