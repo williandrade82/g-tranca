@@ -116,6 +116,30 @@ class HardBotEvaluateTest {
         quality!!.quality shouldBeGreaterThan 80.0
     }
 
+    /**
+     * XP de desempenho (Extensão 9, `docs/plano-xp.md`, 30/11/2026): `onProgress` dá o progresso REAL da busca
+     * (não uma estimativa) — uma chamada por iteração de verdade, 1..[HardBotConfig.iterations] em ordem, cada
+     * uma já com o total certo.
+     */
+    @Test
+    fun `onProgress reporta cada iteracao ate o total do orcamento`() {
+        val state = fullScenario(
+            hand = "KS KD KC 5C",
+            ownMelds = listOf("4H 5H 6H 7H 8H 9H TH"),
+            mortoStatus = listOf(MortoStatus.Taken(Side(0)), MortoStatus.Available),
+        )
+        val view = state.viewFor(Seat(0))
+        val legal = RoundEngine.legalActions(state, Seat(0))
+        val bot = HardBot(Random(3), tactical)
+        val chosen = bot.chooseAction(view, legal)
+
+        val progress = mutableListOf<Pair<Int, Int>>()
+        bot.evaluate(view, legal, chosen) { completed, total -> progress += completed to total }
+
+        progress.map { it.second }.distinct() shouldBe listOf(tactical.iterations)
+        progress.map { it.first } shouldBe (1..tactical.iterations).toList()
+    }
+
     // ---------- fora do recorte do Médio ----------
 
     /**

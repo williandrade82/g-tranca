@@ -308,7 +308,11 @@ class GameController(
         hardEvalScope.launch {
             val running = HardEvalMonitor.start(queued)
             val hardQuality = try {
-                runCatching { xpHardScorer.evaluate(view, legal, action) }.getOrNull()?.quality
+                runCatching {
+                    xpHardScorer.evaluate(view, legal, action) { completed, total ->
+                        HardEvalMonitor.updateProgress(running.id, completed, total)
+                    }
+                }.getOrNull()?.quality
             } finally {
                 HardEvalMonitor.complete(running)
             }

@@ -3,7 +3,6 @@ package com.gtranca.game
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -21,6 +20,9 @@ object HardEvalMonitor {
      * o indicador é sobre "quanto falta", não sobre reexibir a jogada.
      *
      * @property startedAtMillis `null` enquanto na fila (ainda não chegou a vez dela no dispatcher de paralelismo 1).
+     * @property completedIterations/[totalIterations] contagem real da busca ISMCTS em andamento
+     *   ([com.gtranca.ai.hard.Ismcts.evaluate], via o `onProgress` repassado por `HardBot.evaluate`), atualizada a
+     *   cada iteração; `totalIterations == 0` antes da primeira (a busca ainda nem começou a iterar).
      */
     data class Task(
         val id: Long,
@@ -28,6 +30,8 @@ object HardEvalMonitor {
         val turnNumber: Int,
         val queuedAtMillis: Long,
         val startedAtMillis: Long? = null,
+        val completedIterations: Int = 0,
+        val totalIterations: Int = 0,
     )
 
     private val nextId = AtomicLong(0)
@@ -36,10 +40,7 @@ object HardEvalMonitor {
     /** Tarefas pendentes agora (fila + em andamento), na ordem em que entraram. */
     val tasks: StateFlow<List<Task>> = _tasks
 
-    /** Últimas durações concluídas neste processo (no máx. [HISTORY_SIZE]); base da estimativa de % em [progressOf]. */
-    private val recentDurationsMillis = ConcurrentLinkedDeque<Long>()
-
-    /** Registra uma nova avaliação na fila; devolve a tarefa para [start]/[complete] a identificarem depois. */
+    /** Registra uma nova avaliação na fila; devolve a tarefa para [start]/[updateProgress]/[complete] a identificarem depois. */
     fun enqueue(roundNumber: Int, turnNumber: Int): Task {
         val task = Task(nextId.incrementAndGet(), roundNumber, turnNumber, queuedAtMillis = System.currentTimeMillis())
         _tasks.update { it + task }
@@ -53,37 +54,30 @@ object HardEvalMonitor {
         return running
     }
 
-    /** Remove [task] da lista (terminou, com ou sem nota) e guarda a duração para a próxima estimativa de %. */
-    fun complete(task: Task) {
-        task.startedAtMillis?.let { startedAt ->
-            recentDurationsMillis.addLast(System.currentTimeMillis() - startedAt)
-            while (recentDurationsMillis.size > HISTORY_SIZE) recentDurationsMillis.pollFirst()
+    /**
+     * Atualiza a contagem real de iterações da tarefa [id] (chamado a cada iteração da busca, pelo `onProgress`
+     * de [com.gtranca.ai.hard.HardBot.evaluate]) — base exata de [progressOf], sem estimativa.
+     */
+    fun updateProgress(id: Long, completedIterations: Int, totalIterations: Int) {
+        _tasks.update { list ->
+            list.map { if (it.id == id) it.copy(completedIterations = completedIterations, totalIterations = totalIterations) else it }
         }
+    }
+
+    /** Remove [task] da lista (terminou, com ou sem nota). */
+    fun complete(task: Task) {
         _tasks.update { list -> list.filterNot { it.id == task.id } }
     }
 
     /**
-     * Progresso estimado (0..99) de uma tarefa já em andamento, com base na duração média das últimas avaliações
-     * concluídas **neste processo** — não é inventado: sem nenhuma concluída ainda (app recém-aberto) não há base
-     * de comparação, e a função devolve `null` em vez de chutar um número. Nunca chega a 100 (ainda não terminou).
+     * Progresso real (0..99) de uma tarefa já em andamento: iterações já feitas da busca ISMCTS sobre o total
+     * orçado ([com.gtranca.ai.HardBotConfig.iterations]) — não é estimativa; vem direto de [updateProgress].
+     * `null` sem nenhuma iteração reportada ainda (a busca ainda não começou a de fato iterar) — a tela então
+     * mostra só "calculando…", sem percentual. Nunca chega a 100 (a tarefa só some da lista quando [complete]
+     * for chamado, depois da própria `evaluate` terminar).
      */
-    fun progressOf(task: Task, nowMillis: Long = System.currentTimeMillis()): Int? {
-        val startedAt = task.startedAtMillis ?: return null
-        return estimateProgressPercent(startedAt, nowMillis, recentDurationsMillis.toList())
+    fun progressOf(task: Task): Int? {
+        if (task.totalIterations <= 0) return null
+        return (task.completedIterations * 100 / task.totalIterations).coerceIn(0, 99)
     }
-
-    private const val HISTORY_SIZE = 20
-}
-
-/**
- * Lógica pura de [HardEvalMonitor.progressOf] (sem o estado global), para os testes cobrirem sem depender do
- * histórico de durações acumulado pelo resto da suíte: `null` sem nenhuma duração em [recentDurations] para
- * comparar (nunca inventa um número); senão, `elapsed / média` em 0..99 (nunca 100, a tarefa ainda não terminou).
- */
-internal fun estimateProgressPercent(startedAtMillis: Long, nowMillis: Long, recentDurations: List<Long>): Int? {
-    if (recentDurations.isEmpty()) return null
-    val average = recentDurations.average()
-    if (average <= 0) return null
-    val elapsed = nowMillis - startedAtMillis
-    return (elapsed * 100 / average).toInt().coerceIn(0, 99)
 }

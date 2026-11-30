@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,7 +33,6 @@ import com.gtranca.game.BotProfile
 import com.gtranca.game.HardEvalMonitor
 import com.gtranca.ui.persona.Pose
 import com.gtranca.ui.persona.characterRes
-import kotlinx.coroutines.delay
 
 /** Personagem fixo do indicador (Extensão 9): só o ícone do indicador global, não liga a nenhum jogador real. */
 private val ThinkingCharacter = BotCharacter(BotProfile.SOBRIO, BotLevel.SENIOR)
@@ -44,7 +42,7 @@ private val ThinkingCharacter = BotCharacter(BotProfile.SOBRIO, BotLevel.SENIOR)
  * direito de qualquer tela enquanto há avaliação do Difícil pendente em segundo plano
  * ([HardEvalMonitor]) — a fila sobrevive ao fechar a tela do jogo (Extensão 7), então sem isto o jogador não tinha
  * como saber que ainda havia cálculo rodando ali. Toque abre a lista das jogadas em fila/calculando, com o
- * progresso estimado (quando há base para estimar) de quem já começou.
+ * progresso real (iterações da busca) de quem já começou.
  */
 @Composable
 fun HardEvalIndicator(modifier: Modifier = Modifier) {
@@ -74,16 +72,9 @@ fun HardEvalIndicator(modifier: Modifier = Modifier) {
     }
 }
 
-/** Lista das avaliações pendentes (`HardEvalIndicator`), com o progresso estimado de quem já começou a rodar. */
+/** Lista das avaliações pendentes (`HardEvalIndicator`), com o progresso real (iterações da busca) de quem já começou a rodar. */
 @Composable
 private fun HardEvalDialog(tasks: List<HardEvalMonitor.Task>, onDismiss: () -> Unit) {
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(500)
-            now = System.currentTimeMillis()
-        }
-    }
     GDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.hard_eval_dialog_close)) } },
@@ -93,7 +84,7 @@ private fun HardEvalDialog(tasks: List<HardEvalMonitor.Task>, onDismiss: () -> U
                 Text(stringResource(R.string.hard_eval_dialog_explainer), style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.size(Spacing.sm))
                 tasks.sortedWith(compareBy({ it.roundNumber }, { it.turnNumber })).forEach { task ->
-                    val progress = HardEvalMonitor.progressOf(task, now)
+                    val progress = HardEvalMonitor.progressOf(task)
                     val line = when {
                         task.startedAtMillis == null ->
                             stringResource(R.string.hard_eval_dialog_task_queued, task.roundNumber, task.turnNumber)

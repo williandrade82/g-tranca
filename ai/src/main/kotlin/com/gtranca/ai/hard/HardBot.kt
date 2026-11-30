@@ -141,8 +141,15 @@ class HardBot(
      * Sem efeito colateral observável: não altera [events]/histórico nem [view] (mesma garantia de
      * [chooseAction] — ver o teste `chooseAction nao altera o historico publico nem a vista`), e não muda
      * [lastIterations]/[lastOverrodeMedium]/[timeLimitHits]/[searchFailures] (métricas de [chooseAction]).
+     *
+     * @param onProgress ver [Ismcts.evaluate]; repassado sem alteração (`docs/plano-xp.md`, Extensão 9).
      */
-    fun evaluate(view: PlayerView, legal: List<Action>, chosen: Action): MoveQuality? {
+    fun evaluate(
+        view: PlayerView,
+        legal: List<Action>,
+        chosen: Action,
+        onProgress: ((completed: Int, total: Int) -> Unit)? = null,
+    ): MoveQuality? {
         require(chosen in legal) { "chosen deve estar em legal" }
         if (view.phase == Phase.DEAL_GUESS_HAND || view.phase == Phase.DEAL_GUESS_MORTO || view.phase == Phase.FINISHED) {
             return null
@@ -150,7 +157,7 @@ class HardBot(
         if (legal.size <= 1) return null
         val advantages = try {
             val known = normalizeKnown(view, history)
-            Ismcts(config, random, clock).evaluate(view, legal, scorer, known, events.toList(), chosen)
+            Ismcts(config, random, clock).evaluate(view, legal, scorer, known, events.toList(), chosen, onProgress)
         } catch (_: Exception) {
             return null
         }

@@ -144,6 +144,10 @@ internal class Ismcts(
      * Mesmo orçamento de [search] ([HardBotConfig.iterations]/[HardBotConfig.timeLimitMillis]): o número de
      * candidatas da raiz não entra no critério de parada do laço de iterações, só no de cada iteração
      * individual (mais uma candidata para a seleção UCB escolher entre, não mais busca).
+     *
+     * @param onProgress chamado depois de cada iteração com (feitas, [HardBotConfig.iterations]) — progresso real
+     *   para quem acompanha a avaliação de fora (`docs/plano-xp.md`, Extensão 9: o indicador "robô pensando").
+     *   `null` não chama nada a mais (custo zero fora da XP).
      */
     fun evaluate(
         view: PlayerView,
@@ -152,6 +156,7 @@ internal class Ismcts(
         known: Map<Seat, List<Card>>,
         events: List<PublicEvent>,
         forced: Action,
+        onProgress: ((completed: Int, total: Int) -> Unit)? = null,
     ): Map<Action, Double> {
         rules = view.rules
         val ranked = scorer.rankedCandidates(view, legal, config.candidatesPerKind)
@@ -167,6 +172,9 @@ internal class Ismcts(
             val world = sampleWorld(view, known) ?: break
             iterate(root, world, view.seat, rootCandidates, scorer, events)
             iterations++
+            // XP de desempenho (Extensão 9, `docs/plano-xp.md`, 30/11/2026): progresso real para o indicador "robô
+            // pensando" — nunca chamado em `search` (escolha de jogada ao vivo, sem indicador nenhum ouvindo).
+            onProgress?.invoke(iterations, config.iterations)
         }
         // Chaveado por Action.key() (não pelas instâncias de rootCandidates): assim o chamador compara com
         // qualquer ação de `legal`/`forced` sem se preocupar com qual cópia do baralho o motor escolheu.

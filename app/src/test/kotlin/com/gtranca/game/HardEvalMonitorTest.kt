@@ -7,10 +7,9 @@ import org.junit.jupiter.api.Test
 
 /**
  * Extensão 9 (`docs/plano-xp.md`, 30/11/2026): fila global que alimenta o indicador "robô pensando" (qualquer
- * tela). `HardEvalMonitor` é um objeto só para o processo todo, então os testes de [HardEvalMonitor.enqueue]/
- * [HardEvalMonitor.start]/[HardEvalMonitor.complete] procuram a própria tarefa pelo `id` (nunca comparam a lista
- * inteira) — outros testes da suíte (`GameControllerTest`) também passam tarefas por aqui. `estimateProgressPercent`
- * é testado à parte, por ser puro: não depende do histórico acumulado pelo resto da suíte.
+ * tela). `HardEvalMonitor` é um objeto só para o processo todo, então os testes procuram a própria tarefa pelo
+ * `id` (nunca comparam a lista inteira) — outros testes da suíte (`GameControllerTest`) também passam tarefas por
+ * aqui. [HardEvalMonitor.progressOf] é puro dado um `Task` (só olha os campos dele), então não sofre com isso.
  */
 class HardEvalMonitorTest {
 
@@ -35,16 +34,35 @@ class HardEvalMonitorTest {
         HardEvalMonitor.tasks.value.any { it.id == task.id } shouldBe false
     }
 
+    /**
+     * Extensão 9 (30/11/2026, correção a pedido do usuário): o progresso é a contagem REAL de iterações da busca
+     * ([HardEvalMonitor.updateProgress], chamada pelo `onProgress` de `HardBot.evaluate`/`Ismcts.evaluate`), não
+     * mais uma estimativa por tempo decorrido.
+     */
     @Test
-    fun `estimateProgressPercent sem historico nao inventa numero`() {
-        estimateProgressPercent(startedAtMillis = 0L, nowMillis = 500L, recentDurations = emptyList()).shouldBeNull()
+    fun `updateProgress alimenta progressOf com a contagem real de iteracoes`() {
+        val task = HardEvalMonitor.start(HardEvalMonitor.enqueue(roundNumber = 3, turnNumber = 2))
+
+        // Sem nenhuma iteração reportada ainda: sem base para percentual (nunca inventa número).
+        HardEvalMonitor.progressOf(task).shouldBeNull()
+
+        HardEvalMonitor.updateProgress(task.id, completedIterations = 5, totalIterations = 20)
+        val afterFive = HardEvalMonitor.tasks.value.single { it.id == task.id }
+        HardEvalMonitor.progressOf(afterFive) shouldBe 25
+
+        // Mesmo "completo" (5/5), nunca mostra 100 — a tarefa só sai da lista quando `complete` for chamado.
+        HardEvalMonitor.updateProgress(task.id, completedIterations = 20, totalIterations = 20)
+        val afterAll = HardEvalMonitor.tasks.value.single { it.id == task.id }
+        HardEvalMonitor.progressOf(afterAll) shouldBe 99
+
+        HardEvalMonitor.complete(afterAll)
+        HardEvalMonitor.tasks.value.any { it.id == task.id } shouldBe false
     }
 
     @Test
-    fun `estimateProgressPercent usa a media do historico e nunca chega a 100`() {
-        // Média de 1000ms; 400ms decorridos = 40%.
-        estimateProgressPercent(startedAtMillis = 0L, nowMillis = 400L, recentDurations = listOf(800L, 1000L, 1200L)) shouldBe 40
-        // Já passou da média: fica em 99, nunca 100 (a tarefa ainda não terminou de verdade).
-        estimateProgressPercent(startedAtMillis = 0L, nowMillis = 5_000L, recentDurations = listOf(1000L)) shouldBe 99
+    fun `progressOf sem total reportado ainda nao inventa numero`() {
+        val task = HardEvalMonitor.start(HardEvalMonitor.enqueue(roundNumber = 4, turnNumber = 1))
+        HardEvalMonitor.progressOf(task).shouldBeNull()
+        HardEvalMonitor.complete(task)
     }
 }
