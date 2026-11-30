@@ -713,6 +713,9 @@ class GameControllerTest {
             seat shouldBe Seat(0)
             decisions[decisionIndex].hardQuality shouldBe hardQuality
         }
+        // Extensão 9 (`docs/plano-xp.md`): a fila global do indicador "robô pensando" não guarda lixo depois que
+        // toda avaliação termina (`advanceUntilIdle()` já drenou tudo acima).
+        HardEvalMonitor.tasks.value shouldBe emptyList()
         job.cancel()
     }
 }

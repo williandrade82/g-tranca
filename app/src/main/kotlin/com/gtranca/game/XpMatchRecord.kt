@@ -22,8 +22,10 @@ import com.gtranca.engine.model.Seat
  * @param personas identidade de cada assento (nome; robô também tem [Persona.character]).
  * @param humanSeat assento do humano (sempre `Seat(0)` no jogo offline contra robôs).
  * @param decisions decisões avaliáveis do humano nesta Jogo, na ordem em que aconteceram.
- * @param humanLevelAtStart nível de XP do humano ao começar este Jogo (`XpRepository`/`GamePersistence.currentXpLevel`,
- *   lido uma vez antes de qualquer decisão deste Jogo poder alterá-lo); `null` sem XP ainda.
+ * @param humanLevelAtStart nível (Médio) de XP do humano ao começar este Jogo
+ *   (`XpRepository`/`GamePersistence.currentXpLevel`, lido uma vez antes de qualquer decisão deste Jogo poder
+ *   alterá-lo); `null` sem XP ainda.
+ * @param humanStarsAtStart o mesmo instantâneo, já em estrelas (`GamePersistence.currentXpStars`, Extensão 8).
  * @param humanBoosters boosters do humano confirmados para o Jogo todo (§17.3/§17.4, já filtrados pela permissão
  *   da mesa, §17.9); decide se a tela desenha as marcas de [XpDecision.greenLed]/[XpDecision.yellowLed]
  *   (`docs/plano-xp.md`, Extensão 3).
@@ -37,6 +39,7 @@ fun buildMatchRecord(
     humanSeat: Seat,
     decisions: List<XpDecision>,
     humanLevelAtStart: Double? = null,
+    humanStarsAtStart: Int? = null,
     humanBoosters: List<String> = emptyList(),
     now: () -> Long = { System.currentTimeMillis() },
 ): MatchRecord {
@@ -51,6 +54,7 @@ fun buildMatchRecord(
             // §14 todos os jogadores virtuais (parceiro e adversários) usam a mesma dificuldade escolhida.
             difficultyId = if (isHuman) null else config.difficulty.id,
             humanLevel = if (isHuman) humanLevelAtStart else null,
+            humanStars = if (isHuman) humanStarsAtStart else null,
             profileCode = if (isHuman) null else personas.getOrNull(seat.index)?.character?.profile?.code,
             boosters = if (isHuman) humanBoosters else emptyList(),
         )

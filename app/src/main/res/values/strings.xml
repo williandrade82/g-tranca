@@ -126,9 +126,16 @@
     <string name="stats_xp_type">Tipo: %1$s — Contra robôs locais</string>
     <string name="stats_xp_team_header">Equipe</string>
     <string name="stats_xp_opponent_header">Adversário</string>
-    <string name="stats_xp_team_human">%1$s (%2$dxp)</string>
+    <string name="stats_xp_team_human">%1$s %2$s</string>
     <string name="stats_xp_team_human_no_xp">%1$s — sem XP ainda</string>
     <string name="stats_xp_team_bot">%1$s %2$s</string>
+    <string name="hard_eval_indicator_cd">Avaliação do Difícil calculando em segundo plano</string>
+    <string name="hard_eval_dialog_title">Cálculos em segundo plano</string>
+    <string name="hard_eval_dialog_explainer">O robô está recalculando jogadas suas com a métrica do nível Difícil, mais lenta que a do Médio. Isso não atrasa a partida — só o histórico em Estatísticas se completa aos poucos.</string>
+    <string name="hard_eval_dialog_task_queued">Partida %1$d, jogada %2$d — na fila</string>
+    <string name="hard_eval_dialog_task_running">Partida %1$d, jogada %2$d — calculando…</string>
+    <string name="hard_eval_dialog_task_running_pct">Partida %1$d, jogada %2$d — calculando… %3$d%%</string>
+    <string name="hard_eval_dialog_close">Fechar</string>
     <string name="stats_xp_performance_title">Desempenho do jogador no jogo</string>
     <string name="stats_xp_game_previous">« Jogo anterior</string>
     <string name="stats_xp_game_next">Próximo jogo »</string>

@@ -69,6 +69,10 @@ interface GamePersistence {
      * testes). Extensão 8: é sempre o nível do Médio (`XpState.mediumLevel`), não o combinado em estrelas. */
     suspend fun currentXpLevel(): Double? = null
 
+    /** XP de desempenho (Extensão 8, `docs/plano-xp.md`): nível em estrelas agora (`XpState.stars`), para gravar
+     * como "nível no início do Jogo" de quem está começando um Jogo novo. `null` sem XP ainda. */
+    suspend fun currentXpStars(): Int? = null
+
     /** XP de desempenho (Extensão 7, `docs/plano-xp.md`): corrige a nota do Difícil de uma decisão já gravada,
      * quando a avaliação em segundo plano termina depois do Jogo ter sido salvo. Sem XP (fora do escopo desta
      * fase), não faz nada. */
@@ -105,6 +109,8 @@ class DataGamePersistence(
     }
 
     override suspend fun currentXpLevel(): Double? = xp?.state?.first()?.mediumLevel
+
+    override suspend fun currentXpStars(): Int? = xp?.state?.first()?.stars
 
     override suspend fun patchHardQuality(matchId: String, decisionIndex: Int, hardQuality: Double) {
         xp?.patchHardQuality(matchId, decisionIndex, hardQuality)

@@ -397,7 +397,8 @@ fun MatchTeamsTable(match: MatchRecord, livePersona: Persona?) {
 private fun TeamCell(participant: XpParticipant, livePersona: Persona?, modifier: Modifier = Modifier) {
     val (persona, label) = if (participant.isHuman) {
         val persona = livePersona ?: Persona(participant.name.ifEmpty { stringResource(R.string.side_you) })
-        val label = participant.humanLevel?.let { stringResource(R.string.stats_xp_team_human, persona.fullName, it.roundToInt()) }
+        // Extensão 8 (`docs/plano-xp.md`, 29/11/2026): nível do humano em estrelas, igual ao robô logo abaixo.
+        val label = participant.humanStars?.let { stringResource(R.string.stats_xp_team_human, persona.fullName, "★".repeat(it)) }
             ?: stringResource(R.string.stats_xp_team_human_no_xp, persona.fullName)
         persona to label
     } else {

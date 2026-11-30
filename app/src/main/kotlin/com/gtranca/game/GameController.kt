@@ -293,9 +293,25 @@ class GameController(
         }.orEmpty()
 
     /** Agenda a nota do Difícil da decisão [decisionIndex] de [seat] em segundo plano (ver [hardEvalDispatcher]). */
-    private fun scheduleHardEvaluation(seat: Seat, decisionIndex: Int, view: PlayerView, legal: List<Action>, action: Action) {
+    private fun scheduleHardEvaluation(
+        seat: Seat,
+        decisionIndex: Int,
+        view: PlayerView,
+        legal: List<Action>,
+        action: Action,
+        roundNumber: Int,
+        turnNumber: Int,
+    ) {
+        // Extensão 9 (`docs/plano-xp.md`): anota a fila global antes de entrar no dispatcher (mesmo que ainda não
+        // tenha começado a rodar) — é o que alimenta o indicador "robô pensando" em qualquer tela.
+        val queued = HardEvalMonitor.enqueue(roundNumber, turnNumber)
         hardEvalScope.launch {
-            val hardQuality = runCatching { xpHardScorer.evaluate(view, legal, action) }.getOrNull()?.quality
+            val running = HardEvalMonitor.start(queued)
+            val hardQuality = try {
+                runCatching { xpHardScorer.evaluate(view, legal, action) }.getOrNull()?.quality
+            } finally {
+                HardEvalMonitor.complete(running)
+            }
             if (hardQuality != null) {
                 hardQualities[seat.index to decisionIndex] = hardQuality
                 // Extensão 7: avisa mesmo que o Jogo já tenha sido gravado (a avaliação não deu tempo antes) —
@@ -541,7 +557,9 @@ class GameController(
                     // Extensão 4 (`docs/plano-xp.md`): nota do Difícil em segundo plano, fora do caminho síncrono
                     // desta jogada — nunca atrasa a vez do humano nem a dos bots; sem nota do Médio não há o que
                     // comparar, então nem agenda.
-                    if (enableHardXp && quality != null) scheduleHardEvaluation(seat, decisionIndex, view, legal, action)
+                    if (enableHardXp && quality != null) {
+                        scheduleHardEvaluation(seat, decisionIndex, view, legal, action, match.roundNumber, view.turnsBegun)
+                    }
                 }
                 val waitSwaps: Boolean? = synchronized(lock) {
                     // §13.1 desistência durante a decisão (ex.: bot pensando): nada mais é aplicado.

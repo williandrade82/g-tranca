@@ -12,6 +12,7 @@ import com.gtranca.ui.sound.LocalSound
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.background
@@ -380,6 +381,14 @@ fun AppNavHost() {
     }
     // §16.2 presença e convite: em qualquer tela fora de um jogo, com o Wi-Fi do jogo ligado.
     NearbyPresence(data, navController, onGame)
+    // XP de desempenho (Extensão 9, `docs/plano-xp.md`): "robô pensando" sobre qualquer tela, enquanto a fila do
+    // Difícil (Extensão 7, sobrevive ao fechar o jogo) ainda tiver avaliação pendente.
+    com.gtranca.ui.theme.HardEvalIndicator(
+        androidx.compose.ui.Modifier
+            .align(Alignment.BottomEnd)
+            .navigationBarsPadding()
+            .padding(com.gtranca.ui.theme.Spacing.md),
+    )
     }
     }
 }

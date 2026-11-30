@@ -355,12 +355,37 @@ Avaliada nesta ordem (a primeira que bater decide):
 
 ### Onde cada parte mora
 - `:data`: `XpState`/`DataStoreXpRepository` acima.
-- `:app` (`Persistence.kt`): `currentXpLevel()` continua devolvendo o nível do **Médio** (`mediumLevel`) — é o que grava como "nível do jogador no início do Jogo" na tabela Equipe/Adversário ("Willian (81xp)"); essa tabela não muda nesta extensão, só o "Nível" do topo do painel.
+- `:app` (`Persistence.kt`): `currentXpLevel()` continua devolvendo o nível do **Médio** (`mediumLevel`), gravado em `XpParticipant.humanLevel` só por compatibilidade com Jogos antigos; essa tabela não muda nesta extensão, só o "Nível" do topo do painel (**Extensão 9** adiciona `currentXpStars()`/`humanStars` e troca também a tabela Equipe/Adversário para estrelas).
 - `:app` (`StatsScreen.kt`): o "Nível: N" do cabeçalho do painel de XP vira "Nível: ★★" (`xp.stars`), `"★".repeat(n)` como já se faz para os robôs; "Nível: —" sem XP nenhum, como antes.
 
 ### Fora de escopo / pontos em aberto
-- **"Willian (81xp)" na tabela Equipe/Adversário** continua um número (nível do Médio), não estrelas — o pedido foi especificamente sobre o "Nível" do painel. Se o usuário quiser estrelas ali também, é uma decisão à parte.
+- **"Willian (81xp)" na tabela Equipe/Adversário** continua um número (nível do Médio), não estrelas — o pedido foi especificamente sobre o "Nível" do painel. Se o usuário quiser estrelas ali também, é uma decisão à parte. **Superado pela Extensão 9** (30/11/2026): o usuário pediu, e agora é estrelas ali também.
 - **Estrelas "meio caminho"** (ex. 2 e meia): não existe — a régua é sempre um número inteiro de 1 a 3.
 
 ### Testes
 `XpRepositoryTest`: `hardLevel` segue `hardQuality` independente de `mediumLevel`; um Jogo sem `hardQuality` nenhum não muda `hardLevel`; `XpState.stars` cobre as três faixas e os casos de borda (sem nível nenhum, sem `hardLevel` ainda).
+
+## Extensão 9: estrelas na tabela Equipe/Adversário e indicador "robô pensando" (30/11/2026)
+
+### O que é, em uma frase
+Dois pedidos do usuário depois da Extensão 8: (A) trocar também o "Willian (81xp)" da tabela Equipe/Adversário por estrelas — supera o "fora de escopo" anotado na Extensão 8; (B) um indicador visível em **qualquer tela** enquanto houver avaliação do Difícil pendente em segundo plano (a fila da Extensão 7 sobrevive ao fechar a tela do jogo, e sem aviso nenhum o jogador não tinha como saber que ela ainda rodava).
+
+### (A) Estrelas na tabela Equipe/Adversário
+- `XpParticipant` ganha `humanStars: Int?` (ao lado de `humanLevel`, que fica só por compatibilidade com Jogos antigos já gravados — nada migra, mesma convenção das extensões anteriores): o mesmo instantâneo de `XpState.stars` no início do Jogo, capturado uma vez (como já se fazia com `humanLevel`/`mediumLevel`).
+- `GamePersistence.currentXpStars()` (novo, ao lado de `currentXpLevel()`) lê `XpState.stars`; `GameViewModel` captura num `Deferred` próprio (`humanStarsAtStart`, mesmo padrão de `humanLevelAtStart`) e passa para `buildMatchRecord`.
+- `StatsXpDetail.kt` (`TeamCell`): a célula do humano usa `participant.humanStars` com `"★".repeat(it)`, no mesmo formato que a célula do robô já usava (`stats_xp_team_human` virou `"%1$s %2$s"`, igual a `stats_xp_team_bot`).
+
+### (B) Indicador "robô pensando" em qualquer tela
+- `HardEvalMonitor` (objeto novo em `:app`, `game/HardEvalMonitor.kt`): fila **global do processo** (não por `GameController`, porque mais de um Jogo pode ter avaliação pendente ao mesmo tempo) de tarefas `Task(id, roundNumber, turnNumber, queuedAtMillis, startedAtMillis)`. `enqueue`/`start`/`complete` chamados de `GameController.scheduleHardEvaluation` (antes/depois de `xpHardScorer.evaluate`, com `try/finally` para nunca vazar uma tarefa "presa" se a avaliação lançar).
+- **Percentual estimado**: `HardEvalMonitor` guarda as últimas 20 durações concluídas neste processo; `progressOf(task)` estima `elapsed / média` (0..99, nunca 100 — a tarefa ainda não terminou) **só** quando já existe ao menos uma duração concluída para comparar. Sem nenhuma ainda (app recém-aberto), devolve `null` em vez de inventar um número — a tela então mostra só "calculando…", sem percentual. A lógica pura fica em `estimateProgressPercent` (testável sem o estado global).
+- `HardEvalIndicator` (`ui/theme/HardEvalIndicator.kt`): ícone flutuante no canto inferior direito, visível em cima de qualquer tela (montado em `AppNavHost`, ao lado de `NearbyPresence`, fora do `NavHost`) — some sozinho quando a fila esvazia. Um anel giratório (`CircularProgressIndicator` indeterminado) com a imagem "pensador" de um personagem fixo (`BotCharacter(SOBRIO, SENIOR)`, só o ícone do indicador, não liga a nenhum robô da mesa) no meio. Toque abre um `GDialog` com a lista das tarefas (fila ou calculando, com a partida/jogada e o % quando houver base pra estimar).
+- **Decisão de alcance**: o indicador é por processo, não por Jogo — se dois Jogos tiverem fila pendente ao mesmo tempo (um fechando enquanto outro já começou), o indicador soma as duas sem distinguir qual é qual (a jogada mostrada já diz "Partida N, jogada M", o suficiente para o jogador entender do que se trata).
+
+### Onde cada parte mora
+- `:data` (`XpRepository.kt`): `XpParticipant.humanStars`.
+- `:app` (`game/XpMatchRecord.kt`, `game/Persistence.kt`, `ui/game/GameViewModel.kt`): `humanStarsAtStart`/`currentXpStars()`.
+- `:app` (`ui/stats/StatsXpDetail.kt`): `TeamCell`.
+- `:app` (`game/HardEvalMonitor.kt`, `game/GameController.kt`, `ui/theme/HardEvalIndicator.kt`, `ui/AppNavHost.kt`): indicador.
+
+### Testes
+`XpMatchRecordTest`: `humanStarsAtStart` entra só como `humanStars` do assento humano (nunca do robô), igual a `humanLevel`. `HardEvalMonitorTest`: `enqueue`/`start`/`complete` mantêm a fila coerente (identificadas pelo `id`, sem depender da lista inteira — a suíte toda compartilha o mesmo objeto); `estimateProgressPercent` pura (sem histórico não inventa número; com histórico, `elapsed / média`, nunca chega a 100). `GameControllerTest`: a fila global fica vazia depois que toda avaliação termina (sem vazar tarefa).

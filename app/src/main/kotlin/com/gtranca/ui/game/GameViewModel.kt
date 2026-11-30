@@ -486,6 +486,11 @@ class GameViewModel(
         persistence?.currentXpLevel()
     }
 
+    /** Extensão 8 (`docs/plano-xp.md`): o mesmo instantâneo de [humanLevelAtStart], já em estrelas. */
+    private val humanStarsAtStart: kotlinx.coroutines.Deferred<Int?> = viewModelScope.async {
+        persistence?.currentXpStars()
+    }
+
     /** Grava a foto do jogo (na fila, em ordem; falha só é registrada). */
     /**
      * §14.6 a aposta foi mesmo debitada ao começar. Se o saldo já não cobria (a tela da mesa estava desatualizada), o jogo
@@ -748,6 +753,7 @@ class GameViewModel(
                                 humanSeat = humanSeat,
                                 decisions = gameController.xpDecisions(humanSeat),
                                 humanLevelAtStart = humanLevelAtStart.await(),
+                                humanStarsAtStart = humanStarsAtStart.await(),
                                 humanBoosters = boosters,
                                 now = now,
                             )

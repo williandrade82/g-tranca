@@ -67,9 +67,11 @@ data class XpDecision(
 
 /**
  * Um participante do Jogo (§14.1, §14.5), do ponto de vista da XP: assento/lado, nome e, para robô, a dificuldade
- * (identificador de `Difficulty.id`, sem o `:data` depender do `:ai`). [humanLevel] é o nível de XP do humano no
- * início do Jogo (`XpState.level` lido uma vez, antes de qualquer decisão deste Jogo poder alterá-lo); `null` para
- * assentos de robô, ou para o humano sem XP ainda (ou em Jogos gravados antes desta extensão).
+ * (identificador de `Difficulty.id`, sem o `:data` depender do `:ai`). [humanLevel] é o nível (Médio) de XP do
+ * humano no início do Jogo (`XpState.mediumLevel` lido uma vez, antes de qualquer decisão deste Jogo poder
+ * alterá-lo); `null` para assentos de robô, ou para o humano sem XP ainda (ou em Jogos gravados antes desta
+ * extensão). [humanStars] é o mesmo instantâneo, já combinado em estrelas (`XpState.stars`, Extensão 8) — é o que a
+ * tela mostra hoje; [humanLevel] fica só por compatibilidade com Jogos antigos e no registro serializado.
  */
 @Serializable
 data class XpParticipant(
@@ -79,6 +81,9 @@ data class XpParticipant(
     val isHuman: Boolean,
     val difficultyId: String? = null,
     val humanLevel: Double? = null,
+    /** §29/11/2026 (Extensão 8) nível do humano no início do Jogo, já em estrelas (1 a 3); `null` para robô, ou
+     * para o humano sem XP ainda (nenhuma das duas métricas tem nota) ou em Jogos gravados antes da Extensão 8. */
+    val humanStars: Int? = null,
     /** `BotProfile.code` sorteado para este robô (`:data` não depende de `:ai`/`:app`, por isso é só uma `String`);
      * `null` para o humano, ou para robôs de Jogos gravados antes desta extensão. */
     val profileCode: String? = null,
