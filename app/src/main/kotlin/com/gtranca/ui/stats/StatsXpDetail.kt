@@ -481,3 +481,16 @@ private fun sideLabelOf(mode: GameMode, sideIndex: Int, viewerSideIndex: Int): S
 /** "28/11/2026 14:32" (pt-BR), a partir do instante em que o Jogo terminou ([MatchRecord.playedAt]). */
 fun formatPlayedAt(epochMillis: Long): String =
     SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("pt-BR")).format(Date(epochMillis))
+
+/** Extensão 10 (`docs/plano-xp.md`, 30/11/2026): nível acumulado (Médio/Difícil), arredondado; "—" sem nota ainda. */
+fun formatXpLevel(level: Double?): String = level?.roundToInt()?.toString() ?: "—"
+
+/**
+ * Extensão 10 (`docs/plano-xp.md`, 30/11/2026): nota do jogador NESTE Jogo por uma métrica (Médio ou Difícil,
+ * conforme [score]) — média das decisões que [com.gtranca.data.XpDecision] tem pontuadas por ela; "—" sem
+ * nenhuma (Jogo antigo, ou a métrica nunca pontuou nenhuma decisão dele).
+ */
+fun formatMatchNote(decisions: List<com.gtranca.data.XpDecision>, score: (com.gtranca.data.XpDecision) -> Double?): String {
+    val scored = decisions.mapNotNull(score)
+    return if (scored.isEmpty()) "—" else scored.average().roundToInt().toString()
+}

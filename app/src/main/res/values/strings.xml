@@ -103,6 +103,7 @@
     <!-- Extensão 8 (docs/plano-xp.md), 29/11/2026: nível em estrelas (1 a 3), combinando o nível do Médio e o do Difícil. -->
     <string name="stats_xp_level_stars">Nível: %1$s</string>
     <string name="stats_xp_level_none">Nível: —</string>
+    <string name="stats_xp_level_detail">Médio: %1$s · Difícil: %2$s</string>
     <string name="stats_xp_chart_description">Qualidade de cada jogada deste Jogo, de 0 a 100, em %1$d decisões; toque para ver a lista de jogadas</string>
     <!-- Extensão 4 (docs/plano-xp.md), 29/11/2026: legenda da segunda linha do gráfico (nota do Difícil). -->
     <string name="stats_xp_chart_legend_medium">Médio</string>
@@ -124,6 +125,7 @@
     <!-- Extensão 2, Fase 6 (docs/plano-xp.md): painel de XP reestruturado, sem o modal "Informações do Jogo". -->
     <string name="stats_xp_when">Quando: %1$s</string>
     <string name="stats_xp_type">Tipo: %1$s — Contra robôs locais</string>
+    <string name="stats_xp_game_note">Nota do jogador neste Jogo — Médio: %1$s · Difícil: %2$s</string>
     <string name="stats_xp_team_header">Equipe</string>
     <string name="stats_xp_opponent_header">Adversário</string>
     <string name="stats_xp_team_human">%1$s %2$s</string>

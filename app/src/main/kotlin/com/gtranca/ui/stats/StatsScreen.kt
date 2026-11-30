@@ -193,6 +193,14 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
                         color = GColors.Ivory,
                     )
                 }
+                // Extensão 10 (`docs/plano-xp.md`, 30/11/2026): os dois níveis que compõem as estrelas acima, por
+                // extenso — pedido do usuário para ver o número de cada métrica, não só o resumo em estrelas.
+                Text(
+                    stringResource(R.string.stats_xp_level_detail, formatXpLevel(xp.mediumLevel), formatXpLevel(xp.hardLevel)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = GColors.Steel,
+                    modifier = Modifier.testTag("stats-xp-level-detail"),
+                )
                 if (selectedMatch != null) {
                     val matchCount = matchesByRecency.size
                     Text(
@@ -204,6 +212,19 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
                     )
                     Text(stringResource(R.string.stats_xp_when, formatPlayedAt(selectedMatch.playedAt)), color = GColors.Ivory)
                     Text(stringResource(R.string.stats_xp_type, modeLabel(selectedMatch.mode)), color = GColors.Ivory)
+                    // Extensão 10 (`docs/plano-xp.md`, 30/11/2026): nota do jogador NESTE Jogo, pelas duas
+                    // métricas — média das decisões pontuadas por cada uma (nem toda decisão tem as duas, Extensão
+                    // 4/5); "—" sem nenhuma decisão pontuada por aquela métrica (Jogo antigo, ou Difícil ainda sem
+                    // nenhuma nota concluída a tempo).
+                    Text(
+                        stringResource(
+                            R.string.stats_xp_game_note,
+                            formatMatchNote(selectedMatch.decisions) { it.quality },
+                            formatMatchNote(selectedMatch.decisions) { it.hardQuality },
+                        ),
+                        color = GColors.Ivory,
+                        modifier = Modifier.testTag("stats-xp-game-note"),
+                    )
                     MatchTeamsTable(selectedMatch, persona)
                     Text(
                         stringResource(R.string.stats_xp_performance_title),

@@ -390,3 +390,21 @@ Dois pedidos do usuário depois da Extensão 8: (A) trocar também o "Willian (8
 
 ### Testes
 `XpMatchRecordTest`: `humanStarsAtStart` entra só como `humanStars` do assento humano (nunca do robô), igual a `humanLevel`. `HardEvalMonitorTest`: `enqueue`/`start`/`complete` mantêm a fila coerente (identificadas pelo `id`, sem depender da lista inteira — a suíte toda compartilha o mesmo objeto); `updateProgress`/`progressOf` cobrem sem relatório ainda (null), com relatório parcial e completo (nunca 100). `HardBotEvaluateTest`: `onProgress` chamado uma vez por iteração real, em ordem, 1..`iterations`, sempre com o total certo. `GameControllerTest`: a fila global fica vazia depois que toda avaliação termina (sem vazar tarefa).
+
+## Extensão 10: nota do Jogo e os dois níveis por extenso no painel (30/11/2026)
+
+### O que é, em uma frase
+Pedido do usuário: no quadro XP de desempenho, mostrar, para o Jogo mostrado no carrossel, a nota do jogador naquele Jogo pelas duas métricas (Médio e Difícil); e, logo abaixo do nível em estrelas (Extensão 8), os dois níveis acumulados por extenso (não só o resumo em estrelas).
+
+### O que muda
+- **Nota do Jogo**: nova linha "Nota do jogador neste Jogo — Médio: N · Difícil: M", entre "Tipo: ..." e a tabela Equipe/Adversário. É a **média das decisões daquele Jogo** pontuadas por cada métrica (`selectedMatch.decisions.mapNotNull { it.quality }.average()` e o mesmo para `hardQuality`) — diferente do nível acumulado (que soma Jogos inteiros com a média móvel, Extensão 8): aqui é só o desempenho **daquele** Jogo. "—" numa métrica sem nenhuma decisão pontuada por ela (Jogo antigo sem `hardQuality` nenhuma, por exemplo).
+- **Níveis por extenso**: nova linha "Médio: N · Difícil: M" logo abaixo da linha de estrelas do cabeçalho do painel — sempre visível (mesmo sem nenhum Jogo guardado, já que o nível acumulado é independente do carrossel). "—" na métrica sem nota ainda.
+- Dois helpers novos em `StatsXpDetail.kt` (visíveis a `StatsScreen.kt`, mesmo pacote): `formatXpLevel(level: Double?)` (arredonda, "—" se `null`) e `formatMatchNote(decisions, score)` (média dos `score(decision)` não nulos, "—" se nenhum).
+
+### Onde cada parte mora
+- `:app` (`ui/stats/StatsXpDetail.kt`): `formatXpLevel`, `formatMatchNote`.
+- `:app` (`ui/stats/StatsScreen.kt`): as duas linhas novas no painel.
+- `:app` (`res/values/strings.xml`): `stats_xp_level_detail`, `stats_xp_game_note`.
+
+### Testes
+`StatsXpFormattingTest` (novo): `formatXpLevel` arredonda e mostra "—" sem nível; `formatMatchNote` tira a média só das decisões pontuadas por aquela métrica (uma lista com `quality`/`hardQuality` misturados, inclusive `null`) e mostra "—" sem nenhuma pontuada (lista vazia ou todas `null`).
