@@ -409,6 +409,11 @@ private fun TeamCell(participant: XpParticipant, livePersona: Persona?, modifier
         val label = participant.humanStars?.let { stringResource(R.string.stats_xp_team_human, persona.fullName, "★".repeat(it)) }
             ?: stringResource(R.string.stats_xp_team_human_no_xp, persona.fullName)
         persona to label
+    } else if (!participant.isRobot) {
+        // Fase 4 (`docs/plano-xp.md`, mesa multijogador local, 30/11/2026): outro jogador humano real — a XP dele
+        // não é compartilhada entre aparelhos, então só o nome, sem estrelas/dificuldade de robô.
+        val persona = livePersona ?: Persona(participant.name.ifEmpty { stringResource(R.string.side_opponent) })
+        persona to stringResource(R.string.stats_xp_team_other_human, persona.fullName)
     } else {
         // §29/11/2026 Jogo gravado antes do `profileCode` existir: cai num perfil qualquer, só para ter avatar.
         val profile = BotProfile.entries.firstOrNull { it.code == participant.profileCode } ?: BotProfile.entries.first()
@@ -502,3 +507,10 @@ fun formatMatchNote(decisions: List<com.gtranca.data.XpDecision>, score: (com.gt
     val scored = decisions.mapNotNull(score)
     return if (scored.isEmpty()) "—" else scored.average().roundToInt().toString()
 }
+
+/**
+ * Fase 4 (`docs/plano-xp.md`, mesa multijogador local, 30/11/2026): algum assento deste Jogo é outro jogador
+ * humano real (não o deste aparelho, não robô) — decide se "Tipo" mostra "Mesa multijogador local" em vez de
+ * "Contra robôs locais" (nunca no jogo offline, onde todo assento sem humano é robô).
+ */
+fun hasOtherHumans(match: com.gtranca.data.MatchRecord): Boolean = match.participants.any { !it.isHuman && !it.isRobot }

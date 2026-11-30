@@ -20,7 +20,8 @@ import com.gtranca.engine.model.Seat
  * @param snapshot estado do jogo ao terminar (`GameController.state.value` na hora do `GAME_OVER`).
  * @param config configuração realmente jogada (modo e dificuldade de todos os robôs, §14).
  * @param personas identidade de cada assento (nome; robô também tem [Persona.character]).
- * @param humanSeat assento do humano (sempre `Seat(0)` no jogo offline contra robôs).
+ * @param humanSeat assento do humano (sempre `Seat(0)` no jogo offline contra robôs; na mesa multijogador local,
+ *   Fase 4, o assento deste aparelho, `GameSnapshot.viewerSeat`, que pode ser qualquer um).
  * @param decisions decisões avaliáveis do humano nesta Jogo, na ordem em que aconteceram.
  * @param humanLevelAtStart nível (Médio) de XP do humano ao começar este Jogo
  *   (`XpRepository`/`GamePersistence.currentXpLevel`, lido uma vez antes de qualquer decisão deste Jogo poder
@@ -46,17 +47,22 @@ fun buildMatchRecord(
     val mode = config.mode
     val participants = mode.seats.map { seat ->
         val isHuman = seat == humanSeat
+        // Fase 4 (mesa multijogador local): um assento que não é o deste aparelho nem tem personagem de robô
+        // sorteado é outro jogador humano real (sem XP compartilhada entre aparelhos) — nunca no jogo offline,
+        // onde todo assento sem humano sempre tem `Persona.character` (robô sorteado pela semente do jogo).
+        val isRobot = !isHuman && personas.getOrNull(seat.index)?.character != null
         XpParticipant(
             seatIndex = seat.index,
             sideIndex = mode.sideOf(seat).index,
             name = personas.getOrNull(seat.index)?.fullName.orEmpty(),
             isHuman = isHuman,
             // §14 todos os jogadores virtuais (parceiro e adversários) usam a mesma dificuldade escolhida.
-            difficultyId = if (isHuman) null else config.difficulty.id,
+            difficultyId = if (isRobot) config.difficulty.id else null,
             humanLevel = if (isHuman) humanLevelAtStart else null,
             humanStars = if (isHuman) humanStarsAtStart else null,
-            profileCode = if (isHuman) null else personas.getOrNull(seat.index)?.character?.profile?.code,
+            profileCode = if (isRobot) personas.getOrNull(seat.index)?.character?.profile?.code else null,
             boosters = if (isHuman) humanBoosters else emptyList(),
+            isRobot = isRobot,
         )
     }
     return MatchRecord(

@@ -126,12 +126,14 @@
     <!-- Extensão 2, Fase 6 (docs/plano-xp.md): painel de XP reestruturado, sem o modal "Informações do Jogo". -->
     <string name="stats_xp_when">Quando: %1$s</string>
     <string name="stats_xp_type">Tipo: %1$s — Contra robôs locais</string>
+    <string name="stats_xp_type_multiplayer">Tipo: %1$s — Mesa multijogador local</string>
     <string name="stats_xp_game_note">Nota do jogador neste Jogo — Médio: %1$s · Difícil: %2$s</string>
     <string name="stats_xp_team_header">Equipe</string>
     <string name="stats_xp_opponent_header">Adversário</string>
     <string name="stats_xp_team_human">%1$s %2$s</string>
     <string name="stats_xp_team_human_no_xp">%1$s — sem XP ainda</string>
     <string name="stats_xp_team_bot">%1$s %2$s</string>
+    <string name="stats_xp_team_other_human">%1$s</string>
     <string name="hard_eval_indicator_cd">Avaliação do Difícil calculando em segundo plano</string>
     <string name="hard_eval_dialog_title">Cálculos em segundo plano</string>
     <string name="hard_eval_dialog_explainer">O robô está recalculando jogadas suas com a métrica do nível Difícil, mais lenta que a do Médio. Isso não atrasa a partida — só o histórico em Estatísticas se completa aos poucos.</string>

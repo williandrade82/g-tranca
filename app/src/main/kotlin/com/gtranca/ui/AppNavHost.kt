@@ -404,7 +404,9 @@ private fun rememberProfile(data: GameData): PlayerProfile? {
 
 /**
  * §16 a tela do jogo multijogador: o condutor da mesa ([com.gtranca.multiplayer.MultiplayerDriver]) e os nomes vêm da
- * mesa do [com.gtranca.multiplayer.MultiplayerHub]; nada é gravado (§16.12). Vive enquanto a tela estiver na pilha.
+ * mesa do [com.gtranca.multiplayer.MultiplayerHub]; o jogo salvo/"Continuar" nunca é gravado aqui (§16.12). Desde a
+ * Fase 4 (`docs/plano-xp.md`, 30/11/2026) as Estatísticas gerais e a XP deste aparelho são. Vive enquanto a tela
+ * estiver na pilha.
  */
 class MultiplayerGameHolder(
     val table: com.gtranca.multiplayer.MultiplayerTable,
@@ -483,6 +485,11 @@ private fun MultiplayerGameDestination(data: GameData, navController: NavHostCon
             externalPersonas = holder.personas,
             multiplayer = true,
             continuing = table.continuing,
+            // XP de desempenho e Estatísticas gerais (`docs/plano-xp.md`, Fase 4, 30/11/2026): até aqui a mesa
+            // multijogador local não gravava nada (§16.12 só proíbe o jogo salvo/"Continuar", nunca estatística);
+            // a partir de agora cada aparelho conta o próprio Jogo e grava a própria XP, sem sincronizar nada com
+            // os outros (decisão original do plano). Nunca o jogo salvo: `enqueueSave` só roda com `LocalTableDriver`.
+            persistence = DataGamePersistence(data),
         )
     }
     val wifiOn by remember(data) { data.settings.settings.map { it.wifiOn }.catch { emit(false) } }.collectAsStateWithLifecycle(true)

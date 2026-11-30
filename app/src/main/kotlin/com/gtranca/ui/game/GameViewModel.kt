@@ -3,9 +3,16 @@ package com.gtranca.ui.game
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gtranca.ai.BotPlayer
+import com.gtranca.ai.HardBotConfig
+import com.gtranca.ai.MediumBot
 import com.gtranca.ai.PlayStyle
 import com.gtranca.ai.createBot
+import com.gtranca.ai.hard.HardBot
+import com.gtranca.data.XpDecision
 import com.gtranca.engine.Action
+import com.gtranca.engine.PlayerView
+import com.gtranca.engine.PublicEvent
+import com.gtranca.engine.RedLed
 import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.Guess
 import com.gtranca.engine.model.MeldId
@@ -30,6 +37,7 @@ import com.gtranca.game.BotLevel
 import com.gtranca.game.BotProfile
 import com.gtranca.game.BotCharacter
 import com.gtranca.game.PlayerProfile
+import com.gtranca.game.HardEvalMonitor
 import com.gtranca.game.HumanPlayer
 import com.gtranca.game.HumanTurnResolver
 import com.gtranca.game.PlayIntent
@@ -42,7 +50,10 @@ import com.gtranca.game.Resolution
 import com.gtranca.game.Stage
 import com.gtranca.game.cardClass
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.UUID
 import com.gtranca.game.WriteQueue
@@ -519,6 +530,103 @@ class GameViewModel(
         writes.enqueue { store.patchHardQuality(gameId, decisionIndex, hardQuality) }
     }
 
+    // ---- XP de desempenho na mesa multijogador local (`docs/plano-xp.md`, Fase 4, 30/11/2026) ------------------
+    //
+    // O jogo offline grava a XP a partir de `GameController.xpDecisions` (um `GameController` só, com todos os
+    // assentos). Na mesa multijogador local não existe isso: o anfitrião tem um `GameController` com TODOS os
+    // assentos (inclusive os convidados, que não devem ter a XP gravada aqui — cada aparelho só a sua), e um
+    // convidado não tem motor nenhum, só a `PlayerView`/`humanLegal` do seu assento (`TableDriver`/`GameSnapshot`).
+    // Por isso a avaliação roda aqui, em `submit`, com a vista e as legais que a tela já tinha em mãos para validar
+    // a própria jogada — "cada aparelho avalia e guarda só o seu jogador", sem sincronizar nada entre aparelhos
+    // (decisão original do plano). Nunca roda na mesa online (Fase 5, fora de escopo): `multiplayer` também vale
+    // lá, mas `persistence` nunca é passado (`OnlineGame.kt`), então o guard `persistence != null` já basta.
+
+    /** Régua do Médio só desta mesa (mesmo papel de `GameController.xpScorer`); pontua, nunca decide nada. */
+    private val mpXpScorer = MediumBot(Random(0))
+
+    /**
+     * Régua do Difícil só desta mesa (mesmo papel de `GameController.xpHardScorer`). **Simplificação assumida**:
+     * ao contrário do jogo offline, nunca recebe `observe()` das jogadas dos outros assentos — plumbing um
+     * histórico público completo entre aparelhos (via rede) ficaria fora do escopo desta fase. A determinização
+     * parte de uma `PublicHistory` vazia a cada avaliação: ainda funciona (mesmo contrato de `null` quando a busca
+     * não tem o que discriminar), só um pouco menos afiada que a do jogo offline.
+     */
+    private val mpHardScorer = HardBot(Random(1), HardBotConfig.DEFAULT)
+
+    private val mpXpLock = Any()
+    private val mpDecisions = mutableListOf<XpDecision>()
+    private val mpHardQualities = ConcurrentHashMap<Int, Double>()
+
+    /** Fila própria da nota do Difícil desta mesa; sobrevive ao fim desta tela (mesmo motivo de
+     * `GameController.hardEvalScope`, Extensão 7, `docs/plano-xp.md`). */
+    private val mpHardEvalScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+
+    /** A decisão avaliável do humano **deste aparelho**, na mesa multijogador: a mesma vista/legal de [snap],
+     * capturadas por [submit] antes de [TableDriver.submit] (que pode mudar o estado na hora). */
+    private fun recordMultiplayerXpDecision(snap: GameSnapshot, action: Action) {
+        val view = snap.view
+        val legal = snap.humanLegal
+        if (action !in legal) return
+        val seat = snap.viewerSeat
+        val quality = mpXpScorer.evaluate(view, legal, action)?.quality
+        val yellowMarks = RedLed.marks(view)
+        val decision = XpDecision(
+            roundNumber = snap.roundNumber,
+            turnNumber = view.turnsBegun,
+            hand = view.hand,
+            action = action,
+            events = listOf(PublicEvent.of(view.discardPile, seat, action)),
+            quality = quality,
+            discardTop = view.discardTop,
+            redThreesLaid = snap.turnRedThrees.getOrElse(seat.index) { emptyList() },
+            redThreeAfter = snap.turnRedThreeAfter.getOrElse(seat.index) { emptyList() },
+            greenLed = HumanTurnResolver.highlightedCards(view.hand, legal, selection = emptyList()),
+            yellowLed = yellowMarks.keys.toList(),
+            yellowLedFit = yellowMarks.values.toList(),
+        )
+        val decisionIndex = synchronized(mpXpLock) {
+            mpDecisions += decision
+            mpDecisions.size - 1
+        }
+        if (quality != null) scheduleMultiplayerHardEvaluation(decisionIndex, seat, view, legal, action, snap.roundNumber, view.turnsBegun)
+    }
+
+    /** Nota do Difícil em segundo plano desta mesa, no mesmo indicador global "robô pensando" (`HardEvalMonitor`,
+     * Extensão 9) do jogo offline. */
+    private fun scheduleMultiplayerHardEvaluation(
+        decisionIndex: Int,
+        seat: Seat,
+        view: PlayerView,
+        legal: List<Action>,
+        action: Action,
+        roundNumber: Int,
+        turnNumber: Int,
+    ) {
+        val queued = HardEvalMonitor.enqueue(roundNumber, turnNumber)
+        mpHardEvalScope.launch {
+            val running = HardEvalMonitor.start(queued)
+            try {
+                val hardQuality = runCatching {
+                    mpHardScorer.evaluate(view, legal, action) { completed, total ->
+                        HardEvalMonitor.updateProgress(running.id, completed, total)
+                    }
+                }.getOrNull()?.quality
+                if (hardQuality != null) {
+                    mpHardQualities[decisionIndex] = hardQuality
+                    onHardQualityReady(seat, decisionIndex, hardQuality)
+                }
+            } finally {
+                HardEvalMonitor.complete(running)
+            }
+        }
+    }
+
+    /** As decisões deste aparelho na mesa multijogador, com a nota do Difícil já mesclada quando pronta (mesmo
+     * padrão de `GameController.xpDecisions`). */
+    private fun mpXpDecisionsSnapshot(): List<XpDecision> = synchronized(mpXpLock) {
+        mpDecisions.mapIndexed { i, decision -> mpHardQualities[i]?.let { decision.copy(hardQuality = it) } ?: decision }
+    }
+
     /** O jogo é conduzido por este aparelho (contra robôs), não por uma mesa multijogador. */
     private val playsLocally: Boolean = externalDriver == null
 
@@ -738,8 +846,10 @@ class GameViewModel(
                     }
                     // Na fila durável: sair da tela não interrompe o fim (apagar o salvo e contar o jogo).
                     writes.enqueue { persistence.finish(gameId, playedConfig.toSaved(), result) }
-                    // XP de desempenho (`docs/plano-xp.md`): só o jogo offline contra robôs grava (nunca o
-                    // multijogador/online — a Fase 4 ainda não decidiu como isso vale por assento remoto).
+                    // XP de desempenho (`docs/plano-xp.md`): o jogo offline lê de `GameController.xpDecisions`
+                    // (Extensão 4); a mesa multijogador local (Fase 4, 30/11/2026) lê das decisões deste aparelho,
+                    // acumuladas em `submit` — nunca a mesa online (Fase 5, fora de escopo), que também é
+                    // `multiplayer` mas nunca chega aqui com `persistence` não nulo (`OnlineGame.kt`).
                     if (!multiplayer) {
                         (controller as? LocalTableDriver)?.controller?.let { gameController ->
                             // Extensão 7 (`docs/plano-xp.md`, 29/11/2026): não espera mais nada aqui — grava com o
@@ -759,13 +869,29 @@ class GameViewModel(
                             )
                             writes.enqueue { persistence.recordXp(record) }
                         }
+                    } else {
+                        val record = buildMatchRecord(
+                            gameId = gameId,
+                            snapshot = snapshot,
+                            config = playedConfig,
+                            personas = externalPersonas?.value ?: personas,
+                            humanSeat = snapshot.viewerSeat,
+                            decisions = mpXpDecisionsSnapshot(),
+                            humanLevelAtStart = humanLevelAtStart.await(),
+                            humanStarsAtStart = humanStarsAtStart.await(),
+                            humanBoosters = boosters,
+                            now = now,
+                        )
+                        writes.enqueue { persistence.recordXp(record) }
                     }
                 }
             }
         }
         // Jogo novo: salvo desde o início (se o processo morrer antes da 1ª ação, o jogo continua de onde estava).
-        // §14.6 a aposta é debitada ao começar o jogo (antes de salvar o jogo; retomar não debita de novo).
-        if (restored == null && config.stake > 0) persistence?.let { store -> writes.enqueue { if (!store.debitStake(config.stake)) stakeCharged = false } }
+        // §14.6 a aposta é debitada ao começar o jogo (antes de salvar o jogo; retomar não debita de novo). Nunca
+        // na mesa multijogador (§16.13): a aposta em grupo já é debitada pelo próprio `GroupBetLedger`
+        // (`MultiplayerHost`); debitar de novo aqui dobraria a cobrança.
+        if (restored == null && config.stake > 0 && !multiplayer) persistence?.let { store -> writes.enqueue { if (!store.debitStake(config.stake)) stakeCharged = false } }
         if (restored == null) (controller as? LocalTableDriver)?.let { enqueueSave(it.controller.saveSnapshot()) }
         // §16.1 recusa do anfitrião depois do envio: mostra o motivo (o convidado não valida nada sozinho).
         viewModelScope.launch { controller.rejections.collect { error -> local.update { it.copy(message = UiMessage.Rejected(error)) } } }
@@ -1662,8 +1788,13 @@ class GameViewModel(
     }
 
     private fun submit(action: Action, requestId: Long): Boolean {
+        val snap = controller.state.value
         val accepted = controller.submit(action, requestId)
         if (accepted) {
+            // XP de desempenho (`docs/plano-xp.md`, Fase 4): só a mesa multijogador local grava aqui (nunca a
+            // online, onde `persistence` nunca é passado); o jogo offline já grava dentro do próprio
+            // `GameController`, antes mesmo de chegar a este `submit`.
+            if (multiplayer && persistence != null) recordMultiplayerXpDecision(snap, action)
             local.update { it.copy(selected = emptyList(), targetMeld = null, newCards = emptySet(), message = null) }
         }
         return accepted

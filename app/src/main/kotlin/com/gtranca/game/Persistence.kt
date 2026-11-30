@@ -61,7 +61,8 @@ interface GamePersistence {
     suspend fun discard() = Unit
 
     /** XP de desempenho (`docs/plano-xp.md`), independente de vencer ou perder: grava o Jogo [record] (resumo +
-     * decisões do humano). Sem XP (fora do escopo desta fase, ex. multijogador/online), não faz nada. */
+     * decisões do humano). Desde a Fase 4 (30/11/2026) também chamado pela mesa multijogador local, uma vez por
+     * aparelho; nunca pela mesa online (Fase 5, fora de escopo). Sem XP (ex. testes), não faz nada. */
     suspend fun recordXp(record: MatchRecord) = Unit
 
     /** XP de desempenho (`docs/plano-xp.md`, Extensão 2): nível acumulado do Médio agora, para gravar como "nível

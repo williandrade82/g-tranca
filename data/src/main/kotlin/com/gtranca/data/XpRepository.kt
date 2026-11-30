@@ -91,6 +91,12 @@ data class XpParticipant(
      * booster algum, ou em Jogos gravados antes da Extensão 3 (`docs/plano-xp.md`). Decide se a tela desenha as
      * marcas de [XpDecision.greenLed]/[XpDecision.yellowLed]. */
     val boosters: List<String> = emptyList(),
+    /** Fase 4 (`docs/plano-xp.md`, mesa multijogador local, 30/11/2026): `false` quando este assento (não humano
+     * deste aparelho) é outro jogador humano real, não um robô — nesse caso [difficultyId]/[profileCode] ficam
+     * `null` (não tem sentido mostrar dificuldade de robô para uma pessoa) e a tela mostra só o nome, sem XP
+     * compartilhada entre aparelhos. Padrão `true`: preserva o jogo offline (todo assento não-humano é robô) e os
+     * Jogos gravados antes desta extensão, sem migração. */
+    val isRobot: Boolean = true,
 )
 
 /**

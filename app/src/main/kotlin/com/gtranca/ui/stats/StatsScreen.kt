@@ -211,7 +211,13 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(stringResource(R.string.stats_xp_when, formatPlayedAt(selectedMatch.playedAt)), color = GColors.Ivory)
-                    Text(stringResource(R.string.stats_xp_type, modeLabel(selectedMatch.mode)), color = GColors.Ivory)
+                    Text(
+                        stringResource(
+                            if (hasOtherHumans(selectedMatch)) R.string.stats_xp_type_multiplayer else R.string.stats_xp_type,
+                            modeLabel(selectedMatch.mode),
+                        ),
+                        color = GColors.Ivory,
+                    )
                     // Extensão 10 (`docs/plano-xp.md`, 30/11/2026): nota do jogador NESTE Jogo, pelas duas
                     // métricas — média das decisões pontuadas por cada uma (nem toda decisão tem as duas, Extensão
                     // 4/5); "—" sem nenhuma decisão pontuada por aquela métrica (Jogo antigo, ou Difícil ainda sem
