@@ -43,6 +43,10 @@ object OnlineShopRoute
 @Serializable
 object OnlineAccountRoute
 
+/** §18.9 fase 4 *Amigos* (docs/telas-app.md 3.21a), aberta de [OnlineHomeRoute]; só conta por e-mail. */
+@Serializable
+object OnlineFriendsRoute
+
 /** Chave, na entrada de [OnlineHomeRoute], do aviso de volta de uma sala (um [OnlineRoomEnd]). */
 private const val ONLINE_NOTICE = "online-notice"
 
@@ -129,8 +133,20 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
             onBack = { navController.popBackStack() },
             onShop = { navController.navigate(OnlineShopRoute) { launchSingleTop = true } },
             onLogin = { navController.navigate(OnlineAccountRoute) { launchSingleTop = true } },
+            onFriends = { navController.navigate(OnlineFriendsRoute) { launchSingleTop = true } },
             notice = notice?.let { name -> OnlineRoomEnd.entries.firstOrNull { it.name == name } },
         )
+    }
+    composable<OnlineFriendsRoute> {
+        val env = rememberOnlineEnv(data)
+        env?.getOrNull()?.let { online ->
+            val vm = viewModel { OnlineFriendsViewModel(online.account) }
+            OnlineFriendsScreen(
+                vm,
+                onBack = { navController.popBackStack() },
+                onJoined = { id -> navController.navigate(OnlineRoomRoute(id)) { launchSingleTop = true } },
+            )
+        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
     }
     composable<OnlineShopRoute> {
         val env = rememberOnlineEnv(data)

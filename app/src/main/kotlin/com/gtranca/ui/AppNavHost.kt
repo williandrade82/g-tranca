@@ -309,7 +309,16 @@ fun AppNavHost() {
         composable<GameRoute> { entry -> GameDestination(entry.toRoute(), data, navController) }
         composable<ProfileRoute> {
             ProfileScreen(
-                viewModel { ProfileViewModel(data.settings, WriteQueue.app, com.gtranca.ui.profile.ProfilePhoto(context.applicationContext)) },
+                viewModel {
+                    ProfileViewModel(
+                        data.settings, WriteQueue.app, com.gtranca.ui.profile.ProfilePhoto(context.applicationContext),
+                        // §18.9/telas-app 6f: o código de amigo da conta por e-mail logada no servidor do Perfil.
+                        friendCodeApi = { guest ->
+                            val server = data.settings.settings.catch { emit(Settings()) }.first().onlineServer
+                            com.gtranca.ui.online.OnlineServices.client(server)?.friendCode(guest.token)?.code
+                        },
+                    )
+                },
                 onRules = { navController.navigate(RulesEditorRoute()) { launchSingleTop = true } },
                 accessGate = { ready, cancel -> com.gtranca.net.nearby.MultiplayerAccessGate(ready, cancel) },
             ) { navController.popBackStack() }

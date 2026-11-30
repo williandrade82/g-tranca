@@ -2,6 +2,7 @@ package com.gtranca.ui.profile
 
 import androidx.compose.ui.text.style.TextAlign
 
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 
 import androidx.compose.foundation.layout.width
@@ -255,6 +256,19 @@ fun ProfileScreen(
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth().testTag("profile-online-server"),
                 )
+            }
+            // §18.9 (fase 4): código de amigo, só com conta por e-mail entrada (nunca convidado).
+            state.friendCode?.let { code ->
+                GPanel(Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.profile_friend_code_label), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        code,
+                        Modifier.testTag("profile-friend-code"),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = GColors.Gold,
+                    )
+                    Text(stringResource(R.string.profile_friend_code_hint), style = MaterialTheme.typography.bodySmall)
+                }
             }
             // §14.4 regras personalizadas do jogador (padrão de "Personalizada" ao criar mesa).
             GButton(onRules, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("profile-rules"), kind = GButtonKind.Secondary) {

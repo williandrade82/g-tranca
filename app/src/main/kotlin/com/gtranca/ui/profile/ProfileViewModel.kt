@@ -2,11 +2,13 @@ package com.gtranca.ui.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gtranca.data.OnlineGuest
 import com.gtranca.data.RefusalAlert
 import com.gtranca.data.SettingsRepository
 import com.gtranca.game.PlayerProfile
 import com.gtranca.game.WriteQueue
 import com.gtranca.online.client.OnlineEndpoint
+import com.gtranca.online.contracts.AccountLimits
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,6 +44,9 @@ data class ProfileUiState(
     val photoError: Boolean = false,
     /** §18.1 servidor online no rascunho (texto digitado; grava ao salvar). Vazio = online desligado. */
     val onlineServer: String = "",
+    /** §18.9/telas-app 6f: código de amigo (6 caracteres) da conta por e-mail logada; `null` = convidado, sem
+     * servidor, ou ainda carregando — a tela só mostra o painel quando este campo tem o código. */
+    val friendCode: String? = null,
 ) {
     /** O servidor digitado é um endereço aceito (ou está em branco). */
     val onlineServerValid: Boolean get() = onlineServer.isBlank() || OnlineEndpoint.parse(onlineServer, cleartext = true) != null
@@ -53,6 +58,10 @@ class ProfileViewModel(
     private val writes: WriteQueue? = null,
     /** §14.1 fotos do perfil no aparelho (`null` = sem suporte a foto). */
     private val photos: com.gtranca.ui.profile.PhotoStore? = null,
+    /** §18.9/telas-app 6f: busca o código de amigo da conta logada no servidor (recebe o convidado/conta gravado);
+     * `null` nos testes que não cobrem isto, ou se der erro. Chamado só quando [OnlineGuest.id] já é de conta por
+     * e-mail ([AccountLimits.isAccountId]) — convidado nunca tem código. */
+    private val friendCodeApi: (suspend (OnlineGuest) -> String?)? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(ProfileUiState(loaded = settings == null))
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
@@ -74,6 +83,18 @@ class ProfileViewModel(
                     } else {
                         val photo = if (saved.hasPhoto && photos != null) PhotoState.SAVED else PhotoState.NONE
                         ProfileUiState(saved, loaded = true, onlineServer = if (serverTouched) it.onlineServer else stored.onlineServer, soundOn = stored.soundOn, slowAnimations = stored.slowAnimations, wifiOn = stored.wifiOn, showSharedPhotos = stored.showSharedPhotos, tourAuto = stored.tourAuto, refusalAlert = stored.refusalAlert, photo = photo)
+                    }
+                }
+            }
+        }
+        // §18.9/telas-app 6f: código de amigo, separado da leitura acima (não depende de "touched"/rascunho).
+        if (friendCodeApi != null) {
+            settings?.let { repo ->
+                viewModelScope.launch {
+                    val guest = repo.settings.catch { emit(com.gtranca.data.Settings()) }.first().onlineGuest
+                    if (guest != null && AccountLimits.isAccountId(guest.id)) {
+                        val code = runCatching { friendCodeApi.invoke(guest) }.getOrNull()
+                        _uiState.update { it.copy(friendCode = code) }
                     }
                 }
             }

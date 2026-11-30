@@ -1,6 +1,7 @@
 package com.gtranca.ui.online
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -161,6 +162,8 @@ fun OnlineHomeScreen(
     onShop: () -> Unit = {},
     /** Abre "Entrar / Criar conta" (3.22, §18.1); some quando a conta já não é mais convidado. */
     onLogin: () -> Unit = {},
+    /** Abre *Amigos* (3.21a, §18.9); só aparece com conta por e-mail. */
+    onFriends: () -> Unit = {},
     /** Aviso de volta de uma sala (mesa encerrada, removido...). */
     notice: OnlineRoomEnd? = null,
 ) {
@@ -203,6 +206,21 @@ fun OnlineHomeScreen(
                 if (!AccountLimits.isAccountId(state.myId)) {
                     GButton(onLogin, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-login"), kind = GButtonKind.Secondary) {
                         Text(stringResource(R.string.online_login_button), style = MaterialTheme.typography.titleMedium)
+                    }
+                } else {
+                    // §18.9 (fase 4): só conta por e-mail tem amigos; selo com os pedidos recebidos pendentes.
+                    GButton(onFriends, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-friends"), kind = GButtonKind.Secondary) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                            Text(stringResource(R.string.online_friends), style = MaterialTheme.typography.titleMedium)
+                            if (state.friendRequests > 0) {
+                                Box(
+                                    Modifier.size(22.dp).background(GColors.Ruby, androidx.compose.foundation.shape.CircleShape).testTag("online-friends-badge"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(state.friendRequests.coerceAtMost(9).toString(), color = GColors.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
                 }
                 GPanel(Modifier.fillMaxWidth()) {
@@ -712,6 +730,12 @@ fun OnlineRoomScreen(
                     Text(stringResource(R.string.online_pass_host), style = MaterialTheme.typography.titleSmall)
                 }
             }
+            // §18.9 (fase 4): com lugar livre e conta por e-mail, qualquer um sentado pode convidar um amigo online agora.
+            if (state.canInviteFriend) {
+                GButton(viewModel::onInviteTap, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-table-invite"), kind = GButtonKind.Secondary, enabled = !state.busy) {
+                    Text(stringResource(R.string.online_table_invite), style = MaterialTheme.typography.titleSmall)
+                }
+            }
         }
         TableSummary(table)
         state.problem?.let { ProblemText(it, "online-table-error") }
@@ -747,6 +771,52 @@ fun OnlineRoomScreen(
                 val seat = table.seats[i]
                 GButton({ viewModel.onPassTo(i) }, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-pass-to-$i"), kind = GButtonKind.Secondary) {
                     Text(seat.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+    }
+    // §18.9 (fase 4): "Convidar amigo" — escolhe o amigo online agora e, com mais de um lugar livre, o lugar.
+    val inviteFriends = state.inviteFriends
+    if (inviteFriends != null) {
+        GMessage(
+            modifier = Modifier.testTag("online-invite-dialog"),
+            title = stringResource(if (state.inviteTarget == null) R.string.online_invite_friend_title else R.string.online_invite_friend_pick_seat),
+            illustration = MessageIllustration.Question,
+            tone = MessageTone.Info,
+            confirmText = stringResource(R.string.cancel),
+            onConfirm = viewModel::onInviteDismiss,
+            confirmTag = "online-invite-cancel",
+            onDismissRequest = viewModel::onInviteDismiss,
+        ) {
+            state.inviteError?.let { ProblemText(it, "online-invite-error") }
+            when {
+                state.inviteTarget == null -> if (inviteFriends.isEmpty()) {
+                    Text(stringResource(R.string.online_invite_friend_empty), Modifier.testTag("online-invite-empty"), style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    inviteFriends.forEach { friend ->
+                        GButton(
+                            { viewModel.onInviteFriendTap(friend.accountId) },
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-invite-friend-${friend.accountId}"),
+                            kind = GButtonKind.Secondary,
+                            enabled = !state.inviteBusy,
+                        ) { Text(friend.name, style = MaterialTheme.typography.titleMedium) }
+                    }
+                }
+                else -> state.vacantSeats.forEach { seat ->
+                    GButton(
+                        { viewModel.onInviteSeatTap(seat) },
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-invite-seat-$seat"),
+                        kind = GButtonKind.Secondary,
+                        enabled = !state.inviteBusy,
+                    ) {
+                        val (dupla, pos) = duplaPosition(seat)
+                        Text(stringResource(R.string.online_dupla_seat, dupla, pos), style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+            if (state.inviteBusy) {
+                Box(Modifier.fillMaxWidth().padding(Spacing.sm), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = GColors.Gold)
                 }
             }
         }

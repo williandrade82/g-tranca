@@ -16,8 +16,13 @@ import com.gtranca.online.contracts.AccountLogin
 import com.gtranca.online.contracts.EconomyErrorCode
 import com.gtranca.online.contracts.EconomyStateDto
 import com.gtranca.online.contracts.ErrorCode
+import com.gtranca.online.contracts.FriendCodeView
+import com.gtranca.online.contracts.FriendRequestView
+import com.gtranca.online.contracts.FriendView
+import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GuestIdentity
 import com.gtranca.online.contracts.SeatKind
+import com.gtranca.online.contracts.TableInviteView
 import com.gtranca.online.contracts.SeatView
 import com.gtranca.online.contracts.ShopConfigDto
 import com.gtranca.online.contracts.ShopOfferDto
@@ -76,10 +81,13 @@ class FakeLobby : LobbyApi {
 
     private fun error(code: ErrorCode, status: Int = 409): Nothing = throw OnlineException(OnlineErrorKind.API, code, status)
 
+    /** §18.9: contas consideradas "online agora" (sessão ativa); testes podem remover para simular desconexão. */
+    val onlineAccounts = mutableSetOf<String>()
+
     override suspend fun createGuest(name: String): GuestIdentity {
         enter("createGuest")
         val id = "g${++counter}"
-        return GuestIdentity(id, name, "tok-$id").also { guests[id] = it }
+        return GuestIdentity(id, name, "tok-$id").also { guests[id] = it; onlineAccounts += id }
     }
 
     /** Contas por e-mail e senha (§18.1), por e-mail normalizado (minúsculas, sem espaços nas pontas). */
@@ -100,6 +108,7 @@ class FakeLobby : LobbyApi {
         emailAccounts[normalized] = EmailAccount(id, password, accountName)
         val token = "tok-$id"
         guests[id] = GuestIdentity(id, accountName, token)
+        onlineAccounts += id
         return AccountLogin(id, accountName, token, kind = AccountKind.EMAIL, walletFromGuest = guest != null)
     }
 
@@ -113,6 +122,7 @@ class FakeLobby : LobbyApi {
         val guest = guestToken?.let { tok -> guests.values.firstOrNull { it.token == tok } }
         val token = "tok-${account.id}"
         guests[account.id] = GuestIdentity(account.id, account.name, token)
+        onlineAccounts += account.id
         return AccountLogin(account.id, account.name, token, kind = AccountKind.EMAIL, walletFromGuest = guest != null)
     }
 
@@ -277,6 +287,109 @@ class FakeLobby : LobbyApi {
     fun setState(tableId: String, state: TableState) {
         val t = tables.getValue(tableId)
         put(t, t.seats, state)
+    }
+
+    // ---------------------------------------------------------------------------------------------- amigos (§18.9)
+
+    private val friendCodes = mutableMapOf<String, String>()
+    private val codeOwners = mutableMapOf<String, String>()
+    private var codeCounter = 0
+
+    private data class FriendRequest(val id: String, val from: String, val to: String)
+    private val friendRequests = mutableMapOf<String, FriendRequest>()
+    private var requestCounter = 0
+    private val friendsOf = mutableMapOf<String, MutableSet<String>>()
+
+    private data class Invite(val id: String, val tableId: String, val seat: Int, val toAccountId: String, val fromAccountId: String, val fromName: String)
+    private val invites = mutableMapOf<String, Invite>()
+    private var inviteCounter = 0
+
+    private fun link(a: String, b: String) {
+        friendsOf.getOrPut(a) { mutableSetOf() } += b
+        friendsOf.getOrPut(b) { mutableSetOf() } += a
+    }
+
+    override suspend fun friendCode(token: String): FriendCodeView {
+        enter("friendCode", token)
+        val id = who(token).id
+        val code = friendCodes.getOrPut(id) { "COD${++codeCounter}".also { codeOwners[it] = id } }
+        return FriendCodeView(code)
+    }
+
+    override suspend fun friendsOverview(token: String): FriendsOverview {
+        enter("friendsOverview", token)
+        val me = who(token).id
+        fun nameOf(id: String) = guests[id]?.name ?: id
+        val received = friendRequests.values.filter { it.to == me }.map { FriendRequestView(it.id, it.from, nameOf(it.from)) }
+        val sent = friendRequests.values.filter { it.from == me }.map { FriendRequestView(it.id, it.to, nameOf(it.to)) }
+        val friendsList = friendsOf[me].orEmpty().sorted().map { id -> FriendView(id, nameOf(id), online = id in onlineAccounts) }
+        val pendingInvites = invites.values
+            .filter { it.toAccountId == me }
+            .filter { inv -> tables[inv.tableId]?.let { t -> t.state == TableState.ABERTA && t.seats.getOrNull(inv.seat)?.kind == SeatKind.VAGO } == true }
+            .map { inv -> TableInviteView(inv.id, inv.tableId, tables[inv.tableId]?.name.orEmpty(), inv.seat, inv.fromAccountId, inv.fromName) }
+        return FriendsOverview(received, sent, friendsList, pendingInvites)
+    }
+
+    /** §18.9: mesmas recusas do servidor real (código inválido ou o próprio código, `ErrorCode.REQUISICAO_INVALIDA`). */
+    override suspend fun addFriendByCode(token: String, code: String) {
+        enter("addFriendByCode", token)
+        val me = who(token).id
+        val target = codeOwners[code] ?: error(ErrorCode.REQUISICAO_INVALIDA, 400)
+        if (target == me) error(ErrorCode.REQUISICAO_INVALIDA, 400)
+        if (friendsOf[me]?.contains(target) == true) return
+        if (friendRequests.values.any { it.from == me && it.to == target }) return
+        // Pedido cruzado (B já tinha pedido para A): aceita os dois direto, como o servidor real.
+        val reverse = friendRequests.values.firstOrNull { it.from == target && it.to == me }
+        if (reverse != null) {
+            link(me, target)
+            friendRequests.remove(reverse.id)
+            return
+        }
+        val id = "freq${++requestCounter}"
+        friendRequests[id] = FriendRequest(id, me, target)
+    }
+
+    override suspend fun acceptFriendRequest(token: String, requestId: String) {
+        enter("acceptFriendRequest", token)
+        val me = who(token).id
+        val req = friendRequests[requestId] ?: error(ErrorCode.REQUISICAO_INVALIDA, 404)
+        if (req.to != me) error(ErrorCode.SEM_PERMISSAO, 403)
+        link(req.from, req.to)
+        friendRequests.remove(requestId)
+    }
+
+    override suspend fun rejectFriendRequest(token: String, requestId: String) {
+        enter("rejectFriendRequest", token)
+        val me = who(token).id
+        val req = friendRequests[requestId] ?: error(ErrorCode.REQUISICAO_INVALIDA, 404)
+        if (req.to != me) error(ErrorCode.SEM_PERMISSAO, 403)
+        friendRequests.remove(requestId)
+    }
+
+    override suspend fun removeFriend(token: String, friendAccountId: String) {
+        enter("removeFriend", token)
+        val me = who(token).id
+        friendsOf[me]?.remove(friendAccountId)
+        friendsOf[friendAccountId]?.remove(me)
+    }
+
+    override suspend fun inviteFriendToTable(token: String, tableId: String, seat: Int, toAccountId: String): TableView {
+        enter("inviteFriendToTable", token)
+        val me = who(token)
+        val t = find(tableId)
+        if (t.seats.none { it.guestId == me.id }) error(ErrorCode.SEM_PERMISSAO, 403)
+        if (t.seats[seat].kind != SeatKind.VAGO) error(ErrorCode.MESA_CHEIA)
+        val id = "inv${++inviteCounter}"
+        invites[id] = Invite(id, tableId, seat, toAccountId, me.id, me.name)
+        return t
+    }
+
+    override suspend fun acceptTableInvite(token: String, inviteId: String): TableView {
+        enter("acceptTableInvite", token)
+        val invite = invites[inviteId] ?: error(ErrorCode.MESA_INEXISTENTE, 404)
+        val me = who(token).id
+        if (invite.toAccountId != me) error(ErrorCode.SEM_PERMISSAO, 403)
+        return join(token, invite.tableId, invite.seat)
     }
 
     companion object {
