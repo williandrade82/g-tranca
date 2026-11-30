@@ -158,6 +158,10 @@ class EmailAccountRegistry(
     @Synchronized
     fun snapshot(): List<Snapshot> = byEmail.values.map { Snapshot(it.id, it.email, it.name, it.createdMs) }
 
+    /** §18.9: o nome de exibicao de uma conta de e-mail pelo id, para a lista de amigos. `null` = conta inexistente. */
+    @Synchronized
+    fun nameOf(id: String): String? = byEmail.values.firstOrNull { it.id == id }?.name
+
     /**
      * §18.1 login: credenciais erradas e e-mail inexistente dao o mesmo erro, com o mesmo tempo de resposta. O
      * bcrypt roda fora do bloco sincronizado (so a leitura do mapa trava).

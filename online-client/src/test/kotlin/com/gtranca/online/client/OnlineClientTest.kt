@@ -2,6 +2,9 @@ package com.gtranca.online.client
 
 import com.gtranca.online.contracts.AccountKind
 import com.gtranca.online.contracts.AccountLogin
+import com.gtranca.online.contracts.AddFriendRequest
+import com.gtranca.online.contracts.FriendCodeView
+import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.ApiError
 import com.gtranca.online.contracts.CreateGuestRequest
@@ -13,6 +16,7 @@ import com.gtranca.online.contracts.GuestIdentity
 import com.gtranca.online.contracts.OnlineJson
 import com.gtranca.online.contracts.SeatKind
 import com.gtranca.online.contracts.SeatView
+import com.gtranca.online.contracts.TableInviteRequest
 import com.gtranca.online.contracts.TableMode
 import com.gtranca.online.contracts.TableRules
 import com.gtranca.online.contracts.TableState
@@ -231,5 +235,43 @@ class OnlineClientTest {
         shouldThrow<OnlineException> { html.createGuest("Ana") }.kind shouldBe OnlineErrorKind.NETWORK
         val bad = client { respond("Bad Gateway", HttpStatusCode.BadGateway) }
         shouldThrow<OnlineException> { bad.createGuest("Ana") }.kind shouldBe OnlineErrorKind.MAINTENANCE
+    }
+
+    // §18.9
+    @Test
+    fun `amigos usam as rotas de friends do lobby`() = runBlocking<Unit> {
+        val calls = mutableListOf<Triple<String, String, String>>()
+        val c = client { req ->
+            val body = String(req.body.toByteArray())
+            calls += Triple(req.method.value, req.url.encodedPath, body)
+            when {
+                req.url.encodedPath.endsWith("/code") -> respond(OnlineJson.encodeToString(FriendCodeView.serializer(), FriendCodeView("AB234C")), HttpStatusCode.OK, json)
+                req.url.encodedPath == "/api/lobby/friends" -> respond(OnlineJson.encodeToString(FriendsOverview.serializer(), FriendsOverview()), HttpStatusCode.OK, json)
+                req.url.encodedPath.endsWith("/invites") || req.url.encodedPath.contains("/invites/") ->
+                    respond(OnlineJson.encodeToString(TableView.serializer(), table), HttpStatusCode.OK, json)
+                else -> respond(OnlineJson.encodeToString(com.gtranca.online.contracts.Health.serializer(), com.gtranca.online.contracts.Health()), HttpStatusCode.OK, json)
+            }
+        }
+        c.friendCode("t").code shouldBe "AB234C"
+        c.friendsOverview("t") shouldBe FriendsOverview()
+        c.addFriendByCode("t", "AB234C")
+        c.acceptFriendRequest("t", "r1")
+        c.rejectFriendRequest("t", "r2")
+        c.removeFriend("t", "E_beto")
+        c.inviteFriendToTable("t", "ABC234", 1, "E_beto")
+        c.acceptTableInvite("t", "i1")
+
+        calls.map { it.first to it.second } shouldBe listOf(
+            "GET" to "/api/lobby/friends/code",
+            "GET" to "/api/lobby/friends",
+            "POST" to "/api/lobby/friends/requests",
+            "POST" to "/api/lobby/friends/requests/r1/accept",
+            "POST" to "/api/lobby/friends/requests/r2/reject",
+            "DELETE" to "/api/lobby/friends/E_beto",
+            "POST" to "/api/lobby/tables/ABC234/invites",
+            "POST" to "/api/lobby/friends/invites/i1/accept",
+        )
+        OnlineJson.decodeFromString(AddFriendRequest.serializer(), calls[2].third).code shouldBe "AB234C"
+        OnlineJson.decodeFromString(TableInviteRequest.serializer(), calls[6].third) shouldBe TableInviteRequest(1, "E_beto")
     }
 }

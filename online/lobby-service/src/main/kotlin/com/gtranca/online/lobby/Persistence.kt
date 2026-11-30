@@ -229,6 +229,17 @@ internal object TableCodec {
         val level: BotLevel? = null,
     )
 
+    /** §18.9: convite de mesa pendente, dentro do JSON da propria mesa (a mesma vida/persistencia dela). */
+    @Serializable
+    private data class InviteRow(
+        val id: String,
+        val seat: Int,
+        val toAccountId: String,
+        val fromAccountId: String,
+        val fromName: String,
+        val createdMs: Long,
+    )
+
     @Serializable
     private data class TableRow(
         val id: String,
@@ -245,6 +256,7 @@ internal object TableCodec {
         val robotFilled: Set<Int> = emptySet(),
         val connected: Set<String> = emptySet(),
         val abandoned: Set<String> = emptySet(),
+        val invites: List<InviteRow> = emptyList(),
     )
 
     fun encode(t: Table): String = json.encodeToString(
@@ -259,6 +271,7 @@ internal object TableCodec {
                 }
             },
             t.state, t.lastActivityMs, t.starting, t.createdMs, t.name, t.entryOrder, t.robotFilled, t.connected, t.abandoned,
+            t.invites.map { InviteRow(it.id, it.seat, it.toAccountId, it.fromAccountId, it.fromName, it.createdMs) },
         ),
     )
 
@@ -284,6 +297,7 @@ internal object TableCodec {
             robotFilled = r.robotFilled,
             connected = r.connected,
             abandoned = r.abandoned,
+            invites = r.invites.map { TableInvite(it.id, it.seat, it.toAccountId, it.fromAccountId, it.fromName, it.createdMs) },
         )
     }
 }

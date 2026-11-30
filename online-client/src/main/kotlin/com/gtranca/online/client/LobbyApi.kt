@@ -1,6 +1,8 @@
 package com.gtranca.online.client
 
 import com.gtranca.online.contracts.AccountLogin
+import com.gtranca.online.contracts.FriendCodeView
+import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GuestIdentity
 import com.gtranca.online.contracts.TableRules
 import com.gtranca.online.contracts.TableListView
@@ -74,4 +76,31 @@ interface LobbyApi {
 
     /** Anfitrião: encerra a mesa (com jogo em andamento conta como abandono dele, §18.4). */
     suspend fun close(token: String, tableId: String): TableView
+
+    // ---------------------------------------------------------------------------------------------- amigos (§18.9)
+
+    /** O código de amigo da própria conta (telas-app 6f, Perfil). */
+    suspend fun friendCode(token: String): FriendCodeView = throw UnsupportedOperationException("friendCode")
+
+    /** Tudo que a tela de Amigos mostra: pedidos recebidos/enviados, amigos (com presença) e convites de mesa. */
+    suspend fun friendsOverview(token: String): FriendsOverview = throw UnsupportedOperationException("friendsOverview")
+
+    /** Pede amizade pelo código de outra conta. */
+    suspend fun addFriendByCode(token: String, code: String): Unit = throw UnsupportedOperationException("addFriendByCode")
+
+    /** Aceita um pedido de amizade recebido. */
+    suspend fun acceptFriendRequest(token: String, requestId: String): Unit = throw UnsupportedOperationException("acceptFriendRequest")
+
+    /** Recusa um pedido de amizade recebido (sem aviso a quem enviou). */
+    suspend fun rejectFriendRequest(token: String, requestId: String): Unit = throw UnsupportedOperationException("rejectFriendRequest")
+
+    /** Remove um amigo (ação unilateral, sem aviso ao outro lado). */
+    suspend fun removeFriend(token: String, friendAccountId: String): Unit = throw UnsupportedOperationException("removeFriend")
+
+    /** Convida a conta [toAccountId] (precisa ser amiga) para o lugar [seat] da mesa [tableId], que precisa estar livre. */
+    suspend fun inviteFriendToTable(token: String, tableId: String, seat: Int, toAccountId: String): TableView =
+        throw UnsupportedOperationException("inviteFriendToTable")
+
+    /** Aceita um convite de mesa pendente, entrando pela mesma regra de corrida de [join] (§18.2). */
+    suspend fun acceptTableInvite(token: String, inviteId: String): TableView = throw UnsupportedOperationException("acceptTableInvite")
 }
