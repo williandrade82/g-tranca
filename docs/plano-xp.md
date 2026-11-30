@@ -61,6 +61,27 @@ Depende do `online-backend-dev` e de um serviço/tabela de ranking ainda não de
 2. **XP unificada**: o nível em estrelas do jogador passa a combinar jogos offline, multijogador local **e** online — ao contrário da carteira de moedas (que ficou "local/online coexistem sem migrar"), aqui as três origens entram na mesma régua. Implica o servidor devolver ao aparelho o resultado de cada jogo online para entrar na mesma média móvel local (`XpRepository`), e decidir o que fazer com o jogador que troca de aparelho (carteira não migra; XP talvez devesse, pela decisão de unificar — a confirmar no plano próprio).
 3. **Esperar a Fase 4 do online (amigos/presença, `docs/plano-online.md`) terminar antes de iniciar esta Fase 5** — o ranking escolhido (só entre amigos) depende dela existir. **Não propor trabalho nesta Fase 5 até o usuário pedir de novo.**
 
+**Plano próprio (30/11/2026, escrito ao eliminar as duas dependências acima — ainda não implementado, pendente de confirmação da fronteira de confiança abaixo antes de começar):**
+
+### Arquitetura proposta
+- `online/game-service` já é o único lugar que roda a partida de verdade (já depende de `:ai`, que traz `:core-engine`) — ao terminar um Jogo online (`GameEvent.GameFinished`), roda a MESMA avaliação que o app já faz localmente (`MediumBot.evaluate`/`HardBot.evaluate`, reaproveitadas sem mudar nada delas) sobre as decisões de cada assento **humano** (nunca as dos robôs da mesa), em segundo plano — nunca atrasando a resposta a quem está jogando, mesmo padrão do `GameController` local (Extensão 4/7). O resultado vai ao `lobby-service` (dono das contas `E_`) por uma rota **interna** nova, autenticada do mesmo jeito que as rotas internas já existentes (segredo compartilhado; o app nunca chama isso direto).
+- `lobby-service` ganha: a mesma média móvel exponencial (α = 0,2, igual à fórmula de `XpRepository.kt` no app — documentada uma única vez, aqui, para as duas implementações não divergirem sem ninguém notar) por conta, calculada só a partir de Jogos **online**; uma rota de leitura do próprio nível; uma rota de ranking entre amigos (reaproveita o grafo de amizade que a Fase 4 construiu).
+
+### Fronteira de confiança — decisão a confirmar com o usuário antes de começar a implementar
+O servidor só consegue **verificar** Jogos **online** (é o único lugar que roda o motor de verdade); Jogos offline e da mesa multijogador local nunca passam por ele. "XP unificada" (decisão 2 acima) tem duas leituras possíveis, com uma implicação de segurança que muda qual é a certa:
+- **(a) Somar os dois níveis num valor só, calculado no aparelho:** o aparelho junta o nível do servidor (confiável) com o nível local (não verificável) numa única nota. Problema: o **ranking entre amigos** passaria a comparar esse valor somado — e um jogador poderia inflar a parte local (jogando sozinho contra bots fracos de propósito, ou adulterando o app) para subir no ranking sem o servidor nunca ter visto nada daquilo. Justamente o tipo de brecha que o "recalcular no servidor, nunca confiar no cliente" (texto original da Fase 5) existe para evitar.
+- **(b) Mostrar os dois níveis juntos na mesma tela, sem somar:** a tela de Estatísticas passa a mostrar o nível do servidor (só Jogos online) ao lado do nível local (offline + multijogador local) — "unificados" no sentido de aparecerem na mesma tela/painel, nunca combinados num número só. O **ranking entre amigos** compara só o nível do servidor, sem brecha nenhuma.
+- **Recomendação: (b).** Cumpre a decisão 2 na prática (os dois níveis visíveis juntos, não mais escondidos em telas separadas como a carteira) sem abrir a forma óbvia de trapaça que (a) abriria exatamente no recurso que o usuário pediu para ser "só entre amigos" — mais fácil de notar entre amigos de verdade, mas ainda assim uma porta que não devia existir.
+
+### Fases de entrega propostas (nenhuma iniciada)
+1. `online-backend-dev`: rota interna `game-service → lobby-service` (reporta o resultado avaliado de um Jogo online terminado), armazenamento por conta, rota de leitura do próprio nível (Médio/Difícil, servidor), rota de ranking entre amigos.
+2. `:online-client` + `android-ui-dev`: ranking entre amigos (provável aba nova dentro de 3.21a Amigos) e a tela de Estatísticas mostrando o nível do servidor ao lado do local.
+3. `k8s-ops`: provavelmente nenhuma infraestrutura nova (reaproveita o Postgres do `lobby-service`); só reimplantação.
+
+### Riscos
+- Custo de CPU do `MediumBot`/`HardBot` por Jogo online terminado — aceitável (o usuário já confirmou que o custo do Difícil é irrelevante), mas sempre em segundo plano, nunca atrasando o fim do Jogo para quem está jogando.
+- Duas implementações da mesma fórmula (app em Kotlin/JVM puro, servidor em Ktor) podem divergir sem ninguém notar, por não haver um módulo compartilhado entre os dois — mitigar com a fórmula documentada uma única vez (acima) e, se viável, um teste de paridade entre as duas.
+
 ## Validação
 Antes de confiar na fórmula, rodar `:sim` com os três bots contra si mesmos e entre si: o **Médio** deveria tirar qualidade média perto de 100 contra a própria régua (teste de sanidade óbvio); o **Fácil** deveria sair visivelmente mais baixo (seus erros propositais, `mistakeRate`, devem aparecer na média); o **Difícil** deveria igualar ou superar o Médio nas decisões em que diverge dele. Se isso não acontecer, a fórmula (não os bots) está errada.
 
