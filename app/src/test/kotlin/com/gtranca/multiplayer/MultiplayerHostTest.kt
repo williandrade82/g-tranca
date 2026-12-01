@@ -61,8 +61,14 @@ import java.util.concurrent.ConcurrentHashMap
 @OptIn(ExperimentalCoroutinesApi::class)
 class MultiplayerHostTest {
 
-    private fun reference(mode: GameMode, seed: Long, targetScore: Int, dispatcher: kotlinx.coroutines.CoroutineDispatcher): GameController {
-        val config = GameConfig(mode, Difficulty.FACIL, targetScore = targetScore)
+    private fun reference(
+        mode: GameMode,
+        seed: Long,
+        targetScore: Int,
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher,
+        rules: com.gtranca.engine.RuleSet = com.gtranca.engine.RuleSet.DEFAULT,
+    ): GameController {
+        val config = GameConfig(mode, Difficulty.FACIL, targetScore = targetScore, rules = rules)
         return GameController(config, seed, mode.seats.map { BotSeatPlayer(testBot(seed, it)) }, computeDispatcher = dispatcher, botDelayMillis = 0)
     }
 
@@ -137,7 +143,10 @@ class MultiplayerHostTest {
     @Test
     fun `§16_4 a varredura detecta vazamento quando ele existe`() = runTest {
         val seed = 987_654_321_123L
-        val local = reference(GameMode.DUPLAS, seed, 1000, StandardTestDispatcher(testScheduler))
+        // §3.6 (01/12/2026): com a regra ligada a mão só existe depois dos dois palpites resolverem, e aqui não
+        // há como avançar só até esse ponto sem rodar o jogo inteiro (`run()` só pára no fim) — a regra não é o
+        // que este teste prova (vazamento, §16.4), então usa NO_DEAL_GUESS para a mão já nascer cheia, como antes.
+        val local = reference(GameMode.DUPLAS, seed, 1000, StandardTestDispatcher(testScheduler), rules = NO_DEAL_GUESS)
         val match = local.currentMatch
         local.state.value.stage shouldBe Stage.PLAYING
         val partnerView = match.currentRound.viewFor(Seat(2), match.rules)

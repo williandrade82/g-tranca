@@ -51,13 +51,21 @@ class GameControllerTest {
      * embaralhamento repetido entre 2 e 7 vezes (§1, consome mais números do mesmo `random` que a distribuição,
      * então muda as cartas de cada semente); antes, após a canastra de 7 (§7.1), o 3 vermelho na vez (§3.5) e o
      * Médio preferir acrescentar a conjunto do lado (§6.4); antes dessas, após a regra das cartas na mesa (§12.1).
+     *
+     * Remedido de novo em 01/12/2026 (§3.6, §3.1): o palpite da distribuição certeira passou a influenciar o
+     * corte real das cartas, e o estilo de distribuição (um a um / de três em três) passou a ser sorteado pelo
+     * motor — os dois consomem RNG antes da distribuição em [com.gtranca.engine.dealRound]. Este teste usa
+     * `NO_DEAL_GUESS` (sem bônus de palpite), mas o `:sim` roda com `RuleSet.DEFAULT` (palpite ligado, sem jeito
+     * de desligar pelo CLI): como agora o palpite muda as cartas de verdade, os dois já não dão o mesmo resultado
+     * — por isso estes 4 valores foram remedidos direto neste teste (semente errada de propósito, lendo o valor
+     * real na falha), não mais pelo `:sim:run`.
      */
     @ParameterizedTest(name = "{0} semente {1}")
     @CsvSource(
-        "INDIVIDUAL, 11, 1, -49, 1282",
+        "INDIVIDUAL, 11, 1, 1619, 1791",
         "INDIVIDUAL, 12, 0, 1540, 208",
-        "INDIVIDUAL, 13, 0, 1373, 140",
-        "DUPLAS, 21, 1, 1334, 1758",
+        "INDIVIDUAL, 13, 0, 1112, 29",
+        "DUPLAS, 21, 0, 1382, 1087",
     )
     fun `jogo so de bots reproduz o simulador`(mode: GameMode, seed: Long, winner: Int, total0: Int, total1: Int) = runTest {
         val config = GameConfig(mode, Difficulty.MEDIO, targetScore = 1000, rules = NO_DEAL_GUESS)

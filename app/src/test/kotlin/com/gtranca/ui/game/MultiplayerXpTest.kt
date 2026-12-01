@@ -107,6 +107,10 @@ class MultiplayerXpTest {
             persistence = persistence,
         )
         advanceUntilIdle()
+        // Semente com 3 vermelho na mão do humano no início da 1ª vez: este `vm` é uma instância nova (mesma
+        // semente, mas estado local próprio) que ainda não confirmou a troca que o `reference` já confirmou —
+        // precisa do próprio "Baixar 3 vermelho" antes de poder comprar (mesmo padrão de MultiplayerTableTest).
+        while (vm.uiState.value.reveal != null) { vm.onRevealConfirmed(); advanceUntilIdle() }
         vm.onDraw()
         advanceUntilIdle()
 

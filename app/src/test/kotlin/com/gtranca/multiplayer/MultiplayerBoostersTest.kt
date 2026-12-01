@@ -24,11 +24,11 @@ import org.junit.jupiter.api.Test
 class MultiplayerBoostersTest {
 
     @Test
-    fun `§1 a versao do protocolo subiu para 21`() {
-        // §1 protocolo 21 (SeatView.shuffleCount, ver SeatViewTest em :net): este teste não é sobre boosters, só
+    fun `§3_1 a versao do protocolo subiu para 22`() {
+        // §3.1 protocolo 22 (SeatView.dealStyle, ver SeatViewTest em :net): este teste não é sobre boosters, só
         // fixa o número para flagrar qualquer bump futuro sem o commit correspondente de documentação/plano. Era
-        // "§3_6 ... subiu para 20" antes desta correção (SeatView.dealGuess); renomeado para o número atual.
-        PROTOCOL_VERSION shouldBe 21
+        // "§1 ... subiu para 21" antes desta correção (SeatView.shuffleCount); renomeado para o número atual.
+        PROTOCOL_VERSION shouldBe 22
     }
 
     @Test

@@ -208,17 +208,17 @@ class SimulatorTest {
     fun `carta sumida ou repetida viola a conservacao`() {
         // §1 as 104 cartas, sem repetição nem sumiço; verificada mesmo sem --check-invariants
         val sim = simulator()
-        val dealt = dealRound(GameMode.INDIVIDUAL, Random(3))
+        val dealt = dealRound(GameMode.INDIVIDUAL, Random(3), RuleSet.DEFAULT.copy(dealGuessBonusEnabled = false))
         sim.invariantViolation(dealt.copy(stock = dealt.stock.drop(1)))!! shouldContain "total de cartas"
         val duplicated = dealt.copy(stock = dealt.stock.drop(1) + dealt.hands[0].first())
-        sim.invariantViolation(duplicated) shouldBe "cartas repetidas ou faltando"
+        sim.invariantViolation(duplicated) shouldBe "cartas repetidas"
     }
 
     @Test
     fun `mao vazia com a partida em andamento viola invariante`() {
         // §8 / §9 / §11 ficar sem cartas leva à batida (fim) ou ao morto, que vai para a mão no mesmo passo
         val sim = simulator(SimConfig(checkInvariants = true))
-        val dealt = dealRound(GameMode.INDIVIDUAL, Random(3))
+        val dealt = dealRound(GameMode.INDIVIDUAL, Random(3), RuleSet.DEFAULT.copy(dealGuessBonusEnabled = false))
         val emptyHand = dealt.copy(hands = listOf(emptyList(), dealt.hands[1]), stock = dealt.stock + dealt.hands[0])
         sim.invariantViolation(emptyHand) shouldBe "assento 0 sem cartas com a partida em andamento"
         // sem --check-invariants só a conservação é verificada

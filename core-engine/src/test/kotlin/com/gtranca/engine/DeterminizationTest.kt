@@ -156,7 +156,7 @@ class DeterminizationTest {
 
     @Test
     fun `mesma semente gera o mesmo estado e sementes diferentes variam as cartas ocultas`() {
-        val view = dealRound(GameMode.DUPLAS, Random(7)).viewFor(Seat(1))
+        val view = dealRound(GameMode.DUPLAS, Random(7), NO_DEAL_GUESS).viewFor(Seat(1))
         view.determinize(Random(42)) shouldBe view.determinize(Random(42))
         val samples = (0L until 10L).map { view.determinize(Random(it)) }.toSet()
         samples.size shouldBe 10
@@ -167,7 +167,7 @@ class DeterminizationTest {
     @Test
     fun `cartas ocultas se distribuem ao acaso entre maos alheias, monte e mortos`() {
         // individual, logo após a distribuição: mão alheia 11, mortos 22, monte ~60
-        val state = dealRound(GameMode.INDIVIDUAL, Random(3))
+        val state = dealRound(GameMode.INDIVIDUAL, Random(3), NO_DEAL_GUESS)
         val view = state.viewFor(Seat(0))
         val hiddenNatural = hiddenCards(state, Seat(0)).filterNot { it.isRedThree }
         val card = hiddenNatural.first()
@@ -314,7 +314,7 @@ class DeterminizationTest {
     @Test
     fun `a vista do assento que ainda nao comecou mostra e determiniza os 3 vermelhos da propria mao`() {
         // §3.5 o dono vê os 3 vermelhos que tem; a determinização os mantém na mão dele, na mesma ordem
-        val state = (0L until 200L).map { dealRound(GameMode.INDIVIDUAL, Random(it)) }
+        val state = (0L until 200L).map { dealRound(GameMode.INDIVIDUAL, Random(it), NO_DEAL_GUESS) }
             .first { s -> s.handOf(s.mode.nextSeat(s.firstSeat)).any { it.isRedThree } }
         val owner = state.mode.nextSeat(state.firstSeat)
         val view = state.viewFor(owner)
@@ -329,7 +329,7 @@ class DeterminizationTest {
     @Test
     fun `cartas conhecidas vao para a mao do assento indicado`() {
         // §5.6 o assento sabe, por exemplo, quais cartas o outro levou ao pegar o lixo
-        val state = dealRound(GameMode.DUPLAS, Random(5))
+        val state = dealRound(GameMode.DUPLAS, Random(5), NO_DEAL_GUESS)
         val view = state.viewFor(Seat(0))
         val partner = state.handOf(Seat(2)).take(4)
         val opponent = state.handOf(Seat(3)).take(11)
@@ -345,13 +345,13 @@ class DeterminizationTest {
 
     @Test
     fun `cartas conhecidas vazias equivalem a nao informar`() {
-        val view = dealRound(GameMode.INDIVIDUAL, Random(9)).viewFor(Seat(1))
+        val view = dealRound(GameMode.INDIVIDUAL, Random(9), NO_DEAL_GUESS).viewFor(Seat(1))
         view.determinize(Random(1), mapOf(Seat(0) to emptyList())) shouldBe view.determinize(Random(1))
     }
 
     @Test
     fun `carta conhecida visivel e rejeitada`() {
-        val state = dealRound(GameMode.INDIVIDUAL, Random(5))
+        val state = dealRound(GameMode.INDIVIDUAL, Random(5), NO_DEAL_GUESS)
         val view = state.viewFor(Seat(0))
         val visible = view.hand.first()
         shouldThrow<IllegalArgumentException> {
@@ -368,7 +368,7 @@ class DeterminizationTest {
 
     @Test
     fun `mais cartas conhecidas do que o tamanho da mao e rejeitado`() {
-        val state = dealRound(GameMode.INDIVIDUAL, Random(5))
+        val state = dealRound(GameMode.INDIVIDUAL, Random(5), NO_DEAL_GUESS)
         val view = state.viewFor(Seat(0))
         val tooMany = hiddenCards(state, Seat(0)).filterNot { it.isRedThree }.take(view.handSizes[1] + 1)
         shouldThrow<IllegalArgumentException> {
@@ -379,7 +379,7 @@ class DeterminizationTest {
     @Test
     fun `carta conhecida repetida e rejeitada`() {
         // §1 há só 2 cópias de cada carta, e cada cópia é única: a mesma carta não pode estar em dois lugares
-        val state = dealRound(GameMode.DUPLAS, Random(5))
+        val state = dealRound(GameMode.DUPLAS, Random(5), NO_DEAL_GUESS)
         val view = state.viewFor(Seat(0))
         val card = state.handOf(Seat(1)).first { !it.isRedThree }
         shouldThrow<IllegalArgumentException> {
@@ -409,7 +409,7 @@ class DeterminizationTest {
 
     @Test
     fun `cartas conhecidas do proprio assento ou de assento fora do modo sao rejeitadas`() {
-        val state = dealRound(GameMode.INDIVIDUAL, Random(5))
+        val state = dealRound(GameMode.INDIVIDUAL, Random(5), NO_DEAL_GUESS)
         val view = state.viewFor(Seat(0))
         val hidden = state.handOf(Seat(1)).first()
         shouldThrow<IllegalArgumentException> {
@@ -472,7 +472,7 @@ class DeterminizationTest {
 
     @Test
     fun `vista com contagem de cartas incoerente e rejeitada`() {
-        val view = dealRound(GameMode.INDIVIDUAL, Random(2)).viewFor(Seat(0))
+        val view = dealRound(GameMode.INDIVIDUAL, Random(2), NO_DEAL_GUESS).viewFor(Seat(0))
         shouldThrow<IllegalArgumentException> {
             view.copy(stockSize = view.stockSize + 1).determinize(Random(1))
         }.message shouldContain "104"
@@ -487,7 +487,7 @@ class DeterminizationTest {
     @Test
     fun `morto indisponivel com cartas e uma vista incoerente`() {
         // §9.1 §10.1 morto pego ou que virou monte não tem mais cartas
-        val view = dealRound(GameMode.INDIVIDUAL, Random(2)).viewFor(Seat(0))
+        val view = dealRound(GameMode.INDIVIDUAL, Random(2), NO_DEAL_GUESS).viewFor(Seat(0))
         val incoherent = view.copy(mortoStatus = listOf(MortoStatus.BecameStock, MortoStatus.Available))
         shouldThrow<IllegalArgumentException> { incoherent.determinize(Random(1)) }.message shouldContain "morto"
     }
@@ -501,7 +501,7 @@ class DeterminizationTest {
     @Test
     fun `lado diferente do lado do assento e uma vista incoerente`() {
         // §1.1 o lado do assento é dado pelo modo; com outro lado, viewFor(seat) não devolveria esta vista
-        val view = dealRound(GameMode.DUPLAS, Random(5)).viewFor(Seat(0))
+        val view = dealRound(GameMode.DUPLAS, Random(5), NO_DEAL_GUESS).viewFor(Seat(0))
         shouldThrow<IllegalArgumentException> {
             view.copy(side = Side(1)).determinize(Random(1))
         }.message shouldContain "lado"
@@ -557,7 +557,7 @@ class DeterminizationTest {
     @Test
     fun `conjunto invalido na mesa e uma vista incoerente`() {
         // §6.1 §6.2 a mesa só tem conjuntos válidos (mesma validação de Meld.create)
-        val view = dealRound(GameMode.INDIVIDUAL, Random(5)).viewFor(Seat(0))
+        val view = dealRound(GameMode.INDIVIDUAL, Random(5), NO_DEAL_GUESS).viewFor(Seat(0))
         val naturals = view.hand.filterNot { it.isWild || it.rank.isThree }
         // 2 cartas: abaixo do mínimo de 3 (§6.2)
         val two = naturals.take(2)
@@ -574,7 +574,7 @@ class DeterminizationTest {
     @Test
     fun `conjunto valido com tipo trocado e uma vista incoerente`() {
         // §6.1 o tipo do conjunto é o das cartas: 5-6-7♥ é sequência de copas, não grupo de 5
-        val view = dealRound(GameMode.INDIVIDUAL, Random(5)).viewFor(Seat(0))
+        val view = dealRound(GameMode.INDIVIDUAL, Random(5), NO_DEAL_GUESS).viewFor(Seat(0))
         val cards = listOf("5H", "6H", "7H").map(Card::parse)
         // usa uma vista em que essas 3 cartas estão na própria mão
         val base = swapIntoHand(view, cards)

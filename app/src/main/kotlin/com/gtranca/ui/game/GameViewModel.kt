@@ -14,6 +14,7 @@ import com.gtranca.engine.PlayerView
 import com.gtranca.engine.PublicEvent
 import com.gtranca.engine.RedLed
 import com.gtranca.engine.model.Card
+import com.gtranca.engine.model.DealStyle
 import com.gtranca.engine.model.Guess
 import com.gtranca.engine.model.MeldId
 import com.gtranca.engine.model.MortoStatus
@@ -1246,10 +1247,12 @@ class GameViewModel(
             // então vão à área de 3 vermelhos, na confirmação.
             val dealt = snapshot.view.hand.filter { it !in hiddenCards } +
                 fresh.filter { it.seat == snapshot.viewerSeat && it.atTurnStart && !it.chained }.flatMap { it.cards }.filter { it !in snapshot.view.hand }
-            // Sorteado a partir da semente do jogo e do número da partida (não do Random global): reproduzível, e as
-            // duas instâncias de um mesmo teste com a mesma semente comparam o mesmo estilo.
-            val dealStyleOptions = TableAnimations.DealStyle.entries
-            val dealStyle = dealStyleOptions[Random(gameSeed xor snapshot.roundNumber.toLong()).nextInt(dealStyleOptions.size)]
+            // §3.1 estilo de verdade sorteado pelo motor (não mais um sorteio só da animação): a tela anima
+            // exatamente o estilo que determinou quais cartas foram para cada jogador (view.dealStyle, público).
+            val dealStyle = when (snapshot.view.dealStyle) {
+                DealStyle.ONE_BY_ONE -> TableAnimations.DealStyle.WAVES
+                DealStyle.THREE_BY_THREE -> TableAnimations.DealStyle.GROUPS_OF_THREE
+            }
             TableAnimations.deal(snapshot, dealt, animationIds::incrementAndGet, durationMillis = animationMillis, style = dealStyle)
                 .map { it.scaled(state.animationScale) }
                 .map { if (state.opening) it.copy(delayMillis = it.delayMillis + com.gtranca.net.PREPARE_MILLIS) else it }

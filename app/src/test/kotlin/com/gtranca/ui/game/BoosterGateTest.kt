@@ -72,7 +72,23 @@ class BoosterGateTest {
             while (vm.uiState.value.reveal != null) { vm.onRevealConfirmed(); advanceUntilIdle() }
             val state = vm.uiState.value
             when {
-                state.awaitingDraw -> if (state.canDraw) vm.onDraw() else vm.onTakeDiscardPile()
+                state.awaitingDraw -> {
+                    // Monte vazio (mais provável agora que o palpite §3.6 pode queimar cartas, 01/12/2026): sem
+                    // nada pré-selecionado, `onTakeDiscardPile()` só sinaliza erro (`takeMistake`), nunca joga
+                    // por conta própria — joga direto um plano legal em vez de descartar a vez.
+                    val take = state.snapshot.humanLegal.filterIsInstance<Action.TakeDiscardPile>().firstOrNull()
+                    when {
+                        state.canDraw -> vm.onDraw()
+                        take != null -> {
+                            // `onTakeDiscardPile()` sem nada selecionado dá `takeMistake` (ou `planChoice`, se
+                            // já tiver mais de uma opção rankeada) — de qualquer forma arma o `planRequestId`
+                            // certo; só depois disso `onPlanChosen` (que usa esse id) joga de verdade.
+                            vm.onTakeDiscardPile()
+                            vm.onPlanChosen(take)
+                        }
+                        else -> vm.onDeclineDraw()
+                    }
+                }
                 state.playing -> {
                     val discard = state.snapshot.humanLegal.filterIsInstance<Action.Discard>().first()
                     val card = state.hand.first { it.cardClass == discard.card.cardClass }
@@ -81,6 +97,8 @@ class BoosterGateTest {
                 }
             }
             advanceUntilIdle()
+            // §10.2 recusar a compra pede confirmação (encerra a partida sem vencedor).
+            if (vm.uiState.value.confirmDecline) { vm.onConfirmDecline(); advanceUntilIdle() }
         }
     }
 

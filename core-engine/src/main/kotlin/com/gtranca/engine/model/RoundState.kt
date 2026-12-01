@@ -43,6 +43,10 @@ import kotlinx.serialization.Serializable
  *   [com.gtranca.engine.model.Deck.MIN_SHUFFLES] e [com.gtranca.engine.model.Deck.MAX_SHUFFLES], mesma semente).
  *   **Público.** Padrão 1 para um [RoundState] montado sem passar por [com.gtranca.engine.dealRound] (baralho já
  *   ordenado direto em [distributeOrderedDeck], ou JSON salvo antes do campo existir).
+ * @property dealStyle §3.1 / §3.2 estilo de distribuição sorteado nesta partida (uma carta por vez ou de três em
+ *   três), usado tanto para a mão quanto para os mortos. **Público.** Padrão [DealStyle.ONE_BY_ONE] para um
+ *   [RoundState] montado sem passar por [com.gtranca.engine.dealRound], ou JSON salvo antes do campo existir
+ *   (preserva o comportamento de antes, sempre "um a um").
  */
 @Serializable
 data class RoundState(
@@ -64,6 +68,7 @@ data class RoundState(
     val unsettledMortoSeats: List<Seat> = emptyList(),
     val dealGuess: DealGuess? = null,
     val shuffleCount: Int = 1,
+    val dealStyle: DealStyle = DealStyle.ONE_BY_ONE,
 ) {
     init {
         require(dealReplacements.size == mode.seatCount) {

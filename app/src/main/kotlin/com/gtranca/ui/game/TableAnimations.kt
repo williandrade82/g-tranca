@@ -181,7 +181,11 @@ object TableAnimations {
     /** Duração de um voo quando quem chama não informa (a do jogo: GameViewModel.DEFAULT_ANIMATION_MILLIS). */
     const val DEFAULT_FLIGHT_MILLIS = 450L
 
-    /** Dois jeitos de distribuir em avaliação (telas.md ainda não documenta: nenhum foi escolhido). */
+    /**
+     * Dois jeitos de animar a distribuição, espelhando o estilo real sorteado pelo motor (§3.1/§3.2,
+     * `com.gtranca.engine.model.DealStyle`, `docs/telas-app.md` 3.8.1/3.8.2): `GROUPS_OF_THREE` para
+     * `THREE_BY_THREE`, `WAVES` para `ONE_BY_ONE` (mapeamento em `GameViewModel`).
+     */
     enum class DealStyle {
         /** Rodízio em lotes de [DEAL_GROUP_SIZE]: [DEAL_GROUP_SIZE] cartas para o 1º lugar, depois o 2º, o 3º... até
          * esvaziar todos (volta ao 1º lugar para o lote seguinte); o lote seguinte começa na metade do caminho do atual. */
@@ -241,8 +245,9 @@ object TableAnimations {
     /**
      * Distribuição do início da partida: primeiro os assentos (em ordem a partir de quem começa), depois os mortos,
      * sempre em **lotes** que voam juntos; o próximo lote começa quando o atual chega à metade do caminho (não
-     * espera ele pousar — mais ágil sem perder a leitura de "lote por lote"), no estilo [style] (telas.md ainda não
-     * documenta: por padrão sorteia entre os dois a cada partida, para comparar com o usuário). As cartas do humano
+     * espera ele pousar — mais ágil sem perder a leitura de "lote por lote"), no estilo [style] — `GameViewModel`
+     * sempre passa o estilo real da partida (§3.1/§3.2); o padrão sorteado aqui só vale para quem chama sem
+     * informar, como os testes. As cartas do humano
      * voam abertas ([ownCards]: a mão visível); as dos outros assentos e dos mortos, viradas (informação oculta).
      */
     fun deal(

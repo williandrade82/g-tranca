@@ -102,10 +102,17 @@ class DealGuessViewModelTest {
      * já foi resolvido e liberado sozinho antes de chegar aqui.
      */
     private fun TestScope.humanDealerWithStartSwapGame(animationMillis: Long = 0): GameViewModel {
+        // §3.6 (01/12/2026): a mão só existe de verdade depois do palpite do morto resolver (o motor passou a
+        // cortar o baralho pelo palpite real), então não dá mais pra espiar `view.hand` antes de palpitar. Sonda
+        // com um palpite exato (sem afetar a correção) num VM descartável e, se der a corrida que o teste quer
+        // provar (ownSwapPending), reconstrói a mesma semente do zero para o teste de verdade jogar com ela.
         for (seed in 1L..500L) {
-            val vm = newGame(seed, animationMillis = animationMillis)
-            val view = vm.uiState.value.snapshot.view
-            if (view.dealGuess?.mortoDealerSeat == Seat(0) && view.hand.any { it.isRedThree }) return vm
+            val probe = newGame(seed, animationMillis = animationMillis)
+            val view = probe.uiState.value.snapshot.view
+            if (view.dealGuess?.mortoDealerSeat != Seat(0)) continue
+            probe.onGuessDealNumber(dealGuessMortoTarget(view.rules))
+            runCurrent()
+            if (probe.uiState.value.ownSwapPending) return newGame(seed, animationMillis = animationMillis)
         }
         error("Nenhuma semente com o assento 0 sendo mortoDealerSeat com 3 vermelho na mao em 500 tentativas")
     }
@@ -115,7 +122,9 @@ class DealGuessViewModelTest {
         val vm = humanDealerGame()
         val state = vm.uiState.value
         state.isDealGuessing shouldBe true
-        state.snapshot.view.hand.isNotEmpty() shouldBe true // o motor já tem a mão completa (§3.6)
+        // §3.6 (01/12/2026): o motor só distribui de verdade depois que os dois palpites resolvem (o palpite
+        // influencia o corte real agora) — antes disso a mão nem existe ainda, não é só escondida na tela.
+        state.snapshot.view.hand shouldBe emptyList()
         state.hand shouldBe emptyList()
         state.selected shouldBe emptyList()
         mortoPendingOf(state.snapshot.view.mortoSizes, state.beforeDeal, emptyList()) shouldBe
@@ -538,15 +547,15 @@ class DealGuessViewModelTest {
                 gameSeed = seed, computeDispatcher = dispatcher, botDelayMillis = 0,
                 swapAnimationMillis = 0, animationMillis = animationMillis,
             )
-            val view = vm.uiState.value.snapshot.view
-            val guess = view.dealGuess
+            val guess = vm.uiState.value.snapshot.view.dealGuess
             val seat = if (stage == DealGuessStage.HAND) guess?.dealerSeat else guess?.mortoDealerSeat
-            // Sem 3 vermelho na mão do humano: evita a troca do início da vez mascarar `canDraw` na prova de não
-            // travar (o caso do morto termina com o próprio assento 0 começando a jogar).
-            if (seat == Seat(2) && view.hand.none { it.isRedThree }) {
-                runCurrent()
-                return vm
-            }
+            if (seat != Seat(2)) continue
+            runCurrent()
+            // Sem troca de 3 vermelho do início da vez pendente de confirmação: evita `ownSwapPending` mascarar
+            // `canDraw` na prova de não travar (o caso do morto termina com o próprio assento 0 começando a
+            // jogar). Desde §3.6 (01/12/2026) a mão só existe de verdade depois do palpite resolver, então só dá
+            // pra checar isso depois do `runCurrent()` acima (não mais espiando `view.hand` antes de palpitar).
+            if (!vm.uiState.value.ownSwapPending) return vm
         }
         error("Nenhuma semente com o parceiro (assento 2) palpitando $stage em 300 tentativas")
     }

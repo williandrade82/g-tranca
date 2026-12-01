@@ -1,6 +1,7 @@
 package com.gtranca.engine
 
 import com.gtranca.engine.model.Card
+import com.gtranca.engine.model.Deck
 import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.MeldId
 import com.gtranca.engine.model.MortoStatus
@@ -16,6 +17,20 @@ import com.gtranca.engine.model.cards
 
 /** Carta pela notação curta. */
 fun c(text: String): Card = Card.parse(text)
+
+/**
+ * Monta um baralho de 104 cartas já ordenado (índice 0 = primeira carta distribuída), para testes de
+ * distribuição (§3, §3.6) que precisam de posições exatas. As posições informadas em [fixed] recebem as
+ * cartas pedidas; as demais são preenchidas com cartas que não são 3 vermelho, e os 3 vermelhos não usados
+ * ficam no fim (fundo do monte).
+ */
+fun orderedDeck(fixed: Map<Int, String> = emptyMap()): List<Card> {
+    val placed = fixed.mapValues { c(it.value) }
+    require(placed.values.toSet().size == placed.size) { "carta repetida no cenário" }
+    val remaining = Deck.standard() - placed.values.toSet()
+    val fillers = ArrayDeque(remaining.filterNot { it.isRedThree } + remaining.filter { it.isRedThree })
+    return List(Deck.SIZE) { i -> placed[i] ?: fillers.removeFirst() }
+}
 
 /**
  * §3.6 regras de teste sem a fase de palpite da distribuição certeira: usadas pelos testes que tratam de outras

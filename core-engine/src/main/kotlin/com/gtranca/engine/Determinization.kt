@@ -2,12 +2,14 @@ package com.gtranca.engine
 
 import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.Deck
+import com.gtranca.engine.model.DealGuess
 import com.gtranca.engine.model.Meld
 import com.gtranca.engine.model.MortoStatus
 import com.gtranca.engine.model.Phase
 import com.gtranca.engine.model.RoundState
 import com.gtranca.engine.model.RuleResult
 import com.gtranca.engine.model.Seat
+import com.gtranca.engine.model.burnedCount
 import kotlin.random.Random
 
 /**
@@ -54,10 +56,16 @@ import kotlin.random.Random
  *   3 vermelho em mão que não pode tê-lo, mais cartas do que o tamanho da mão).
  */
 fun PlayerView.determinize(random: Random, known: Map<Seat, List<Card>> = emptyMap()): RoundState {
-    val hidden = hiddenCardsOrThrow()
+    // §3.6 erro pra mais no palpite da mão queima cartas de verdade (nunca chegam ao monte): o baralho cheio
+    // usado abaixo ([Deck.forRules]) tem esse tanto a mais do que existe de verdade na partida.
+    val burned = dealGuess.burnedCount(mode, rules)
+    val hidden = hiddenCardsOrThrow(burned)
     val knownBySeat = validateKnown(known, hidden)
 
-    // §3.5 / §6.5 3 vermelhos ocultos estão no monte, num morto ou na mão de assento alheio que ainda pode tê-lo
+    // §3.5 / §6.5 3 vermelhos ocultos estão no monte, num morto ou na mão de assento alheio que ainda pode tê-lo.
+    // §3.6 até `burned` das cartas "ocultas" abaixo (de qualquer naipe) na verdade não existem mais: não há como
+    // saber quais, então as contas toleram essa folga sem rejeitar a vista (`sample` descarta exatamente esse
+    // tanto do fim do sorteio, sem precisar saber quais cartas eram as queimadas, §3.6).
     val knownCards = knownBySeat.values.flatten().toSet()
     val free = hidden.filterNot { it in knownCards }
     val freeRedThrees = free.filter { it.isRedThree }
@@ -65,8 +73,9 @@ fun PlayerView.determinize(random: Random, known: Map<Seat, List<Card>> = emptyM
     val outsideHands = stockSize + mortoSizes.sum()
     val eligibleSlots = mode.seats.filter { it != seat && mayHoldRedThree(it) }
         .sumOf { handSizes[it.index] - knownBySeat[it].orEmpty().size }
-    require(freeRedThrees.size <= outsideHands + eligibleSlots) {
-        "Vista incoerente: ${freeRedThrees.size} 3 vermelho(s) oculto(s), mas só ${outsideHands + eligibleSlots} lugar(es) " +
+    val minRealRedThrees = (freeRedThrees.size - burned).coerceAtLeast(0)
+    require(minRealRedThrees <= outsideHands + eligibleSlots) {
+        "Vista incoerente: ao menos $minRealRedThrees 3 vermelho(s) oculto(s) de verdade, mas só ${outsideHands + eligibleSlots} lugar(es) " +
             "possíveis (monte e mortos: $outsideHands; mãos de assentos que ainda não trocaram os seus: $eligibleSlots) (§3.5, §6.5)"
     }
 
@@ -157,11 +166,16 @@ private fun PlayerView.sample(
         unsettledMortoSeats = unsettledMortoSeats.toList(),
         dealGuess = dealGuess, // §3.6 público: o mundo sorteado tem o mesmo estado de palpite
         shuffleCount = shuffleCount, // §1 público: o mundo sorteado tem a mesma quantidade de embaralhamentos
+        dealStyle = dealStyle, // §3.1 público: o mundo sorteado tem o mesmo estilo de distribuição
     )
 }
 
-/** Cartas ocultas a este assento, conferindo a coerência da vista. */
-private fun PlayerView.hiddenCardsOrThrow(): List<Card> {
+/**
+ * Cartas ocultas a este assento, conferindo a coerência da vista. [burned] (§3.6, [DealGuess.burnedCount]) é
+ * quantas cartas foram queimadas por um erro pra mais no palpite da mão: o baralho cheio ([Deck.forRules]) tem
+ * esse tanto a mais do que existe de verdade na partida, então a conta de "ocultas" já desconta.
+ */
+private fun PlayerView.hiddenCardsOrThrow(burned: Int): List<Card> {
     require(handSizes.size == mode.seatCount) {
         "Vista incoerente: ${handSizes.size} tamanhos de mão para ${mode.seatCount} assentos"
     }
@@ -196,9 +210,9 @@ private fun PlayerView.hiddenCardsOrThrow(): List<Card> {
     val visibleSet = visible.toSet()
     val hidden = Deck.forRules(rules).filterNot { it in visibleSet }
     val hiddenSlots = handSizes.sum() - hand.size + stockSize + mortoSizes.sum()
-    require(hidden.size == hiddenSlots) {
+    require(hidden.size - burned == hiddenSlots) {
         "Vista incoerente: ${visible.size} cartas visíveis + $hiddenSlots ocultas (mãos alheias, monte, mortos) " +
-            "não somam ${Deck.size(rules)}"
+            "+ $burned queimada(s) (§3.6) não somam ${Deck.size(rules)}"
     }
     // depois das demais conferências, para que os 3 vermelhos da mesa já estejam validados
     validateRedThreeLog()
