@@ -274,4 +274,30 @@ class OnlineClientTest {
         OnlineJson.decodeFromString(AddFriendRequest.serializer(), calls[2].third).code shouldBe "AB234C"
         OnlineJson.decodeFromString(TableInviteRequest.serializer(), calls[6].third) shouldBe TableInviteRequest(1, "E_beto")
     }
+
+    // Fase 5 (docs/plano-xp.md)
+    @Test
+    fun `xp online usa as rotas de xp do lobby`() = runBlocking<Unit> {
+        val calls = mutableListOf<Pair<String, String>>()
+        val c = client { req ->
+            calls += req.method.value to req.url.encodedPath
+            when {
+                req.url.encodedPath == "/api/lobby/xp/me" -> respond(
+                    OnlineJson.encodeToString(com.gtranca.online.contracts.XpLevelView.serializer(), com.gtranca.online.contracts.XpLevelView(80.0, 90.0, 2)),
+                    HttpStatusCode.OK, json,
+                )
+                req.url.encodedPath == "/api/lobby/xp/ranking" -> respond(
+                    OnlineJson.encodeToString(
+                        com.gtranca.online.contracts.XpRankingView.serializer(),
+                        com.gtranca.online.contracts.XpRankingView(com.gtranca.online.contracts.XpRankingEntry("g1", "Ana", 80.0, 90.0, 2)),
+                    ),
+                    HttpStatusCode.OK, json,
+                )
+                else -> error("rota inesperada: ${req.url.encodedPath}")
+            }
+        }
+        c.xpLevel("t") shouldBe com.gtranca.online.contracts.XpLevelView(80.0, 90.0, 2)
+        c.xpRanking("t").me.accountId shouldBe "g1"
+        calls shouldBe listOf("GET" to "/api/lobby/xp/me", "GET" to "/api/lobby/xp/ranking")
+    }
 }

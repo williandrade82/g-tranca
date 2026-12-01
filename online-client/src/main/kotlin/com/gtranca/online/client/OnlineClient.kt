@@ -31,6 +31,8 @@ import com.gtranca.online.contracts.TableId
 import com.gtranca.online.contracts.TableRules
 import com.gtranca.online.contracts.TableListView
 import com.gtranca.online.contracts.TableView
+import com.gtranca.online.contracts.XpLevelView
+import com.gtranca.online.contracts.XpRankingView
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
@@ -182,6 +184,14 @@ class OnlineClient(
 
     override suspend fun acceptTableInvite(token: String, inviteId: String): TableView =
         call(TableView.serializer(), token, HttpMethod.Post, "friends/invites/$inviteId/accept", "{}")
+
+    // ---------------------------------------------------------------------------------------------- XP online (Fase 5)
+
+    override suspend fun xpLevel(token: String): XpLevelView =
+        call(XpLevelView.serializer(), token, HttpMethod.Get, "xp/me")
+
+    override suspend fun xpRanking(token: String): XpRankingView =
+        call(XpRankingView.serializer(), token, HttpMethod.Get, "xp/ranking")
 
     // ---------------------------------------------------------------------------------------------- EconomyApi
 

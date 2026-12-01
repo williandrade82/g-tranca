@@ -7,6 +7,8 @@ import com.gtranca.online.contracts.GuestIdentity
 import com.gtranca.online.contracts.TableRules
 import com.gtranca.online.contracts.TableListView
 import com.gtranca.online.contracts.TableView
+import com.gtranca.online.contracts.XpLevelView
+import com.gtranca.online.contracts.XpRankingView
 
 /**
  * Operações do lobby (mesas, §18.2). Todas lançam [OnlineException]. Existe como interface para as telas e os
@@ -103,4 +105,15 @@ interface LobbyApi {
 
     /** Aceita um convite de mesa pendente, entrando pela mesma regra de corrida de [join] (§18.2). */
     suspend fun acceptTableInvite(token: String, inviteId: String): TableView = throw UnsupportedOperationException("acceptTableInvite")
+
+    // ---------------------------------------------------------------------------------------------- XP online (Fase 5, docs/plano-xp.md)
+
+    /**
+     * Nível de desempenho da PRÓPRIA conta no SERVIDOR (só Jogos online, verificados) - nunca soma com o nível
+     * local do aparelho (`:data`, `XpRepository`). Exige conta por e-mail (mesma restrição de amigos).
+     */
+    suspend fun xpLevel(token: String): XpLevelView = throw UnsupportedOperationException("xpLevel")
+
+    /** Ranking entre amigos (telas-app 3.21a Amigos), pelo nível do SERVIDOR (nunca o local). */
+    suspend fun xpRanking(token: String): XpRankingView = throw UnsupportedOperationException("xpRanking")
 }
