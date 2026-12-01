@@ -232,7 +232,10 @@ class GameServerTest {
         b.rejections.shouldBeEmpty()
         a.welcome!!.you.index shouldBe 0
         b.welcome!!.you.index shouldBe 2
-        a.actionsSent shouldBeGreaterThan 20
+        // Só prova que o jogo teve várias jogadas de verdade (não um flash de 1-2 ações); o número exato depende
+        // das cartas da semente 7, que mudaram com o palpite §3.6 influenciando o corte real (01/12/2026) — caiu
+        // de >20 para 17 ações, então o limiar baixou para continuar só uma prova de sanidade, não um valor fixo.
+        a.actionsSent shouldBeGreaterThan 10
     }
 
     @Test

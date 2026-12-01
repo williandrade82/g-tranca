@@ -1099,7 +1099,7 @@ class MatchSession(
             redThrees = pv.redThrees, tables = pv.tables, redThreeLog = pv.redThreeLog, turnsBegun = pv.turnsBegun,
             unsettledMortoSeats = pv.unsettledMortoSeats, turnEvents = turnEvents.toList(),
             dealGuess = pv.dealGuess, turnRedThrees = turnReds.current, turnRedThreeAfter = turnReds.currentAfter,
-            shuffleCount = pv.shuffleCount,
+            shuffleCount = pv.shuffleCount, dealStyle = pv.dealStyle,
             thinkingSeat = current.takeIf { stage == TableStage.PLAYING && slots[it.index] is Slot.Robot },
             legal = if (stage == TableStage.PLAYING && current.index == seat) {
                 RoundEngine.legalActions(round, Seat(seat), rules)

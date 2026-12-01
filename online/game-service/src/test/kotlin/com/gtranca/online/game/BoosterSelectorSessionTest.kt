@@ -89,10 +89,28 @@ class BoosterSelectorSessionTest {
         a.selectBoosters(listOf("b1"))
         val after = a.drainUntil { it.any { m -> m is BoostersConfirmed } }
         after.filterIsInstance<BoostersConfirmed>().single().boosters shouldBe listOf("b1")
+        // §3.6 (01/12/2026): a vista de B fica travada no próprio seletor (nunca confirmado) até ele também
+        // confirmar o dele — e sem isso B nunca vê a fase de palpite nem pode resolvê-la (abaixo).
+        b.selectBoosters()
+        b.drainUntil { it.any { m -> m is BoostersConfirmed } }
         // §17.3/§17.4: a vista de quando o seletor apareceu (guardada) chega primeiro, depois a vista fresca de agora.
         val seatUpdates = after.filterIsInstance<SeatUpdate>()
         seatUpdates.isNotEmpty() shouldBe true
-        seatUpdates.last().view.hand.isNotEmpty() shouldBe true
+        // §3.6 (01/12/2026): depois dos boosters, a mão só aparece de verdade quando os dois palpites da
+        // distribuição certeira resolverem também (o palpite passou a influenciar o corte real) — os dois
+        // assentos aqui são humanos (individual), então resolve os dois antes de checar a mão.
+        val afterGuesses = mutableListOf<ServerMessage>()
+        withTimeout(10_000) {
+            while (afterGuesses.filterIsInstance<SeatUpdate>().none { it.view.hand.isNotEmpty() }) {
+                afterGuesses += a.drain()
+                afterGuesses += b.drain()
+                listOf(a, b).forEach { p ->
+                    p.view?.legal?.filterIsInstance<Action.GuessDealRange>()?.firstOrNull()?.let { p.send(it) }
+                }
+                delay(5)
+            }
+        }
+        afterGuesses.filterIsInstance<SeatUpdate>().last { it.view.hand.isNotEmpty() }.view.hand.isNotEmpty() shouldBe true
         eco.calls.single() shouldBe listOf("b1")
         run.stop()
     }
