@@ -47,6 +47,10 @@ object OnlineAccountRoute
 @Serializable
 object OnlineFriendsRoute
 
+/** Fase 5 *Ranking entre amigos* (docs/telas-app.md 3.21b, `docs/plano-xp.md`), aberta de [OnlineFriendsRoute]; só conta por e-mail. */
+@Serializable
+object OnlineRankingRoute
+
 /** Chave, na entrada de [OnlineHomeRoute], do aviso de volta de uma sala (um [OnlineRoomEnd]). */
 private const val ONLINE_NOTICE = "online-notice"
 
@@ -145,7 +149,15 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
                 vm,
                 onBack = { navController.popBackStack() },
                 onJoined = { id -> navController.navigate(OnlineRoomRoute(id)) { launchSingleTop = true } },
+                onRanking = { navController.navigate(OnlineRankingRoute) { launchSingleTop = true } },
             )
+        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
+    }
+    composable<OnlineRankingRoute> {
+        val env = rememberOnlineEnv(data)
+        env?.getOrNull()?.let { online ->
+            val vm = viewModel { OnlineRankingViewModel(online.account) }
+            OnlineRankingScreen(vm, onBack = { navController.popBackStack() })
         } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
     }
     composable<OnlineShopRoute> {

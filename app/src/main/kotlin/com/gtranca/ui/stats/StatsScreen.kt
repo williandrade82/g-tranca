@@ -76,11 +76,15 @@ import androidx.lifecycle.viewModelScope
 import com.gtranca.R
 import com.gtranca.ai.Difficulty
 import com.gtranca.data.GameStats
+import com.gtranca.data.SettingsRepository
 import com.gtranca.data.StatsRepository
 import com.gtranca.data.WalletRepository
 import com.gtranca.data.XpRepository
 import com.gtranca.data.XpState
 import com.gtranca.engine.Coins
+import com.gtranca.online.client.LobbyApi
+import com.gtranca.online.contracts.AccountLimits
+import com.gtranca.online.contracts.XpLevelView
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import com.gtranca.engine.model.GameMode
@@ -90,6 +94,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -102,6 +109,11 @@ class StatsViewModel(
     wallet: WalletRepository? = null,
     /** XP de desempenho (`docs/plano-xp.md`); `null` = sem XP (testes). */
     xp: XpRepository? = null,
+    /** Configurações (`docs/plano-xp.md`, Fase 5): só para ler se já existe conta por e-mail guardada — nunca para
+     * criar uma conta nova (ver [onlineXp]). `null` = sem leitura do nível do servidor (testes, ou online desligado). */
+    settings: SettingsRepository? = null,
+    /** Cliente do lobby do servidor configurado no Perfil, se houver; `null` = sem leitura do nível do servidor. */
+    lobbyApi: LobbyApi? = null,
 ) : ViewModel() {
     private val xpRepository = xp
 
@@ -121,6 +133,34 @@ class StatsViewModel(
     val xp: StateFlow<XpState> = (xpRepository?.state ?: flowOf(XpState()))
         .catch { emit(XpState()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, XpState())
+
+    private val _onlineXp = MutableStateFlow<XpLevelView?>(null)
+
+    /**
+     * Nível de XP do SERVIDOR (Fase 5, `docs/plano-xp.md`, "Fronteira de confiança" — decisão de 01/12/2026): um
+     * dado SEPARADO do nível local acima ([xp]), nunca somado nem combinado com ele. `null` enquanto não há
+     * resultado (sem [settings]/[lobbyApi], sem conta por e-mail GUARDADA, ou falha de rede) — a tela então mostra
+     * só o nível local, como antes desta extensão. Nunca cria uma conta nova para ler isto (diferente de
+     * [com.gtranca.ui.online.OnlineAccount.call]): só lê se já existir uma conta por e-mail salva no aparelho.
+     */
+    val onlineXp: StateFlow<XpLevelView?> = _onlineXp.asStateFlow()
+
+    init {
+        if (settings != null && lobbyApi != null) {
+            viewModelScope.launch {
+                try {
+                    val guest = settings.settings.first().onlineGuest
+                    if (guest != null && guest.id.startsWith(AccountLimits.EMAIL_ID_PREFIX)) {
+                        _onlineXp.value = lobbyApi.xpLevel(guest.token)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // Falha de rede/servidor: a tela continua mostrando só o nível local, sem aviso novo.
+                }
+            }
+        }
+    }
 
     fun onReset() {
         viewModelScope.launch {
@@ -147,6 +187,7 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val coins by viewModel.coins.collectAsStateWithLifecycle()
     val xp by viewModel.xp.collectAsStateWithLifecycle()
+    val onlineXp by viewModel.onlineXp.collectAsStateWithLifecycle()
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     // XP de desempenho (`docs/plano-xp.md`, extensão "histórico jogada a jogada"): carrossel entre os Jogos
     // guardados (até 5). Ordem de exibição invertida (mais recente primeiro, índice 0) para que o gesto padrão
@@ -201,6 +242,25 @@ fun StatsScreen(viewModel: StatsViewModel, persona: com.gtranca.game.Persona? = 
                     color = GColors.Steel,
                     modifier = Modifier.testTag("stats-xp-level-detail"),
                 )
+                // Fase 5 (`docs/plano-xp.md`, "Fronteira de confiança", 01/12/2026): nível do SERVIDOR (só Jogos
+                // online verificados), SEPARADO do nível local acima — nunca somado. `null` sem conta por e-mail
+                // guardada (a maioria dos jogadores, só offline/local): a linha simplesmente não aparece.
+                onlineXp?.let { level ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.stats_xp_online_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = GColors.Champagne)
+                        Text(
+                            level.stars?.let { stringResource(R.string.stats_xp_level_stars, "★".repeat(it)) } ?: stringResource(R.string.stats_xp_level_none),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = GColors.Ivory,
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.stats_xp_level_detail, formatXpLevel(level.mediumLevel), formatXpLevel(level.hardLevel)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = GColors.Steel,
+                        modifier = Modifier.testTag("stats-xp-online-level-detail"),
+                    )
+                }
                 if (selectedMatch != null) {
                     val matchCount = matchesByRecency.size
                     Text(

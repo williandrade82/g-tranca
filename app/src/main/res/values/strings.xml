@@ -104,6 +104,10 @@
     <string name="stats_xp_level_stars">Nível: %1$s</string>
     <string name="stats_xp_level_none">Nível: —</string>
     <string name="stats_xp_level_detail">Médio: %1$s · Difícil: %2$s</string>
+    <!-- Fase 5 (docs/plano-xp.md, "Fronteira de confiança"): nível do SERVIDOR (só Jogos online verificados), ao
+         lado do nível local acima — os dois NUNCA se somam, aparecem sempre separados. Reaproveita
+         stats_xp_level_stars/none/detail para o valor (mesmo formato do nível local), só o rótulo troca. -->
+    <string name="stats_xp_online_title">No servidor (online)</string>
     <string name="stats_xp_chart_description">Qualidade de cada jogada deste Jogo, de 0 a 100, em %1$d decisões; toque para ver a lista de jogadas</string>
     <!-- Extensão 4 (docs/plano-xp.md), 29/11/2026: legenda da segunda linha do gráfico (nota do Difícil). -->
     <string name="stats_xp_chart_legend_medium">Médio</string>
@@ -1050,6 +1054,13 @@
     <string name="online_invite_friend_title">Convidar amigo para a mesa</string>
     <string name="online_invite_friend_empty">Nenhum amigo online agora.</string>
     <string name="online_invite_friend_pick_seat">Escolha o lugar</string>
+
+    <!-- Fase 5 (docs/plano-xp.md): ranking entre amigos pelo nível de XP do SERVIDOR (3.21a, 3.21b). -->
+    <string name="friends_ranking_button">Ranking</string>
+    <string name="online_ranking_title">Ranking entre amigos</string>
+    <string name="online_ranking_hint">Nível no servidor, só de Jogos online verificados — não soma com o seu nível local, em Estatísticas.</string>
+    <string name="online_ranking_me">%1$s (você)</string>
+    <string name="online_ranking_empty">Adicione amigos (Perfil) para comparar o nível no servidor.</string>
 
     <string name="profile_online_server">Servidor online</string>
     <string name="profile_online_server_hint">Temporário, só neste aparelho. Endereço (IP ou nome) do servidor do jogo online, com porta se houver (ex.: 192.168.0.10:8080). Vazio desliga o online.</string>

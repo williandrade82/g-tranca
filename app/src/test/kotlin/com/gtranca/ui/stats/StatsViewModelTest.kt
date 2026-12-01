@@ -3,6 +3,8 @@ package com.gtranca.ui.stats
 import com.gtranca.data.GameResult
 import com.gtranca.data.GameStats
 import com.gtranca.data.MatchRecord
+import com.gtranca.data.OnlineGuest
+import com.gtranca.data.Settings
 import com.gtranca.data.StatsRepository
 import com.gtranca.data.XpDecision
 import com.gtranca.data.XpRepository
@@ -14,6 +16,10 @@ import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.Rank
 import com.gtranca.engine.model.Seat
 import com.gtranca.engine.model.Suit
+import com.gtranca.online.contracts.GuestIdentity
+import com.gtranca.online.contracts.XpLevelView
+import com.gtranca.ui.online.FakeLobby
+import com.gtranca.ui.online.FakeSettings
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -135,6 +141,89 @@ class StatsViewModelTest {
             vm.onReset()
             advanceUntilIdle()
             xp.resets shouldBe 1
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    // Fase 5 (`docs/plano-xp.md`, "Fronteira de confiança"): nível do SERVIDOR, SEPARADO do nível local (`xp`
+    // acima) — os testes abaixo cobrem quando ele aparece e quando NUNCA deve nem ser consultado.
+
+    @Test
+    fun `sem settings ou lobbyApi, onlineXp fica nulo (comportamento de antes desta extensao)`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val vm = StatsViewModel(NoOpStatsRepository())
+            advanceUntilIdle()
+            vm.onlineXp.value shouldBe null
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `sem conta guardada, nao consulta o servidor`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val lobby = FakeLobby()
+            val settings = FakeSettings(Settings(onlineGuest = null))
+            val vm = StatsViewModel(NoOpStatsRepository(), settings = settings, lobbyApi = lobby)
+            advanceUntilIdle()
+            vm.onlineXp.value shouldBe null
+            lobby.calls shouldBe emptyList()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `convidado comum, sem conta por e-mail, nao consulta o servidor`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val lobby = FakeLobby()
+            val settings = FakeSettings(Settings(onlineGuest = OnlineGuest("g1", "Ana", "tok-g1")))
+            val vm = StatsViewModel(NoOpStatsRepository(), settings = settings, lobbyApi = lobby)
+            advanceUntilIdle()
+            vm.onlineXp.value shouldBe null
+            lobby.calls shouldBe emptyList()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `conta por e-mail guardada le o nivel do servidor, separado do nivel local`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val lobby = FakeLobby()
+            lobby.guests["E_1"] = GuestIdentity("E_1", "Ana", "tok-E_1")
+            lobby.xpLevels["E_1"] = XpLevelView(mediumLevel = 70.0, hardLevel = 60.0, stars = 2)
+            val settings = FakeSettings(Settings(onlineGuest = OnlineGuest("E_1", "Ana", "tok-E_1")))
+            val xp = FakeXpRepository(XpState(mediumLevel = 10.0, hardLevel = 10.0))
+            val vm = StatsViewModel(NoOpStatsRepository(), xp = xp, settings = settings, lobbyApi = lobby)
+            advanceUntilIdle()
+            vm.onlineXp.value shouldBe XpLevelView(mediumLevel = 70.0, hardLevel = 60.0, stars = 2)
+            vm.xp.value.mediumLevel shouldBe 10.0 // nível local intacto: os dois nunca se somam
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `falha de rede ao ler o nivel do servidor nao derruba a tela`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val lobby = FakeLobby()
+            lobby.guests["E_1"] = GuestIdentity("E_1", "Ana", "tok-E_1")
+            lobby.failNext = com.gtranca.online.client.OnlineException(
+                com.gtranca.online.client.OnlineErrorKind.NETWORK,
+                null,
+                0,
+            )
+            val settings = FakeSettings(Settings(onlineGuest = OnlineGuest("E_1", "Ana", "tok-E_1")))
+            val vm = StatsViewModel(NoOpStatsRepository(), settings = settings, lobbyApi = lobby)
+            advanceUntilIdle()
+            vm.onlineXp.value shouldBe null
         } finally {
             Dispatchers.resetMain()
         }

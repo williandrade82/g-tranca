@@ -31,6 +31,9 @@ import com.gtranca.online.contracts.TableMode
 import com.gtranca.online.contracts.TableRules
 import com.gtranca.online.contracts.TableState
 import com.gtranca.online.contracts.TableView
+import com.gtranca.online.contracts.XpLevelView
+import com.gtranca.online.contracts.XpRankingEntry
+import com.gtranca.online.contracts.XpRankingView
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -390,6 +393,26 @@ class FakeLobby : LobbyApi {
         val me = who(token).id
         if (invite.toAccountId != me) error(ErrorCode.SEM_PERMISSAO, 403)
         return join(token, invite.tableId, invite.seat)
+    }
+
+    // ---------------------------------------------------------------------------------------------- XP online (Fase 5, docs/plano-xp.md)
+
+    /** Nível do servidor por conta (Fase 5); testes preenchem direto para simular o resultado do `lobby-service`. */
+    val xpLevels = mutableMapOf<String, XpLevelView>()
+
+    override suspend fun xpLevel(token: String): XpLevelView {
+        enter("xpLevel", token)
+        return xpLevels[who(token).id] ?: XpLevelView()
+    }
+
+    override suspend fun xpRanking(token: String): XpRankingView {
+        enter("xpRanking", token)
+        val me = who(token).id
+        fun entryOf(id: String): XpRankingEntry {
+            val level = xpLevels[id] ?: XpLevelView()
+            return XpRankingEntry(id, guests[id]?.name ?: id, level.mediumLevel, level.hardLevel, level.stars)
+        }
+        return XpRankingView(entryOf(me), friendsOf[me].orEmpty().sorted().map(::entryOf))
     }
 
     companion object {

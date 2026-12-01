@@ -3,6 +3,7 @@ package com.gtranca.ui.online
 import com.gtranca.online.contracts.FriendView
 import com.gtranca.online.contracts.SeatKind
 import com.gtranca.online.contracts.TableView
+import com.gtranca.online.contracts.XpRankingEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +30,9 @@ class OnlinePhotos(private val account: OnlineAccount) {
 
     /** §18.9: fotos da lista de Amigos (3.21a), pelo mesmo caminho ([FriendView.photoUrl]) que a mesa já usa. */
     suspend fun refreshFriends(friends: List<FriendView>) = refreshUrls(friends.associate { it.accountId to it.photoUrl })
+
+    /** Fase 5 (`docs/plano-xp.md`, 3.21b Ranking): fotos das linhas de amigo, pelo mesmo caminho ([XpRankingEntry.photoUrl]). */
+    suspend fun refreshXpRanking(entries: List<XpRankingEntry>) = refreshUrls(entries.associate { it.accountId to it.photoUrl })
 
     private suspend fun refreshUrls(wanted: Map<String, String?>) {
         for ((guestId, url) in wanted) {

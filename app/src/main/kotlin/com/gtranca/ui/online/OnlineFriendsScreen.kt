@@ -52,6 +52,8 @@ fun OnlineFriendsScreen(
     onBack: () -> Unit,
     /** Entrou numa mesa por um convite de amigo (§18.9): abre a sala. */
     onJoined: (String) -> Unit,
+    /** Abre o Ranking entre amigos (3.21b, Fase 5 `docs/plano-xp.md`), pelo nível do SERVIDOR. */
+    onRanking: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val photos by viewModel.photos.collectAsStateWithLifecycle()
@@ -64,7 +66,10 @@ fun OnlineFriendsScreen(
     TableFrame(
         stringResource(R.string.online_friends),
         "online-friends-screen",
-        bottom = { BottomButton(stringResource(R.string.back), "friends-back", GButtonKind.Secondary, onClick = onBack) },
+        bottom = {
+            BottomButton(stringResource(R.string.back), "friends-back", GButtonKind.Secondary, weight = 0.8f, onClick = onBack)
+            BottomButton(stringResource(R.string.friends_ranking_button), "friends-ranking", GButtonKind.Primary, weight = 1.2f, onClick = onRanking)
+        },
     ) {
         GPanel(Modifier.fillMaxWidth()) {
             OutlinedTextField(

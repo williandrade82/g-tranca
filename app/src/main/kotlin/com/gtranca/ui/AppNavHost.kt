@@ -384,7 +384,11 @@ fun AppNavHost() {
             // XP de desempenho (`docs/plano-xp.md`, extensão): medalhão do próprio jogador nos modais de jogada histórica.
             val profile = rememberProfile(data)
             val persona = (profile ?: PlayerProfile()).persona(PlayerProfile.DEFAULT_NAME, com.gtranca.ui.profile.ProfilePhoto.savedPath(context))
-            StatsScreen(viewModel { StatsViewModel(data.stats, data.wallet, data.xp) }, persona) { navController.popBackStack() }
+            // Fase 5 (`docs/plano-xp.md`): cliente do lobby do servidor configurado no Perfil, só para LER o nível
+            // do servidor (StatsViewModel só chama se já houver conta por e-mail guardada) — nunca cria conta nova.
+            val onlineServer by data.settings.settings.map { it.onlineServer }.catch { emit("") }.collectAsStateWithLifecycle(initialValue = "")
+            val lobbyApi = remember(onlineServer) { onlineServer.takeIf { it.isNotBlank() }?.let { com.gtranca.ui.online.OnlineServices.client(it) } }
+            StatsScreen(viewModel { StatsViewModel(data.stats, data.wallet, data.xp, data.settings, lobbyApi) }, persona) { navController.popBackStack() }
         }
     }
     }
