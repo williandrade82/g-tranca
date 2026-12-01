@@ -11,6 +11,10 @@ export default defineConfig({
     // propaga inotify de edicoes no NTFS, entao o watcher usa polling quando VITE_USE_POLLING=true. So
     // afeta o servidor de dev; o `vite build` ignora "server".
     watch: process.env.VITE_USE_POLLING === 'true' ? { usePolling: true, interval: 300 } : undefined,
+    // Dominio publico do console (Cloudflare Tunnel local -> este servidor de dev, 30/11/2026): sem isso o
+    // Vite recusa qualquer Host que nao seja localhost/IP (protecao padrao desde a v5). So afeta o dev
+    // server; a imagem de producao (nginx.conf, server_name "_") ja aceita qualquer host.
+    allowedHosts: ['trancabotadmin.funnyandplay.com.br'],
     // Mesmos cabecalhos do nginx.conf de producao, menos a CSP: o dev server injeta script inline
     // (preambulo do React Refresh/HMR), que "default-src 'self'" bloquearia. A CSP so vale na imagem.
     headers: {
