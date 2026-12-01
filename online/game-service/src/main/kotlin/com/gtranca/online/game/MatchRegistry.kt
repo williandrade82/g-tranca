@@ -35,6 +35,10 @@ class MatchRegistry(
     private val economy: EconomyClient? = null,
     /** Esperas entre as tentativas de liquidar (idempotente; esgotadas, a aposta fica RETIDA para o operador, §18.7). */
     private val settleRetryDelaysMs: List<Long> = listOf(1_000, 5_000, 15_000, 60_000, 300_000, 900_000),
+    /** Fase 5 (docs/plano-xp.md): reporta ao lobby a XP de cada Jogo online terminado. `XpClient.None` = nao reporta (testes antigos). */
+    private val xp: XpClient = XpClient.None,
+    /** Fase 5: esperas entre as tentativas de relato de XP (rede falhando); so testavel passando um valor pequeno aqui. */
+    private val xpReportRetryDelaysMs: List<Long> = listOf(1_000L, 5_000L, 15_000L),
 ) {
     private val log = LoggerFactory.getLogger(MatchRegistry::class.java)
     private val sessions = ConcurrentHashMap<String, MatchSession>()
@@ -100,10 +104,15 @@ class MatchRegistry(
         // §17.3: id unico por JOGO para a chave de idempotencia do debito de boosters — o id da mesa se repete entre
         // jogos sucessivos (§18.2), igual ao betId das apostas (criado ali do mesmo jeito, so que por essa aposta).
         val boosterMatchId = "$id-bst-" + java.lang.Long.toUnsignedString(secure.nextLong(), 36)
+        // Fase 5 (docs/plano-xp.md): mesmo papel de [boosterMatchId], agora para a idempotencia do relato de XP.
+        val xpMatchId = "$id-xp-" + java.lang.Long.toUnsignedString(secure.nextLong(), 36)
         val session = try {
             MatchSession(
                 id, req.rules, req.seats, req.seed ?: secure.nextLong(), config,
                 boosterMatchId = boosterMatchId,
+                xp = xp,
+                xpMatchId = xpMatchId,
+                xpReportRetryDelaysMs = xpReportRetryDelaysMs,
                 onEnded = { end ->
                     scope.launch { notifyLobby(id, end.reason) }
                     if (bets != null && bets.second.isNotEmpty()) {

@@ -1,0 +1,57 @@
+package com.gtranca.online.contracts
+
+import kotlinx.serialization.Serializable
+
+/**
+ * game -> lobby (Fase 5, docs/plano-xp.md): notas de desempenho (0..100) das decisoes do assento humano de um
+ * Jogo online que terminou ([matchId], UNICO por jogo, nunca o id da mesma mesa que hospeda jogos sucessivos -
+ * ver `MatchSession.xpMatchId`), pela regua do Medio ([medium]) e do Dificil ([hard], `:ai`,
+ * `MediumBot.evaluate`/`HardBot.evaluate`) - a mesma formula do app local (`XpRepository.kt`, `:data`),
+ * recalculada aqui porque o servidor nunca confia no cliente (§18.3). So decisoes avaliaveis entram (V1 da
+ * formula); cada lista pode vir vazia (jogo so com decisoes forcadas numa das reguas, ou a avaliacao do Dificil
+ * ainda em segundo plano - caso raro). A conta é a da URL (`/internal/xp/accounts/{id}/report`), não um campo
+ * aqui. Idempotente por (conta, [matchId]) no lobby: reenviar o mesmo jogo (nova tentativa de rede) não conta
+ * duas vezes na média móvel.
+ */
+@Serializable
+data class XpMatchReportRequest(
+    val matchId: String,
+    val medium: List<Double> = emptyList(),
+    val hard: List<Double> = emptyList(),
+)
+
+/**
+ * GET /api/lobby/xp/me (Fase 5): nível de desempenho da PRÓPRIA conta no SERVIDOR (só Jogos online, verificados
+ * pelo game-service) - um dado DIFERENTE e SEPARADO do nível local do aparelho (`:data`, `XpRepository.kt`); os
+ * dois NUNCA se somam (decisão do usuário, 01/12/2026, "Fronteira de confiança" em `docs/plano-xp.md`). `null`
+ * nos três campos = a conta nunca teve uma decisão avaliável reportada ainda.
+ */
+@Serializable
+data class XpLevelView(
+    val mediumLevel: Double? = null,
+    val hardLevel: Double? = null,
+    /** Mesma regra de `XpState.stars` (`:data`); `null` sem XP nenhuma ainda (os dois níveis nulos). */
+    val stars: Int? = null,
+)
+
+/** Uma linha do ranking entre amigos (Fase 5): ordenado pelo nível do SERVIDOR, nunca o local. */
+@Serializable
+data class XpRankingEntry(
+    val accountId: String,
+    val name: String,
+    val mediumLevel: Double? = null,
+    val hardLevel: Double? = null,
+    val stars: Int? = null,
+    val photoUrl: String? = null,
+)
+
+/**
+ * GET /api/lobby/xp/ranking (Fase 5, telas-app 3.21a "Amigos"): a própria conta ([me], para comparação - não
+ * repetida dentro de [friends]) e os amigos, já ordenados pelo nível do SERVIDOR (estrelas, depois Difícil,
+ * depois Médio; sem XP nenhuma por último).
+ */
+@Serializable
+data class XpRankingView(
+    val me: XpRankingEntry,
+    val friends: List<XpRankingEntry> = emptyList(),
+)
