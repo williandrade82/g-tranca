@@ -39,6 +39,10 @@ import kotlinx.serialization.Serializable
  *   do conteúdo do morto (para não vazar informação).
  * @property dealGuess §3.6 estado público do minijogo da distribuição certeira, antes da 1ª vez da partida.
  *   `null` com `RuleSet.dealGuessBonusEnabled` desligado (padrão também para o JSON salvo antes da regra existir).
+ * @property shuffleCount §1 quantas vezes o baralho foi embaralhado nesta partida (sorteado entre
+ *   [com.gtranca.engine.model.Deck.MIN_SHUFFLES] e [com.gtranca.engine.model.Deck.MAX_SHUFFLES], mesma semente).
+ *   **Público.** Padrão 1 para um [RoundState] montado sem passar por [com.gtranca.engine.dealRound] (baralho já
+ *   ordenado direto em [distributeOrderedDeck], ou JSON salvo antes do campo existir).
  */
 @Serializable
 data class RoundState(
@@ -59,12 +63,14 @@ data class RoundState(
     val turnsBegun: Int = mode.seatCount,
     val unsettledMortoSeats: List<Seat> = emptyList(),
     val dealGuess: DealGuess? = null,
+    val shuffleCount: Int = 1,
 ) {
     init {
         require(dealReplacements.size == mode.seatCount) {
             "Esperadas ${mode.seatCount} listas de reposições da distribuição, recebidas ${dealReplacements.size}"
         }
         require(turnsBegun >= 0) { "turnsBegun negativo: $turnsBegun" }
+        require(shuffleCount >= 1) { "shuffleCount deve ser >= 1: $shuffleCount" }
         unsettledMortoSeats.forEach { mode.requireSeat(it) }
         require(mortoStatus.size == mortos.size) { "Uma situação por morto" }
         require((phase == Phase.FINISHED) == (result != null)) { "Resultado existe só com a partida encerrada" }

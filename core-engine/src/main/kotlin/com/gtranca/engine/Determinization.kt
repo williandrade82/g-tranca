@@ -16,8 +16,9 @@ import kotlin.random.Random
  *
  * Fica igual ao que o assento vê: a própria mão (na mesma ordem), o lixo (§5.6, na mesma ordem), as mesas,
  * os 3 vermelhos e o registro público de quem os baixou (§3.5, §6.5), a situação e o tamanho de cada morto, o tamanho do monte e das mãos, a fase, a vez,
- * o [PlayerView.firstSeat], o modo e o resultado. Portanto `determinize(r).viewFor(seat) == this`, e as
- * ações válidas do [PlayerView.seat] no estado sorteado são as mesmas do estado real.
+ * o [PlayerView.firstSeat], o modo, o resultado e [PlayerView.shuffleCount] (§1, público). Portanto
+ * `determinize(r).viewFor(seat) == this`, e as ações válidas do [PlayerView.seat] no estado sorteado são as
+ * mesmas do estado real.
  *
  * As cartas ocultas (as 104 de [Deck.standard] menos as visíveis) vão para as mãos alheias (inclusive a do
  * parceiro), o monte (§3.3) e os mortos disponíveis (§3.2), uniformemente entre as distribuições coerentes:
@@ -155,6 +156,7 @@ private fun PlayerView.sample(
         turnsBegun = turnsBegun,
         unsettledMortoSeats = unsettledMortoSeats.toList(),
         dealGuess = dealGuess, // §3.6 público: o mundo sorteado tem o mesmo estado de palpite
+        shuffleCount = shuffleCount, // §1 público: o mundo sorteado tem a mesma quantidade de embaralhamentos
     )
 }
 

@@ -1057,6 +1057,9 @@
     <string name="profile_friend_code_label">Código de amigo</string>
     <string name="profile_friend_code_hint">Compartilhe com quem quer te adicionar.</string>
 
+    <!-- §1 docs/telas-app.md 3.8.2: mensagem simples antes do 1º palpite, com a quantidade de embaralhamentos -->
+    <string name="shuffle_announce">Embaralhamos %1$d vezes as cartas.</string>
+
     <!-- §3.6, 3.8.2 docs/telas-app.md: minijogo "distribuição certeira" -->
     <string name="deal_guess_title_hand">Cartas para a distribuição</string>
     <string name="deal_guess_title_morto">Cartas para o Morto</string>

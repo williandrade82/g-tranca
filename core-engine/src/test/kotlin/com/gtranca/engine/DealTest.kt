@@ -13,6 +13,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
@@ -171,7 +172,8 @@ class DealTest {
         (0L until 200L).forEach { seed ->
             val first = Seat((seed % mode.seatCount).toInt())
             val state = dealRound(mode, Random(seed), rules = NO_DEAL_GUESS, firstSeat = first)
-            val pure = distributeOrderedDeck(mode, Deck.shuffled(Random(seed)), first)
+            // §1 dealRound embaralha repetidamente (Deck.shuffledRepeatedly); replica a MESMA semente pra comparar.
+            val pure = distributeOrderedDeck(mode, Deck.shuffledRepeatedly(Random(seed)).first, first)
             state.hands.forEach { it shouldHaveSize 11 }
             state.handOf(first).none { it.isRedThree } shouldBe true
             for (seat in mode.seats - first) state.handOf(seat) shouldBe pure.handOf(seat)
@@ -391,5 +393,30 @@ class DealTest {
         val a: RoundState = dealRound(mode, Random(42))
         a shouldBe dealRound(mode, Random(42))
         a shouldNotBe dealRound(mode, Random(43))
+    }
+
+    // ---------- §1 quantidade de embaralhamentos ----------
+
+    @ParameterizedTest
+    @EnumSource(GameMode::class)
+    fun `shuffleCount vem sempre entre 2 e 7, com dealGuess ligado ou nao`(mode: GameMode) {
+        // §1 a quantidade é sorteada independente do minijogo de palpite estar ligado
+        (0L until 100L).forEach { seed ->
+            dealRound(mode, Random(seed)).shuffleCount shouldBeInRange (Deck.MIN_SHUFFLES..Deck.MAX_SHUFFLES)
+            dealRound(mode, Random(seed), NO_DEAL_GUESS).shuffleCount shouldBeInRange (Deck.MIN_SHUFFLES..Deck.MAX_SHUFFLES)
+        }
+    }
+
+    @Test
+    fun `shuffleCount e reprodutivel pela semente`() {
+        // §1 reprodutível pela mesma semente, como o resto da distribuição
+        dealRound(GameMode.DUPLAS, Random(42)).shuffleCount shouldBe dealRound(GameMode.DUPLAS, Random(42)).shuffleCount
+    }
+
+    @Test
+    fun `distribuicao a partir de um baralho ja ordenado nao sorteia embaralhamento (shuffleCount padrao 1)`() {
+        // §1 só dealRound sorteia; dealFromOrderedDeck/distributeOrderedDeck recebem o baralho já pronto
+        val state = dealFromOrderedDeck(GameMode.INDIVIDUAL, orderedDeck(), Seat(0), NO_DEAL_GUESS)
+        state.shuffleCount shouldBe 1
     }
 }

@@ -221,6 +221,13 @@ data class GameUiState(
     val dealFlightIds: Set<Long> = emptySet(),
     /** Camada "Prepare-se!" sobre a mesa, antes da distribuição da 1ª partida. */
     val opening: Boolean = false,
+    /**
+     * §1 (telas-app.md 3.8.2) quantas vezes as cartas foram embaralhadas nesta partida; `null` quando a
+     * mensagem já não está mais à vista. Aparece uma vez por partida, antes do 1º palpite da distribuição
+     * certeira (§3.6); some sozinha quando a tela chama [TableEvents.onShuffleAnnounceShown] (igual a
+     * [message]/[GameViewModel.onMessageShown]).
+     */
+    val shuffleAnnounce: Int? = null,
     /** Quanto tempo o aviso de troca de 3 vermelho fica na tela antes de fechar sozinho (0 = sem animações). */
     val swapNoticeMillis: Long = 0,
     /** §16.6 multijogador: a vez já chegou, mas este aparelho ainda anima as jogadas anteriores. */
@@ -683,6 +690,10 @@ class GameViewModel(
         val afterDeal: Boolean = false,
         /** Camada "Prepare-se!" sobre a mesa: 1,5 s antes da distribuição da 1ª partida (os voos dela esperam). */
         val opening: Boolean = false,
+        /** §1 partida (número) para a qual a mensagem de embaralhamento já apareceu (não repete na mesma partida). */
+        val shuffleAnnounced: Set<Int> = emptySet(),
+        /** §1 a mensagem de embaralhamento está à vista agora, com a quantidade sorteada daquela partida. */
+        val shuffleAnnounce: Int? = null,
         /** §3.5 troca própria do início da vez → troca em cadeia que chega à mão quando ela é confirmada. */
         val delivers: Map<Long, List<Long>> = emptyMap(),
         val flashes: List<CanastaFlash> = emptyList(),
@@ -837,6 +848,7 @@ class GameViewModel(
                 val beforeGuess = local.value.snapshot
                 local.update { absorb(it, snapshot, it.snapshot) }
                 handleDealGuessTransition(beforeGuess, snapshot)
+                maybeAnnounceShuffle(snapshot)
                 // §13/§13.1 fim do jogo: estatística (uma vez) e o jogo salvo apagado.
                 if (snapshot.stage == Stage.GAME_OVER && persistence != null && finishSent.compareAndSet(false, true)) {
                     val result = when {
@@ -1023,6 +1035,26 @@ class GameViewModel(
 
     /** A troca é do próprio humano: encenação com o botão "Baixar 3 vermelho". */
     private fun isOwn(notice: RedThreeNotice, snapshot: GameSnapshot): Boolean = notice.seat == snapshot.viewerSeat
+
+    /**
+     * §1 (telas-app.md 3.8.2) mostra, uma vez por partida, quantas vezes as cartas foram embaralhadas naquela
+     * partida ([PlayerView.shuffleCount]) — bem no início da fase de palpite da distribuição certeira (§3.6),
+     * antes do 1º palpite. Sem a regra ligada não há "antes do palpite" (a fase nunca existe): a mensagem não
+     * aparece (o embaralhamento em si acontece do mesmo jeito, só não há onde anunciar). Na 1ª partida do jogo
+     * espera o "Prepare-se!" ([GameUiState.opening]) terminar antes de aparecer, senão ficaria escondida atrás
+     * dele (mesmo scrim, mesma área da tela).
+     */
+    private fun maybeAnnounceShuffle(snapshot: GameSnapshot) {
+        if (snapshot.view.phase != Phase.DEAL_GUESS_HAND) return
+        val round = snapshot.roundNumber
+        if (round in local.value.shuffleAnnounced) return
+        local.update { it.copy(shuffleAnnounced = it.shuffleAnnounced + round) }
+        val count = snapshot.view.shuffleCount
+        viewModelScope.launch {
+            if (local.value.opening) delay(com.gtranca.net.PREPARE_MILLIS)
+            local.update { it.copy(shuffleAnnounce = count) }
+        }
+    }
 
     /**
      * §3.6 [before] e [after] são snapshots consecutivos: se algum palpite (mão e/ou morto) resolveu entre eles
@@ -1361,6 +1393,7 @@ class GameViewModel(
             dealPending = !state.dealDone,
             dealFlightIds = state.dealIds,
             opening = state.opening,
+            shuffleAnnounce = state.shuffleAnnounce,
         ).withoutCardsBeforeDeal()
     }
 
@@ -1509,6 +1542,8 @@ class GameViewModel(
     override fun onDismissMeldChoice() = local.update { it.copy(meldChoice = null) }
 
     override fun onMessageShown() = local.update { it.copy(message = null) }
+
+    override fun onShuffleAnnounceShown() = local.update { it.copy(shuffleAnnounce = null) }
 
     /** "Baixar 3 vermelho": encerra a encenação; o 3 vermelho aparece na mesa e a reposição, como nova. */
     override fun onRevealConfirmed() {

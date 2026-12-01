@@ -12,7 +12,7 @@
 - O jogo utiliza **2 baralhos padrão**, sem curingas de fábrica (total de **104 cartas**).
 - Cada baralho contém cartas de **2 a 10**, **Valete (J)**, **Dama (Q)**, **Rei (K)** e **Ás (A)**, nos quatro naipes tradicionais.
 - Com o parâmetro `maxWildsPerMeld` em **0** (§6.3, §14.2), os **oito 2** (coringas) **saem do jogo**: o baralho fica com **96 cartas**.
-- As cartas são embaralhadas aleatoriamente no início de cada partida, formando **um único monte**.
+- As cartas são embaralhadas aleatoriamente no início de cada partida, formando **um único monte**. O mesmo algoritmo é repetido uma quantidade sorteada de vezes entre **2 e 7** (sorteio feito com a mesma semente da partida: reprodutível); essa quantidade é **pública** e, com a distribuição certeira (§3.6) ligada, aparece numa mensagem simples na tela antes do primeiro palpite.
 
 ### **1.1. Lados**
 - **Modo individual:** 2 jogadores (humano × máquina). Cada jogador é um **lado**.
@@ -55,6 +55,7 @@
 - **Histórico da vez:** os 3 vermelhos que um jogador baixou na sua vez mais recente (no início dela ou durante a jogada, inclusive os do morto e as reposições em cadeia) aparecem **em primeiro lugar** no resumo da última jogada dele na pílula do jogador (símbolo ♥ com as cartas) e no detalhe que abre ao tocar no jogador, antes das demais ações da vez.
 
 ### **3.6. Distribuição certeira** *(parâmetro `dealGuessBonusEnabled`; base: sim)*
+- Antes de qualquer palpite, a tela mostra uma mensagem simples informando quantas vezes as cartas foram embaralhadas naquela partida (§1): **"Embaralhamos XX vezes as cartas."**.
 - Antes da distribuição, dois assentos **palpitam** a quantidade certa de cartas, por um jogo de pontaria numa barra; **o palpite não altera em nada** a distribuição real (ela continua exatamente como em §3.1/§3.2, sempre 11 cartas por mão e 11 por morto). Acertar só rende um **bônus de pontos** (§12.1).
 - **Quem palpita:** o jogador que distribui a mão é o **anterior** (sentido anti-horário, §4.2) ao jogador que abre a partida (§4.1); o jogador que distribui o morto é o **anterior** a esse. No modo individual (2 assentos), "o anterior" ao jogador que abre a partida é o **outro** jogador (que palpita a mão), e "o anterior a esse" volta a ser o próprio jogador que abre a partida (que palpita o morto e, por já ser quem inicia a partida, joga a seguir): os dois papéis ficam sempre em assentos diferentes, assim como em duplas.
 - **Palpite da mão:** o jogador escolhe, com um **único toque**, um número de cartas numa barra cujo indicador percorre, ida e volta, só os estágios entre **35 e 55** (modo duplas) ou **12 e 32** (modo individual) — não mais o baralho inteiro (ajuste de 14/11/2026, pra facilitar o jogo: faixa bem mais estreita que antes, sempre em torno do alvo de verdade). O toque marca o estágio em que o indicador estiver naquele instante como o número escolhido. Acerta e ganha o bônus se esse número for exatamente **44** (modo duplas) ou **22** (modo individual) — o total de cartas que as mãos de fato recebem (§3.1).

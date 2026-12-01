@@ -542,8 +542,10 @@ class GameViewModelTest {
         var withSwaps = 0
         var withChain = 0
         for (slow in listOf(false, true)) {
+            // §1 (30/11/2026): faixa alargada de 120 para 350 porque o embaralhamento repetido entre 2 e 7 vezes
+            // mudou as cartas de cada semente — a 1ª semente com cadeia em individual passou a ser 301.
             for (mode in GameMode.entries) {
-                for (seed in 1L..120L) {
+                for (seed in 1L..350L) {
                     val vm = GameViewModel(
                         GameConfig(mode, Difficulty.FACIL, 3000, rules = NO_DEAL_GUESS),
                         gameSeed = seed,

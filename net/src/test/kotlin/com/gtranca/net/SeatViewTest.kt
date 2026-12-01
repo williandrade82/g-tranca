@@ -82,6 +82,20 @@ class SeatViewTest {
         seatView.toPlayerView(RuleSet.DEFAULT).dealGuess.shouldBeNull()
     }
 
+    @Test
+    fun `§1 shuffleCount sobrevive a ida e volta pela rede (protocolo 21)`() {
+        // Mesmo padrão do dealGuess acima: sem isto o convidado veria sempre 1 (padrão), nunca o sorteio real.
+        val view = mortoGuessView().copy(shuffleCount = 5)
+        val seatView = seatViewOf(view)
+        seatView.shuffleCount shouldBe 5
+        val bytes = ProtocolCodec().encode(1, ViewUpdate(seatView))
+        val decoded = ProtocolCodec().decode(bytes)
+        decoded.shouldBeInstanceOf<Decoded.Ok>()
+        val received = (decoded.envelope.p as ViewUpdate).view
+        received.shuffleCount shouldBe 5
+        received.toPlayerView(RuleSet.DEFAULT).shuffleCount shouldBe 5
+    }
+
     /**
      * §3.6 (15/11/2026): o estado de verdade enviado logo no início de toda partida nova (1ª vista, antes de
      * qualquer palpite resolvido) — `hand` e `morto` ainda `null`. Nenhum outro teste deste arquivo cobria esse

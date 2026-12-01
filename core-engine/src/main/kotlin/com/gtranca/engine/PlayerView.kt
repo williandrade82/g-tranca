@@ -38,6 +38,8 @@ import kotlinx.serialization.Serializable
  *   a mão deles pode ter 3 vermelho do morto (§9.4). Igual ao [RoundState.unsettledMortoSeats] (público).
  * @property dealGuess §3.6 estado público do minijogo da distribuição certeira; igual ao [RoundState.dealGuess]
  *   (inteiramente público, sem carta nenhuma: nenhuma informação fica de fora).
+ * @property shuffleCount §1 igual a [RoundState.shuffleCount]: quantas vezes o baralho foi embaralhado nesta
+ *   partida. Público. Padrão 1 (JSON antigo, ou vista sem baralho sorteado de verdade).
  */
 @Serializable
 data class PlayerView(
@@ -62,6 +64,7 @@ data class PlayerView(
     /** §14.4 perfil de regras da mesa (público: todos aceitaram as mesmas regras). JSON antigo: Clássica. */
     val rules: RuleSet = RuleSet.DEFAULT,
     val dealGuess: DealGuess? = null,
+    val shuffleCount: Int = 1,
 ) {
     /** §3.5 o [seat] já teve o início da sua primeira vez nesta partida. */
     fun hasBegunFirstTurn(seat: Seat): Boolean = hasBegunFirstTurn(mode, firstSeat, turnsBegun, seat)
@@ -100,6 +103,7 @@ fun RoundState.viewFor(seat: Seat, rules: RuleSet = RuleSet.DEFAULT): PlayerView
     unsettledMortoSeats = unsettledMortoSeats.toList(),
     rules = rules,
     dealGuess = dealGuess,
+    shuffleCount = shuffleCount,
 )
 
 /** Cópia de [SideTable] sem compartilhar nenhuma lista com o original. */

@@ -47,15 +47,17 @@ class GameControllerTest {
     /**
      * Equivalência com o simulador: mesmos bots e sementes ⇒ mesmo vencedor e mesmos totais finais (§13).
      * Valores obtidos com `.\gradlew.bat :sim:run --args="--games 1 --mode <modo> --sides medio,facil
-     * --seed <semente> --target 1000"` ("Pontuação final média" com 1 jogo = total final), remedidos após a canastra de 7 (§7.1), o 3 vermelho na vez (§3.5) e o Médio preferir acrescentar a conjunto do lado (§6.4); antes, após a
-     * regra das cartas na mesa (§12.1).
+     * --seed <semente> --target 1000"` ("Pontuação final média" com 1 jogo = total final), remedidos após o
+     * embaralhamento repetido entre 2 e 7 vezes (§1, consome mais números do mesmo `random` que a distribuição,
+     * então muda as cartas de cada semente); antes, após a canastra de 7 (§7.1), o 3 vermelho na vez (§3.5) e o
+     * Médio preferir acrescentar a conjunto do lado (§6.4); antes dessas, após a regra das cartas na mesa (§12.1).
      */
     @ParameterizedTest(name = "{0} semente {1}")
     @CsvSource(
-        "INDIVIDUAL, 11, 0, 1330, 53",
-        "INDIVIDUAL, 12, 0, 1740, 1467",
-        "INDIVIDUAL, 13, 0, 1136, -151",
-        "DUPLAS, 21, 0, 1736, 470",
+        "INDIVIDUAL, 11, 1, -49, 1282",
+        "INDIVIDUAL, 12, 0, 1540, 208",
+        "INDIVIDUAL, 13, 0, 1373, 140",
+        "DUPLAS, 21, 1, 1334, 1758",
     )
     fun `jogo so de bots reproduz o simulador`(mode: GameMode, seed: Long, winner: Int, total0: Int, total1: Int) = runTest {
         val config = GameConfig(mode, Difficulty.MEDIO, targetScore = 1000, rules = NO_DEAL_GUESS)

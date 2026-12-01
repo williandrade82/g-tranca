@@ -186,21 +186,27 @@ fun GMessage(
     }
 }
 
-/** Aviso rápido (barra inferior): cartão escuro com borda amarela e o "!" de atenção. */
+/** Aviso rápido (barra inferior): cartão escuro com borda colorida pelo [tone] e a medalha de [illustration]. */
 @Composable
-fun GSnack(message: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+fun GSnack(
+    message: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    illustration: MessageIllustration = MessageIllustration.Warning,
+    tone: MessageTone = MessageTone.Warning,
+) {
     Row(
         modifier
             .padding(Spacing.md)
             .shadow(Elevation.dialog, MaterialTheme.shapes.large)
             .background(GColors.Indigo, MaterialTheme.shapes.large)
-            .border(2.dp, GColors.Yellow, MaterialTheme.shapes.large)
+            .border(2.dp, tone.color(), MaterialTheme.shapes.large)
             .then(if (onClick != null) Modifier.clip(MaterialTheme.shapes.large).clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = Spacing.md, vertical = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        MessageBadge(MessageIllustration.Warning, MessageTone.Warning, size = 32.dp)
+        MessageBadge(illustration, tone, size = 32.dp)
         Text(message, Modifier.weight(1f), color = GColors.OnTable, style = MaterialTheme.typography.bodyMedium)
     }
 }

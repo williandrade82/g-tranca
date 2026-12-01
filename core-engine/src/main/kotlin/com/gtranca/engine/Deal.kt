@@ -12,9 +12,11 @@ import com.gtranca.engine.model.dealGuessSeats
 import kotlin.random.Random
 
 /**
- * Inicia uma partida: embaralha (§1), distribui as cartas (§3) e começa a vez do primeiro jogador (§3.5): os 3 vermelhos
- * da mão dele são baixados e repostos antes da primeira compra. Os demais jogadores só trocam os seus na sua vez.
- * O primeiro jogador é [firstSeat] ou, se `null` (1ª partida do jogo, §4.1), sorteado com o mesmo [random].
+ * Inicia uma partida: embaralha, repetindo o algoritmo uma quantidade sorteada de vezes ([Deck.shuffledRepeatedly],
+ * §1; o resultado volta em [RoundState.shuffleCount]), distribui as cartas (§3) e começa a vez do primeiro jogador
+ * (§3.5): os 3 vermelhos da mão dele são baixados e repostos antes da primeira compra. Os demais jogadores só
+ * trocam os seus na sua vez. O primeiro jogador é [firstSeat] ou, se `null` (1ª partida do jogo, §4.1), sorteado
+ * com o mesmo [random].
  *
  * A mesma semente sempre produz o mesmo [RoundState].
  */
@@ -24,9 +26,9 @@ fun dealRound(
     rules: RuleSet = RuleSet.DEFAULT,
     firstSeat: Seat? = null,
 ): RoundState {
-    val deck = Deck.shuffled(random, rules)
+    val (deck, shuffleCount) = Deck.shuffledRepeatedly(random, rules)
     val first = firstSeat ?: Seat(random.nextInt(mode.seatCount))
-    return dealFromOrderedDeck(mode, deck, first, rules)
+    return dealFromOrderedDeck(mode, deck, first, rules).copy(shuffleCount = shuffleCount)
 }
 
 /**
