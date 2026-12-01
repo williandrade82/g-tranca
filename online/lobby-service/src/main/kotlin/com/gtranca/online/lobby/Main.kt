@@ -46,6 +46,9 @@ import com.gtranca.online.contracts.TableInviteRequest
 import com.gtranca.online.contracts.TableInviteView
 import com.gtranca.online.contracts.TableState
 import com.gtranca.online.contracts.VersionCheck
+import com.gtranca.online.contracts.XpMatchReportRequest
+import com.gtranca.online.contracts.XpRankingEntry
+import com.gtranca.online.contracts.XpRankingView
 import com.gtranca.online.contracts.checkProtocolVersion
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -128,6 +131,8 @@ fun main() {
         // §18.9 (fase 4): amigos, codigo e presenca.
         friendCodePersistence = db?.let(::PostgresFriendCodePersistence),
         friendshipPersistence = db?.let(::PostgresFriendshipPersistence),
+        // Fase 5 (docs/plano-xp.md): nivel de desempenho no servidor.
+        xpPersistence = db?.let(::PostgresXpPersistence),
         loginAttemptLimit = System.getenv("LOGIN_ATTEMPT_LIMIT")?.toIntOrNull() ?: 5,
         loginLockoutMinutes = System.getenv("LOGIN_LOCKOUT_MINUTES")?.toLongOrNull() ?: 15L,
         // §18.7: segredo PROPRIO do console de gerenciamento (admin-api), nunca o INTERNAL_SECRET (servico a
@@ -184,6 +189,8 @@ class LobbyDeps(
     val friendCodePersistence: FriendCodePersistence? = null,
     /** Pedidos e amizades no banco (§18.9). `null` = so memoria (desenvolvimento e testes). */
     val friendshipPersistence: FriendshipPersistence? = null,
+    /** Niveis de XP online e jogos ja contabilizados no banco (Fase 5, docs/plano-xp.md). `null` = so memoria (desenvolvimento e testes). */
+    val xpPersistence: XpPersistence? = null,
 ) {
     val guests = GuestRegistry(clock, persistence = guestPersistence)
     val emailAccounts = EmailAccountRegistry(emailAccountPersistence, emailPasswordCost, clock)
@@ -195,6 +202,7 @@ class LobbyDeps(
     val accountBlocks = AccountBlockRegistry(accountBlockPersistence, clock)
     val adminAccounts = AdminAccountDirectory(guests, emailAccounts, accountBlocks)
     val friends = FriendRegistry(friendCodePersistence, friendshipPersistence, clock = clock)
+    val xp = XpRegistry(xpPersistence, clock)
 
     /** Nome de exibicao de uma conta por e-mail (§18.9), para as listas de amigos/pedidos/convites. */
     fun friendAccountName(accountId: String): String = emailAccounts.nameOf(accountId) ?: "Jogador"
@@ -541,6 +549,36 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             call.guarded { guest -> call.respondJson(service.acceptInvite(guest, call.parameters["id"].orEmpty())) }
         }
 
+        // Fase 5 (docs/plano-xp.md): nivel de desempenho no SERVIDOR (so Jogos online verificados; nunca soma com
+        // o nivel local do aparelho). Exige conta por e-mail, mesma restricao de amigos (deps.friends.requireEmailAccount).
+        get("/api/lobby/xp/me") {
+            call.guarded { guest ->
+                deps.friends.requireEmailAccount(guest.id)
+                call.respondJson(deps.xp.levelOf(guest.id))
+            }
+        }
+        // Fase 5: ranking entre amigos, pelo nivel do SERVIDOR (estrelas, depois Dificil, depois Medio - nunca o
+        // nivel local); reaproveita o grafo de amizade da Fase 4 (deps.friends.friendsOf).
+        get("/api/lobby/xp/ranking") {
+            call.guarded { guest ->
+                deps.friends.requireEmailAccount(guest.id)
+                fun entry(id: String, name: String): XpRankingEntry {
+                    val level = deps.xp.levelOf(id)
+                    return XpRankingEntry(
+                        id, name, level.mediumLevel, level.hardLevel, level.stars,
+                        deps.guests.photoVersion(id)?.let { v -> "/api/lobby/guests/$id/photo?v=$v" },
+                    )
+                }
+                val friends = deps.friends.friendsOf(guest.id).map { entry(it, deps.friendAccountName(it)) }
+                    .sortedWith(
+                        compareByDescending<XpRankingEntry> { it.stars ?: -1 }
+                            .thenByDescending { it.hardLevel ?: -1.0 }
+                            .thenByDescending { it.mediumLevel ?: -1.0 },
+                    )
+                call.respondJson(XpRankingView(entry(guest.id, guest.name), friends))
+            }
+        }
+
         post("/api/lobby/tables") {
             call.guarded { guest ->
                 val req = call.receiveLimited<CreateTableRequest>()
@@ -694,6 +732,18 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             try {
                 val notice = call.receiveLimited<PresenceNotice>()
                 service.presence(call.parameters["id"].orEmpty(), notice.connected.toSet(), notice.abandoned.toSet(), notice.replacements)
+                call.respondJson(Health())
+            } catch (e: LobbyException) {
+                call.respondError(e)
+            }
+        }
+
+        // Servico a servico (game-service): relato de XP de um Jogo online terminado (Fase 5, docs/plano-xp.md).
+        post("/internal/xp/accounts/{id}/report") {
+            if (!call.internalAllowed(deps.internalSecret)) return@post
+            try {
+                val req = call.receiveLimited<XpMatchReportRequest>()
+                deps.xp.report(call.parameters["id"].orEmpty(), req.matchId, req.medium, req.hard)
                 call.respondJson(Health())
             } catch (e: LobbyException) {
                 call.respondError(e)
