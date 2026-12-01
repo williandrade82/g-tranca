@@ -27,6 +27,11 @@ data class MultiplayerSession(
     val playerName: String,
     val hostName: String,
     val wasHost: Boolean = false,
+    /**
+     * §16.5 última partida cujo pacote de fim (§16.11) este jogador já viu (vai no reingresso, evita o anfitrião
+     * reenviar uma tela de fim já superada por uma partida mais nova, achado em 01/12/2026).
+     */
+    val roundOverSeen: Int = 0,
     /** Relógio de parede (ms) em que foi gravada: a sessão vale [MultiplayerSessionStore.MAX_AGE_MILLIS]. */
     val savedAtMillis: Long = 0,
     val formatVersion: Int = FORMAT_VERSION,

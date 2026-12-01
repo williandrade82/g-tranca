@@ -448,9 +448,9 @@ class MultiplayerTable(
 
     private fun hostNameNow(): String = roster.value.firstOrNull { it.isHost }?.name.orEmpty()
 
-    /** §16.12 grava a sessão se mudou (mesa, assento, token ou nome). */
-    private fun saveSession(tableId: String, seat: Seat, token: String) {
-        val next = com.gtranca.data.MultiplayerSession(tableId, seat.index, token, name, hostNameNow().ifBlank { name }, wasHost)
+    /** §16.12 grava a sessão se mudou (mesa, assento, token, nome ou a última partida vista, §16.5). */
+    private fun saveSession(tableId: String, seat: Seat, token: String, roundOverSeen: Int) {
+        val next = com.gtranca.data.MultiplayerSession(tableId, seat.index, token, name, hostNameNow().ifBlank { name }, wasHost, roundOverSeen)
         if (lastSaved == next) return
         lastSaved = next
         scope.launch { runCatching { sessions.save(next) } }
@@ -471,7 +471,16 @@ class MultiplayerTable(
      * anfitrião (assento de volta ou recusa) chega em [guestStatus]/[end]; token recusado ("A vaga foi preenchida.") e mesa
      * encerrada apagam a sessão.
      */
-    suspend fun rejoin(tableId: String, playerName: String, token: String, seat: Seat, wasHost: Boolean, timeoutMillis: Long = REJOIN_TIMEOUT_MILLIS): Boolean {
+    suspend fun rejoin(
+        tableId: String,
+        playerName: String,
+        token: String,
+        seat: Seat,
+        wasHost: Boolean,
+        timeoutMillis: Long = REJOIN_TIMEOUT_MILLIS,
+        /** §16.5, §16.12 última partida já vista (gravada junto do token): evita o anfitrião reenviar o fim dela. */
+        roundOverSeen: Int = 0,
+    ): Boolean {
         name = playerName
         this.wasHost = wasHost
         val joined = kotlinx.coroutines.withTimeoutOrNull(timeoutMillis) {
@@ -479,7 +488,7 @@ class MultiplayerTable(
                 val session = GuestSession(transport, playerName, photo = myPhoto)
                 setRole(MpRole.Guesting(session, tableId))
                 try {
-                    session.join(scope, tableId, token = token, seat = seat)
+                    session.join(scope, tableId, token = token, seat = seat, roundOverSeen = roundOverSeen)
                     return@withTimeoutOrNull true
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     session.release()
@@ -502,7 +511,7 @@ class MultiplayerTable(
         scope.launch {
             after?.join()
             try {
-                rejoin(session.tableId, session.playerName, session.token, Seat(session.seat), session.wasHost)
+                rejoin(session.tableId, session.playerName, session.token, Seat(session.seat), session.wasHost, roundOverSeen = session.roundOverSeen)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -761,13 +770,15 @@ class MultiplayerTable(
         var lastHistory: List<com.gtranca.engine.model.RoundRecord> = emptyList()
         return listOf(
             scope.launch { guest.rules.collect { r -> if (r != null) _rules.value = r } },
-            // §16.12 a sessão do jogador comum: grava ao entrar (mesa, assento, token) e a cada mudança do assento ou do token.
+            // §16.12 a sessão do jogador comum: grava ao entrar (mesa, assento, token) e a cada mudança do assento, do
+            // token ou da última partida vista (§16.5: sem isto, reingressar depois de encerrar o app perdia a
+            // contagem e o anfitrião reenviava uma tela de fim de partida já superada, achado em 01/12/2026).
             scope.launch {
-                combine(guest.status, guest.roster) { st, list -> st to list }.collect { (st, list) ->
+                combine(guest.status, guest.roster, guest.roundOver) { st, list, _ -> st to list }.collect { (st, list) ->
                     val seat = list.firstOrNull { it.id == guest.playerId }?.seat
                     val token = guest.token
                     val inTable = st == GuestStatus.Lobby || st == GuestStatus.Playing || st == GuestStatus.Reconnecting
-                    if (inTable && seat != null && token != null) saveSession(role.tableId, seat, token)
+                    if (inTable && seat != null && token != null) saveSession(role.tableId, seat, token, guest.roundOverSeen)
                 }
             },
             scope.launch {
@@ -901,7 +912,9 @@ class MultiplayerTable(
                 wasHost = true
                 role.session.roster.collect { list ->
                     val seat = list.firstOrNull { it.id == role.session.hostId }?.seat ?: host.hostSeat
-                    saveSession(role.session.tableId, seat, role.session.hostToken)
+                    // §16.5 o anfitrião já sabe quantas partidas terminaram (vive o jogo direto, sem Hello nenhum): se
+                    // for superado e voltar como convidado, o token salvo já evita o mesmo reenvio indevido.
+                    saveSession(role.session.tableId, seat, role.session.hostToken, host.controller.currentMatch.history.size)
                 }
             },
             scope.launch { role.session.photos.collect(::mergePhotos) },

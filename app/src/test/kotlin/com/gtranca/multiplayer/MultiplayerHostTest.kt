@@ -33,6 +33,7 @@ import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -316,6 +317,48 @@ class MultiplayerHostTest {
             received.all { it.view.seat == seat && it.view.legal.isEmpty() } shouldBe true
             table.guests.getValue(seat).view.value!!.stage shouldBe TableStage.GAME_OVER
         }
+    }
+
+    /**
+     * §16.5, §16.12 achado do usuário (01/12/2026): quem reingressa pelo token depois de **encerrar e reabrir o app**
+     * usa uma sessão nova, sem a contagem de partidas já vistas em memória. Sem persistir [GuestSession.roundOverSeen]
+     * junto do token ([com.gtranca.data.MultiplayerSession]) e mandá-lo de volta no [GuestSession.join] (ver
+     * `MultiplayerTable.rejoin`), o anfitrião recebia `roundOverSeen = 0` e reenviava a tela de fim da partida 1,
+     * mesmo com a 2 já em andamento — a sessão nova aqui simula o reingresso com o valor persistido corretamente.
+     */
+    @Test
+    fun `§16_5 reingresso com a ultima partida vista persistida nao reenvia uma tela de fim ja superada`() = runTest {
+        val seed = 71L
+        val seat = Seat(1)
+        val table = openTable(GameMode.INDIVIDUAL, seed, listOf(seat))
+        val guest = table.guests.getValue(seat)
+        val hostSeat = table.host.hostSeat
+        val hostDriver = testBot(seed, hostSeat)
+        val controller = table.host.controller
+        driveGuests(table, seed)
+        // Só joga o assento do anfitrião (sem o "continuar" automático de driveHost/driveHostGated): a partida fica
+        // retida bem depois do fim da 1, exatamente o ponto em que o usuário reproduziu o problema.
+        val hostMoves = launch {
+            controller.stateOf(hostSeat).collect { snapshot ->
+                if (snapshot.humanLegal.isNotEmpty()) {
+                    controller.submit(hostSeat, hostDriver.chooseAction(snapshot.view, snapshot.humanLegal), snapshot.humanRequestId)
+                }
+            }
+        }
+        val game = launch { table.host.run() }
+        guest.roundOver.first { it?.roundNumber == 1 }
+        advanceUntilIdle()
+        table.host.controller.currentMatch.history.size shouldBe 1
+        table.host.controller.currentMatch.isAwaitingNextRound shouldBe true
+        val token = guest.token!!
+        // Simula o app encerrado e reaberto: uma sessão nova, com o valor que a interface gravou junto do token.
+        val fresh = GuestSession(table.network.transport(), "Convidado 1")
+        fresh.join(table.scope, "mesa-1", token = token, seat = seat, roundOverSeen = 1)
+        advanceUntilIdle()
+        fresh.status.value shouldBe GuestStatus.Playing
+        fresh.roundOver.value shouldBe null // não reenvia a tela da partida 1: já superada (o jogador já a viu antes do app reiniciar)
+        hostMoves.cancel()
+        game.cancelAndJoin()
     }
 
     /**
