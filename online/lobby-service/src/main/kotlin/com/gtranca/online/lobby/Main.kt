@@ -10,11 +10,17 @@ import com.gtranca.online.contracts.AdminAccountDetail
 import com.gtranca.online.contracts.AdminAccountsPage
 import com.gtranca.online.contracts.AdminBlockRequest
 import com.gtranca.online.contracts.AdminCloseTableRequest
+import com.gtranca.online.contracts.AdminResetPasswordResponse
 import com.gtranca.online.contracts.AdminRevokeSessionsResponse
 import com.gtranca.online.contracts.AdminTablesPage
 import com.gtranca.online.contracts.ApiError
+import com.gtranca.online.contracts.AddFriendRequest
 import com.gtranca.online.contracts.EmailLoginRequest
 import com.gtranca.online.contracts.EmailRegisterRequest
+import com.gtranca.online.contracts.FriendCodeView
+import com.gtranca.online.contracts.FriendRequestView
+import com.gtranca.online.contracts.FriendView
+import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GoogleLoginRequest
 import com.gtranca.online.contracts.AppSignature
 import com.gtranca.online.contracts.CreateGuestRequest
@@ -37,8 +43,13 @@ import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.PROTOCOL_HEADER
 import com.gtranca.online.contracts.ServerInfo
 import com.gtranca.online.contracts.TableId
+import com.gtranca.online.contracts.TableInviteRequest
+import com.gtranca.online.contracts.TableInviteView
 import com.gtranca.online.contracts.TableState
 import com.gtranca.online.contracts.VersionCheck
+import com.gtranca.online.contracts.XpMatchReportRequest
+import com.gtranca.online.contracts.XpRankingEntry
+import com.gtranca.online.contracts.XpRankingView
 import com.gtranca.online.contracts.checkProtocolVersion
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -118,6 +129,11 @@ fun main() {
         emailAccountPersistence = db?.let(::PostgresEmailAccountPersistence),
         // §18.7: bloqueio de conta pelo console de gerenciamento.
         accountBlockPersistence = db?.let(::PostgresAccountBlockPersistence),
+        // §18.9 (fase 4): amigos, codigo e presenca.
+        friendCodePersistence = db?.let(::PostgresFriendCodePersistence),
+        friendshipPersistence = db?.let(::PostgresFriendshipPersistence),
+        // Fase 5 (docs/plano-xp.md): nivel de desempenho no servidor.
+        xpPersistence = db?.let(::PostgresXpPersistence),
         loginAttemptLimit = System.getenv("LOGIN_ATTEMPT_LIMIT")?.toIntOrNull() ?: 5,
         loginLockoutMinutes = System.getenv("LOGIN_LOCKOUT_MINUTES")?.toLongOrNull() ?: 15L,
         // §18.7: segredo PROPRIO do console de gerenciamento (admin-api), nunca o INTERNAL_SECRET (servico a
@@ -170,6 +186,12 @@ class LobbyDeps(
     val adminSecret: String? = null,
     /** Bloqueio de conta no banco (§18.7). `null` = so memoria (desenvolvimento e testes). */
     val accountBlockPersistence: AccountBlockPersistence? = null,
+    /** Codigo de amigo no banco (§18.9). `null` = so memoria (desenvolvimento e testes). */
+    val friendCodePersistence: FriendCodePersistence? = null,
+    /** Pedidos e amizades no banco (§18.9). `null` = so memoria (desenvolvimento e testes). */
+    val friendshipPersistence: FriendshipPersistence? = null,
+    /** Niveis de XP online e jogos ja contabilizados no banco (Fase 5, docs/plano-xp.md). `null` = so memoria (desenvolvimento e testes). */
+    val xpPersistence: XpPersistence? = null,
 ) {
     val guests = GuestRegistry(clock, persistence = guestPersistence)
     val emailAccounts = EmailAccountRegistry(emailAccountPersistence, emailPasswordCost, clock)
@@ -180,6 +202,11 @@ class LobbyDeps(
     val guestLimiter = RateLimiter(guestCreationPerMinute, clock = clock)
     val accountBlocks = AccountBlockRegistry(accountBlockPersistence, clock)
     val adminAccounts = AdminAccountDirectory(guests, emailAccounts, accountBlocks)
+    val friends = FriendRegistry(friendCodePersistence, friendshipPersistence, clock = clock)
+    val xp = XpRegistry(xpPersistence, clock)
+
+    /** Nome de exibicao de uma conta por e-mail (§18.9), para as listas de amigos/pedidos/convites. */
+    fun friendAccountName(accountId: String): String = emailAccounts.nameOf(accountId) ?: "Jogador"
 }
 
 private val StartedAt = io.ktor.util.AttributeKey<Long>("lobby.startedAt")
@@ -466,6 +493,93 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 call.respondJson(GuestPhoto(photo))
             }
         }
+        // §18.9 (fase 4): amigos e presenca. Todas exigem conta por e-mail (deps.friends.requireEmailAccount).
+        get("/api/lobby/friends/code") {
+            call.guarded { guest -> call.respondJson(FriendCodeView(deps.friends.codeOf(guest.id))) }
+        }
+        get("/api/lobby/friends") {
+            call.guarded { guest ->
+                deps.friends.requireEmailAccount(guest.id)
+                val onlineIds = deps.onlinePlayerIds()
+                fun view(info: FriendRegistry.RequestInfo) = FriendRequestView(info.id, info.otherAccountId, deps.friendAccountName(info.otherAccountId))
+                call.respondJson(
+                    FriendsOverview(
+                        received = deps.friends.receivedRequests(guest.id).map(::view),
+                        sent = deps.friends.sentRequests(guest.id).map(::view),
+                        friends = deps.friends.friendsOf(guest.id).map { id ->
+                            FriendView(
+                                id, deps.friendAccountName(id),
+                                photoUrl = deps.guests.photoVersion(id)?.let { v -> "/api/lobby/guests/$id/photo?v=$v" },
+                                online = id in onlineIds,
+                            )
+                        },
+                        invites = service.pendingInvites(guest.id).map { (t, invite) -> TableInviteView(invite.id, t.id, t.name, invite.seat, invite.fromAccountId, invite.fromName) },
+                    ),
+                )
+            }
+        }
+        post("/api/lobby/friends/requests") {
+            call.guarded { guest ->
+                val code = call.receiveLimited<AddFriendRequest>().code
+                val target = deps.friends.accountOfCode(code)
+                    ?: lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Código de amigo inválido.", 400)
+                deps.friends.request(guest.id, target)
+                call.respondJson(Health())
+            }
+        }
+        post("/api/lobby/friends/requests/{id}/accept") {
+            call.guarded { guest ->
+                deps.friends.accept(guest.id, call.parameters["id"].orEmpty())
+                call.respondJson(Health())
+            }
+        }
+        post("/api/lobby/friends/requests/{id}/reject") {
+            call.guarded { guest ->
+                deps.friends.reject(guest.id, call.parameters["id"].orEmpty())
+                call.respondJson(Health())
+            }
+        }
+        delete("/api/lobby/friends/{id}") {
+            call.guarded { guest ->
+                deps.friends.remove(guest.id, call.parameters["id"].orEmpty())
+                call.respondJson(Health())
+            }
+        }
+        // §18.9: aceita um convite de mesa entrando pela MESMA regra de corrida de join() (§18.2).
+        post("/api/lobby/friends/invites/{id}/accept") {
+            call.guarded { guest -> call.respondJson(service.acceptInvite(guest, call.parameters["id"].orEmpty())) }
+        }
+
+        // Fase 5 (docs/plano-xp.md): nivel de desempenho no SERVIDOR (so Jogos online verificados; nunca soma com
+        // o nivel local do aparelho). Exige conta por e-mail, mesma restricao de amigos (deps.friends.requireEmailAccount).
+        get("/api/lobby/xp/me") {
+            call.guarded { guest ->
+                deps.friends.requireEmailAccount(guest.id)
+                call.respondJson(deps.xp.levelOf(guest.id))
+            }
+        }
+        // Fase 5: ranking entre amigos, pelo nivel do SERVIDOR (estrelas, depois Dificil, depois Medio - nunca o
+        // nivel local); reaproveita o grafo de amizade da Fase 4 (deps.friends.friendsOf).
+        get("/api/lobby/xp/ranking") {
+            call.guarded { guest ->
+                deps.friends.requireEmailAccount(guest.id)
+                fun entry(id: String, name: String): XpRankingEntry {
+                    val level = deps.xp.levelOf(id)
+                    return XpRankingEntry(
+                        id, name, level.mediumLevel, level.hardLevel, level.stars,
+                        deps.guests.photoVersion(id)?.let { v -> "/api/lobby/guests/$id/photo?v=$v" },
+                    )
+                }
+                val friends = deps.friends.friendsOf(guest.id).map { entry(it, deps.friendAccountName(it)) }
+                    .sortedWith(
+                        compareByDescending<XpRankingEntry> { it.stars ?: -1 }
+                            .thenByDescending { it.hardLevel ?: -1.0 }
+                            .thenByDescending { it.mediumLevel ?: -1.0 },
+                    )
+                call.respondJson(XpRankingView(entry(guest.id, guest.name), friends))
+            }
+        }
+
         post("/api/lobby/tables") {
             call.guarded { guest ->
                 val req = call.receiveLimited<CreateTableRequest>()
@@ -548,6 +662,19 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 call.respondJson(service.passHost(guest, call.parameters["id"].orEmpty(), req.seat))
             }
         }
+        // §18.9 (fase 4): convidar um amigo para um lugar livre desta mesa. A amizade e conferida aqui (o
+        // lobby-service de mesas nao conhece o grafo de amigos); quem convida precisa estar sentado na mesa.
+        post("/api/lobby/tables/{id}/invites") {
+            call.guarded { guest ->
+                deps.friends.requireEmailAccount(guest.id)
+                val req = call.receiveLimited<TableInviteRequest>()
+                if (!deps.friends.isFriend(guest.id, req.toAccountId)) {
+                    lobbyError(ErrorCode.SEM_PERMISSAO, "Só pode convidar quem é seu amigo.", 403)
+                }
+                val toName = deps.friendAccountName(req.toAccountId)
+                call.respondJson(service.sendInvite(guest, call.parameters["id"].orEmpty(), req.seat, req.toAccountId, toName))
+            }
+        }
         post("/api/lobby/tables/{id}/seats/{n}/remove") {
             call.guarded { guest ->
                 call.respondJson(service.removeHuman(guest, call.parameters["id"].orEmpty(), call.seatParam()))
@@ -606,6 +733,18 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             try {
                 val notice = call.receiveLimited<PresenceNotice>()
                 service.presence(call.parameters["id"].orEmpty(), notice.connected.toSet(), notice.abandoned.toSet(), notice.replacements)
+                call.respondJson(Health())
+            } catch (e: LobbyException) {
+                call.respondError(e)
+            }
+        }
+
+        // Servico a servico (game-service): relato de XP de um Jogo online terminado (Fase 5, docs/plano-xp.md).
+        post("/internal/xp/accounts/{id}/report") {
+            if (!call.internalAllowed(deps.internalSecret)) return@post
+            try {
+                val req = call.receiveLimited<XpMatchReportRequest>()
+                deps.xp.report(call.parameters["id"].orEmpty(), req.matchId, req.medium, req.hard)
                 call.respondJson(Health())
             } catch (e: LobbyException) {
                 call.respondError(e)
@@ -712,6 +851,23 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 val revoked = deps.guests.revokeSessions(id)
                 LoggerFactory.getLogger("lobby.admin").info("sessoes da conta {} encerradas ({} token(s))", id, revoked)
                 call.respondJson(AdminRevokeSessionsResponse(revoked))
+            } catch (e: LobbyException) {
+                call.respondError(e)
+            }
+        }
+        // §18.7 "Redefinir senha": gera uma senha temporaria nova para uma conta de e-mail e, na MESMA chamada,
+        // revoga as sessoes vivas dela (risco (5) do docs/seguranca-pendencias.md, corrigido em 01/12/2026). 404
+        // se a conta nao existir ou nao for de e-mail (Google/convidado nao tem senha). O bcrypt (CPU pesada de
+        // proposito) nao roda na thread que processa a chamada HTTP.
+        post("/internal/admin/accounts/{id}/reset-password") {
+            if (!call.adminAllowed(deps.adminSecret)) return@post
+            try {
+                val id = call.accountIdParam()
+                val temp = withContext(Dispatchers.Default) { deps.emailAccounts.resetPasswordById(id) }
+                    ?: return@post call.respondError(LobbyException(ErrorCode.REQUISICAO_INVALIDA, "Conta não encontrada.", 404))
+                val revoked = deps.guests.revokeSessions(id)
+                LoggerFactory.getLogger("lobby.admin").info("senha da conta {} redefinida ({} sessao(oes) encerrada(s))", id, revoked)
+                call.respondJson(AdminResetPasswordResponse(temp, revoked))
             } catch (e: LobbyException) {
                 call.respondError(e)
             }

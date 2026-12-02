@@ -7,6 +7,7 @@ import com.gtranca.online.contracts.AdminAccountDetail
 import com.gtranca.online.contracts.AdminAccountsPage
 import com.gtranca.online.contracts.AdminBlockRequest
 import com.gtranca.online.contracts.AdminCloseTableRequest
+import com.gtranca.online.contracts.AdminResetPasswordResponse
 import com.gtranca.online.contracts.AdminRevokeSessionsResponse
 import com.gtranca.online.contracts.AdminStatsDto
 import com.gtranca.online.contracts.AdminTablesPage
@@ -58,6 +59,15 @@ interface LobbyAdminGateway {
      * [block]/[unblock]). @return quantos tokens foram invalidados agora (0 = a conta nao tinha sessao viva).
      */
     suspend fun revokeSessions(id: String): Int
+
+    /**
+     * "Redefinir senha" (Sec18.7): gera uma senha temporaria NOVA para uma conta de E-MAIL e, na mesma chamada,
+     * revoga as sessoes vivas dela (mesmo efeito de [revokeSessions], feito no lobby-service). `null` = conta
+     * nao encontrada OU conta GOOGLE/CONVIDADO (sem senha, 404 tipado no lobby-service) - a chamadora decide o
+     * erro, este gateway nunca inventa. NAO e idempotente pelo valor retornado: repetir a chamada gera uma senha
+     * DIFERENTE a cada vez (ver KDoc da rota em `Main.kt`, "/admin/accounts/{id}/reset-password").
+     */
+    suspend fun resetPassword(id: String): AdminResetPasswordResponse?
 
     /** Tela Mesas (Sec18.7): TODO estado (ao contrario da lista publica do app, que nunca mostra ENCERRADA). */
     suspend fun tables(limit: Int, offset: Int): AdminTablesPage
@@ -155,6 +165,13 @@ class HttpLobbyAdminGateway(
         val r = post("/internal/admin/accounts/${encode(id)}/revoke-sessions")
         if (r.status.value != 200) throw LobbyAdminGatewayException("lobby-service respondeu ${r.status.value}")
         return Json.decodeFromString(AdminRevokeSessionsResponse.serializer(), r.bodyAsText()).revoked
+    }
+
+    override suspend fun resetPassword(id: String): AdminResetPasswordResponse? {
+        val r = post("/internal/admin/accounts/${encode(id)}/reset-password")
+        if (r.status == HttpStatusCode.NotFound) return null
+        if (r.status.value != 200) throw LobbyAdminGatewayException("lobby-service respondeu ${r.status.value}")
+        return Json.decodeFromString(AdminResetPasswordResponse.serializer(), r.bodyAsText())
     }
 
     override suspend fun tables(limit: Int, offset: Int): AdminTablesPage {

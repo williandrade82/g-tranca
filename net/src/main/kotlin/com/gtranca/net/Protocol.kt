@@ -9,6 +9,7 @@ import com.gtranca.engine.TableBoosters
 import com.gtranca.engine.GroupBetLedger
 import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.DealGuess
+import com.gtranca.engine.model.DealStyle
 import com.gtranca.engine.model.Match
 import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.MortoStatus
@@ -27,7 +28,7 @@ import kotlinx.serialization.Serializable
  * uma mensagem de outra versão recusa com [VERSION_MISMATCH_MESSAGE]. Suba a versão a cada mudança incompatível das
  * mensagens.
  */
-const val PROTOCOL_VERSION: Int = 20
+const val PROTOCOL_VERSION: Int = 22
 
 /** §16.1 texto mostrado a quem tenta jogar com outra versão (sem saber as versões). */
 const val VERSION_MISMATCH_MESSAGE: String =
@@ -164,6 +165,21 @@ data class SeatView(
      * desconhecido ignorado) mas nunca veria o palpite — o mesmo travamento de hoje, só que silencioso.
      */
     val dealGuess: DealGuess? = null,
+    /**
+     * §1 igual a [PlayerView.shuffleCount]/[RoundState.shuffleCount]: quantas vezes o baralho foi embaralhado
+     * nesta partida (público). Protocolo 21: mesma convenção do [dealGuess] acima (campo novo, padrão `1`
+     * compatível com JSON antigo, mas com bump de versão para não deixar um convidado desatualizado ler a
+     * mensagem sem erro e nunca mostrar a mensagem de embaralhamento certa).
+     */
+    val shuffleCount: Int = 1,
+    /**
+     * §3.1 / §3.2 igual a [PlayerView.dealStyle]/[RoundState.dealStyle]: estilo de distribuição sorteado nesta
+     * partida (público). Protocolo 22: mesma convenção do [shuffleCount] acima (campo novo, padrão
+     * [com.gtranca.engine.model.DealStyle.ONE_BY_ONE] compatível com JSON antigo, mas com bump de versão para não
+     * deixar um convidado desatualizado ler a mensagem sem erro e nunca animar a distribuição no estilo certo
+     * (a mão de cada um já chega certa por [hand]/[handSizes], calculada pelo anfitrião; só a encenação muda).
+     */
+    val dealStyle: DealStyle = DealStyle.ONE_BY_ONE,
 ) {
     /** A [PlayerView] do assento, com as regras da mesa recebidas uma vez ([TableRules.rules]). */
     fun toPlayerView(rules: RuleSet): PlayerView = PlayerView(
@@ -171,7 +187,7 @@ data class SeatView(
         result = result, hand = hand, handSizes = handSizes, discardPile = discardPile, stockSize = stockSize,
         mortoStatus = mortoStatus, mortoSizes = mortoSizes, redThrees = redThrees, tables = tables,
         redThreeLog = redThreeLog, turnsBegun = turnsBegun, unsettledMortoSeats = unsettledMortoSeats, rules = rules,
-        dealGuess = dealGuess,
+        dealGuess = dealGuess, shuffleCount = shuffleCount, dealStyle = dealStyle,
     )
 
     companion object {
@@ -197,7 +213,7 @@ data class SeatView(
             mortoSizes = view.mortoSizes, redThrees = view.redThrees, tables = view.tables, redThreeLog = view.redThreeLog,
             turnsBegun = view.turnsBegun, unsettledMortoSeats = view.unsettledMortoSeats, turnEvents = turnEvents,
             turnRedThrees = turnRedThrees, turnRedThreeAfter = turnRedThreeAfter, thinkingSeat = thinkingSeat, legal = legal, requestId = requestId,
-            dealGuess = view.dealGuess,
+            dealGuess = view.dealGuess, shuffleCount = view.shuffleCount, dealStyle = view.dealStyle,
         )
     }
 }

@@ -159,6 +159,17 @@ data class AdminBlockRequest(val reason: String? = null)
 data class AdminRevokeSessionsResponse(val revoked: Int)
 
 /**
+ * POST /internal/admin/accounts/{id}/reset-password (lobby-service, §18.7) "Redefinir senha": gera uma senha
+ * temporária nova para uma conta de E-MAIL (só ela tem senha; conta GOOGLE ou CONVIDADO não se aplica, 404) e, na
+ * MESMA chamada, revoga as sessões vivas daquela conta — o mesmo mecanismo de [AdminRevokeSessionsResponse], para
+ * um token roubado antes do reset não continuar valendo depois (`docs/seguranca-pendencias.md`, risco (5) de
+ * 02/11/2026, corrigido em 01/12/2026). [temporaryPassword] vai em texto puro: é a ÚNICA vez que ela aparece, nunca
+ * persistida assim nem logada. [sessionsRevoked] é quantos tokens foram invalidados agora (pode ser 0).
+ */
+@Serializable
+data class AdminResetPasswordResponse(val temporaryPassword: String, val sessionsRevoked: Int)
+
+/**
  * GET /internal/admin/tables?limit=&offset= (lobby-service, §18.7): lista paginada de mesas, em QUALQUER estado
  * (ao contrario de `GET /api/lobby/tables`, o endpoint do app, que nunca mostra mesa ENCERRADA). Reaproveita
  * [TableView] — ja tem id, anfitriao, estado, regras/criterios e assentos; o detalhe (`GET

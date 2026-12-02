@@ -23,23 +23,23 @@ class OnlineSettingsTest {
             mutex.withLock { transform(state.value).also { state.value = it } }
     }
 
-    // §18.1 sem servidor informado o online fica desligado
+    // §18.1 (01/12/2026) sem nada gravado, o servidor efetivo e o host fixo (OnlineDefaults.SERVER), nao mais "".
     @Test
-    fun `por padrao o servidor e vazio e nao ha convidado`() = runBlocking<Unit> {
+    fun `por padrao o servidor e o host fixo e nao ha convidado`() = runBlocking<Unit> {
         val s = DataStoreSettingsRepository(MemoryDataStore()).settings.first()
-        s.onlineServer shouldBe ""
+        s.onlineServer shouldBe OnlineDefaults.SERVER
         s.onlineGuest shouldBe null
         s shouldBe Settings()
     }
 
-    // §18.1 servidor gravado so no aparelho, sem espacos nas pontas
+    // §18.1 servidor gravado so no aparelho, sem espacos nas pontas; em branco volta ao host fixo (01/12/2026).
     @Test
-    fun `grava o servidor sem espacos e vazio desliga`() = runBlocking<Unit> {
+    fun `grava o servidor sem espacos e em branco volta ao host fixo`() = runBlocking<Unit> {
         val repo = DataStoreSettingsRepository(MemoryDataStore())
         repo.setOnlineServer("  meu-servidor:8080 ")
         repo.settings.first().onlineServer shouldBe "meu-servidor:8080"
         repo.setOnlineServer("   ")
-        repo.settings.first().onlineServer shouldBe ""
+        repo.settings.first().onlineServer shouldBe OnlineDefaults.SERVER
     }
 
     @Test

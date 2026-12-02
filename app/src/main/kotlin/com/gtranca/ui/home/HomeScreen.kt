@@ -106,6 +106,7 @@ import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.GameMode
 
 /** Início: "Continuar" o jogo salvo ou "Novo jogo", que abre as mesas disponíveis (§14.4). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
@@ -196,7 +197,12 @@ fun HomeScreen(
             }
 
             // §14.6 saldo da carteira e ganho diário (um resgate por dia).
-            Row(Modifier.homeEnter(motion, 0.55f), horizontalArrangement = Arrangement.spacedBy(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+            // Telas estreitas não cabem os dois lado a lado: o botão de resgate quebra para baixo, centralizado.
+            androidx.compose.foundation.layout.FlowRow(
+                modifier = Modifier.fillMaxWidth().homeEnter(motion, 0.55f),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterVertically),
+            ) {
                 Text(
                     stringResource(R.string.coins_balance, state.balance),
                     Modifier.testTag("home-balance"),
@@ -268,16 +274,20 @@ fun HomeScreen(
             }
         }
         }
-            // Barra inferior fixa (fora da rolagem): Perfil e Estatísticas; a versão, discreta, logo abaixo.
-            Row(
-                Modifier
+            // Barra inferior fixa (fora da rolagem): Perfil, Inventário e Estatísticas; a versão, discreta, logo abaixo.
+            // Em telas estreitas os botões não cabem numa linha só: o painel quebra para a segunda linha (cantos
+            // arredondados em vez de cápsula, que ficaria distorcida com duas linhas).
+            val barShape = RoundedCornerShape(Corner.xl)
+            androidx.compose.foundation.layout.FlowRow(
+                modifier = Modifier
                     .align(Alignment.CenterHorizontally)
+                    .widthIn(max = 420.dp)
                     .padding(top = Spacing.sm)
-                    .background(GColors.Midnight.copy(alpha = 0.6f), CircleShape)
-                    .border(1.dp, GColors.Gold.copy(alpha = 0.4f), CircleShape)
-                    .padding(horizontal = Spacing.sm),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                verticalAlignment = Alignment.CenterVertically,
+                    .background(GColors.Midnight.copy(alpha = 0.6f), barShape)
+                    .border(1.dp, GColors.Gold.copy(alpha = 0.4f), barShape)
+                    .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 GButton(onProfile, Modifier.heightIn(min = 48.dp).testTag("profile"), kind = GButtonKind.Text) {
                     ProfileGlyph(GColors.Gold)

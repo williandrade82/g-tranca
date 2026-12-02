@@ -11,6 +11,7 @@ import com.gtranca.online.client.LobbyApi
 import com.gtranca.online.client.OnlineException
 import com.gtranca.online.contracts.AccountLimits
 import com.gtranca.online.contracts.EconomyErrorCode
+import com.gtranca.online.contracts.FriendView
 import com.gtranca.online.contracts.SeatKind
 import com.gtranca.online.contracts.TableState
 import com.gtranca.online.contracts.TableView
@@ -29,7 +30,8 @@ import kotlinx.coroutines.launch
 /** §14.6 o ganho diário online reinicia à meia-noite UTC (igual ao `economy-service`, nunca o fuso do aparelho). */
 private const val MILLIS_PER_DAY = 86_400_000L
 
-private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
+// internal (não private): reaproveitado também por OnlineFriendsViewModel, noutro arquivo do mesmo módulo.
+internal suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
     Result.success(block())
 } catch (e: CancellationException) {
     throw e
@@ -37,7 +39,7 @@ private suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
     Result.failure(e)
 }
 
-private fun Throwable.problem(): OnlineProblem = (this as? OnlineException)?.toProblem() ?: OnlineProblem.UNEXPECTED
+internal fun Throwable.problem(): OnlineProblem = (this as? OnlineException)?.toProblem() ?: OnlineProblem.UNEXPECTED
 
 /**
  * Posições de duplas (§16.2, §18.2): assentos 0 e 2 = Dupla 1, 1 e 3 = Dupla 2. Devolve (dupla, posição na dupla), de 1.
@@ -101,6 +103,8 @@ data class OnlineHomeUiState(
     val migratedLocal: Boolean = true,
     /** Modal "Trazer carteira local" (§18.6) aberto com o que foi lido do aparelho; `null` = modal fechado. */
     val migrateDialog: MigrateWalletUi? = null,
+    /** §18.9: pedidos de amizade recebidos ainda pendentes (selo no botão Amigos); só conta por e-mail. */
+    val friendRequests: Int = 0,
 ) {
     /** Mesa aberta em que eu já estou sentado (voltar à sala em vez de ocupar outro lugar). */
     val myTable: TableView? get() = tables?.firstOrNull { t -> t.state == TableState.ABERTA && t.seats.any { it.guestId == myId } }
@@ -191,6 +195,7 @@ class OnlineHomeViewModel(
             launch { cache.photos.collect { _photos.value = it } }
             while (isActive) {
                 refreshList(acc)
+                refreshFriendRequests(acc)
                 delay(pollMs)
             }
         }
@@ -204,6 +209,14 @@ class OnlineHomeViewModel(
             },
             onFailure = { e -> _uiState.update { it.copy(listProblem = e.problem()) } },
         )
+    }
+
+    /** §18.9: selo do botão Amigos (3.21); só conta por e-mail (convidado nunca tem amigos). Falha fica em
+     * silêncio (a lista de mesas segue funcionando sem o selo). */
+    private suspend fun refreshFriendRequests(acc: OnlineAccount) {
+        if (!AccountLimits.isAccountId(_uiState.value.myId)) return
+        attempt { acc.call { api, guest -> api.friendsOverview(guest.token) } }
+            .onSuccess { ov -> _uiState.update { it.copy(friendRequests = ov.received.size) } }
     }
 
     /** §18.5 lê o saldo e se o ganho diário de hoje já foi resgatado; falha fica em silêncio (a lista de mesas segue
@@ -428,6 +441,12 @@ data class OnlineRoomUiState(
     /** Anfitrião escolheu este lugar para trocar com o próximo tocado (3.23). */
     val selectedSeat: Int? = null,
     val ended: OnlineRoomEnd? = null,
+    /** §18.9 "Convidar amigo": amigos online agora, para escolher quem convidar; `null` = modal fechado. */
+    val inviteFriends: List<FriendView>? = null,
+    /** Amigo já escolhido no modal de convite, à espera do lugar (só quando há mais de um lugar livre). */
+    val inviteTarget: String? = null,
+    val inviteBusy: Boolean = false,
+    val inviteError: OnlineProblem? = null,
 ) {
     /** Há lugar livre: o botão de início só sorteia os robôs (3.23, 2 passos como a Seleção 3.3). */
     val hasVacant: Boolean get() = table?.seats?.any { it.kind == SeatKind.VAGO } == true
@@ -441,6 +460,13 @@ data class OnlineRoomUiState(
     /** Humanos a quem o anfitrião pode entregar a mesa (todos os outros da sala). */
     val passCandidates: List<Int>
         get() = table?.seats?.filter { it.kind == SeatKind.HUMANO && it.guestId != myId }?.map { it.index }.orEmpty()
+
+    /** §18.9 docs/telas-app.md 3.23: "Convidar amigo" aparece com lugar livre, conta por e-mail (nunca convidado)
+     * e com o jogo ainda não iniciado; não precisa ser o anfitrião (o servidor só exige estar sentado na mesa). */
+    val canInviteFriend: Boolean get() = !started && hasVacant && mySeat >= 0 && AccountLimits.isAccountId(myId)
+
+    /** Lugares livres agora (para escolher, se houver mais de um, ao convidar). */
+    val vacantSeats: List<Int> get() = table?.seats?.filter { it.kind == SeatKind.VAGO }?.map { it.index }.orEmpty()
 }
 
 /**
@@ -598,6 +624,48 @@ class OnlineRoomViewModel(
     }
 
     fun onProblemShown() = _uiState.update { it.copy(problem = null) }
+
+    // ----------------------------------------------------------------------------------------- amigos (§18.9, 3.23)
+
+    /** "Convidar amigo": abre a lista dos amigos ONLINE agora (sem push, §18.9: amigo offline não aparece). */
+    fun onInviteTap() {
+        if (!_uiState.value.canInviteFriend || _uiState.value.inviteFriends != null) return
+        viewModelScope.launch {
+            attempt { account.call { api, guest -> api.friendsOverview(guest.token) } }.fold(
+                onSuccess = { ov -> _uiState.update { it.copy(inviteFriends = ov.friends.filter { f -> f.online }, inviteError = null) } },
+                onFailure = { e -> _uiState.update { it.copy(problem = e.problem()) } },
+            )
+        }
+    }
+
+    fun onInviteDismiss() = _uiState.update { it.copy(inviteFriends = null, inviteTarget = null, inviteError = null) }
+
+    /** Escolheu o amigo: com um só lugar livre envia direto; com mais de um, pede o lugar antes. */
+    fun onInviteFriendTap(accountId: String) {
+        val seats = _uiState.value.vacantSeats
+        if (seats.size <= 1) seats.firstOrNull()?.let { sendInvite(it, accountId) }
+        else _uiState.update { it.copy(inviteTarget = accountId) }
+    }
+
+    fun onInviteSeatTap(seat: Int) {
+        val target = _uiState.value.inviteTarget ?: return
+        sendInvite(seat, target)
+    }
+
+    private fun sendInvite(seat: Int, accountId: String) {
+        if (_uiState.value.inviteBusy) return
+        _uiState.update { it.copy(inviteBusy = true, inviteError = null) }
+        viewModelScope.launch {
+            attempt { account.call { api, guest -> api.inviteFriendToTable(guest.token, tableId, seat, accountId) } }.fold(
+                onSuccess = { _uiState.update { it.copy(inviteBusy = false, inviteFriends = null, inviteTarget = null) } },
+                onFailure = { e ->
+                    // §18.2/§18.9: a mesma corrida de ocupação de lugar do join (TABLE_FULL aqui é "este lugar já foi ocupado").
+                    val problem = e.problem().let { if (it == OnlineProblem.TABLE_FULL) OnlineProblem.SEAT_TAKEN else it }
+                    _uiState.update { it.copy(inviteBusy = false, inviteTarget = null, inviteError = problem) }
+                },
+            )
+        }
+    }
 
     override fun onCleared() {
         poller?.cancel()

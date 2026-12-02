@@ -82,6 +82,35 @@ class SeatViewTest {
         seatView.toPlayerView(RuleSet.DEFAULT).dealGuess.shouldBeNull()
     }
 
+    @Test
+    fun `§1 shuffleCount sobrevive a ida e volta pela rede (protocolo 21)`() {
+        // Mesmo padrão do dealGuess acima: sem isto o convidado veria sempre 1 (padrão), nunca o sorteio real.
+        val view = mortoGuessView().copy(shuffleCount = 5)
+        val seatView = seatViewOf(view)
+        seatView.shuffleCount shouldBe 5
+        val bytes = ProtocolCodec().encode(1, ViewUpdate(seatView))
+        val decoded = ProtocolCodec().decode(bytes)
+        decoded.shouldBeInstanceOf<Decoded.Ok>()
+        val received = (decoded.envelope.p as ViewUpdate).view
+        received.shuffleCount shouldBe 5
+        received.toPlayerView(RuleSet.DEFAULT).shuffleCount shouldBe 5
+    }
+
+    @Test
+    fun `§3_1 dealStyle sobrevive a ida e volta pela rede (protocolo 22)`() {
+        // Mesmo padrão do shuffleCount acima: sem isto o convidado veria sempre ONE_BY_ONE (padrão), nunca o
+        // estilo sorteado de verdade, e animaria a distribuição diferente do que o anfitrião mostra.
+        val view = mortoGuessView().copy(dealStyle = com.gtranca.engine.model.DealStyle.THREE_BY_THREE)
+        val seatView = seatViewOf(view)
+        seatView.dealStyle shouldBe com.gtranca.engine.model.DealStyle.THREE_BY_THREE
+        val bytes = ProtocolCodec().encode(1, ViewUpdate(seatView))
+        val decoded = ProtocolCodec().decode(bytes)
+        decoded.shouldBeInstanceOf<Decoded.Ok>()
+        val received = (decoded.envelope.p as ViewUpdate).view
+        received.dealStyle shouldBe com.gtranca.engine.model.DealStyle.THREE_BY_THREE
+        received.toPlayerView(RuleSet.DEFAULT).dealStyle shouldBe com.gtranca.engine.model.DealStyle.THREE_BY_THREE
+    }
+
     /**
      * §3.6 (15/11/2026): o estado de verdade enviado logo no início de toda partida nova (1ª vista, antes de
      * qualquer palpite resolvido) — `hand` e `morto` ainda `null`. Nenhum outro teste deste arquivo cobria esse

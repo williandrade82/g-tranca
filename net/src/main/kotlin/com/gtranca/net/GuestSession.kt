@@ -99,9 +99,15 @@ class GuestSession(
     /** Assento pedido ao entrar no meio do jogo (§16.7): o pedido é refeito com ele se o anfitrião cair. */
     private var requestedSeat: Seat? = null
 
-    /** §16.5 última partida cujo pacote de fim (§16.11) foi recebido (vai no reingresso). */
+    /**
+     * §16.5 última partida cujo pacote de fim (§16.11) foi recebido (vai no reingresso, [Hello.roundOverSeen]). Em
+     * memória: um [join] novo (depois do app ser encerrado e reaberto) parte do valor dado em [join], que a interface
+     * grava junto do token (achado numa investigação de regressão, 01/12/2026: sem persistir, o reingresso depois de
+     * encerrar o app voltava a mandar 0, e o anfitrião reenviava a tela de fim de uma partida já vista e superada).
+     */
     @Volatile
-    private var roundOverSeen = 0
+    var roundOverSeen: Int = 0
+        private set
 
     private val _status = MutableStateFlow<GuestStatus>(GuestStatus.Connecting)
     val status: StateFlow<GuestStatus> = _status.asStateFlow()
@@ -245,12 +251,21 @@ class GuestSession(
      * Conecta-se à mesa [tableId] e pede para entrar (§16.2), ou reingressa com [token] (§16.5, "Continuar"), mesmo que
      * a mesa não esteja na lista (ela fica anunciada o jogo todo, §16.7). Falha se a mesa não está na busca.
      */
-    suspend fun join(scope: CoroutineScope, tableId: String, token: String? = null, seat: Seat? = null, inviteKey: String? = null) {
+    suspend fun join(
+        scope: CoroutineScope,
+        tableId: String,
+        token: String? = null,
+        seat: Seat? = null,
+        inviteKey: String? = null,
+        /** §16.5, §16.12 ponto de partida (0 = nenhuma): a interface passa o valor gravado ao reingressar pelo token. */
+        roundOverSeen: Int = 0,
+    ) {
         this.scope = scope
         this.tableId = tableId
         this.token = token
         this.requestedSeat = seat
         this.inviteKey = inviteKey
+        this.roundOverSeen = roundOverSeen
         // §16: sem o try/catch, qualquer exceção em handle() matava este coletor (e, sem supervisor, talvez o
         // escopo inteiro) em silêncio — achado numa investigação de regressão (15/11/2026): nenhuma pista
         // sobrava nem no adb logcat. Nunca loga cartas nem tokens, só classe/mensagem da exceção.

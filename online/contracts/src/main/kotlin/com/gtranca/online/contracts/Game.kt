@@ -6,6 +6,7 @@ import com.gtranca.engine.PublicEvent
 import com.gtranca.engine.RuleSet
 import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.DealGuess
+import com.gtranca.engine.model.DealStyle
 import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.MortoStatus
 import com.gtranca.engine.model.Phase
@@ -284,6 +285,14 @@ enum class TableStage { PLAYING, ROUND_OVER, GAME_OVER }
  * @property turnRedThrees por assento, os 3 vermelhos da vez mais recente dele (§3.5, §6.5); [turnRedThreeAfter] diz depois
  *   de quantas acoes da vez cada um foi baixado. Mesma logica da mesa local.
  * @property legal jogadas legais do assento (vazio se nao e a vez dele): unica fonte para a interface.
+ * @property shuffleCount §1 igual a [PlayerView.shuffleCount]: quantas vezes o baralho foi embaralhado nesta
+ *   partida. Publico. Sem bump de protocolo (ver [ONLINE_PROTOCOL_VERSION]): e so cosmetico (o aviso de tela,
+ *   docs/telas-app.md 3.8.2), igual as reacoes de 25/11/2026 — um app ou servidor desatualizado so mostra "1"
+ *   (padrao), nunca quebra nem trava nada.
+ * @property dealStyle §3.1 / §3.2 igual a [PlayerView.dealStyle]: estilo de distribuicao sorteado nesta partida.
+ *   Publico. Sem bump de protocolo (ver [ONLINE_PROTOCOL_VERSION]): a mao de cada assento ja chega certa por
+ *   [hand]/[handSizes] (calculada pelo servidor, que e quem roda o motor de verdade) — um app ou servidor
+ *   desatualizado so anima a distribuicao no estilo errado (ONE_BY_ONE por padrao), nunca quebra nem trava nada.
  */
 @Serializable
 data class OnlineSeatView(
@@ -319,6 +328,8 @@ data class OnlineSeatView(
     val dealGuess: DealGuess? = null,
     val turnRedThrees: List<List<Card>> = emptyList(),
     val turnRedThreeAfter: List<List<Int>> = emptyList(),
+    val shuffleCount: Int = 1,
+    val dealStyle: DealStyle = DealStyle.ONE_BY_ONE,
 ) {
     /** A [PlayerView] do assento, com as regras recebidas no [Welcome]. */
     fun toPlayerView(rules: RuleSet): PlayerView = PlayerView(
@@ -326,6 +337,7 @@ data class OnlineSeatView(
         result = result, hand = hand, handSizes = handSizes, discardPile = discardPile, stockSize = stockSize,
         mortoStatus = mortoStatus, mortoSizes = mortoSizes, redThrees = redThrees, tables = tables,
         redThreeLog = redThreeLog, turnsBegun = turnsBegun, unsettledMortoSeats = unsettledMortoSeats, dealGuess = dealGuess, rules = rules,
+        shuffleCount = shuffleCount, dealStyle = dealStyle,
     )
 }
 

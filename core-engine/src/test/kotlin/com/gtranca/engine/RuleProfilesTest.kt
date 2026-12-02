@@ -106,7 +106,7 @@ class RuleProfilesTest {
     @Test
     fun `sem coringas os 2 saem do baralho`() {
         // §1 / §6.3 / §14.2 maxWildsPerMeld = 0: 96 cartas, nenhum 2; monte 52 (individual) e 30 (duplas)
-        val noWilds = RuleSet(maxWildsPerMeld = 0)
+        val noWilds = RuleSet(maxWildsPerMeld = 0, dealGuessBonusEnabled = false)
         com.gtranca.engine.model.Deck.forRules(noWilds).size shouldBe 96
         com.gtranca.engine.model.Deck.forRules(noWilds).any { it.isWild } shouldBe false
         val solo = dealRound(GameMode.INDIVIDUAL, Random(3), noWilds)

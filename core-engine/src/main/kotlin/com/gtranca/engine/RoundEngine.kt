@@ -215,8 +215,11 @@ object RoundEngine {
             Phase.DEAL_GUESS_MORTO -> {
                 val target = dealGuessMortoTarget(rules)
                 val resolved = Guess(start, end, number == target)
-                val afterGuess = state.copy(
-                    dealGuess = guess.copy(morto = resolved),
+                val guessResolved = guess.copy(morto = resolved)
+                // §3.6 só agora, com os dois palpites resolvidos, a distribuição de verdade acontece
+                val distributed = distributeAfterDealGuess(state, guessResolved, rules)
+                val afterGuess = distributed.copy(
+                    dealGuess = guessResolved,
                     phase = Phase.AWAITING_DRAW,
                     currentSeat = state.firstSeat,
                 )

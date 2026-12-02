@@ -2,6 +2,7 @@ package com.gtranca.engine
 
 import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.DealGuess
+import com.gtranca.engine.model.DealStyle
 import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.MortoStatus
 import com.gtranca.engine.model.Phase
@@ -38,6 +39,10 @@ import kotlinx.serialization.Serializable
  *   a mão deles pode ter 3 vermelho do morto (§9.4). Igual ao [RoundState.unsettledMortoSeats] (público).
  * @property dealGuess §3.6 estado público do minijogo da distribuição certeira; igual ao [RoundState.dealGuess]
  *   (inteiramente público, sem carta nenhuma: nenhuma informação fica de fora).
+ * @property shuffleCount §1 igual a [RoundState.shuffleCount]: quantas vezes o baralho foi embaralhado nesta
+ *   partida. Público. Padrão 1 (JSON antigo, ou vista sem baralho sorteado de verdade).
+ * @property dealStyle §3.1 / §3.2 igual a [RoundState.dealStyle]: estilo de distribuição sorteado nesta partida.
+ *   Público. Padrão [com.gtranca.engine.model.DealStyle.ONE_BY_ONE] (JSON antigo).
  */
 @Serializable
 data class PlayerView(
@@ -62,6 +67,8 @@ data class PlayerView(
     /** §14.4 perfil de regras da mesa (público: todos aceitaram as mesmas regras). JSON antigo: Clássica. */
     val rules: RuleSet = RuleSet.DEFAULT,
     val dealGuess: DealGuess? = null,
+    val shuffleCount: Int = 1,
+    val dealStyle: DealStyle = DealStyle.ONE_BY_ONE,
 ) {
     /** §3.5 o [seat] já teve o início da sua primeira vez nesta partida. */
     fun hasBegunFirstTurn(seat: Seat): Boolean = hasBegunFirstTurn(mode, firstSeat, turnsBegun, seat)
@@ -100,6 +107,8 @@ fun RoundState.viewFor(seat: Seat, rules: RuleSet = RuleSet.DEFAULT): PlayerView
     unsettledMortoSeats = unsettledMortoSeats.toList(),
     rules = rules,
     dealGuess = dealGuess,
+    shuffleCount = shuffleCount,
+    dealStyle = dealStyle,
 )
 
 /** Cópia de [SideTable] sem compartilhar nenhuma lista com o original. */

@@ -24,6 +24,7 @@ import com.gtranca.online.contracts.TableMode
 import com.gtranca.online.contracts.TableState
 import com.gtranca.online.contracts.TempoDeJogada
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -91,10 +92,12 @@ class OnlineViewModelsTest {
 
     // ---------- 3.21 Jogar online ----------
 
-    // §18.1 sem servidor informado o online mostra o que falta
+    // §18.1 sem servidor informado o online mostra o que falta — desde 01/12/2026 o Perfil não grava mais "" (o
+    // servidor é sempre o host fixo), mas o código defensivo continua valendo se o DataStore chegar vazio de outro
+    // jeito (ex.: instalação antiga, ou editado por fora da UI).
     @Test
     fun `sem servidor no Perfil mostra NO_SERVER`() = runTest(dispatcher) {
-        val vm = OnlineHomeViewModel(FakeSettings()) { null }
+        val vm = OnlineHomeViewModel(FakeSettings(Settings(onlineServer = ""))) { null }
         advanceUntilIdle()
         vm.uiState.value.status shouldBe OnlineHomeStatus.NO_SERVER
     }
@@ -267,6 +270,24 @@ class OnlineViewModelsTest {
         vm.refresh()
         runCurrent()
         vm.uiState.value.canMigrateWallet shouldBe false
+        vm.viewModelScope.cancel()
+    }
+
+    // §18.9 (fase 4): o selo do botão Amigos conta os pedidos recebidos pendentes, só para conta por e-mail
+    @Test
+    fun `selo de Amigos conta os pedidos recebidos`() = runTest(dispatcher) {
+        val vmGuest = OnlineHomeViewModel(settings, pollMs = 3_000) { account("Beto") }
+        runCurrent()
+        vmGuest.uiState.value.friendRequests shouldBe 0 // convidado nunca tem amigos
+        vmGuest.viewModelScope.cancel()
+
+        val ana = signedInAccount()
+        val anaId = ana.guest().id
+        val betoLogin = lobby.registerEmail("beto@example.com", "segredo1", "Beto", null)
+        lobby.addFriendByCode(betoLogin.token, lobby.friendCode("tok-$anaId").code)
+        val vm = OnlineHomeViewModel(settings, pollMs = 3_000) { ana }
+        runCurrent()
+        vm.uiState.value.friendRequests shouldBe 1
         vm.viewModelScope.cancel()
     }
 
@@ -862,6 +883,117 @@ class OnlineViewModelsTest {
         advanceTimeBy(2_001)
         runCurrent()
         vm.uiState.value.connectionLost shouldBe false
+        vm.viewModelScope.cancel()
+    }
+
+    // ---------- §18.9 (fase 4): "Convidar amigo" na sala (3.23) ----------
+
+    /** Conta por e-mail dedicada (FakeSettings própria: nunca a compartilhada do topo da classe, para o convidado
+     * nunca chegar a existir e a identidade do assento bater com a do [OnlineAccount] de ponta a ponta). */
+    private suspend fun emailAccount(name: String, email: String): OnlineAccount {
+        val acc = OnlineAccount(lobby, FakeSettings(Settings(onlineServer = "x"))) { name }
+        acc.signIn(lobby.registerEmail(email, "segredo1", name, null))
+        return acc
+    }
+
+    private suspend fun hostedTable(host: OnlineAccount): String {
+        val id = lobby.serverTable()
+        host.call { api, g -> api.join(g.token, id) }
+        return id
+    }
+
+    // §18.9: aparece com lugar livre e conta por e-mail; não precisa ser o anfitrião
+    @Test
+    fun `convidar amigo aparece so com lugar livre e conta por e-mail`() = runTest(dispatcher) {
+        val guestHost = account("Beto") // convidado
+        val guestTableId = hostedTable(guestHost)
+        val vmGuestHost = room(guestTableId, guestHost)
+        runCurrent()
+        vmGuestHost.uiState.value.canInviteFriend shouldBe false // anfitrião ainda é convidado
+        vmGuestHost.viewModelScope.cancel()
+
+        val anaAccount = emailAccount("Ana", "ana@example.com")
+        val id = hostedTable(anaAccount)
+        val vm = room(id, anaAccount)
+        runCurrent()
+        vm.uiState.value.canInviteFriend shouldBe true
+        vm.onStart() // sorteia robôs nos 3 lugares livres
+        runCurrent()
+        vm.uiState.value.canInviteFriend shouldBe false // sem lugar livre
+        vm.viewModelScope.cancel()
+    }
+
+    // §18.9: com um só lugar livre, escolher o amigo já envia o convite direto (sem pedir o lugar)
+    @Test
+    fun `convidar amigo com um lugar livre envia direto`() = runTest(dispatcher) {
+        val anaAccount = emailAccount("Ana", "ana@example.com")
+        val id = hostedTable(anaAccount)
+        // Ocupa 2 dos 3 lugares livres (só o lugar 3 sobra).
+        OnlineAccount(lobby, FakeSettings(Settings(onlineServer = "x"))) { "Caio" }.call { api, g -> api.join(g.token, id, 1) }
+        OnlineAccount(lobby, FakeSettings(Settings(onlineServer = "x"))) { "Duda" }.call { api, g -> api.join(g.token, id, 2) }
+        val betoAccount = emailAccount("Beto", "beto@example.com")
+        val betoId = betoAccount.guest().id
+        val code = anaAccount.call { api, g -> api.friendCode(g.token) }.code
+        betoAccount.call { api, g -> api.addFriendByCode(g.token, code) }
+        anaAccount.call { api, g -> api.acceptFriendRequest(g.token, api.friendsOverview(g.token).received.single().id) }
+        val vm = room(id, anaAccount)
+        runCurrent()
+        vm.uiState.value.canInviteFriend shouldBe true
+        vm.onInviteTap()
+        runCurrent()
+        val friend = vm.uiState.value.inviteFriends!!.single()
+        friend.accountId shouldBe betoId
+        vm.onInviteFriendTap(friend.accountId)
+        runCurrent()
+        vm.uiState.value.inviteFriends shouldBe null // enviado direto, sem pedir o lugar
+        lobby.tables.getValue(id).seats[3].kind shouldBe SeatKind.VAGO // o convite nao ocupa o lugar sozinho
+        vm.viewModelScope.cancel()
+    }
+
+    // §18.9: com mais de um lugar livre, escolher o amigo pede o lugar antes de enviar
+    @Test
+    fun `convidar amigo com mais de um lugar livre pede o lugar`() = runTest(dispatcher) {
+        val anaAccount = emailAccount("Ana", "ana@example.com")
+        val id = hostedTable(anaAccount)
+        val betoAccount = emailAccount("Beto", "beto@example.com")
+        val betoId = betoAccount.guest().id
+        val code = anaAccount.call { api, g -> api.friendCode(g.token) }.code
+        betoAccount.call { api, g -> api.addFriendByCode(g.token, code) }
+        anaAccount.call { api, g -> api.acceptFriendRequest(g.token, api.friendsOverview(g.token).received.single().id) }
+        val vm = room(id, anaAccount)
+        runCurrent()
+        vm.onInviteTap()
+        runCurrent()
+        vm.onInviteFriendTap(betoId)
+        vm.uiState.value.inviteTarget shouldBe betoId
+        vm.uiState.value.inviteFriends shouldNotBe null // ainda escolhendo o lugar, dentro do mesmo modal
+        vm.onInviteSeatTap(2)
+        runCurrent()
+        vm.uiState.value.inviteFriends shouldBe null
+        lobby.tables.getValue(id).seats[2].kind shouldBe SeatKind.VAGO
+        vm.viewModelScope.cancel()
+    }
+
+    // §18.9/§18.2: lugar ocupado por outro antes do convite ser enviado mostra o mesmo aviso de corrida
+    @Test
+    fun `convite para lugar que foi ocupado antes mostra aviso`() = runTest(dispatcher) {
+        val anaAccount = emailAccount("Ana", "ana@example.com")
+        val id = hostedTable(anaAccount)
+        val betoAccount = emailAccount("Beto", "beto@example.com")
+        val betoId = betoAccount.guest().id
+        val code = anaAccount.call { api, g -> api.friendCode(g.token) }.code
+        betoAccount.call { api, g -> api.addFriendByCode(g.token, code) }
+        anaAccount.call { api, g -> api.acceptFriendRequest(g.token, api.friendsOverview(g.token).received.single().id) }
+        val vm = room(id, anaAccount)
+        runCurrent()
+        vm.onInviteTap()
+        runCurrent()
+        // Caio ocupa o lugar 1 "por fora" (outro aparelho); a tela de Ana ainda não atualizou (só no próximo poll).
+        OnlineAccount(lobby, FakeSettings(Settings(onlineServer = "x"))) { "Caio" }.call { api, g -> api.join(g.token, id, 1) }
+        vm.onInviteFriendTap(betoId) // mais de um lugar livre na tela (desatualizada): pede qual
+        vm.onInviteSeatTap(1) // justo o que o Caio ocupou
+        runCurrent()
+        vm.uiState.value.inviteError shouldBe OnlineProblem.SEAT_TAKEN
         vm.viewModelScope.cancel()
     }
 

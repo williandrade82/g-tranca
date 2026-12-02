@@ -3,9 +3,14 @@ package com.gtranca.engine
 import com.gtranca.engine.model.ActionError
 import com.gtranca.engine.model.DEAL_GUESS_FIXED_START
 import com.gtranca.engine.model.DealGuess
+import com.gtranca.engine.model.Deck
 import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.Guess
 import com.gtranca.engine.model.Phase
+import com.gtranca.engine.model.RoundResult
+import com.gtranca.engine.model.RoundState
+import com.gtranca.engine.model.Seat
+import com.gtranca.engine.model.Side
 import com.gtranca.engine.model.bonusFor
 import com.gtranca.engine.model.dealGuessAction
 import com.gtranca.engine.model.dealGuessHandRange
@@ -13,13 +18,12 @@ import com.gtranca.engine.model.dealGuessHandTarget
 import com.gtranca.engine.model.dealGuessMortoRange
 import com.gtranca.engine.model.dealGuessMortoTarget
 import com.gtranca.engine.model.dealGuessSeats
-import com.gtranca.engine.model.RoundResult
-import com.gtranca.engine.model.RoundState
-import com.gtranca.engine.model.Seat
-import com.gtranca.engine.model.Side
 import com.gtranca.engine.model.shouldBeOk
 import com.gtranca.engine.model.shouldFailWith
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
@@ -387,19 +391,138 @@ class DealGuessTest {
         legal.forEach { RoundEngine.validate(afterHand, afterHand.currentSeat, it).shouldBeOk() }
     }
 
-    // ---------- §3.6 o palpite não altera a distribuição real ----------
+    // ---------- §3.6 a distribuição de verdade só acontece quando o palpite do morto resolve ----------
 
     @ParameterizedTest
     @EnumSource(GameMode::class)
-    fun `resolver os dois palpites produz exatamente a mesma distribuicao de com o parametro desligado`(mode: GameMode) {
-        // §3.6 "o palpite não altera em nada a distribuição real": com a mesma semente, o estado após os dois
-        // palpites (quaisquer números válidos) é igual ao obtido com dealGuessBonusEnabled = false, exceto o
-        // próprio campo dealGuess (que só existe com o parâmetro ligado)
+    fun `antes dos dois palpites resolverem as maos e os mortos estao vazios e o monte tem o baralho inteiro`(mode: GameMode) {
+        // §3.6 "a contagem real tirada do monte é o palpite": até lá nada foi distribuído de verdade
+        val state = dealRound(mode, Random(5), firstSeat = Seat(0))
+        state.hands.forEach { it.shouldBeEmpty() }
+        state.mortos.forEach { it.shouldBeEmpty() }
+        state.stock shouldHaveSize Deck.size(RuleSet.DEFAULT)
+        val afterHand = RoundEngine.apply(state, state.currentSeat, dealGuessAction(dealGuessHandRange(mode).first))
+        // ainda na fase do morto: nada distribuído
+        afterHand.hands.forEach { it.shouldBeEmpty() }
+        afterHand.mortos.forEach { it.shouldBeEmpty() }
+        afterHand.stock shouldHaveSize Deck.size(RuleSet.DEFAULT)
+    }
+
+    @ParameterizedTest
+    @EnumSource(GameMode::class)
+    fun `os dois palpites exatos produzem a mesma distribuicao que o parametro desligado`(mode: GameMode) {
+        // §3.6 "acertar o número exato... a mão/o morto é distribuído sem nenhuma correção": com o mesmo estilo e
+        // a mesma semente, acertar os dois palpites reproduz exatamente a distribuição pura (dealGuessBonusEnabled
+        // desligado), carta por carta — o campo dealGuess é a única diferença
         for (seed in 0L until 20L) {
             val withGuess = dealRound(mode, Random(seed))
             val withoutGuess = dealRound(mode, Random(seed), NO_DEAL_GUESS)
-            val resolved = resolveDealGuesses(withGuess, mode)
+            val handTarget = dealGuessHandTarget(mode, RuleSet.DEFAULT)
+            val mortoTarget = dealGuessMortoTarget(RuleSet.DEFAULT)
+            val afterHand = RoundEngine.apply(withGuess, withGuess.currentSeat, dealGuessAction(handTarget))
+            val resolved = RoundEngine.apply(afterHand, afterHand.currentSeat, dealGuessAction(mortoTarget))
             resolved.copy(dealGuess = null) shouldBe withoutGuess
+        }
+    }
+
+    @Test
+    fun `erro pra menos na mao completa com cartas do fim do monte, na mesma posicao da distribuicao normal`() {
+        // §3.6 N < A: a mão recebe N cartas do topo; a diferença é completada no final com cartas do FIM do
+        // monte, entregues aos mesmos jogadores, na mesma ordem em que a distribuição normal continuaria.
+        // Fixa as 2 últimas posições (as que a correção vai usar) com cartas comuns, só pra não confundir o
+        // resultado com a troca automática do 3 vermelho do primeiro jogador no início da vez (§3.5) — essa
+        // troca é testada em separado (DealTest) e não é o que esta regra (§3.6) quer verificar.
+        val deck = orderedDeck(mapOf(102 to "7C", 103 to "9C"))
+        val pending = dealFromOrderedDeck(GameMode.INDIVIDUAL, deck, Seat(0))
+        val afterHand = RoundEngine.apply(pending, pending.currentSeat, dealGuessAction(20)) // A = 22, N = 20
+        val resolved = RoundEngine.apply(afterHand, afterHand.currentSeat, dealGuessAction(22)) // morto exato
+        // as 20 cartas do topo, ONE_BY_ONE a partir do assento 0: pares -> assento 0, ímpares -> assento 1
+        resolved.handOf(Seat(0)) shouldContainExactly (0 until 20 step 2).map { deck[it] } + listOf(deck[102])
+        resolved.handOf(Seat(1)) shouldContainExactly (1 until 20 step 2).map { deck[it] } + listOf(deck[103])
+        resolved.hands.forEach { it shouldHaveSize 11 }
+        // o morto (exato) continua vindo logo após o corte da mão (cursor sempre avança por N, não pelo alvo)
+        resolved.mortos[0] shouldContainExactly (20 until 42 step 2).map { deck[it] }
+        resolved.mortos[1] shouldContainExactly (21 until 42 step 2).map { deck[it] }
+        resolved.mortos.forEach { it shouldHaveSize 11 }
+        // o monte final tem o tamanho padrão (a correção veio do próprio fim dele): 60 no individual
+        resolved.stock shouldHaveSize 60
+        resolved.stock shouldContainExactly deck.subList(42, 102)
+    }
+
+    @Test
+    fun `erro pra mais na mao queima o excedente, que nao chega a mao nem ao monte`() {
+        // §3.6 N > A: a mão recebe só A cartas; o cursor avança por N (não por A): o excedente desaparece
+        val deck = orderedDeck()
+        val pending = dealFromOrderedDeck(GameMode.INDIVIDUAL, deck, Seat(0))
+        val afterHand = RoundEngine.apply(pending, pending.currentSeat, dealGuessAction(25)) // A = 22, N = 25
+        val resolved = RoundEngine.apply(afterHand, afterHand.currentSeat, dealGuessAction(22)) // morto exato
+        resolved.handOf(Seat(0)) shouldContainExactly (0 until 22 step 2).map { deck[it] }
+        resolved.handOf(Seat(1)) shouldContainExactly (1 until 22 step 2).map { deck[it] }
+        resolved.hands.forEach { it shouldHaveSize 11 }
+        // o morto começa em deck[25], não em deck[22]: as 3 cartas 22..24 somem da partida
+        resolved.mortos[0] shouldContainExactly (25 until 47 step 2).map { deck[it] }
+        resolved.mortos[1] shouldContainExactly (26 until 47 step 2).map { deck[it] }
+        val burned = deck.subList(22, 25)
+        val allCards = resolved.allCards()
+        burned.forEach { allCards shouldNotContain it }
+        // o monte final fica 3 cartas menor que o padrão (60 - 3 queimadas)
+        resolved.stock shouldHaveSize 57
+    }
+
+    @Test
+    fun `erro pra menos no morto completa com cartas do fim do monte, depois da correcao da mao se houver`() {
+        // §3.6 M < 22: o morto recebe M cartas; a diferença é completada no final com cartas do fim do monte
+        val deck = orderedDeck()
+        val pending = dealFromOrderedDeck(GameMode.INDIVIDUAL, deck, Seat(0))
+        val afterHand = RoundEngine.apply(pending, pending.currentSeat, dealGuessAction(22)) // mão exata
+        val resolved = RoundEngine.apply(afterHand, afterHand.currentSeat, dealGuessAction(16)) // alvo 22, M = 16
+        resolved.handOf(Seat(0)) shouldContainExactly (0 until 22 step 2).map { deck[it] }
+        resolved.handOf(Seat(1)) shouldContainExactly (1 until 22 step 2).map { deck[it] }
+        // 16 cartas alternando entre os 2 mortos a partir de deck[22]: deck[22..37]; faltam 6 (deficit = 22-16),
+        // completadas do fim do monte na mesma posição (par/ímpar) que a distribuição normal ocuparia: 3 para cada morto
+        resolved.mortos[0] shouldContainExactly
+            (22 until 38 step 2).map { deck[it] } + listOf(deck[98], deck[100], deck[102])
+        resolved.mortos[1] shouldContainExactly
+            (23 until 38 step 2).map { deck[it] } + listOf(deck[99], deck[101], deck[103])
+        resolved.mortos.forEach { it shouldHaveSize 11 }
+        resolved.stock shouldHaveSize 60
+        resolved.stock shouldContainExactly deck.subList(38, 98)
+    }
+
+    @Test
+    fun `erro pra mais no morto nao queima nada, o excedente volta para o topo do monte final`() {
+        // §3.6 M > 22: o morto recebe só 22 cartas; diferente do erro pra mais da mão, o excedente (deck[44..46])
+        // não é queimado: nunca é "saltado" pelo cursor (que só avança pela contagem usada, não pelo palpite M)
+        val deck = orderedDeck()
+        val pending = dealFromOrderedDeck(GameMode.INDIVIDUAL, deck, Seat(0))
+        val afterHand = RoundEngine.apply(pending, pending.currentSeat, dealGuessAction(22)) // mão exata
+        val resolved = RoundEngine.apply(afterHand, afterHand.currentSeat, dealGuessAction(25)) // alvo 22, M = 25
+        resolved.mortos[0] shouldContainExactly (22 until 44 step 2).map { deck[it] }
+        resolved.mortos[1] shouldContainExactly (23 until 44 step 2).map { deck[it] }
+        resolved.mortos.forEach { it shouldHaveSize 11 }
+        // monte do tamanho padrão (nada queimado): o excedente (deck[44], deck[45], deck[46]) é o novo topo
+        resolved.stock shouldHaveSize 60
+        resolved.stock shouldContainExactly deck.subList(44, 104)
+        resolved.stock.take(3) shouldContainExactly deck.subList(44, 47)
+    }
+
+    @ParameterizedTest
+    @EnumSource(GameMode::class)
+    fun `qualquer combinacao de palpites dentro da faixa sempre termina em 11 por jogador e 11 por morto`(mode: GameMode) {
+        // §3.6 a regra "não negociável": acerto, erro pra menos ou pra mais, em qualquer papel, em qualquer
+        // estilo de distribuição — o resultado final é sempre 11 cartas por jogador e 11 por morto
+        for (seed in 0L until 30L) {
+            val random = Random(seed)
+            val state = dealRound(mode, random, firstSeat = Seat(0))
+            val handRange = dealGuessHandRange(mode)
+            val handGuess = random.nextInt(handRange.first, handRange.last + 1)
+            val afterHand = RoundEngine.apply(state, state.currentSeat, dealGuessAction(handGuess))
+            val mortoRange = dealGuessMortoRange()
+            val mortoGuess = random.nextInt(mortoRange.first, mortoRange.last + 1)
+            val resolved = RoundEngine.apply(afterHand, afterHand.currentSeat, dealGuessAction(mortoGuess))
+            resolved.hands.forEach { it shouldHaveSize 11 }
+            resolved.mortos.forEach { it shouldHaveSize 11 }
+            resolved.allCards().toSet() shouldHaveSize resolved.allCards().size // sem cópia física repetida
         }
     }
 

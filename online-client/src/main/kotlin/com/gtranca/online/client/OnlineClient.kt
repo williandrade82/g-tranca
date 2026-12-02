@@ -7,13 +7,17 @@ import com.gtranca.online.contracts.DailyClaimRequest
 import com.gtranca.online.contracts.EconomyError
 import com.gtranca.online.contracts.EconomyLimits
 import com.gtranca.online.contracts.EconomyStateDto
+import com.gtranca.online.contracts.AddFriendRequest
 import com.gtranca.online.contracts.EmailLoginRequest
 import com.gtranca.online.contracts.EmailRegisterRequest
+import com.gtranca.online.contracts.FriendCodeView
+import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GoogleLoginRequest
 import com.gtranca.online.contracts.CreateGuestRequest
 import com.gtranca.online.contracts.CreateTableRequest
 import com.gtranca.online.contracts.GuestIdentity
 import com.gtranca.online.contracts.JoinRequest
+import com.gtranca.online.contracts.TableInviteRequest
 import com.gtranca.online.contracts.MigrateLocalWalletRequest
 import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.OnlineJson
@@ -27,6 +31,8 @@ import com.gtranca.online.contracts.TableId
 import com.gtranca.online.contracts.TableRules
 import com.gtranca.online.contracts.TableListView
 import com.gtranca.online.contracts.TableView
+import com.gtranca.online.contracts.XpLevelView
+import com.gtranca.online.contracts.XpRankingView
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
@@ -143,6 +149,49 @@ class OnlineClient(
 
     override suspend fun close(token: String, tableId: String): TableView =
         call(TableView.serializer(), token, HttpMethod.Delete, "tables/${idOf(tableId)}")
+
+    // ---------------------------------------------------------------------------------------------- amigos (§18.9)
+
+    override suspend fun friendCode(token: String): FriendCodeView =
+        call(FriendCodeView.serializer(), token, HttpMethod.Get, "friends/code")
+
+    override suspend fun friendsOverview(token: String): FriendsOverview =
+        call(FriendsOverview.serializer(), token, HttpMethod.Get, "friends")
+
+    override suspend fun addFriendByCode(token: String, code: String) {
+        call(
+            com.gtranca.online.contracts.Health.serializer(), token, HttpMethod.Post, "friends/requests",
+            OnlineJson.encodeToString(AddFriendRequest.serializer(), AddFriendRequest(code)),
+        )
+    }
+
+    override suspend fun acceptFriendRequest(token: String, requestId: String) {
+        call(com.gtranca.online.contracts.Health.serializer(), token, HttpMethod.Post, "friends/requests/$requestId/accept", "{}")
+    }
+
+    override suspend fun rejectFriendRequest(token: String, requestId: String) {
+        call(com.gtranca.online.contracts.Health.serializer(), token, HttpMethod.Post, "friends/requests/$requestId/reject", "{}")
+    }
+
+    override suspend fun removeFriend(token: String, friendAccountId: String) {
+        call(com.gtranca.online.contracts.Health.serializer(), token, HttpMethod.Delete, "friends/$friendAccountId")
+    }
+
+    override suspend fun inviteFriendToTable(token: String, tableId: String, seat: Int, toAccountId: String): TableView = call(
+        TableView.serializer(), token, HttpMethod.Post, "tables/${idOf(tableId)}/invites",
+        OnlineJson.encodeToString(TableInviteRequest.serializer(), TableInviteRequest(seat, toAccountId)),
+    )
+
+    override suspend fun acceptTableInvite(token: String, inviteId: String): TableView =
+        call(TableView.serializer(), token, HttpMethod.Post, "friends/invites/$inviteId/accept", "{}")
+
+    // ---------------------------------------------------------------------------------------------- XP online (Fase 5)
+
+    override suspend fun xpLevel(token: String): XpLevelView =
+        call(XpLevelView.serializer(), token, HttpMethod.Get, "xp/me")
+
+    override suspend fun xpRanking(token: String): XpRankingView =
+        call(XpRankingView.serializer(), token, HttpMethod.Get, "xp/ranking")
 
     // ---------------------------------------------------------------------------------------------- EconomyApi
 

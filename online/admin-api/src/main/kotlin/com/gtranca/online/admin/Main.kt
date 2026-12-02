@@ -2,6 +2,7 @@ package com.gtranca.online.admin
 
 import com.gtranca.online.contracts.AdminAdjustRequest
 import com.gtranca.online.contracts.AdminConfigFieldDto
+import com.gtranca.online.contracts.AdminResetPasswordResponse
 import com.gtranca.online.contracts.AdminRevokeSessionsResponse
 import com.gtranca.online.contracts.AdminShopGainAdjustRequest
 import com.gtranca.online.contracts.AdminShopOfferAdjustRequest
@@ -474,6 +475,47 @@ fun Application.adminModule(deps: AdminDeps) {
                     result
                 }
                 call.respondJson(AdminRevokeSessionsResponse(revoked))
+            }
+        }
+
+        // Sec18.7 "Redefinir senha": operador+, motivo obrigatorio, so para conta de E-MAIL (Google/convidado
+        // nao tem senha, 404 do gateway). A resposta de sucesso ([AdminResetPasswordResponse.temporaryPassword])
+        // vai em texto puro para a tela mostrar UMA VEZ.
+        //
+        // ATENCAO, isto foge DE PROPOSITO do padrao de /revoke-sessions (acima) e de /block /unblock: aquelas
+        // rotas conferem o operationId ANTES (bloquear/desbloquear) ou cacheiam o `resultado` em AuditLog para
+        // devolver a MESMA resposta num retry (encerrar sessoes) - correto para elas porque a resposta delas nao
+        // tem segredo nenhum. Aqui a resposta TEM a senha temporaria em texto puro: se ela fosse gravada no
+        // `resultado` do AuditLog (tabela admin.auditoria, Postgres), a senha do jogador ficaria salva em texto
+        // puro NO BANCO DE AUDITORIA PARA SEMPRE, legivel por qualquer um com acesso aquela tabela - um
+        // retrocesso de seguranca pior do que o estado atual. Por isso esta rota:
+        // (1) NUNCA passa `resultado` para `deps.recordAudit` (so `detail`, um resumo sem a senha);
+        // (2) NUNCA usa `auditLog.findResult`/`hasOperation` para esta acao - ela NAO E idempotente pelo valor
+        //     retornado. Um retry genuino (duplo clique, retry de rede) chama o lobby-service de novo e GERA UMA
+        //     SENHA TEMPORARIA DIFERENTE a cada vez; isso e aceitavel, e literalmente a mesma acao pedida de novo
+        //     (gerar uma senha nova e o proprio proposito do botao). [operationId] e guardado so para o REGISTRO
+        //     de auditoria (rastrear o pedido), nunca para repetir a resposta.
+        // Nao "corrija" isto de volta ao padrao das rotas vizinhas sem reler este comentario.
+        post("/admin/accounts/{id}/reset-password") {
+            call.authenticated(Role.OPERADOR) { actor ->
+                val id = call.parameters["id"].orEmpty()
+                val req = call.receiveLimited<AccountActionRequest>()
+                validateReason(req.reason)
+                validateOperationId(req.operationId)
+                val gateway = deps.lobbyAdmin
+                    ?: adminError(ErrorCode.SERVICO_INDISPONIVEL, "Contas indisponíveis agora. Tente de novo.", 503)
+                val result = try {
+                    withContext(Dispatchers.IO) { gateway.resetPassword(id) }
+                } catch (e: LobbyAdminGatewayException) {
+                    gatewayLog.warn("lobby-service indisponivel (POST /admin/accounts/{{id}}/reset-password): {}", e.message)
+                    adminError(ErrorCode.SERVICO_INDISPONIVEL, "Contas indisponíveis agora. Tente de novo.", 503)
+                } ?: adminError(ErrorCode.REQUISICAO_INVALIDA, "Conta não encontrada ou sem senha (conta Google ou convidado).", 404)
+                // NUNCA passar `resultado` aqui: conteria a senha temporaria em texto puro (ver comentario acima).
+                deps.recordAudit(
+                    req.operationId, Actor(actor.id, actor.email), "REDEFINIR_SENHA_CONTA", id, req.reason,
+                    detail = "sessões encerradas: ${result.sessionsRevoked}",
+                )
+                call.respondJson(result)
             }
         }
 

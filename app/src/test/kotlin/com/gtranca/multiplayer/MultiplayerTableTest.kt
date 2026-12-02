@@ -962,6 +962,13 @@ class MultiplayerTableTest {
                 advanceUntilIdle()
             }
 
+            // §3.5 se o primeiro jogador (quem abre a partida) já tem 3 vermelho na mão, o início da vez troca e
+            // repõe automaticamente; a tela avisa (sem botões) e o aviso fecha sozinho depois do tempo de leitura
+            // (aqui, confirmado direto, como `onRevealConfirmed` faria na tela de verdade).
+            if (hostVm.uiState.value.reveal != null) hostVm.onRevealConfirmed()
+            if (guestVm.uiState.value.reveal != null) guestVm.onRevealConfirmed()
+            advanceUntilIdle()
+
             // O morto já resolveu (currentSeat em AWAITING_DRAW): quem abre a partida compra, completando a
             // transição para a 1ª jogada de verdade — prova de que o jogo chegou lá mesmo, não só perto.
             if (hostVm.uiState.value.canDraw) hostVm.onDraw()

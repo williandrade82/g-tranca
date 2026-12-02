@@ -23,7 +23,12 @@ class LobbyPersistenceTest {
 
     @BeforeEach
     fun clean() {
-        db.connection.use { it.createStatement().execute("TRUNCATE lobby.convidado, lobby.foto, lobby.mesa, lobby.conta_email") }
+        db.connection.use {
+            it.createStatement().execute(
+                "TRUNCATE lobby.convidado, lobby.foto, lobby.mesa, lobby.conta_email, " +
+                    "lobby.codigo_amigo, lobby.pedido_amizade, lobby.amizade",
+            )
+        }
     }
 
     @AfterAll
@@ -165,5 +170,54 @@ class LobbyPersistenceTest {
         // ON CONFLICT (email) DO NOTHING falha, e o registro e recusado mesmo assim (§18.1).
         val outraInstancia = emailRegistry()
         io.kotest.assertions.throwables.shouldThrow<LobbyException> { outraInstancia.register("ana@exemplo.com", "outrasenha", "Outra") }
+    }
+
+    private fun friends() = FriendRegistry(PostgresFriendCodePersistence(db), PostgresFriendshipPersistence(db), clock = { now })
+
+    @Test
+    fun `18_9 o codigo de amigo e a amizade sobrevivem ao reinicio`() {
+        val code = friends().codeOf("E_ana")
+        friends().request("E_ana", "E_beto")
+        val pendingId = friends().receivedRequests("E_beto").single().id
+        friends().accept("E_beto", pendingId)
+
+        val after = friends()
+        after.codeOf("E_ana") shouldBe code
+        after.isFriend("E_ana", "E_beto") shouldBe true
+        after.isFriend("E_beto", "E_ana") shouldBe true
+        after.receivedRequests("E_beto") shouldBe emptyList()
+    }
+
+    @Test
+    fun `18_9 recusar apaga o pedido do banco, nao sobrevive ao reinicio`() {
+        friends().request("E_ana", "E_beto")
+        val pendingId = friends().receivedRequests("E_beto").single().id
+        friends().reject("E_beto", pendingId)
+
+        val after = friends()
+        after.receivedRequests("E_beto") shouldBe emptyList()
+        after.isFriend("E_ana", "E_beto") shouldBe false
+    }
+
+    @Test
+    fun `18_9 remover apaga a amizade do banco, nao sobrevive ao reinicio`() {
+        friends().request("E_ana", "E_beto")
+        friends().accept("E_beto", friends().receivedRequests("E_beto").single().id)
+        friends().remove("E_ana", "E_beto")
+
+        val after = friends()
+        after.isFriend("E_ana", "E_beto") shouldBe false
+        after.isFriend("E_beto", "E_ana") shouldBe false
+    }
+
+    @Test
+    fun `18_9 duas instancias gerando codigo para a mesma conta ao mesmo tempo nao duplicam`() {
+        val a = friends().codeOf("E_ana")
+        // Outra instancia (outro pod) nao tem "E_ana" no cache dela ainda, mas o banco ja tem: o INSERT com
+        // ON CONFLICT DO NOTHING falha, e ela tenta outro candidato ate achar um livre ou (aqui) ve que a
+        // conta ja tem codigo no proprio processo de novo so depois de carregar - testamos so que o valor
+        // persistido e o unico que vale.
+        val outraInstancia = friends()
+        outraInstancia.codeOf("E_ana") shouldBe a
     }
 }

@@ -12,7 +12,7 @@
 - O jogo utiliza **2 baralhos padrão**, sem curingas de fábrica (total de **104 cartas**).
 - Cada baralho contém cartas de **2 a 10**, **Valete (J)**, **Dama (Q)**, **Rei (K)** e **Ás (A)**, nos quatro naipes tradicionais.
 - Com o parâmetro `maxWildsPerMeld` em **0** (§6.3, §14.2), os **oito 2** (coringas) **saem do jogo**: o baralho fica com **96 cartas**.
-- As cartas são embaralhadas aleatoriamente no início de cada partida, formando **um único monte**.
+- As cartas são embaralhadas aleatoriamente no início de cada partida, formando **um único monte**. O mesmo algoritmo é repetido uma quantidade sorteada de vezes entre **2 e 7** (sorteio feito com a mesma semente da partida: reprodutível); essa quantidade é **pública** e, com a distribuição certeira (§3.6) ligada, aparece numa mensagem simples na tela antes do primeiro palpite.
 
 ### **1.1. Lados**
 - **Modo individual:** 2 jogadores (humano × máquina). Cada jogador é um **lado**.
@@ -32,15 +32,17 @@
 # **3. Distribuição das Cartas**
 
 ### **3.1. Mão dos jogadores**
-- Cada jogador recebe **11 cartas**, distribuídas uma por vez, em ordem.
+- Cada jogador recebe, como alvo, **11 cartas** (44 cartas no total em duplas, 22 em individual).
+- **Estilo de distribuição** (sorteado por partida, com a mesma semente da partida: reproduzível; **50%** de chance para cada um, 01/12/2026): **um a um** (uma carta por vez, revezando entre os jogadores, sentido anti-horário a partir de quem abre a partida, §4.2) ou **de três em três** (até 3 cartas por vez para cada jogador, revezando do mesmo jeito; o último lote de um jogador pode ter menos de 3, se o restante não for múltiplo de 3). O mesmo estilo sorteado vale para os mortos (§3.2), e a tela de distribuição anima exatamente esse estilo (`docs/telas-app.md` 3.8.1) — não é mais um sorteio só da animação, independente da regra.
+- Com a distribuição certeira desligada (`dealGuessBonusEnabled`, §3.6), a mão sempre recebe exatamente o alvo (11 por jogador), do topo do monte, no estilo sorteado. Ligada, a contagem real tirada do monte é o **palpite de quem distribui a mão**, com as correções do §3.6 — que garantem que o resultado final continue sempre em 11 cartas por jogador.
 
 ### **3.2. Mortos**
-- São formados **2 mortos**, cada um com **11 cartas**.
-- Os mortos são distribuídos **depois das mãos**, **uma carta por vez para cada morto, alternadamente** (1ª carta para o 1º morto, 2ª para o 2º morto, 3ª para o 1º morto…), até que cada morto tenha 11 cartas.
+- São formados **2 mortos**, cada um com **11 cartas** como alvo (22 no total), distribuídos **depois das mãos**, no estilo sorteado (§3.1): **um a um**, alternando entre os dois mortos a cada carta (1ª carta para o 1º morto, 2ª para o 2º morto, 3ª para o 1º morto…); ou **de três em três**, alternando a cada lote de até 3 cartas.
 - Os mortos ficam na mesa como **dois montes separados**, com as cartas **viradas para baixo**: todos sabem que eles existem, mas ninguém pode ver suas cartas até pegá-los.
+- Com a distribuição certeira desligada, os mortos sempre recebem exatamente o alvo (11 cada). Ligada, a contagem real tirada do monte é o **palpite de quem distribui o morto**, com as correções do §3.6 — que garantem que o resultado final continue sempre em 11 cartas por morto.
 
 ### **3.3. Monte**
-- As cartas restantes formam o **monte**, virado para baixo (60 cartas no modo individual, 38 no modo duplas; sem os 2, §1: 52 e 30). Nada sai do monte na distribuição: as reposições de 3 vermelho (§6.5) só começam na vez de cada jogador (§3.5).
+- As cartas restantes formam o **monte**, virado para baixo. Com a distribuição certeira desligada, ou com os dois palpites exatos, tem sempre o mesmo tamanho de hoje (60 cartas no modo individual, 38 no modo duplas; sem os 2, §1: 52 e 30). Ligada, só o **erro pra mais na mão** de fato encolhe o monte final: as cartas em excesso somem da partida (§3.6), então o monte fica menor por essa mesma quantidade. O erro pra mais no morto **não** encolhe o monte (o excedente volta pro topo dele). Erros pra menos, em qualquer um dos dois papéis, **tiram** cartas do fim do monte pra completar a mão/morto — mas, sozinhos (sem um erro pra mais acompanhando), a conta se fecha: o monte final acaba no mesmo tamanho de sempre, só muda quais cartas específicas ficam nele. Fora da distribuição, nada sai do monte: as reposições de 3 vermelho (§6.5) só começam na vez de cada jogador (§3.5).
 
 ### **3.4. Lixo inicial**
 - O lixo começa **vazio**. O primeiro jogador, portanto, compra obrigatoriamente do monte.
@@ -55,13 +57,22 @@
 - **Histórico da vez:** os 3 vermelhos que um jogador baixou na sua vez mais recente (no início dela ou durante a jogada, inclusive os do morto e as reposições em cadeia) aparecem **em primeiro lugar** no resumo da última jogada dele na pílula do jogador (símbolo ♥ com as cartas) e no detalhe que abre ao tocar no jogador, antes das demais ações da vez.
 
 ### **3.6. Distribuição certeira** *(parâmetro `dealGuessBonusEnabled`; base: sim)*
-- Antes da distribuição, dois assentos **palpitam** a quantidade certa de cartas, por um jogo de pontaria numa barra; **o palpite não altera em nada** a distribuição real (ela continua exatamente como em §3.1/§3.2, sempre 11 cartas por mão e 11 por morto). Acertar só rende um **bônus de pontos** (§12.1).
+- Antes de qualquer palpite, a tela mostra uma mensagem simples informando quantas vezes as cartas foram embaralhadas naquela partida (§1): **"Embaralhamos XX vezes as cartas."**.
+- Antes da distribuição, dois assentos **palpitam** a quantidade certa de cartas, por um jogo de pontaria numa barra. Desde o ajuste de 01/12/2026, **o palpite determina a contagem real** tirada do monte para a mão e para o morto — ver "O que acontece com o palpite" abaixo, cujas correções garantem que o resultado final sempre feche em 11 cartas por jogador e 11 por morto, **mesmo quando ninguém acerta o número**. Acertar o número exato ainda rende, à parte disso, um **bônus de pontos** (§12.1).
 - **Quem palpita:** o jogador que distribui a mão é o **anterior** (sentido anti-horário, §4.2) ao jogador que abre a partida (§4.1); o jogador que distribui o morto é o **anterior** a esse. No modo individual (2 assentos), "o anterior" ao jogador que abre a partida é o **outro** jogador (que palpita a mão), e "o anterior a esse" volta a ser o próprio jogador que abre a partida (que palpita o morto e, por já ser quem inicia a partida, joga a seguir): os dois papéis ficam sempre em assentos diferentes, assim como em duplas.
-- **Palpite da mão:** o jogador escolhe, com um **único toque**, um número de cartas numa barra cujo indicador percorre, ida e volta, só os estágios entre **35 e 55** (modo duplas) ou **12 e 32** (modo individual) — não mais o baralho inteiro (ajuste de 14/11/2026, pra facilitar o jogo: faixa bem mais estreita que antes, sempre em torno do alvo de verdade). O toque marca o estágio em que o indicador estiver naquele instante como o número escolhido. Acerta e ganha o bônus se esse número for exatamente **44** (modo duplas) ou **22** (modo individual) — o total de cartas que as mãos de fato recebem (§3.1).
-- **Palpite do morto:** feito **depois** do palpite da mão, do mesmo jeito (um único toque), numa barra cujo indicador percorre os estágios entre **12 e 32**, em qualquer modo. Acerta e ganha o bônus se o número escolhido for exatamente **22** — o total de cartas que os dois mortos de fato recebem (§3.2).
-- A distribuição do morto só começa depois de resolvido o palpite do morto; a da mão, depois de resolvido o palpite da mão. Nenhuma carta do monte é mostrada antes disso (§3.3).
-- **Jogadores virtuais:** participam do palpite com uma taxa de acerto pelo seu nível (§14.5): Fácil 5%, Médio 15%, Difícil 25%. Quando não acertam, o número escolhido é qualquer outro dentro da faixa (35–55 ou 12–32, conforme o papel e o modo).
-- Com o parâmetro desligado, a fase de palpite não acontece: a distribuição começa direto, como hoje.
+- **Palpite da mão:** o jogador escolhe, com um **único toque**, um número de cartas numa barra cujo indicador percorre, ida e volta, só os estágios entre **35 e 55** (modo duplas) ou **12 e 32** (modo individual) — não mais o baralho inteiro (ajuste de 14/11/2026, pra facilitar o jogo: faixa bem mais estreita que antes, sempre em torno do alvo de verdade). O toque marca o estágio em que o indicador estiver naquele instante como o número escolhido. O alvo de verdade é **44** (modo duplas) ou **22** (modo individual) — o total de cartas que as mãos devem receber (§3.1); acertar esse número exato ainda ganha o bônus (§12.1), e a mão é dessa vez distribuída sem nenhuma correção.
+- **O que acontece com o palpite da mão** (número escolhido `N`, alvo `A` = 44 ou 22, contando a partir do topo do monte):
+  - **`N == A`:** a mão recebe exatamente `A` cartas, no estilo sorteado (§3.1). Sem correção.
+  - **`N < A` (erro pra menos, ex.: 40 em vez de 44):** a mão recebe, por ora, as `N` cartas do topo do monte. A diferença (`A - N`) é completada **no final de toda a distribuição** (depois do palpite do morto, abaixo), tirando `A - N` cartas do **fim do monte** e entregando-as aos mesmos jogadores, na mesma ordem, em que a distribuição normal (§3.1) continuaria a partir da carta `N` — nenhum jogador fica abaixo de 11 cartas.
+  - **`N > A` (erro pra mais, ex.: 48 em vez de 44):** a mão recebe só as `A` cartas certas — nenhum jogador passa de 11. As `N - A` cartas seguintes do monte **somem da partida**: não vão para a mão, nem ficam disponíveis para o morto ou para o monte final. Quem distribui o morto a seguir passa a contar a partir da carta `N` (não da carta `A`) — com `N - A` cartas de monte a menos disponíveis do que teria se o palpite tivesse sido exato.
+- **Palpite do morto:** feito **depois** do palpite da mão, do mesmo jeito (um único toque), numa barra cujo indicador percorre os estágios entre **12 e 32**, em qualquer modo, contando a partir de onde a mão parou (acima). O alvo de verdade é **22** — o total de cartas que os dois mortos devem receber (§3.2); acertar esse número exato ainda ganha o bônus (§12.1), e o morto é dessa vez distribuído sem nenhuma correção.
+- **O que acontece com o palpite do morto** (número escolhido `M`, alvo 22), nos mesmos princípios do palpite da mão, com uma diferença no erro pra mais:
+  - **`M == 22`:** o morto recebe exatamente 22 cartas, no estilo sorteado, alternando entre os dois mortos (§3.2). Sem correção.
+  - **`M < 22` (erro pra menos, ex.: 19):** o morto recebe, por ora, as `M` cartas; a diferença (`22 - M`) é completada **no final da distribuição**, tirando `22 - M` cartas do fim do monte, do mesmo jeito que a correção da mão acima — sempre fechando os dois mortos em 11 cada.
+  - **`M > 22` (erro pra mais, ex.: 25):** o morto recebe só as 22 cartas certas. As `M - 22` cartas em excesso **voltam para o topo do monte** (ficam disponíveis: são as primeiras cartas do monte final) — diferente do erro pra mais da mão (acima), porque não existe um terceiro palpite depois do morto que perderia acesso a elas.
+- A distribuição de verdade (mão e morto) só acontece depois de resolvido o palpite do morto, o segundo dos dois: antes disso ninguém tem carta nenhuma na mão nem no morto, e nenhuma carta do monte é mostrada (§3.3). A encenação na tela segue mostrando mão primeiro, depois morto (`docs/telas-app.md` 3.8.1), mesmo a distribuição de verdade sendo um único passo.
+- **Jogadores virtuais:** participam do palpite com uma taxa de acerto pelo seu nível (§14.5): Fácil 5%, Médio 15%, Difícil 25%. Quando não acertam, o número escolhido é qualquer outro dentro da faixa (35–55 ou 12–32, conforme o papel e o modo) — e, desde o ajuste de 01/12/2026, esse erro passa a valer de verdade na distribuição (acima), não só na pontuação.
+- Com o parâmetro desligado, a fase de palpite não acontece: a distribuição começa direto, como hoje, sempre no alvo (11 por jogador, 11 por morto).
 
 ---
 

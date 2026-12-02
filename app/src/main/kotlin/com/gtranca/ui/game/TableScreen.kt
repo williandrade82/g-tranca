@@ -255,6 +255,8 @@ interface TableEvents {
     fun onMeldChosen(action: Action)
     fun onDismissMeldChoice()
     fun onMessageShown()
+    /** §1 (telas-app.md 3.8.2) a tela terminou de mostrar "Embaralhamos XX vezes as cartas." */
+    fun onShuffleAnnounceShown() = Unit
     fun onRevealConfirmed()
     fun onResign()
     fun onConfirmResign()
@@ -381,6 +383,19 @@ private fun TableScreenContent(
             events.onMessageShown()
         } else if (handling == MessageHandling.HIDDEN) {
             events.onMessageShown()
+        }
+    }
+    // §1 (telas-app.md 3.8.2) "Embaralhamos XX vezes as cartas.": mesmo aviso discreto da jogada recusada acima
+    // (mesma barra, mesmo componente), sem toque nenhum ainda, então cai na posição padrão (fim da área, snackY < 0).
+    var isShuffleSnack by remember { mutableStateOf(false) }
+    val shuffleAnnounceText = state.shuffleAnnounce?.let { stringResource(R.string.shuffle_announce, it) }
+    LaunchedEffect(state.shuffleAnnounce) {
+        if (shuffleAnnounceText != null) {
+            isShuffleSnack = true
+            snackY = -1f
+            snackbar.showSnackbar(shuffleAnnounceText)
+            isShuffleSnack = false
+            events.onShuffleAnnounceShown()
         }
     }
     var showDiscardPile by rememberSaveable { mutableStateOf(false) }
@@ -688,6 +703,8 @@ private fun TableScreenContent(
                         GSnack(
                             data.visuals.message,
                             onClick = snackRefusal?.let { content -> { explainedRefusal = content; data.dismiss() } },
+                            illustration = if (isShuffleSnack) MessageIllustration.Cards else MessageIllustration.Warning,
+                            tone = if (isShuffleSnack) MessageTone.Info else MessageTone.Warning,
                         )
                     }
                 }

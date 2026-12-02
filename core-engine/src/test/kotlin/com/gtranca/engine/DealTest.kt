@@ -1,18 +1,21 @@
 package com.gtranca.engine
 
 import com.gtranca.engine.model.Card
+import com.gtranca.engine.model.DealStyle
 import com.gtranca.engine.model.Deck
 import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.Phase
 import com.gtranca.engine.model.RoundState
 import com.gtranca.engine.model.Seat
 import com.gtranca.engine.model.Side
+import com.gtranca.engine.model.dealRecipients
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
@@ -54,8 +57,8 @@ class DealTest {
     @ParameterizedTest
     @EnumSource(GameMode::class)
     fun `cada jogador recebe 11 cartas`(mode: GameMode) {
-        // §3.1 cada jogador recebe 11 cartas
-        val state = dealRound(mode, Random(1))
+        // §3.1 cada jogador recebe 11 cartas (dealGuessBonusEnabled desligado: sem a correção do §3.6)
+        val state = dealRound(mode, Random(1), NO_DEAL_GUESS)
         state.hands shouldHaveSize mode.seatCount
         state.hands.forEach { it shouldHaveSize 11 }
     }
@@ -63,8 +66,8 @@ class DealTest {
     @ParameterizedTest
     @EnumSource(GameMode::class)
     fun `dois mortos de 11 cartas`(mode: GameMode) {
-        // §3.2 2 mortos, cada um com 11 cartas
-        val state = dealRound(mode, Random(1))
+        // §3.2 2 mortos, cada um com 11 cartas (dealGuessBonusEnabled desligado: sem a correção do §3.6)
+        val state = dealRound(mode, Random(1), NO_DEAL_GUESS)
         state.mortos shouldHaveSize 2
         state.mortos.forEach { it shouldHaveSize 11 }
     }
@@ -101,14 +104,15 @@ class DealTest {
     @EnumSource(GameMode::class)
     fun `lixo comeca vazio`(mode: GameMode) {
         // §3.4 o lixo começa vazio
-        dealRound(mode, Random(3)).discardPile.shouldBeEmpty()
+        dealRound(mode, Random(3), NO_DEAL_GUESS).discardPile.shouldBeEmpty()
     }
 
     @Test
     fun `distribuicao e uma carta por vez comecando pelo primeiro jogador`() {
-        // §3.1 uma por vez, em ordem (a partir do primeiro jogador, §4.1)
+        // §3.1 uma por vez (estilo ONE_BY_ONE), em ordem (a partir do primeiro jogador, §4.1); distribuição pura,
+        // sem passar pela fase de palpite (testada em separado em DealGuessTest)
         val deck = orderedDeck()
-        val state = dealFromOrderedDeck(GameMode.DUPLAS, deck, firstSeat = Seat(2))
+        val state = distributeOrderedDeck(GameMode.DUPLAS, deck, firstSeat = Seat(2))
         // ordem: assento 2, 3, 0, 1, 2, 3, ...
         state.handOf(Seat(2)) shouldContainExactly (0 until 44 step 4).map { deck[it] }
         state.handOf(Seat(3)) shouldContainExactly (1 until 44 step 4).map { deck[it] }
@@ -119,9 +123,9 @@ class DealTest {
     @Test
     fun `mortos e monte vem das cartas seguintes as maos`() {
         // §3.2 / §3.3 mortos formados após as mãos, uma carta por vez para cada morto, alternadamente;
-        // restante é o monte (topo = índice 0)
+        // restante é o monte (topo = índice 0); distribuição pura, sem a fase de palpite
         val deck = orderedDeck()
-        val state = dealFromOrderedDeck(GameMode.INDIVIDUAL, deck, firstSeat = Seat(1))
+        val state = distributeOrderedDeck(GameMode.INDIVIDUAL, deck, firstSeat = Seat(1))
         state.handOf(Seat(1)) shouldContainExactly (0 until 22 step 2).map { deck[it] }
         state.handOf(Seat(0)) shouldContainExactly (1 until 22 step 2).map { deck[it] }
         state.mortos[0] shouldContainExactly (22 until 44 step 2).map { deck[it] }
@@ -131,9 +135,9 @@ class DealTest {
 
     @Test
     fun `em duplas os mortos tambem alternam carta a carta apos as maos`() {
-        // §3.2 mortos distribuídos alternadamente depois das 44 cartas das mãos
+        // §3.2 mortos distribuídos alternadamente depois das 44 cartas das mãos; distribuição pura
         val deck = orderedDeck()
-        val state = dealFromOrderedDeck(GameMode.DUPLAS, deck, firstSeat = Seat(0))
+        val state = distributeOrderedDeck(GameMode.DUPLAS, deck, firstSeat = Seat(0))
         state.mortos[0] shouldContainExactly (44 until 66 step 2).map { deck[it] }
         state.mortos[1] shouldContainExactly (45 until 66 step 2).map { deck[it] }
         state.stock shouldContainExactly deck.subList(66, 104)
@@ -171,7 +175,12 @@ class DealTest {
         (0L until 200L).forEach { seed ->
             val first = Seat((seed % mode.seatCount).toInt())
             val state = dealRound(mode, Random(seed), rules = NO_DEAL_GUESS, firstSeat = first)
-            val pure = distributeOrderedDeck(mode, Deck.shuffled(Random(seed)), first)
+            // §1 / §3.1 dealRound embaralha repetidamente e sorteia o estilo (Deck.shuffledRepeatedly + nextBoolean);
+            // replica a MESMA semente, na mesma ordem de consumo do RNG, pra comparar.
+            val replicaRandom = Random(seed)
+            val (deck, _) = Deck.shuffledRepeatedly(replicaRandom)
+            val style = if (replicaRandom.nextBoolean()) DealStyle.ONE_BY_ONE else DealStyle.THREE_BY_THREE
+            val pure = distributeOrderedDeck(mode, deck, first, dealStyle = style)
             state.hands.forEach { it shouldHaveSize 11 }
             state.handOf(first).none { it.isRedThree } shouldBe true
             for (seat in mode.seats - first) state.handOf(seat) shouldBe pure.handOf(seat)
@@ -391,5 +400,97 @@ class DealTest {
         val a: RoundState = dealRound(mode, Random(42))
         a shouldBe dealRound(mode, Random(42))
         a shouldNotBe dealRound(mode, Random(43))
+    }
+
+    // ---------- §1 quantidade de embaralhamentos ----------
+
+    @ParameterizedTest
+    @EnumSource(GameMode::class)
+    fun `shuffleCount vem sempre entre 2 e 7, com dealGuess ligado ou nao`(mode: GameMode) {
+        // §1 a quantidade é sorteada independente do minijogo de palpite estar ligado
+        (0L until 100L).forEach { seed ->
+            dealRound(mode, Random(seed)).shuffleCount shouldBeInRange (Deck.MIN_SHUFFLES..Deck.MAX_SHUFFLES)
+            dealRound(mode, Random(seed), NO_DEAL_GUESS).shuffleCount shouldBeInRange (Deck.MIN_SHUFFLES..Deck.MAX_SHUFFLES)
+        }
+    }
+
+    @Test
+    fun `shuffleCount e reprodutivel pela semente`() {
+        // §1 reprodutível pela mesma semente, como o resto da distribuição
+        dealRound(GameMode.DUPLAS, Random(42)).shuffleCount shouldBe dealRound(GameMode.DUPLAS, Random(42)).shuffleCount
+    }
+
+    @Test
+    fun `distribuicao a partir de um baralho ja ordenado nao sorteia embaralhamento (shuffleCount padrao 1)`() {
+        // §1 só dealRound sorteia; dealFromOrderedDeck/distributeOrderedDeck recebem o baralho já pronto
+        val state = dealFromOrderedDeck(GameMode.INDIVIDUAL, orderedDeck(), Seat(0), NO_DEAL_GUESS)
+        state.shuffleCount shouldBe 1
+    }
+
+    // ---------- §3.1 / §3.2 estilo de distribuição ----------
+
+    @ParameterizedTest
+    @EnumSource(GameMode::class)
+    fun `dealStyle e sorteado e varia com a semente, reprodutivel pela mesma`(mode: GameMode) {
+        // §3.1 sorteado por partida, 50/50, com a mesma semente da partida (reprodutível)
+        val styles = (0L until 100L).map { dealRound(mode, Random(it), NO_DEAL_GUESS).dealStyle }.toSet()
+        styles shouldBe DealStyle.entries.toSet()
+        (0L until 20L).forEach { seed ->
+            dealRound(mode, Random(seed), NO_DEAL_GUESS).dealStyle shouldBe dealRound(mode, Random(seed), NO_DEAL_GUESS).dealStyle
+        }
+    }
+
+    @Test
+    fun `distribuicao a partir de um baralho ja ordenado usa ONE_BY_ONE por padrao (JSON antigo)`() {
+        // §3.1 padrão ONE_BY_ONE preserva o comportamento de antes do campo existir
+        val state = dealFromOrderedDeck(GameMode.INDIVIDUAL, orderedDeck(), Seat(0), NO_DEAL_GUESS)
+        state.dealStyle shouldBe DealStyle.ONE_BY_ONE
+    }
+
+    @Test
+    fun `estilo tres em tres distribui em lotes de ate 3, revezando entre os destinatarios`() {
+        // §3.1 de três em três: em cada rodada todo assento recebe o mesmo tamanho de lote (até 3); a última
+        // rodada (11 = 3+3+3+2) dá 2 cartas para cada um, nunca deixa um assento com menos de 11
+        val deck = orderedDeck()
+        val state = distributeOrderedDeck(GameMode.DUPLAS, deck, firstSeat = Seat(0), dealStyle = DealStyle.THREE_BY_THREE)
+        state.handOf(Seat(0)) shouldContainExactly
+            (listOf(0, 1, 2) + listOf(12, 13, 14) + listOf(24, 25, 26) + listOf(36, 37)).map { deck[it] }
+        state.handOf(Seat(1)) shouldContainExactly
+            (listOf(3, 4, 5) + listOf(15, 16, 17) + listOf(27, 28, 29) + listOf(38, 39)).map { deck[it] }
+        state.handOf(Seat(2)) shouldContainExactly
+            (listOf(6, 7, 8) + listOf(18, 19, 20) + listOf(30, 31, 32) + listOf(40, 41)).map { deck[it] }
+        state.handOf(Seat(3)) shouldContainExactly
+            (listOf(9, 10, 11) + listOf(21, 22, 23) + listOf(33, 34, 35) + listOf(42, 43)).map { deck[it] }
+        state.hands.forEach { it shouldHaveSize 11 }
+    }
+
+    // ---------- §3.1 / §3.2 / §3.6 dealRecipients ----------
+
+    @Test
+    fun `dealRecipients um a um reveza uma posicao por destinatario`() {
+        // §3.1 ONE_BY_ONE: destinatário da posição i é i % recipients
+        dealRecipients(DealStyle.ONE_BY_ONE, recipients = 4, total = 10) shouldContainExactly
+            listOf(0, 1, 2, 3, 0, 1, 2, 3, 0, 1)
+    }
+
+    @Test
+    fun `dealRecipients tres em tres reveza em rodadas iguais para todos os destinatarios`() {
+        // §3.1 THREE_BY_THREE: cada rodada dá o mesmo tamanho de lote a cada destinatário (até 3); com
+        // quota 4 por destinatário (8 / 2), a 2ª rodada é o lote curto (1), igual para os dois, não só um
+        dealRecipients(DealStyle.THREE_BY_THREE, recipients = 2, total = 8) shouldContainExactly
+            listOf(0, 0, 0, 1, 1, 1, 0, 1)
+    }
+
+    @Test
+    fun `dealRecipients tres em tres exige total multiplo da quantidade de destinatarios`() {
+        // §3.1 só assim toda rodada tem o mesmo tamanho de lote para todos (nunca um destinatário "sorteado"
+        // para ficar com o lote curto): os chamadores reais sempre passam um total divisível (44/4, 22/2, ...)
+        shouldThrow<IllegalArgumentException> { dealRecipients(DealStyle.THREE_BY_THREE, recipients = 2, total = 7) }
+    }
+
+    @Test
+    fun `dealRecipients com um so destinatario devolve so zeros`() {
+        dealRecipients(DealStyle.ONE_BY_ONE, recipients = 1, total = 5) shouldContainExactly List(5) { 0 }
+        dealRecipients(DealStyle.THREE_BY_THREE, recipients = 1, total = 5) shouldContainExactly List(5) { 0 }
     }
 }

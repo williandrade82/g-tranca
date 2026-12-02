@@ -9,6 +9,7 @@ import {
   type AdminAdjustRequest,
   type AdminWalletDto,
   type LedgerPageResponse,
+  type ResetPasswordResponse,
   type RevokeSessionsResponse,
   type TableState,
 } from '../api/types'
@@ -82,6 +83,17 @@ export function AccountDetail() {
   // (setLedgerOffset(0) nao dispara o efeito de novo se o valor nao mudou).
   const [ledgerReloadToken, setLedgerReloadToken] = useState(0)
 
+  // "Redefinir senha" (Sec18.7): fluxo separado de block/unblock/revoke porque o resultado tem a senha
+  // temporaria, mostrada UMA VEZ numa caixa propria (nunca reaproveitada depois de fechar). So aparece para
+  // conta kind === 'EMAIL' (ver canResetPassword abaixo).
+  const [resettingPassword, setResettingPassword] = useState(false)
+  const [resetReason, setResetReason] = useState('')
+  const [resetOperationId, setResetOperationId] = useState('')
+  const [resetBusy, setResetBusy] = useState(false)
+  const [resetError, setResetError] = useState<string | null>(null)
+  const [resetResult, setResetResult] = useState<ResetPasswordResponse | null>(null)
+  const [resetCopied, setResetCopied] = useState(false)
+
   const [adjusting, setAdjusting] = useState(false)
   const [adjustReason, setAdjustReason] = useState('')
   const [adjustOperationId, setAdjustOperationId] = useState('')
@@ -93,6 +105,9 @@ export function AccountDetail() {
   const [adjustMessage, setAdjustMessage] = useState<string | null>(null)
 
   const canAct = session?.role === 'OPERADOR' || session?.role === 'ADMINISTRADOR'
+  // "Redefinir senha" so existe para conta de e-mail (Google/convidado nao tem senha) - o botao fica OCULTO,
+  // nunca desabilitado, mesmo padrao de "quem nao tem papel nao ve o botao" (docs/telas-admin-web.md).
+  const canResetPassword = canAct && data?.account.kind === 'EMAIL'
 
   useEffect(() => {
     let cancelled = false
@@ -194,6 +209,49 @@ export function AccountDetail() {
       setActionError(e instanceof ApiRequestError ? e.message : 'Algo deu errado. Tente novamente.')
     } finally {
       setActionBusy(false)
+    }
+  }
+
+  function openResetPassword() {
+    setResettingPassword(true)
+    setResetReason('')
+    setResetOperationId(newOperationId())
+    setResetError(null)
+    setResetCopied(false)
+  }
+
+  async function confirmResetPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setResetBusy(true)
+    setResetError(null)
+    try {
+      const response = await apiFetch<ResetPasswordResponse>(`/admin/accounts/${encodeURIComponent(id)}/reset-password`, {
+        method: 'POST',
+        token: session?.token,
+        body: { reason: resetReason, operationId: resetOperationId } satisfies AccountActionRequest,
+      })
+      setResettingPassword(false)
+      setResetResult(response)
+      setResetCopied(false)
+    } catch (e) {
+      if (e instanceof ApiRequestError && e.status === 401) {
+        forceLogout()
+        return
+      }
+      setResetError(e instanceof ApiRequestError ? e.message : 'Algo deu errado. Tente novamente.')
+    } finally {
+      setResetBusy(false)
+    }
+  }
+
+  async function copyTemporaryPassword() {
+    if (!resetResult) return
+    try {
+      await navigator.clipboard.writeText(resetResult.temporaryPassword)
+      setResetCopied(true)
+    } catch {
+      // Area de transferencia indisponivel (navegador/ambiente sem permissao): o operador ainda ve a senha na
+      // tela e pode selecionar o texto a mao, so o aviso de "copiado" nao aparece.
     }
   }
 
@@ -407,6 +465,11 @@ export function AccountDetail() {
                   </button>
                 </>
               )}
+              {canResetPassword && (
+                <button type="button" onClick={openResetPassword}>
+                  Redefinir senha
+                </button>
+              )}
               <button type="button" disabled title="Em breve">
                 Exportar dados (LGPD)
               </button>
@@ -453,6 +516,72 @@ export function AccountDetail() {
                   </button>
                 </div>
               </form>
+            </div>
+          )}
+
+          {resettingPassword && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Redefinir senha"
+              className="dialogo-confirmacao"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && !resetBusy) setResettingPassword(false)
+              }}
+            >
+              <form onSubmit={confirmResetPassword}>
+                <h3>Redefinir senha</h3>
+                <p>
+                  Gera uma senha temporária nova para esta conta e encerra as sessões ativas dela. A senha atual deixa de funcionar
+                  imediatamente.
+                </p>
+                <div className="campo">
+                  <label htmlFor="motivo-reset-senha">Motivo</label>
+                  <textarea
+                    id="motivo-reset-senha"
+                    value={resetReason}
+                    onChange={(e) => setResetReason(e.target.value)}
+                    required
+                    minLength={3}
+                    maxLength={500}
+                    autoFocus
+                    disabled={resetBusy}
+                  />
+                </div>
+                {resetError && <p role="alert">{resetError}</p>}
+                <div className="dialogo-botoes">
+                  <button type="submit" disabled={resetBusy}>
+                    Confirmar
+                  </button>
+                  <button type="button" onClick={() => setResettingPassword(false)} disabled={resetBusy}>
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {resetResult && (
+            <div role="dialog" aria-modal="true" aria-label="Senha temporária gerada" className="dialogo-confirmacao">
+              {/* Sem <form> (nao submete nada) - "dialogo-caixa" reusa o mesmo cartao branco centralizado do
+                  <form> dos demais dialogos (ver styles.css), senao o conteudo fica solto por cima do fundo. */}
+              <div className="dialogo-caixa">
+                <h3>Senha temporária gerada</h3>
+                <p role="alert">Anote agora: esta senha não será mostrada de novo.</p>
+                <p>
+                  Senha temporária: <code>{resetResult.temporaryPassword}</code>
+                </p>
+                <p>Sessões encerradas: {resetResult.sessionsRevoked}.</p>
+                <div className="dialogo-botoes">
+                  <button type="button" onClick={copyTemporaryPassword}>
+                    Copiar
+                  </button>
+                  <button type="button" onClick={() => setResetResult(null)}>
+                    Fechar
+                  </button>
+                </div>
+                {resetCopied && <p role="status">Senha copiada.</p>}
+              </div>
             </div>
           )}
 

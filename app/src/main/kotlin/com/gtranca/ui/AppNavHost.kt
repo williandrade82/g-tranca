@@ -12,6 +12,7 @@ import com.gtranca.ui.sound.LocalSound
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.background
@@ -272,6 +273,13 @@ fun AppNavHost() {
         // a área da barra de status, que o NavHost abaixo consome (igual a faixa fazia com statusBarsPadding()).
         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().background(com.gtranca.ui.theme.GColors.Midnight).statusBarsPadding())
     }
+    // §18.9 (docs/telas-app.md 3.21c): aviso de convite de mesa fora da tela Amigos, em qualquer tela do online
+    // fora da partida — item fixo da coluna (empurra o NavHost quando aparece, nunca sobrepõe saldo/status).
+    com.gtranca.ui.online.OnlineInviteBanner(
+        data,
+        navController,
+        androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = com.gtranca.ui.theme.Spacing.md, vertical = com.gtranca.ui.theme.Spacing.xs),
+    )
     NavHost(
         navController,
         startDestination = HomeRoute,
@@ -308,7 +316,16 @@ fun AppNavHost() {
         composable<GameRoute> { entry -> GameDestination(entry.toRoute(), data, navController) }
         composable<ProfileRoute> {
             ProfileScreen(
-                viewModel { ProfileViewModel(data.settings, WriteQueue.app, com.gtranca.ui.profile.ProfilePhoto(context.applicationContext)) },
+                viewModel {
+                    ProfileViewModel(
+                        data.settings, WriteQueue.app, com.gtranca.ui.profile.ProfilePhoto(context.applicationContext),
+                        // §18.9/telas-app 6f: o código de amigo da conta por e-mail logada no servidor do Perfil.
+                        friendCodeApi = { guest ->
+                            val server = data.settings.settings.catch { emit(Settings()) }.first().onlineServer
+                            com.gtranca.ui.online.OnlineServices.client(server)?.friendCode(guest.token)?.code
+                        },
+                    )
+                },
                 onRules = { navController.navigate(RulesEditorRoute()) { launchSingleTop = true } },
                 accessGate = { ready, cancel -> com.gtranca.net.nearby.MultiplayerAccessGate(ready, cancel) },
             ) { navController.popBackStack() }
@@ -371,12 +388,28 @@ fun AppNavHost() {
             ) { navController.popBackStack() }
         }
         composable<StatsRoute> {
-            StatsScreen(viewModel { StatsViewModel(data.stats, data.wallet) }) { navController.popBackStack() }
+            // XP de desempenho (`docs/plano-xp.md`, extensão): medalhão do próprio jogador nos modais de jogada histórica.
+            val profile = rememberProfile(data)
+            val persona = (profile ?: PlayerProfile()).persona(PlayerProfile.DEFAULT_NAME, com.gtranca.ui.profile.ProfilePhoto.savedPath(context))
+            // Fase 5 (`docs/plano-xp.md`): cliente do lobby do servidor configurado no Perfil, só para LER o nível
+            // do servidor (StatsViewModel só chama se já houver conta por e-mail guardada) — nunca cria conta nova.
+            val onlineServer by data.settings.settings.map { it.onlineServer }.catch { emit(com.gtranca.data.OnlineDefaults.SERVER) }
+                .collectAsStateWithLifecycle(initialValue = com.gtranca.data.OnlineDefaults.SERVER)
+            val lobbyApi = remember(onlineServer) { onlineServer.takeIf { it.isNotBlank() }?.let { com.gtranca.ui.online.OnlineServices.client(it) } }
+            StatsScreen(viewModel { StatsViewModel(data.stats, data.wallet, data.xp, data.settings, lobbyApi) }, persona) { navController.popBackStack() }
         }
     }
     }
     // §16.2 presença e convite: em qualquer tela fora de um jogo, com o Wi-Fi do jogo ligado.
     NearbyPresence(data, navController, onGame)
+    // XP de desempenho (Extensão 9, `docs/plano-xp.md`): "robô pensando" sobre qualquer tela, enquanto a fila do
+    // Difícil (Extensão 7, sobrevive ao fechar o jogo) ainda tiver avaliação pendente.
+    com.gtranca.ui.theme.HardEvalIndicator(
+        androidx.compose.ui.Modifier
+            .align(Alignment.BottomEnd)
+            .navigationBarsPadding()
+            .padding(com.gtranca.ui.theme.Spacing.md),
+    )
     }
     }
 }
@@ -392,7 +425,9 @@ private fun rememberProfile(data: GameData): PlayerProfile? {
 
 /**
  * §16 a tela do jogo multijogador: o condutor da mesa ([com.gtranca.multiplayer.MultiplayerDriver]) e os nomes vêm da
- * mesa do [com.gtranca.multiplayer.MultiplayerHub]; nada é gravado (§16.12). Vive enquanto a tela estiver na pilha.
+ * mesa do [com.gtranca.multiplayer.MultiplayerHub]; o jogo salvo/"Continuar" nunca é gravado aqui (§16.12). Desde a
+ * Fase 4 (`docs/plano-xp.md`, 30/11/2026) as Estatísticas gerais e a XP deste aparelho são. Vive enquanto a tela
+ * estiver na pilha.
  */
 class MultiplayerGameHolder(
     val table: com.gtranca.multiplayer.MultiplayerTable,
@@ -471,6 +506,11 @@ private fun MultiplayerGameDestination(data: GameData, navController: NavHostCon
             externalPersonas = holder.personas,
             multiplayer = true,
             continuing = table.continuing,
+            // XP de desempenho e Estatísticas gerais (`docs/plano-xp.md`, Fase 4, 30/11/2026): até aqui a mesa
+            // multijogador local não gravava nada (§16.12 só proíbe o jogo salvo/"Continuar", nunca estatística);
+            // a partir de agora cada aparelho conta o próprio Jogo e grava a própria XP, sem sincronizar nada com
+            // os outros (decisão original do plano). Nunca o jogo salvo: `enqueueSave` só roda com `LocalTableDriver`.
+            persistence = DataGamePersistence(data),
         )
     }
     val wifiOn by remember(data) { data.settings.settings.map { it.wifiOn }.catch { emit(false) } }.collectAsStateWithLifecycle(true)
@@ -573,10 +613,13 @@ private fun GameDestination(route: GameRoute, data: GameData, navController: Nav
                             slowAnimations = ready.slow,
                             robots = saved.robots,
                             boosterInventory = data.inventory,
+                            // XP de desempenho (`docs/plano-xp.md`, Extensão 4): jogo offline contra robôs grava a XP (ver
+                            // `!multiplayer` em GameViewModel), então vale a pena pagar a nota do Difícil em segundo plano.
+                            enableHardXp = true,
                         )
                     } else {
                         // §4.1 jogador inicial da 1ª partida: aleatório (startMatch sorteia quando firstSeat não é passado).
-                        GameViewModel(route.toConfig(), gameSeed = route.seed ?: Random.nextLong(), gameId = newGameId, persistence = persistence, initialHand = ready.hand, playerProfile = ready.profile, playerPhoto = photoPath, slowAnimations = ready.slow, robots = route.robotMap(), initialBoosters = firstBoosters, boosterInventory = data.inventory)
+                        GameViewModel(route.toConfig(), gameSeed = route.seed ?: Random.nextLong(), gameId = newGameId, persistence = persistence, initialHand = ready.hand, playerProfile = ready.profile, playerPhoto = photoPath, slowAnimations = ready.slow, robots = route.robotMap(), initialBoosters = firstBoosters, boosterInventory = data.inventory, enableHardXp = true)
                     }
                 }
                 session.started = true

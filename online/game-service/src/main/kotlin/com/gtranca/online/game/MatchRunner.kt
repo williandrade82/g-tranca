@@ -12,6 +12,7 @@ import com.gtranca.engine.finishRound
 import com.gtranca.engine.model.Deck
 import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.Match
+import com.gtranca.engine.model.burnedCount
 import com.gtranca.engine.model.Phase
 import com.gtranca.engine.model.Seat
 import com.gtranca.engine.play
@@ -127,8 +128,15 @@ class MatchRunner internal constructor(
 
     /** §1: as 104 cartas, sem repeticao nem sumico, entre maos, monte, lixo, mortos e mesa. */
     private fun checkCards(match: Match) {
-        val all = match.currentRound.allCards()
-        if (all.size != Deck.SIZE || all.toSet() != STANDARD_DECK) throw Failure("INVARIANT", "cartas repetidas ou faltando")
+        val round = match.currentRound
+        val all = round.allCards()
+        // §3.6 (01/12/2026): erro pra mais no palpite da mao queima cartas (nunca chegam ao monte) a partir da
+        // distribuicao de verdade (os dois palpites resolvidos) - o total cai abaixo de Deck.SIZE pelo tanto
+        // queimado, pelo resto da partida. Unica dona da conta: `DealGuess.burnedCount`.
+        val burned = round.dealGuess.burnedCount(round.mode, config.rules)
+        val expectedTotal = Deck.SIZE - burned
+        val ok = all.size == expectedTotal && all.toSet().size == all.size && STANDARD_DECK.containsAll(all)
+        if (!ok) throw Failure("INVARIANT", "cartas repetidas ou faltando")
     }
 
     companion object {

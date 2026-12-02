@@ -2,8 +2,10 @@ package com.gtranca.online.game
 
 import com.gtranca.ai.BotPlayer
 import com.gtranca.ai.Difficulty
+import com.gtranca.ai.MediumBot
 import com.gtranca.ai.PlayStyle
 import com.gtranca.ai.createBot
+import com.gtranca.ai.hard.HardBot
 import com.gtranca.engine.Action
 import com.gtranca.engine.BoosterCatalog
 import com.gtranca.engine.Loadout
@@ -13,6 +15,7 @@ import com.gtranca.engine.TableBoosters
 import com.gtranca.engine.finishRound
 import com.gtranca.engine.model.Match
 import com.gtranca.engine.model.Phase
+import com.gtranca.engine.model.RoundState
 import com.gtranca.engine.model.RuleResult
 import com.gtranca.engine.model.Seat
 import com.gtranca.engine.model.Side
@@ -23,6 +26,7 @@ import com.gtranca.engine.Reaction
 import com.gtranca.engine.Reactions
 import com.gtranca.engine.viewFor
 import com.gtranca.online.contracts.AbandonReason
+import com.gtranca.online.contracts.AccountLimits
 import com.gtranca.online.contracts.BoosterConfirmFailed
 import com.gtranca.online.contracts.BoosterPrompt
 import com.gtranca.online.contracts.ReactionShown
@@ -64,13 +68,18 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import org.slf4j.LoggerFactory
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.random.Random
 
 /** Estilo de jogo de cada perfil de robo (§14.5); so muda preferencias entre jogadas legais. */
@@ -213,6 +222,16 @@ class MatchSession(
      * cria sessoes de verdade ([MatchRegistry]) passa um id unico por jogo, como ja faz com o [betId] das apostas.
      */
     private val boosterMatchId: String = tableId,
+    /** Fase 5 (docs/plano-xp.md): reporta ao lobby a avaliacao de desempenho de cada assento humano ao fim do Jogo. `XpClient.None` = nao reporta nada (testes antigos). */
+    private val xp: XpClient = XpClient.None,
+    /**
+     * Fase 5: mesmo papel de [boosterMatchId] para a chave de idempotencia do relato de XP - id UNICO por jogo,
+     * NUNCA o [tableId] puro (a mesma mesa hospeda jogos sucessivos). Por padrao usa [tableId] (testes isolados,
+     * mesa nunca repetida); quem cria sessoes de verdade ([MatchRegistry]) passa um id unico por jogo.
+     */
+    private val xpMatchId: String = tableId,
+    /** Fase 5: esperas entre tentativas de reportar a XP ao lobby (rede falhando); roda em [scope], nunca atrasa o fim do jogo para o jogador. */
+    private val xpReportRetryDelaysMs: List<Long> = listOf(1_000L, 5_000L, 15_000L),
 ) {
     private val log = LoggerFactory.getLogger(MatchSession::class.java)
 
@@ -266,6 +285,18 @@ class MatchSession(
         it.beginTurn(match.currentRound.currentSeat)
     }
     private val abandonments = mutableListOf<AbandonEvent>()
+
+    // --- XP de desempenho (Fase 5, docs/plano-xp.md): mesma heuristica do app local (:ai), so assentos humanos
+    // com conta por e-mail (as unicas reportaveis - ver [reportXp]). O Medio e barato e roda no ator mesmo
+    // (sincrono, como o GameController local faz); o Dificil (ISMCTS, ~800ms) roda em segundo plano, numa fila de
+    // paralelismo 1 (uma instancia de HardBot nao e segura para uso concorrente), nunca atrasando a resposta a
+    // quem jogou - mesmo padrao do GameController local (HardEvalMonitor).
+    private val xpScorer = MediumBot(Random(0))
+    private val xpHardScorer = HardBot(Random(1), config.hardConfig)
+    private val xpHardDispatcher = Dispatchers.Default.limitedParallelism(1)
+    private val xpMediumQualities: Array<CopyOnWriteArrayList<Double>> = Array(seatCount) { CopyOnWriteArrayList() }
+    private val xpHardQualities: Array<CopyOnWriteArrayList<Double>> = Array(seatCount) { CopyOnWriteArrayList() }
+    private val xpHardJobs = CopyOnWriteArrayList<Job>()
 
     // --- seletor de boosters online (§17.3/§18.3): so ativo com [economy] configurado.
     private var tableBoosters = TableBoosters()
@@ -803,6 +834,8 @@ class MatchSession(
         } catch (ex: Exception) {
             log.warn("Aviso de fim de jogo falhou table={}: {}", tableId, ex.toString())
         }
+        // Fase 5 (docs/plano-xp.md): fora do ator (scope), nunca atrasa o fim do jogo para quem esta jogando.
+        scope.launch { reportXp() }
     }
 
     // ------------------------------------------------------------------------------------------------ jogo
@@ -810,6 +843,7 @@ class MatchSession(
     private fun applyAction(seat: Seat, action: Action) {
         val round = match.currentRound
         val event = PublicEvent.of(round.discardPile, seat, action)
+        if (slots[seat.index] is Slot.Human) recordXp(seat, round, action)
         match = match.play(seat, action)
         // §3.6 o palpite nao e jogada da vez: fora do registro da pilula/detalhe (igual a GameController.recordEvent).
         if (action !is Action.GuessDealRange) {
@@ -821,6 +855,7 @@ class MatchSession(
             if (next.phase != Phase.FINISHED && next.currentSeat != seat) turnReds.beginTurn(next.currentSeat)
         }
         bots.forEach { it?.observe(event) }
+        xpHardScorer.observe(event)
         version++
         if (match.currentRound.phase == Phase.FINISHED) {
             match = match.finishRound() // §12 pontua; §13 verifica o vencedor
@@ -842,6 +877,7 @@ class MatchSession(
         turnReds.reset(match.currentRound.redThreeLog)
         turnReds.beginTurn(match.currentRound.currentSeat)
         bots.forEach { it?.onNewRound() }
+        xpHardScorer.onNewRound()
         // §17.8 os usos de reacao recomecam a cada partida; o dono do b3 recebe a contagem zerada.
         tableBoosters = tableBoosters.newRound()
         for (i in 0 until seatCount) {
@@ -852,6 +888,59 @@ class MatchSession(
         syncTurn()
         broadcastUpdate(null)
         scheduleAuto()
+    }
+
+    // ------------------------------------------------------------------------------------------------ XP (Fase 5, docs/plano-xp.md)
+
+    /**
+     * Pontua a decisao do assento humano [seat] pela regua do Medio (sincrono, barato) e agenda a do Dificil em
+     * segundo plano ([xpHardDispatcher], nunca atrasa o laco principal). So assentos com conta por e-mail
+     * (`AccountLimits.EMAIL_ID_PREFIX`) sao pontuados: convidado anonimo e conta Google (sem amigos/ranking ainda,
+     * `Friends.kt`) nao tem pra onde reportar. Chamado de [applyAction] ANTES de `match.play` ([round] e a vista de
+     * ANTES da jogada, igual ao `GameController` local).
+     */
+    private fun recordXp(seat: Seat, round: RoundState, action: Action) {
+        val guestId = (slots[seat.index] as? Slot.Human)?.guestId ?: return
+        if (!guestId.startsWith(AccountLimits.EMAIL_ID_PREFIX)) return
+        val view = round.viewFor(seat, rules)
+        val legal = RoundEngine.legalActions(round, seat, rules)
+        val quality = xpScorer.evaluate(view, legal, action)?.quality ?: return
+        xpMediumQualities[seat.index] += quality
+        xpHardJobs += scope.launch(xpHardDispatcher) {
+            val hardQuality = runCatching { xpHardScorer.evaluate(view, legal, action) }.getOrNull()?.quality
+            if (hardQuality != null) xpHardQualities[seat.index] += hardQuality
+        }
+    }
+
+    /**
+     * Espera as avaliacoes do Dificil pendentes (ate [XP_HARD_AWAIT_TIMEOUT_MS]) e reporta ao lobby a nota de
+     * cada assento humano reportavel. Roda em [scope] (fora do ator, chamado por [endGame]): nunca atrasa o fim
+     * do jogo para o jogador. Decisoes do Dificil que ainda nao tiverem terminado depois do teto simplesmente
+     * nao entram no relato desta vez (sem nova tentativa so por elas: o jogo ja acabou e a sessao e efemera).
+     */
+    private suspend fun reportXp() {
+        withTimeoutOrNull(XP_HARD_AWAIT_TIMEOUT_MS) { xpHardJobs.toList().joinAll() }
+        for ((guestId, seat) in humanSeats) {
+            if (!guestId.startsWith(AccountLimits.EMAIL_ID_PREFIX)) continue
+            val medium = xpMediumQualities[seat].toList()
+            val hard = xpHardQualities[seat].toList()
+            if (medium.isEmpty() && hard.isEmpty()) continue
+            reportSeatWithRetry(guestId, medium, hard)
+        }
+    }
+
+    private suspend fun reportSeatWithRetry(accountId: String, medium: List<Double>, hard: List<Double>) {
+        for (attempt in 0..xpReportRetryDelaysMs.size) {
+            try {
+                xp.report(xpMatchId, accountId, medium, hard)
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.warn("Relato de XP falhou table={} conta={} tentativa={}: {}", tableId, accountId, attempt + 1, e.toString())
+                if (attempt < xpReportRetryDelaysMs.size) delay(xpReportRetryDelaysMs[attempt])
+            }
+        }
     }
 
     private suspend fun botMove() {
@@ -1099,6 +1188,7 @@ class MatchSession(
             redThrees = pv.redThrees, tables = pv.tables, redThreeLog = pv.redThreeLog, turnsBegun = pv.turnsBegun,
             unsettledMortoSeats = pv.unsettledMortoSeats, turnEvents = turnEvents.toList(),
             dealGuess = pv.dealGuess, turnRedThrees = turnReds.current, turnRedThreeAfter = turnReds.currentAfter,
+            shuffleCount = pv.shuffleCount, dealStyle = pv.dealStyle,
             thinkingSeat = current.takeIf { stage == TableStage.PLAYING && slots[it.index] is Slot.Robot },
             legal = if (stage == TableStage.PLAYING && current.index == seat) {
                 RoundEngine.legalActions(round, Seat(seat), rules)
@@ -1129,6 +1219,9 @@ class MatchSession(
 
         /** §17.3/§17.4: tamanho maximo da fila de vistas de quem ainda nao confirmou (a janela e de uns 45 s no maximo). */
         private const val BOOSTER_CATCHUP_CAP = 500
+
+        /** Fase 5 (docs/plano-xp.md): tempo maximo esperando as avaliacoes do Dificil pendentes antes de reportar ao lobby. */
+        private const val XP_HARD_AWAIT_TIMEOUT_MS = 5_000L
 
         fun robotName(profile: BotProfile): String = when (profile) {
             BotProfile.JOVEM -> "Bolt"

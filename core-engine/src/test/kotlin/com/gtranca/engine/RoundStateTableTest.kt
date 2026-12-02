@@ -31,7 +31,7 @@ class RoundStateTableTest {
     @Test
     fun `cartas na mesa contam nas 104 e sobrevivem ao JSON`() {
         // §1 104 cartas (mãos + monte + lixo + mortos + mesa); §6.4 mesa por lado
-        val dealt = dealFromOrderedDeck(GameMode.INDIVIDUAL, Deck104.withMeldInFirstHand(), Seat(0))
+        val dealt = dealFromOrderedDeck(GameMode.INDIVIDUAL, Deck104.withMeldInFirstHand(), Seat(0), NO_DEAL_GUESS)
         val toMeld = cards("5S 6S 7S")
         val table = dealt.tableOf(Side(0)).createMeld(toMeld).shouldBeOk()
         val state = dealt.copy(

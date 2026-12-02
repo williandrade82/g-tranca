@@ -16,6 +16,9 @@ import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.MeldId
 import com.gtranca.engine.model.Phase
 import com.gtranca.engine.model.Seat
+import com.gtranca.engine.model.dealGuessAction
+import com.gtranca.engine.model.dealGuessHandRange
+import com.gtranca.engine.model.dealGuessMortoRange
 import com.gtranca.engine.viewFor
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
@@ -151,6 +154,29 @@ class KnownCardsTest {
                 state = RoundEngine.apply(state, seat, action)
                 bots.forEach { it.observe(event) }
                 count++
+            }
+        }
+    }
+
+    // ---------- §3.6 cartas queimadas (erro pra mais no palpite da mão) ----------
+
+    @Test
+    fun `determinizacao nao lanca depois de um erro pra mais no palpite da mao, com cartas queimadas`() {
+        // §3.6 cartas queimadas nunca chegam ao monte: o total da partida fica abaixo de 104 pelo resto da
+        // partida; determinize precisa saber disso (RoundState.dealGuess.hand.width acima do alvo)
+        for (mode in GameMode.entries) {
+            val state = dealRound(mode, Random(1), firstSeat = Seat(0))
+            val handRange = dealGuessHandRange(mode)
+            // número bem acima do alvo (dealGuessHandTarget), garantindo um erro pra mais com folga
+            val afterHand = RoundEngine.apply(state, state.currentSeat, dealGuessAction(handRange.last))
+            val mortoRange = dealGuessMortoRange()
+            val resolved = RoundEngine.apply(afterHand, afterHand.currentSeat, dealGuessAction(mortoRange.first))
+            resolved.dealGuess!!.hand!!.correct shouldBe false
+            for (seat in mode.seats) {
+                val view = resolved.viewFor(seat)
+                val world = view.determinize(Random(seat.index.toLong()))
+                world.viewFor(seat) shouldBe view
+                RoundEngine.legalActions(world, seat) shouldBe RoundEngine.legalActions(resolved, seat)
             }
         }
     }

@@ -199,7 +199,10 @@ table.accounts-tabela td {
   z-index: 10;
 }
 
-.dialogo-confirmacao form {
+/* Mesma caixa branca do form de confirmacao, para um dialogo sem form (ex.: mostrar a senha temporaria do
+   "Redefinir senha", que nao submete nada). */
+.dialogo-confirmacao form,
+.dialogo-confirmacao .dialogo-caixa {
   background: #fff;
   padding: 1.5rem;
   border-radius: 8px;

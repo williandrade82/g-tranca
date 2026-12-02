@@ -43,6 +43,14 @@ object OnlineShopRoute
 @Serializable
 object OnlineAccountRoute
 
+/** §18.9 fase 4 *Amigos* (docs/telas-app.md 3.21a), aberta de [OnlineHomeRoute]; só conta por e-mail. */
+@Serializable
+object OnlineFriendsRoute
+
+/** Fase 5 *Ranking entre amigos* (docs/telas-app.md 3.21b, `docs/plano-xp.md`), aberta de [OnlineFriendsRoute]; só conta por e-mail. */
+@Serializable
+object OnlineRankingRoute
+
 /** Chave, na entrada de [OnlineHomeRoute], do aviso de volta de uma sala (um [OnlineRoomEnd]). */
 private const val ONLINE_NOTICE = "online-notice"
 
@@ -67,7 +75,8 @@ internal object OnlineServices {
 /** Conta e endereço para o servidor atual do Perfil. */
 internal class OnlineEnv(val account: OnlineAccount, val endpoint: OnlineEndpoint, val client: OnlineClient)
 
-private fun accountFor(data: GameData, defaultName: String, server: String): OnlineEnv? {
+// internal (não private): reaproveitado também por OnlineInviteBanner.kt (outro arquivo do mesmo módulo, docs/telas-app.md 3.21c).
+internal fun accountFor(data: GameData, defaultName: String, server: String): OnlineEnv? {
     val client = OnlineServices.client(server) ?: return null
     val account = OnlineAccount(client, data.settings) {
         PlayerProfile.decode(data.settings.settings.first().profileId).name.trim().ifBlank { defaultName }
@@ -129,8 +138,28 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
             onBack = { navController.popBackStack() },
             onShop = { navController.navigate(OnlineShopRoute) { launchSingleTop = true } },
             onLogin = { navController.navigate(OnlineAccountRoute) { launchSingleTop = true } },
+            onFriends = { navController.navigate(OnlineFriendsRoute) { launchSingleTop = true } },
             notice = notice?.let { name -> OnlineRoomEnd.entries.firstOrNull { it.name == name } },
         )
+    }
+    composable<OnlineFriendsRoute> {
+        val env = rememberOnlineEnv(data)
+        env?.getOrNull()?.let { online ->
+            val vm = viewModel { OnlineFriendsViewModel(online.account) }
+            OnlineFriendsScreen(
+                vm,
+                onBack = { navController.popBackStack() },
+                onJoined = { id -> navController.navigate(OnlineRoomRoute(id)) { launchSingleTop = true } },
+                onRanking = { navController.navigate(OnlineRankingRoute) { launchSingleTop = true } },
+            )
+        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
+    }
+    composable<OnlineRankingRoute> {
+        val env = rememberOnlineEnv(data)
+        env?.getOrNull()?.let { online ->
+            val vm = viewModel { OnlineRankingViewModel(online.account) }
+            OnlineRankingScreen(vm, onBack = { navController.popBackStack() })
+        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
     }
     composable<OnlineShopRoute> {
         val env = rememberOnlineEnv(data)

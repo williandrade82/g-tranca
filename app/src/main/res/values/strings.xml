@@ -98,6 +98,59 @@
     <string name="stats_reset_title">Zerar estatísticas?</string>
     <string name="stats_reset_text">Todas as contagens voltam a zero.</string>
     <string name="stats_reset_confirm">Zerar</string>
+    <!-- XP de desempenho (docs/plano-xp.md): independente de vitória/derrota, só do jogo offline contra robôs. -->
+    <string name="stats_xp_title">XP de desempenho</string>
+    <!-- Extensão 8 (docs/plano-xp.md), 29/11/2026: nível em estrelas (1 a 3), combinando o nível do Médio e o do Difícil. -->
+    <string name="stats_xp_level_stars">Nível: %1$s</string>
+    <string name="stats_xp_level_none">Nível: —</string>
+    <string name="stats_xp_level_detail">Médio: %1$s · Difícil: %2$s</string>
+    <!-- Fase 5 (docs/plano-xp.md, "Fronteira de confiança"): nível do SERVIDOR (só Jogos online verificados), ao
+         lado do nível local acima — os dois NUNCA se somam, aparecem sempre separados. Reaproveita
+         stats_xp_level_stars/none/detail para o valor (mesmo formato do nível local), só o rótulo troca. -->
+    <string name="stats_xp_online_title">No servidor (online)</string>
+    <string name="stats_xp_chart_description">Qualidade de cada jogada deste Jogo, de 0 a 100, em %1$d decisões; toque para ver a lista de jogadas</string>
+    <!-- Extensão 4 (docs/plano-xp.md), 29/11/2026: legenda da segunda linha do gráfico (nota do Difícil). -->
+    <string name="stats_xp_chart_legend_medium">Médio</string>
+    <string name="stats_xp_chart_legend_hard">Difícil</string>
+    <string name="stats_xp_moves_title">Jogadas do Jogo</string>
+    <string name="stats_xp_moves_empty">Nenhuma jogada avaliável neste Jogo.</string>
+    <string name="stats_xp_move_number">Jogada %1$d de %2$d</string>
+    <string name="stats_xp_move_hand">Mão no início da jogada</string>
+    <string name="stats_xp_move_quality">Qualidade: %1$d</string>
+    <!-- Extensão 4 (docs/plano-xp.md), 29/11/2026: nota pela métrica do Difícil, ao lado da do Médio. -->
+    <string name="stats_xp_move_quality_hard">Qualidade pelo Difícil: %1$d</string>
+    <!-- Extensão 2 (docs/plano-xp.md), correção 29/11/2026: tela única rolável, um bloco por jogada real; o
+         descarte recebido agora é desenhado como carta, este texto é só o rótulo ao lado dela. -->
+    <string name="stats_xp_move_discard_received">Descarte recebido:</string>
+    <string name="stats_xp_move_discard_none">Início do Jogo</string>
+    <string name="stats_xp_move_previous">« Jogada anterior</string>
+    <string name="stats_xp_move_next">Próxima jogada »</string>
+    <!-- Extensão 6 (docs/plano-xp.md), 29/11/2026: linha de fim de Partida entre os blocos de jogada. -->
+    <string name="stats_xp_move_round_end">Partida %1$d encerrada</string>
+    <!-- Extensão 2, Fase 6 (docs/plano-xp.md): painel de XP reestruturado, sem o modal "Informações do Jogo". -->
+    <string name="stats_xp_when">Quando: %1$s</string>
+    <string name="stats_xp_type">Tipo: %1$s — Contra robôs locais</string>
+    <string name="stats_xp_type_multiplayer">Tipo: %1$s — Mesa multijogador local</string>
+    <string name="stats_xp_game_note">Nota do jogador neste Jogo — Médio: %1$s · Difícil: %2$s</string>
+    <string name="stats_xp_team_header">Equipe</string>
+    <string name="stats_xp_opponent_header">Adversário</string>
+    <string name="stats_xp_team_human">%1$s %2$s</string>
+    <string name="stats_xp_team_human_no_xp">%1$s — sem XP ainda</string>
+    <string name="stats_xp_team_bot">%1$s %2$s</string>
+    <string name="stats_xp_team_other_human">%1$s</string>
+    <string name="hard_eval_indicator_cd">Avaliação do Difícil calculando em segundo plano</string>
+    <string name="hard_eval_dialog_title">Cálculos em segundo plano</string>
+    <string name="hard_eval_dialog_explainer">O robô está recalculando jogadas suas com a métrica do nível Difícil, mais lenta que a do Médio. Isso não atrasa a partida — só o histórico em Estatísticas se completa aos poucos.</string>
+    <string name="hard_eval_dialog_task_queued">Partida %1$d, jogada %2$d — na fila</string>
+    <string name="hard_eval_dialog_task_running">Partida %1$d, jogada %2$d — calculando…</string>
+    <string name="hard_eval_dialog_task_running_pct">Partida %1$d, jogada %2$d — calculando… %3$d%%</string>
+    <string name="hard_eval_dialog_close">Fechar</string>
+    <string name="stats_xp_performance_title">Desempenho do jogador no jogo</string>
+    <string name="stats_xp_game_previous">« Jogo anterior</string>
+    <string name="stats_xp_game_next">Próximo jogo »</string>
+    <!-- Carrossel entre os Jogos guardados (docs/plano-xp.md, extensão "histórico jogada a jogada"). -->
+    <string name="stats_xp_pager_label">Jogo %1$d de %2$d · %3$s</string>
+    <string name="stats_xp_pager_description">Jogo %1$d de %2$d, jogado em %3$s; arraste ou use os botões para ver outro Jogo guardado</string>
     <string name="back">Voltar</string>
 
     <!-- Cartas -->
@@ -496,6 +549,12 @@
         <item quantity="one">%1$d carta</item>
         <item quantity="other">%1$d cartas</item>
         <item quantity="many">%1$d cartas</item>
+    </plurals>
+    <!-- Painel de XP reestruturado (docs/plano-xp.md, Extensão 2, Fase 6): contagem dos Jogos guardados (até 5). -->
+    <plurals name="stats_xp_analyze_title">
+        <item quantity="one">Analise seu último Jogo</item>
+        <item quantity="other">Analise seus últimos %1$d Jogos</item>
+        <item quantity="many">Analise seus últimos %1$d Jogos</item>
     </plurals>
     <plurals name="seat_detail_red_threes">
         <item quantity="one">Baixou o 3 vermelho</item>
@@ -976,9 +1035,42 @@
     <string name="online_invite_host">Anfitrião: %1$s</string>
     <string name="online_invite_accept">Ao ocupar o lugar você aceita as regras e os critérios desta mesa.</string>
 
-    <string name="profile_online_server">Servidor online</string>
-    <string name="profile_online_server_hint">Temporário, só neste aparelho. Endereço (IP ou nome) do servidor do jogo online, com porta se houver (ex.: 192.168.0.10:8080). Vazio desliga o online.</string>
-    <string name="profile_online_server_invalid">Endereço inválido. Use IP ou nome, com :porta se houver.</string>
+    <!-- §18.9 fase 4: amigos e presença (docs/telas-app.md 3.21a, 3.23, Perfil 6f) -->
+    <string name="online_friends">Amigos</string>
+    <string name="friend_code_input_label">Código do amigo</string>
+    <string name="friend_code_add">Adicionar</string>
+    <string name="friend_code_invalid">Código inválido ou é o seu.</string>
+    <string name="friends_received_title">Pedidos recebidos</string>
+    <string name="friends_sent_title">Pedidos enviados</string>
+    <string name="friends_sent_pending">Pendente</string>
+    <string name="friend_accept">Aceitar</string>
+    <string name="friend_reject">Recusar</string>
+    <string name="friend_remove">Remover</string>
+    <string name="friend_remove_confirm_title">Remover %1$s da lista de amigos?</string>
+    <string name="friend_invite_text">%1$s te chamou para a mesa %2$s</string>
+    <string name="friend_invite_join">Entrar</string>
+    <string name="friends_empty_hint">Adicione um amigo pelo código dele, no Perfil.</string>
+    <!-- Banner de convite de mesa fora da tela Amigos (docs/telas-app.md 3.21c); reaproveita friend_invite_text/friend_invite_join. -->
+    <string name="online_invite_banner_dismiss">Agora não</string>
+
+    <string name="online_table_invite">Convidar amigo</string>
+    <string name="online_invite_friend_title">Convidar amigo para a mesa</string>
+    <string name="online_invite_friend_empty">Nenhum amigo online agora.</string>
+    <string name="online_invite_friend_pick_seat">Escolha o lugar</string>
+
+    <!-- Fase 5 (docs/plano-xp.md): ranking entre amigos pelo nível de XP do SERVIDOR (3.21a, 3.21b). -->
+    <string name="friends_ranking_button">Ranking</string>
+    <string name="online_ranking_title">Ranking entre amigos</string>
+    <string name="online_ranking_hint">Nível no servidor, só de Jogos online verificados — não soma com o seu nível local, em Estatísticas.</string>
+    <string name="online_ranking_me">%1$s (você)</string>
+    <string name="online_ranking_empty">Adicione amigos (Perfil) para comparar o nível no servidor.</string>
+
+    <!-- profile_online_server/_hint/_invalid removidas 01/12/2026: o campo saiu do Perfil, o servidor é fixo (OnlineDefaults.SERVER). -->
+    <string name="profile_friend_code_label">Código de amigo</string>
+    <string name="profile_friend_code_hint">Compartilhe com quem quer te adicionar.</string>
+
+    <!-- §1 docs/telas-app.md 3.8.2: mensagem simples antes do 1º palpite, com a quantidade de embaralhamentos -->
+    <string name="shuffle_announce">Embaralhamos %1$d vezes as cartas.</string>
 
     <!-- §3.6, 3.8.2 docs/telas-app.md: minijogo "distribuição certeira" -->
     <string name="deal_guess_title_hand">Cartas para a distribuição</string>

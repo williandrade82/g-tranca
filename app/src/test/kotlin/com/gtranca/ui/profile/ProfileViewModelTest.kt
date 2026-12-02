@@ -256,4 +256,45 @@ class ProfileViewModelTest {
         vm.onPhotoErrorShown()
         vm.uiState.value.photoError shouldBe false
     }
+
+    // §18.9/telas-app 6f: código de amigo, só com conta por e-mail entrada.
+    @Test
+    fun `codigo de amigo aparece so com conta por e-mail`() = runTest(dispatcher) {
+        val settings = FakeSettings(Settings(onlineGuest = com.gtranca.data.OnlineGuest("E_1", "Ana", "tok-E_1")))
+        val vm = ProfileViewModel(settings, WriteQueue(CoroutineScope(dispatcher)), friendCodeApi = { guest -> "COD1".takeIf { guest.id == "E_1" } })
+        advanceUntilIdle()
+        vm.uiState.value.friendCode shouldBe "COD1"
+    }
+
+    @Test
+    fun `codigo de amigo nao aparece para convidado`() = runTest(dispatcher) {
+        val settings = FakeSettings(Settings(onlineGuest = com.gtranca.data.OnlineGuest("g1", "Ana", "tok-g1")))
+        val vm = ProfileViewModel(settings, WriteQueue(CoroutineScope(dispatcher)), friendCodeApi = { "NUNCA" })
+        advanceUntilIdle()
+        vm.uiState.value.friendCode shouldBe null
+    }
+
+    @Test
+    fun `codigo de amigo nao aparece sem servidor`() = runTest(dispatcher) {
+        val vm = ProfileViewModel(FakeSettings(), WriteQueue(CoroutineScope(dispatcher)), friendCodeApi = { "NUNCA" })
+        advanceUntilIdle()
+        vm.uiState.value.friendCode shouldBe null
+    }
+
+    /**
+     * §18.1 (removido 01/12/2026, pedido do usuário): o Perfil não edita mais o servidor online — o efetivo é
+     * sempre `OnlineDefaults.SERVER`, mesmo sem o jogador nunca ter tocado em nada (nem existe mais onde tocar).
+     */
+    @Test
+    fun `o servidor online efetivo e sempre o host fixo, mesmo sem o jogador tocar em nada`() = runTest(dispatcher) {
+        Settings().onlineServer shouldBe com.gtranca.data.OnlineDefaults.SERVER
+        val settings = FakeSettings()
+        val vm = ProfileViewModel(settings, WriteQueue(CoroutineScope(dispatcher)))
+        advanceUntilIdle()
+        vm.onSave("Sem nome")
+        advanceUntilIdle()
+        // Nada no Perfil grava (ou precisa gravar) um servidor: `setOnlineServer` nunca é chamado por esta tela, e
+        // o valor efetivo (lido direto do DataStore) continua o host fixo.
+        settings.state.value.onlineServer shouldBe com.gtranca.data.OnlineDefaults.SERVER
+    }
 }

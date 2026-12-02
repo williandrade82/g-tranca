@@ -140,6 +140,29 @@ do app): cadastro por e-mail -> `201`; cadastro repetido -> `409 EMAIL_JA_CADAST
 ingress -> `404` (fora do ingress, como esperado). Confirmado no Postgres: a conta criada ganhou `tipo = 'EMAIL'`
 na tabela `conta` do economy (o caminho que bateria no CHECK antes da migracao V4).
 
+### XP de desempenho online (Fase 5, `docs/plano-xp.md`; revisao de infra em 01/12/2026)
+Nivel de desempenho calculado so a partir de Jogos online (nunca somado ao nivel local do aparelho). Rotas novas,
+**sem nenhuma mudanca de infraestrutura** (revisado pelo `k8s-ops`, nada aplicado):
+- `lobby-service` ganhou `GET /api/lobby/xp/me` e `GET /api/lobby/xp/ranking` (publicas, mesmo Bearer das demais
+  rotas de `/api/lobby`) e `POST /internal/xp/accounts/{id}/report` (servico a servico, mesmo `X-Internal-Secret`
+  das outras rotas `/internal/*` do lobby, ex. `/internal/tables/{id}/presence`).
+- `game-service` chama a rota interna acima pelo `LOBBY_URL` (`http://lobby-service`) e `INTERNAL_SECRET` que ja
+  existiam — nenhuma variavel de ambiente, porta ou Secret novo.
+- Ingress: as duas rotas publicas caem dentro do prefixo `/api/lobby` ja liberado (`pathType: Prefix` no chart do
+  lobby-service), e a rota interna fica fora de `ingress.paths` do lobby (so `/m` e `/api/lobby`), igual as demais
+  `/internal/*` — nenhuma mudanca em `helm/lobby-service` nem `helm/game-service`.
+- NetworkPolicy: `infra/networkpolicies.yaml` libera por **porta** (8080 entre lobby e game-service), nunca por
+  caminho — o NetworkPolicy do Kubernetes nao filtra por path HTTP, so L3/L4. A chamada nova usa a mesma rota de
+  rede (game-service -> lobby-service, porta 8080) ja liberada em `allow-lobby-game-egress`/`allow-lobby-game-ingress`;
+  nada novo a liberar.
+- Postgres: migracao `V6__xp_online.sql` cria so duas tabelas pequenas (`xp_online`: nivel por conta; `xp_online_jogo`:
+  idempotencia conta+jogo, so chave primaria composta, sem indice extra) no schema `lobby` existente. Crescimento
+  desprezivel (uma linha por conta e uma linha por Jogo online por conta) frente ao PVC de 2Gi (`infra/local/postgres-storage.yaml`)
+  e aos limites de CPU/memoria do `postgres` StatefulSet (`infra/postgres.yaml`) — nenhum ajuste de recursos feito
+  nem necessario. A migracao roda automaticamente no `LobbyDatabase.migrateWithRetry` ao iniciar o pod, igual V1-V5.
+- Nenhum achado de seguranca novo nesta revisao (so leitura de codigo e config; cluster local nao estava acessivel
+  nesta sessao para conferir rollout — nada foi implantado, nada muda a tag vigente em `values.yaml`).
+
 ## game-service: partida so com robos (etapa 1.3a)
 
 `MatchRunner` joga um jogo completo (todas as partidas ate a pontuacao-alvo, §11-§13) com robos do `:ai` em todos os assentos: `legalActions` -> robo decide com o `PlayerView` -> `apply`, igual ao `:sim`. Mesma semente = mesmo jogo; as sementes por jogo/assento sao as do `:sim`, entao os resultados sao identicos (200 jogos, semente 42, facil: 107x93 individual e 97x103 duplas nos dois). Sem boosters, aposta nem economia. Dificil roda sem teto de tempo (reproduzivel) e e lento.

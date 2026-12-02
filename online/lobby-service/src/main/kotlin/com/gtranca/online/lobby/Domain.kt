@@ -23,6 +23,20 @@ sealed interface Seat {
     data class Robo(val profile: BotProfile, val level: BotLevel) : Seat
 }
 
+/**
+ * Convite de mesa pendente (§18.9): [toAccountId] so ve a mesa/lugar se [Table.state] continuar ABERTA e o
+ * [seat] continuar [Seat.Vago] no momento da consulta (ver [LobbyService.pendingInvites]) - por isso nao e
+ * preciso apagar a linha quando o lugar muda de ocupante por outro caminho: ela so fica invisivel.
+ */
+data class TableInvite(
+    val id: String,
+    val seat: Int,
+    val toAccountId: String,
+    val fromAccountId: String,
+    val fromName: String,
+    val createdMs: Long,
+)
+
 /** Mesa imutavel; cada acao produz uma copia (o [TableStore] garante a atomicidade). */
 data class Table(
     val id: String,
@@ -45,6 +59,8 @@ data class Table(
     val connected: Set<String> = emptySet(),
     /** Em jogo: humanos que abandonaram (robo no lugar, sem volta, §18.4). */
     val abandoned: Set<String> = emptySet(),
+    /** Convites de mesa pendentes (§18.9), filtrados dinamicamente ao listar (ver [TableInvite]). */
+    val invites: List<TableInvite> = emptyList(),
 ) {
     fun seatOf(guestId: String): Int = seats.indexOfFirst { it is Seat.Humano && it.guestId == guestId }
     fun touched(now: Long) = copy(lastActivityMs = now)

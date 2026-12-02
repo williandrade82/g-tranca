@@ -2,6 +2,9 @@ package com.gtranca.game
 
 import com.gtranca.ai.BotPlayer
 import com.gtranca.ai.Difficulty
+import com.gtranca.ai.HardBotConfig
+import com.gtranca.data.XpDecision
+import com.gtranca.engine.OpponentFit
 import com.gtranca.engine.PublicEvent
 import com.gtranca.ai.createBot
 import com.gtranca.engine.Action
@@ -44,15 +47,25 @@ class GameControllerTest {
     /**
      * Equivalência com o simulador: mesmos bots e sementes ⇒ mesmo vencedor e mesmos totais finais (§13).
      * Valores obtidos com `.\gradlew.bat :sim:run --args="--games 1 --mode <modo> --sides medio,facil
-     * --seed <semente> --target 1000"` ("Pontuação final média" com 1 jogo = total final), remedidos após a canastra de 7 (§7.1), o 3 vermelho na vez (§3.5) e o Médio preferir acrescentar a conjunto do lado (§6.4); antes, após a
-     * regra das cartas na mesa (§12.1).
+     * --seed <semente> --target 1000"` ("Pontuação final média" com 1 jogo = total final), remedidos após o
+     * embaralhamento repetido entre 2 e 7 vezes (§1, consome mais números do mesmo `random` que a distribuição,
+     * então muda as cartas de cada semente); antes, após a canastra de 7 (§7.1), o 3 vermelho na vez (§3.5) e o
+     * Médio preferir acrescentar a conjunto do lado (§6.4); antes dessas, após a regra das cartas na mesa (§12.1).
+     *
+     * Remedido de novo em 01/12/2026 (§3.6, §3.1): o palpite da distribuição certeira passou a influenciar o
+     * corte real das cartas, e o estilo de distribuição (um a um / de três em três) passou a ser sorteado pelo
+     * motor — os dois consomem RNG antes da distribuição em [com.gtranca.engine.dealRound]. Este teste usa
+     * `NO_DEAL_GUESS` (sem bônus de palpite), mas o `:sim` roda com `RuleSet.DEFAULT` (palpite ligado, sem jeito
+     * de desligar pelo CLI): como agora o palpite muda as cartas de verdade, os dois já não dão o mesmo resultado
+     * — por isso estes 4 valores foram remedidos direto neste teste (semente errada de propósito, lendo o valor
+     * real na falha), não mais pelo `:sim:run`.
      */
     @ParameterizedTest(name = "{0} semente {1}")
     @CsvSource(
-        "INDIVIDUAL, 11, 0, 1330, 53",
-        "INDIVIDUAL, 12, 0, 1740, 1467",
-        "INDIVIDUAL, 13, 0, 1136, -151",
-        "DUPLAS, 21, 0, 1736, 470",
+        "INDIVIDUAL, 11, 1, 1619, 1791",
+        "INDIVIDUAL, 12, 0, 1540, 208",
+        "INDIVIDUAL, 13, 0, 1112, 29",
+        "DUPLAS, 21, 0, 1382, 1087",
     )
     fun `jogo so de bots reproduz o simulador`(mode: GameMode, seed: Long, winner: Int, total0: Int, total1: Int) = runTest {
         val config = GameConfig(mode, Difficulty.MEDIO, targetScore = 1000, rules = NO_DEAL_GUESS)
@@ -456,5 +469,263 @@ class GameControllerTest {
             break
         }
         checked shouldBe true
+    }
+
+    /**
+     * XP de desempenho (`docs/plano-xp.md`, Fase 3): cada jogada do humano é avaliada pela régua do Médio e
+     * acumulada em `xpDecisions`. O humano joga sempre a primeira ação de descarte legal (ou a primeira de todas)
+     * até a partida acabar, como em "fim de partida espera a confirmacao do humano".
+     */
+    @Test
+    fun `xpDecisions acumula a qualidade das jogadas do humano ao longo da partida`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val (controller, human, _) = humanGame(dispatcher, target = 1)
+        val job = launch { controller.run() }
+        var guard = 0
+        while (controller.state.value.stage == Stage.PLAYING && guard++ < 5_000) {
+            advanceUntilIdle()
+            val state = controller.state.value
+            if (state.isHumanTurn) {
+                val legal = state.humanLegal
+                human.submit(legal.firstOrNull { it is Action.Discard } ?: legal.first())
+            }
+        }
+        advanceUntilIdle()
+
+        val decisions = controller.xpDecisions(Seat(0))
+        decisions.isEmpty() shouldBe false
+        // Extensão 5 (`docs/plano-xp.md`, 29/11/2026): decisões forçadas também são gravadas, com quality nulo.
+        decisions.forEach { it.quality?.let { quality -> (quality in 0.0..100.0) shouldBe true } }
+        job.cancel()
+    }
+
+    /**
+     * XP de desempenho (`docs/plano-xp.md`, extensão "histórico jogada a jogada"): cada decisão guarda a mão de
+     * onde a ação saiu, a própria ação (consistente com [PlayerView.hand] quando ela a consome, ex. descarte) e o
+     * evento público correspondente (o mesmo que a pílula do jogador mostraria), além de identificar a Partida e
+     * o turno em que aconteceu.
+     */
+    @Test
+    fun `cada xpDecision guarda a mao, a acao, o evento publico e a Partida_turno corretos`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val (controller, human, _) = humanGame(dispatcher, target = 1)
+        val job = launch { controller.run() }
+        var guard = 0
+        while (controller.state.value.stage == Stage.PLAYING && guard++ < 5_000) {
+            advanceUntilIdle()
+            val state = controller.state.value
+            if (state.isHumanTurn) {
+                val legal = state.humanLegal
+                human.submit(legal.firstOrNull { it is Action.Discard } ?: legal.first())
+            }
+        }
+        advanceUntilIdle()
+
+        val decisions = controller.xpDecisions(Seat(0))
+        decisions.isEmpty() shouldBe false
+        decisions.forEach { decision ->
+            decision.roundNumber shouldBeGreaterThan 0
+            decision.turnNumber shouldBeGreaterThan 0
+            // O evento é sempre o do próprio assento com a própria ação escolhida (`PublicEvent.of`, por definição).
+            decision.events.size shouldBe 1
+            decision.events.single().seat shouldBe Seat(0)
+            decision.events.single().action shouldBe decision.action
+            // Descartar é a única ação que consome exatamente uma carta já visível na mão registrada.
+            (decision.action as? Action.Discard)?.let { it.card shouldBeIn decision.hand }
+            // Extensão 2 (`docs/plano-xp.md`, 29/11/2026): pegar o lixo leva exatamente o topo visto por
+            // `discardTop` para a mesa (`PublicEvent.of` monta `takenTop` do mesmo lixo-antes-da-jogada).
+            (decision.action as? Action.TakeDiscardPile)?.let { decision.discardTop shouldBe decision.events.single().takenTop }
+            decision.redThreesLaid.size shouldBe decision.redThreeAfter.size
+        }
+        job.cancel()
+    }
+
+    /**
+     * Extensão 3 (`docs/plano-xp.md`, 29/11/2026): as marcas dos boosters b1/b2 são sempre calculadas (é a tela,
+     * olhando `XpParticipant.boosters`, que decide se desenha) — por isso toda `XpDecision` tem `greenLed`/
+     * `yellowLed` consistentes com a própria `hand`, mesmo num jogo sem nenhum booster na mesa.
+     */
+    @Test
+    fun `xpDecision guarda as marcas dos boosters b1 e b2 consistentes com a mao`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val (controller, human, _) = humanGame(dispatcher, target = 1)
+        val job = launch { controller.run() }
+        var guard = 0
+        while (controller.state.value.stage == Stage.PLAYING && guard++ < 5_000) {
+            advanceUntilIdle()
+            val state = controller.state.value
+            if (state.isHumanTurn) {
+                val legal = state.humanLegal
+                human.submit(legal.firstOrNull { it is Action.Discard } ?: legal.first())
+            }
+        }
+        advanceUntilIdle()
+
+        val decisions = controller.xpDecisions(Seat(0))
+        decisions.isEmpty() shouldBe false
+        decisions.forEach { decision ->
+            decision.greenLed.all { it in decision.hand } shouldBe true
+            decision.yellowLed.size shouldBe decision.yellowLedFit.size
+            decision.yellowLed.all { it in decision.hand } shouldBe true
+            decision.yellowLedFit.none { it == OpponentFit.NONE } shouldBe true
+        }
+        job.cancel()
+    }
+
+    /**
+     * Extensão 2 (`docs/plano-xp.md`, 29/11/2026): quando o humano é o 1º a jogar na partida e já tem um 3
+     * vermelho na mão distribuída, ele entra em `turnReds.current` antes da 1ª decisão dele ser capturada
+     * ([TurnRedThrees.beginTurn] acontece antes da vez começar) — por isso a 1ª decisão avaliável da vez já
+     * carrega esse 3 vermelho em [XpDecision.redThreesLaid]. Procura uma semente com esse cenário (como os demais
+     * testes "procura uma semente" desta classe).
+     */
+    @Test
+    fun `xpDecision carrega os 3 vermelhos ja baixados na vez, nao so o da propria acao`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var found: XpDecision? = null
+        for (seed in 1L..150L) {
+            val (controller, human, _) = humanGame(dispatcher, seed = seed, target = 1)
+            val job = launch { controller.run() }
+            var guard = 0
+            while (controller.state.value.stage == Stage.PLAYING && guard++ < 5_000) {
+                advanceUntilIdle()
+                val state = controller.state.value
+                if (state.isHumanTurn) {
+                    val legal = state.humanLegal
+                    human.submit(legal.firstOrNull { it is Action.Discard } ?: legal.first())
+                }
+            }
+            advanceUntilIdle()
+            found = controller.xpDecisions(Seat(0)).firstOrNull { it.redThreesLaid.isNotEmpty() }
+            job.cancel()
+            if (found != null) break
+        }
+        found.shouldNotBeNull()
+        found.redThreesLaid.size shouldBe found.redThreeAfter.size
+    }
+
+    /** XP de desempenho (`docs/plano-xp.md`): só o humano é avaliado; o assento do bot nunca aparece. */
+    @Test
+    fun `xpDecisions nunca acumula o assento de um bot`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val config = GameConfig(GameMode.INDIVIDUAL, Difficulty.MEDIO, targetScore = 1000, rules = NO_DEAL_GUESS)
+        val seed = 11L
+        val controller = GameController(
+            config, seed, simLikePlayers(GameMode.INDIVIDUAL, listOf(Difficulty.MEDIO, Difficulty.FACIL), seed),
+            computeDispatcher = dispatcher, botDelayMillis = 0,
+        )
+        controller.run()
+
+        controller.state.value.stage shouldBe Stage.GAME_OVER
+        controller.xpDecisions(Seat(0)) shouldBe emptyList()
+        controller.xpDecisions(Seat(1)) shouldBe emptyList()
+    }
+
+    /**
+     * Extensão 5 (`docs/plano-xp.md`, 29/11/2026): achado do usuário — uma decisão forçada (única ação legal, ex.
+     * comprar do monte obrigatoriamente com 3 preto travando o lixo, §5.3) sumia inteira da tela "Jogadas do jogo"
+     * porque nem virava `XpDecision`. Agora toda decisão do humano é gravada, com `quality == null` quando não dá
+     * pra avaliar. Procura uma semente com esse cenário (como os demais testes "procura uma semente" desta classe).
+     */
+    @Test
+    fun `xpDecisions captura tambem decisoes forcadas, com quality nulo`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var found: XpDecision? = null
+        for (seed in 1L..300L) {
+            val (controller, human, _) = humanGame(dispatcher, seed = seed, target = 1)
+            val job = launch { controller.run() }
+            var guard = 0
+            while (controller.state.value.stage == Stage.PLAYING && guard++ < 5_000) {
+                advanceUntilIdle()
+                val state = controller.state.value
+                if (state.isHumanTurn) {
+                    val legal = state.humanLegal
+                    human.submit(legal.firstOrNull { it is Action.Discard } ?: legal.first())
+                }
+            }
+            advanceUntilIdle()
+            found = controller.xpDecisions(Seat(0)).firstOrNull { it.quality == null }
+            job.cancel()
+            if (found != null) break
+        }
+        found.shouldNotBeNull()
+        // A decisão forçada ainda carrega tudo que não depende de nota: mão, ação e evento (pra não sumir da tela).
+        found.events.size shouldBe 1
+        found.hardQuality shouldBe null
+    }
+
+    /**
+     * Extensão 4 (`docs/plano-xp.md`, 29/11/2026): sem `enableHardXp` (padrão), `hardQuality` nunca é calculado —
+     * nenhum teste desta classe paga o custo da busca do Difícil à toa.
+     */
+    @Test
+    fun `sem enableHardXp, hardQuality fica sempre nulo`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val (controller, human, _) = humanGame(dispatcher, target = 1)
+        val job = launch { controller.run() }
+        var guard = 0
+        while (controller.state.value.stage == Stage.PLAYING && guard++ < 5_000) {
+            advanceUntilIdle()
+            val state = controller.state.value
+            if (state.isHumanTurn) {
+                val legal = state.humanLegal
+                human.submit(legal.firstOrNull { it is Action.Discard } ?: legal.first())
+            }
+        }
+        advanceUntilIdle()
+
+        val decisions = controller.xpDecisions(Seat(0))
+        decisions.isEmpty() shouldBe false
+        decisions.all { it.hardQuality == null } shouldBe true
+        job.cancel()
+    }
+
+    /**
+     * Extensão 7 (`docs/plano-xp.md`, 29/11/2026): com `enableHardXp`, cada `XpDecision` eventualmente ganha
+     * `hardQuality` (calculada em segundo plano, fila de paralelismo 1, num escopo próprio — não há mais um
+     * `awaitPendingHardEvaluations` para esperar; `advanceUntilIdle()` já drena a fila no `TestDispatcher`), e
+     * [onHardQualityReady] é chamado para cada uma, com o mesmo valor.
+     */
+    @Test
+    fun `com enableHardXp, hardQuality e preenchido e onHardQualityReady e chamado`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val human = HumanPlayer()
+        val seed = 5L
+        val ready = mutableListOf<Triple<Seat, Int, Double>>()
+        val controller = GameController(
+            GameConfig(GameMode.INDIVIDUAL, Difficulty.FACIL, targetScore = 1, rules = NO_DEAL_GUESS),
+            seed,
+            listOf(human, BotSeatPlayer(createBot(Difficulty.FACIL, Random(seed)))),
+            computeDispatcher = dispatcher,
+            enableHardXp = true,
+            hardXpConfig = HardBotConfig(iterations = 2, timeLimitMillis = null, rolloutTurns = 1),
+            onHardQualityReady = { seat, decisionIndex, hardQuality -> ready += Triple(seat, decisionIndex, hardQuality) },
+        )
+        acknowledgeDeals(controller)
+        val job = launch { controller.run() }
+        var guard = 0
+        while (controller.state.value.stage == Stage.PLAYING && guard++ < 5_000) {
+            advanceUntilIdle()
+            val state = controller.state.value
+            if (state.isHumanTurn) {
+                val legal = state.humanLegal
+                human.submit(legal.firstOrNull { it is Action.Discard } ?: legal.first())
+            }
+        }
+        advanceUntilIdle()
+
+        val decisions = controller.xpDecisions(Seat(0))
+        decisions.isEmpty() shouldBe false
+        decisions.any { it.hardQuality != null } shouldBe true
+        decisions.forEach { decision -> decision.hardQuality?.let { (it in 0.0..100.0) shouldBe true } }
+        ready.isEmpty() shouldBe false
+        ready.forEach { (seat, decisionIndex, hardQuality) ->
+            seat shouldBe Seat(0)
+            decisions[decisionIndex].hardQuality shouldBe hardQuality
+        }
+        // Extensão 9 (`docs/plano-xp.md`): a fila global do indicador "robô pensando" não guarda lixo depois que
+        // toda avaliação termina (`advanceUntilIdle()` já drenou tudo acima).
+        HardEvalMonitor.tasks.value shouldBe emptyList()
+        job.cancel()
     }
 }

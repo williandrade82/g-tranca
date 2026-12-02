@@ -3,10 +3,18 @@ package com.gtranca.ui.game
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gtranca.ai.BotPlayer
+import com.gtranca.ai.HardBotConfig
+import com.gtranca.ai.MediumBot
 import com.gtranca.ai.PlayStyle
 import com.gtranca.ai.createBot
+import com.gtranca.ai.hard.HardBot
+import com.gtranca.data.XpDecision
 import com.gtranca.engine.Action
+import com.gtranca.engine.PlayerView
+import com.gtranca.engine.PublicEvent
+import com.gtranca.engine.RedLed
 import com.gtranca.engine.model.Card
+import com.gtranca.engine.model.DealStyle
 import com.gtranca.engine.model.Guess
 import com.gtranca.engine.model.MeldId
 import com.gtranca.engine.model.MortoStatus
@@ -30,6 +38,7 @@ import com.gtranca.game.BotLevel
 import com.gtranca.game.BotProfile
 import com.gtranca.game.BotCharacter
 import com.gtranca.game.PlayerProfile
+import com.gtranca.game.HardEvalMonitor
 import com.gtranca.game.HumanPlayer
 import com.gtranca.game.HumanTurnResolver
 import com.gtranca.game.PlayIntent
@@ -37,10 +46,15 @@ import com.gtranca.game.LogRedThreeSource
 import com.gtranca.game.RedThreeNotice
 import com.gtranca.game.RedThreeSwapSource
 import com.gtranca.game.allocateReplacements
+import com.gtranca.game.buildMatchRecord
 import com.gtranca.game.Resolution
 import com.gtranca.game.Stage
 import com.gtranca.game.cardClass
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.UUID
 import com.gtranca.game.WriteQueue
@@ -208,6 +222,13 @@ data class GameUiState(
     val dealFlightIds: Set<Long> = emptySet(),
     /** Camada "Prepare-se!" sobre a mesa, antes da distribuição da 1ª partida. */
     val opening: Boolean = false,
+    /**
+     * §1 (telas-app.md 3.8.2) quantas vezes as cartas foram embaralhadas nesta partida; `null` quando a
+     * mensagem já não está mais à vista. Aparece uma vez por partida, antes do 1º palpite da distribuição
+     * certeira (§3.6); some sozinha quando a tela chama [TableEvents.onShuffleAnnounceShown] (igual a
+     * [message]/[GameViewModel.onMessageShown]).
+     */
+    val shuffleAnnounce: Int? = null,
     /** Quanto tempo o aviso de troca de 3 vermelho fica na tela antes de fechar sozinho (0 = sem animações). */
     val swapNoticeMillis: Long = 0,
     /** §16.6 multijogador: a vez já chegou, mas este aparelho ainda anima as jogadas anteriores. */
@@ -452,6 +473,18 @@ class GameViewModel(
      * seguem com os mesmos. `null` = sem boosters (testes e mesa multijogador).
      */
     val boosterInventory: com.gtranca.data.InventoryRepository? = null,
+    /**
+     * XP de desempenho (`docs/plano-xp.md`, extensão "histórico jogada a jogada"): instante em que o Jogo terminou,
+     * gravado no resumo (`MatchRecord.playedAt`). Injetável nos testes; o padrão é o relógio real.
+     */
+    private val now: () -> Long = { System.currentTimeMillis() },
+    /**
+     * XP de desempenho (Extensão 4): também avalia pela métrica do Difícil, em segundo plano — custa até
+     * `HardBotConfig.timeLimitMillis` (~800 ms) por jogada do humano. **Desligado por padrão** (nos testes e em
+     * qualquer tela que não peça explicitamente): quem monta a tela do jogo offline contra robôs liga isto de
+     * propósito. Nunca vale no multijogador local (`multiplayer`), mesmo que `true` aqui.
+     */
+    private val enableHardXp: Boolean = false,
 ) : ViewModel(), TableEvents {
 
     private val config = config
@@ -462,6 +495,20 @@ class GameViewModel(
 
     /** Laço do controlador local (parado quando o jogo vira online, §16.7). */
     private var runJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * XP de desempenho (`docs/plano-xp.md`, Extensão 2): nível de XP do humano capturado uma vez, antes de qualquer
+     * jogada deste Jogo poder alterá-lo (só muda em `recordMatch`, no fim de um Jogo) — seguro mesmo num jogo
+     * retomado. `null` sem [persistence] (testes) ou sem XP ainda.
+     */
+    private val humanLevelAtStart: kotlinx.coroutines.Deferred<Double?> = viewModelScope.async {
+        persistence?.currentXpLevel()
+    }
+
+    /** Extensão 8 (`docs/plano-xp.md`): o mesmo instantâneo de [humanLevelAtStart], já em estrelas. */
+    private val humanStarsAtStart: kotlinx.coroutines.Deferred<Int?> = viewModelScope.async {
+        persistence?.currentXpStars()
+    }
 
     /** Grava a foto do jogo (na fila, em ordem; falha só é registrada). */
     /**
@@ -479,6 +526,113 @@ class GameViewModel(
         if (finishSent.get()) return
         val tableNow = table
         writes.enqueue { store.save(savedGameOf(gameId, playedConfig, gameSeed, snapshot, drawnForName, robots, tableNow)) }
+    }
+
+    /**
+     * XP de desempenho (Extensão 7, `docs/plano-xp.md`): a nota do Difícil de uma decisão terminou em segundo
+     * plano — talvez bem depois do Jogo já ter sido gravado (a fila de `GameController` sobrevive ao fim desta
+     * tela). Corrige o Jogo já salvo pelo [gameId], na fila durável (sobrevive a sair da tela, como [enqueueSave]).
+     */
+    private fun onHardQualityReady(seat: Seat, decisionIndex: Int, hardQuality: Double) {
+        val store = persistence ?: return
+        writes.enqueue { store.patchHardQuality(gameId, decisionIndex, hardQuality) }
+    }
+
+    // ---- XP de desempenho na mesa multijogador local (`docs/plano-xp.md`, Fase 4, 30/11/2026) ------------------
+    //
+    // O jogo offline grava a XP a partir de `GameController.xpDecisions` (um `GameController` só, com todos os
+    // assentos). Na mesa multijogador local não existe isso: o anfitrião tem um `GameController` com TODOS os
+    // assentos (inclusive os convidados, que não devem ter a XP gravada aqui — cada aparelho só a sua), e um
+    // convidado não tem motor nenhum, só a `PlayerView`/`humanLegal` do seu assento (`TableDriver`/`GameSnapshot`).
+    // Por isso a avaliação roda aqui, em `submit`, com a vista e as legais que a tela já tinha em mãos para validar
+    // a própria jogada — "cada aparelho avalia e guarda só o seu jogador", sem sincronizar nada entre aparelhos
+    // (decisão original do plano). Nunca roda na mesa online (Fase 5, fora de escopo): `multiplayer` também vale
+    // lá, mas `persistence` nunca é passado (`OnlineGame.kt`), então o guard `persistence != null` já basta.
+
+    /** Régua do Médio só desta mesa (mesmo papel de `GameController.xpScorer`); pontua, nunca decide nada. */
+    private val mpXpScorer = MediumBot(Random(0))
+
+    /**
+     * Régua do Difícil só desta mesa (mesmo papel de `GameController.xpHardScorer`). **Simplificação assumida**:
+     * ao contrário do jogo offline, nunca recebe `observe()` das jogadas dos outros assentos — plumbing um
+     * histórico público completo entre aparelhos (via rede) ficaria fora do escopo desta fase. A determinização
+     * parte de uma `PublicHistory` vazia a cada avaliação: ainda funciona (mesmo contrato de `null` quando a busca
+     * não tem o que discriminar), só um pouco menos afiada que a do jogo offline.
+     */
+    private val mpHardScorer = HardBot(Random(1), HardBotConfig.DEFAULT)
+
+    private val mpXpLock = Any()
+    private val mpDecisions = mutableListOf<XpDecision>()
+    private val mpHardQualities = ConcurrentHashMap<Int, Double>()
+
+    /** Fila própria da nota do Difícil desta mesa; sobrevive ao fim desta tela (mesmo motivo de
+     * `GameController.hardEvalScope`, Extensão 7, `docs/plano-xp.md`). */
+    private val mpHardEvalScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+
+    /** A decisão avaliável do humano **deste aparelho**, na mesa multijogador: a mesma vista/legal de [snap],
+     * capturadas por [submit] antes de [TableDriver.submit] (que pode mudar o estado na hora). */
+    private fun recordMultiplayerXpDecision(snap: GameSnapshot, action: Action) {
+        val view = snap.view
+        val legal = snap.humanLegal
+        if (action !in legal) return
+        val seat = snap.viewerSeat
+        val quality = mpXpScorer.evaluate(view, legal, action)?.quality
+        val yellowMarks = RedLed.marks(view)
+        val decision = XpDecision(
+            roundNumber = snap.roundNumber,
+            turnNumber = view.turnsBegun,
+            hand = view.hand,
+            action = action,
+            events = listOf(PublicEvent.of(view.discardPile, seat, action)),
+            quality = quality,
+            discardTop = view.discardTop,
+            redThreesLaid = snap.turnRedThrees.getOrElse(seat.index) { emptyList() },
+            redThreeAfter = snap.turnRedThreeAfter.getOrElse(seat.index) { emptyList() },
+            greenLed = HumanTurnResolver.highlightedCards(view.hand, legal, selection = emptyList()),
+            yellowLed = yellowMarks.keys.toList(),
+            yellowLedFit = yellowMarks.values.toList(),
+        )
+        val decisionIndex = synchronized(mpXpLock) {
+            mpDecisions += decision
+            mpDecisions.size - 1
+        }
+        if (quality != null) scheduleMultiplayerHardEvaluation(decisionIndex, seat, view, legal, action, snap.roundNumber, view.turnsBegun)
+    }
+
+    /** Nota do Difícil em segundo plano desta mesa, no mesmo indicador global "robô pensando" (`HardEvalMonitor`,
+     * Extensão 9) do jogo offline. */
+    private fun scheduleMultiplayerHardEvaluation(
+        decisionIndex: Int,
+        seat: Seat,
+        view: PlayerView,
+        legal: List<Action>,
+        action: Action,
+        roundNumber: Int,
+        turnNumber: Int,
+    ) {
+        val queued = HardEvalMonitor.enqueue(roundNumber, turnNumber)
+        mpHardEvalScope.launch {
+            val running = HardEvalMonitor.start(queued)
+            try {
+                val hardQuality = runCatching {
+                    mpHardScorer.evaluate(view, legal, action) { completed, total ->
+                        HardEvalMonitor.updateProgress(running.id, completed, total)
+                    }
+                }.getOrNull()?.quality
+                if (hardQuality != null) {
+                    mpHardQualities[decisionIndex] = hardQuality
+                    onHardQualityReady(seat, decisionIndex, hardQuality)
+                }
+            } finally {
+                HardEvalMonitor.complete(running)
+            }
+        }
+    }
+
+    /** As decisões deste aparelho na mesa multijogador, com a nota do Difícil já mesclada quando pronta (mesmo
+     * padrão de `GameController.xpDecisions`). */
+    private fun mpXpDecisionsSnapshot(): List<XpDecision> = synchronized(mpXpLock) {
+        mpDecisions.mapIndexed { i, decision -> mpHardQualities[i]?.let { decision.copy(hardQuality = it) } ?: decision }
     }
 
     /** O jogo é conduzido por este aparelho (contra robôs), não por uma mesa multijogador. */
@@ -537,6 +691,10 @@ class GameViewModel(
         val afterDeal: Boolean = false,
         /** Camada "Prepare-se!" sobre a mesa: 1,5 s antes da distribuição da 1ª partida (os voos dela esperam). */
         val opening: Boolean = false,
+        /** §1 partida (número) para a qual a mensagem de embaralhamento já apareceu (não repete na mesma partida). */
+        val shuffleAnnounced: Set<Int> = emptySet(),
+        /** §1 a mensagem de embaralhamento está à vista agora, com a quantidade sorteada daquela partida. */
+        val shuffleAnnounce: Int? = null,
         /** §3.5 troca própria do início da vez → troca em cadeia que chega à mão quando ela é confirmada. */
         val delivers: Map<Long, List<Long>> = emptyMap(),
         val flashes: List<CanastaFlash> = emptyList(),
@@ -630,6 +788,13 @@ class GameViewModel(
             restored = restored,
             // Só repassa a foto; serializar e gravar fica com o consumidor em IO (não atrasa o laço).
             onSave = if (persistence == null) null else ::enqueueSave,
+            // XP de desempenho (`docs/plano-xp.md`, Extensão 4): nota do Difícil só vale a pena onde o Jogo é
+            // gravado — nunca no multijogador local, que ainda não lê `hardQuality` (mesma condição de `!multiplayer`
+            // usada mais abaixo para decidir se o Jogo inteiro é gravado), nem quando quem montou esta tela não pediu.
+            enableHardXp = enableHardXp && !multiplayer,
+            // Extensão 7: corrige o Jogo já gravado quando uma nota do Difícil termina tarde; sem persistência
+            // (testes), não precisa de nada.
+            onHardQualityReady = if (persistence == null) null else ::onHardQualityReady,
         ),
         human,
     )
@@ -682,8 +847,23 @@ class GameViewModel(
         viewModelScope.launch {
             controller.state.collect { snapshot ->
                 val beforeGuess = local.value.snapshot
-                local.update { absorb(it, snapshot, it.snapshot) }
-                handleDealGuessTransition(beforeGuess, snapshot)
+                // §3.6 (01/12/2026, achado do usuário: "a tela fecha e abre... animação do indicador", intermitente
+                // ao ERRAR o palpite) a reação ao palpite ([dealGuessReactionsFor]/[applyDealGuessReaction]) é
+                // aplicada dentro do MESMO `local.update` de `absorb`, nunca numa chamada separada depois — ver
+                // KDoc de [dealGuessReactionsFor].
+                val guessReactions = dealGuessReactionsFor(beforeGuess, snapshot)
+                var appliedReactions = emptyList<Pair<DealGuessReactionEvent, DealGuessSideReaction?>>()
+                local.update { state ->
+                    var acc = absorb(state, snapshot, state.snapshot)
+                    appliedReactions = guessReactions.map { event ->
+                        val (next, reaction) = applyDealGuessReaction(acc, event, snapshot)
+                        acc = next
+                        event to reaction
+                    }
+                    acc
+                }
+                appliedReactions.forEach { (event, reaction) -> dispatchDealGuessSideEffects(event, reaction, snapshot) }
+                maybeAnnounceShuffle(snapshot)
                 // §13/§13.1 fim do jogo: estatística (uma vez) e o jogo salvo apagado.
                 if (snapshot.stage == Stage.GAME_OVER && persistence != null && finishSent.compareAndSet(false, true)) {
                     val result = when {
@@ -693,12 +873,52 @@ class GameViewModel(
                     }
                     // Na fila durável: sair da tela não interrompe o fim (apagar o salvo e contar o jogo).
                     writes.enqueue { persistence.finish(gameId, playedConfig.toSaved(), result) }
+                    // XP de desempenho (`docs/plano-xp.md`): o jogo offline lê de `GameController.xpDecisions`
+                    // (Extensão 4); a mesa multijogador local (Fase 4, 30/11/2026) lê das decisões deste aparelho,
+                    // acumuladas em `submit` — nunca a mesa online (Fase 5, fora de escopo), que também é
+                    // `multiplayer` mas nunca chega aqui com `persistence` não nulo (`OnlineGame.kt`).
+                    if (!multiplayer) {
+                        (controller as? LocalTableDriver)?.controller?.let { gameController ->
+                            // Extensão 7 (`docs/plano-xp.md`, 29/11/2026): não espera mais nada aqui — grava com o
+                            // que já tiver pronto agora; o que faltar chega depois via `onHardQualityReady`, que
+                            // corrige o Jogo já salvo (a fila de avaliação sobrevive ao fim desta tela).
+                            val record = buildMatchRecord(
+                                gameId = gameId,
+                                snapshot = snapshot,
+                                config = playedConfig,
+                                personas = personas,
+                                humanSeat = humanSeat,
+                                decisions = gameController.xpDecisions(humanSeat),
+                                humanLevelAtStart = humanLevelAtStart.await(),
+                                humanStarsAtStart = humanStarsAtStart.await(),
+                                humanBoosters = boosters,
+                                now = now,
+                            )
+                            writes.enqueue { persistence.recordXp(record) }
+                        }
+                    } else {
+                        val record = buildMatchRecord(
+                            gameId = gameId,
+                            snapshot = snapshot,
+                            config = playedConfig,
+                            personas = externalPersonas?.value ?: personas,
+                            humanSeat = snapshot.viewerSeat,
+                            decisions = mpXpDecisionsSnapshot(),
+                            humanLevelAtStart = humanLevelAtStart.await(),
+                            humanStarsAtStart = humanStarsAtStart.await(),
+                            humanBoosters = boosters,
+                            now = now,
+                        )
+                        writes.enqueue { persistence.recordXp(record) }
+                    }
                 }
             }
         }
         // Jogo novo: salvo desde o início (se o processo morrer antes da 1ª ação, o jogo continua de onde estava).
-        // §14.6 a aposta é debitada ao começar o jogo (antes de salvar o jogo; retomar não debita de novo).
-        if (restored == null && config.stake > 0) persistence?.let { store -> writes.enqueue { if (!store.debitStake(config.stake)) stakeCharged = false } }
+        // §14.6 a aposta é debitada ao começar o jogo (antes de salvar o jogo; retomar não debita de novo). Nunca
+        // na mesa multijogador (§16.13): a aposta em grupo já é debitada pelo próprio `GroupBetLedger`
+        // (`MultiplayerHost`); debitar de novo aqui dobraria a cobrança.
+        if (restored == null && config.stake > 0 && !multiplayer) persistence?.let { store -> writes.enqueue { if (!store.debitStake(config.stake)) stakeCharged = false } }
         if (restored == null) (controller as? LocalTableDriver)?.let { enqueueSave(it.controller.saveSnapshot()) }
         // §16.1 recusa do anfitrião depois do envio: mostra o motivo (o convidado não valida nada sozinho).
         viewModelScope.launch { controller.rejections.collect { error -> local.update { it.copy(message = UiMessage.Rejected(error)) } } }
@@ -832,47 +1052,82 @@ class GameViewModel(
     private fun isOwn(notice: RedThreeNotice, snapshot: GameSnapshot): Boolean = notice.seat == snapshot.viewerSeat
 
     /**
-     * §3.6 [before] e [after] são snapshots consecutivos: se algum palpite (mão e/ou morto) resolveu entre eles
-     * (`dealGuess.hand`/`.morto` passou de `null` a não-`null`), aciona a reação dele. Comparar contra [before] (e não
+     * §1 (telas-app.md 3.8.2) mostra, uma vez por partida, quantas vezes as cartas foram embaralhadas naquela
+     * partida ([PlayerView.shuffleCount]) — bem no início da fase de palpite da distribuição certeira (§3.6),
+     * antes do 1º palpite. Sem a regra ligada não há "antes do palpite" (a fase nunca existe): a mensagem não
+     * aparece (o embaralhamento em si acontece do mesmo jeito, só não há onde anunciar). Na 1ª partida do jogo
+     * espera o "Prepare-se!" ([GameUiState.opening]) terminar antes de aparecer, senão ficaria escondida atrás
+     * dele (mesmo scrim, mesma área da tela).
+     */
+    private fun maybeAnnounceShuffle(snapshot: GameSnapshot) {
+        if (snapshot.view.phase != Phase.DEAL_GUESS_HAND) return
+        val round = snapshot.roundNumber
+        if (round in local.value.shuffleAnnounced) return
+        local.update { it.copy(shuffleAnnounced = it.shuffleAnnounced + round) }
+        val count = snapshot.view.shuffleCount
+        viewModelScope.launch {
+            if (local.value.opening) delay(com.gtranca.net.PREPARE_MILLIS)
+            local.update { it.copy(shuffleAnnounce = count) }
+        }
+    }
+
+    /** §3.6 um palpite (mão ou morto) que acabou de resolver entre dois snapshots consecutivos, com o [id] já
+     * reservado para a pílula/reação dele (ver [dealGuessReactionsFor]). */
+    private data class DealGuessReactionEvent(val stage: DealGuessStage, val seat: Seat, val guess: Guess, val id: Long)
+
+    /**
+     * §3.6 [before] e [after] são snapshots consecutivos: devolve um evento para cada palpite (mão e/ou morto) que
+     * resolveu entre eles (`dealGuess.hand`/`.morto` passou de `null` a não-`null`). Comparar contra [before] (e não
      * contra algum "já visto" guardado em [Local]) garante que um jogo retomado no meio da partida, já com o palpite
      * resolvido antes de existir esta tela, nunca reencena a reação (ver `absorb`, mesma ideia das trocas de 3 vermelho).
+     *
+     * §3.6 (01/12/2026, achado do usuário: "a tela fecha e abre... [com] a animação do indicador", intermitente ao
+     * ERRAR o palpite) — esta função só CALCULA os eventos (pura, sem tocar em `local`); quem chama aplica TODOS
+     * eles, junto com `absorb` do MESMO snapshot, numa única `local.update` ([applyDealGuessReaction], no `collect`
+     * do `init`) — para a mudança de fase (`snapshot` já fora da fase de palpite) e a reação do palpite
+     * (`dealGuessModalResult`/`partnerGuessReaction`) nunca chegarem como DOIS valores PUBLICADOS separadamente em
+     * `local`/`uiState`. Antes desta correção, o `collect` fazia `local.update { absorb(...) }` e só DEPOIS reagia ao
+     * palpite (outra `local.update`, dentro do que hoje é [applyDealGuessReaction]/[dispatchDealGuessSideEffects]):
+     * mesmo as duas chamadas sendo síncronas, sem nenhuma suspensão entre elas (o `StateFlow`/Compose costumam
+     * conflar — por isso o sintoma nunca era garantido), a publicação em dois passos deixava uma janela real — rara,
+     * dependente de exatamente quando o quadro seguinte do Android cai em relação às duas escritas — em que um
+     * quadro de verdade podia chegar a renderizar o estado intermediário (fase já avançada, mas sem a reação ainda):
+     * `GameUiState.dealGuessPrompt` voltava `null` por um quadro (`DealGuessModal` desmontava, `remember(prompt)`
+     * perdia o `frozen` e o indicador recomeçava a animar do zero) e reaparecia no quadro seguinte, já com a
+     * reação — a tela "fechava e abria". A correção do §3.6 para erro de palpite (`distributeAfterDealGuess`, "erro
+     * pra menos"/"erro pra mais") faz mais trabalho no mesmo passo do motor do que um palpite exato, alargando um
+     * pouco essa janela — por isso o relato batia mais com os palpites ERRADOS, mesmo o risco (antes desta correção)
+     * não dependendo da exatidão do palpite.
      */
-    private fun handleDealGuessTransition(before: GameSnapshot, after: GameSnapshot) {
-        if (before.roundNumber != after.roundNumber) return
+    private fun dealGuessReactionsFor(before: GameSnapshot, after: GameSnapshot): List<DealGuessReactionEvent> {
+        if (before.roundNumber != after.roundNumber) return emptyList()
         val oldGuess = before.view.dealGuess
-        val newGuess = after.view.dealGuess ?: return
-        val hand = newGuess.hand
-        if (oldGuess?.hand == null && hand != null) reactToGuess(DealGuessStage.HAND, newGuess.dealerSeat, hand, after)
-        val morto = newGuess.morto
-        if (oldGuess?.morto == null && morto != null) reactToGuess(DealGuessStage.MORTO, newGuess.mortoDealerSeat, morto, after)
+        val newGuess = after.view.dealGuess ?: return emptyList()
+        val events = mutableListOf<DealGuessReactionEvent>()
+        newGuess.hand?.let { hand ->
+            if (oldGuess?.hand == null) events += DealGuessReactionEvent(DealGuessStage.HAND, newGuess.dealerSeat, hand, animationIds.incrementAndGet())
+        }
+        newGuess.morto?.let { morto ->
+            if (oldGuess?.morto == null) events += DealGuessReactionEvent(DealGuessStage.MORTO, newGuess.mortoDealerSeat, morto, animationIds.incrementAndGet())
+        }
+        return events
     }
 
     /**
-     * §3.6 reage ao palpite de [seat] resolvido ([guess] vem só do motor, nunca calculado aqui): a pílula (telas.md
-     * 3.8.2 `deal-guess-pill-burst`/`-shake`) sempre aparece, em qualquer aparelho. O motor é liberado **na hora**
-     * (`controller.guessRevealDone`), para qualquer assento, inclusive o próprio jogador deste aparelho (`role ==
-     * YOU`) — ajuste de 15/11/2026, que aposentou a antiga tela cheia bloqueante (`DealGuessReveal`, só fechava no
-     * toque): agora `YOU` e `PARTNER` (duplas) ganham a mesma reação pequena e não bloqueante
-     * ([DealGuessSideReaction], dentro da mesa, na área de jogos do próprio lado), só com [DealGuessSideReaction.own]
-     * diferente (controla o tempo de repouso e o selo de acerto/erro — ver [GuessSideReactionOverlay]).
-     *
-     * §3.6 (17/11/2026, pedido do usuário) só para `YOU`: antes de armar [GameUiState.ownGuessReaction] (a reação na
-     * mesa), passa primeiro por [GameUiState.dealGuessModalResult] — o modal do palpite (ainda na tela, com o
-     * mesmo número congelado) ganha o selo ✓/✗ e fica assim por [DEAL_GUESS_MODAL_RESULT_MILLIS] antes de fechar.
-     * São duas pausas de 1,5 s em sequência, não a mesma: a de [PARTNER] continua imediata, como sempre (ele nunca
-     * teve modal).
+     * §3.6 parte PURA da reação a um palpite resolvido: só transforma [state] (pílula sempre, mais
+     * `dealGuessModalResult`/`partnerGuessReaction` quando o papel é `YOU`/`PARTNER`), nunca o motor nem os timers
+     * (ver [dispatchDealGuessSideEffects], chamada depois, no MESMO snapshot, para esses) — nenhum toque é esperado
+     * em nenhum papel (o motor é liberado sempre na hora, 15/11/2026). Devolve a [DealGuessSideReaction] de verdade
+     * aplicada (`null` se o papel não é `YOU`/`PARTNER`, ou se `YOU` mas a chave já estava em `dealGuessDone` — vista
+     * atrasada resolvida de novo, achado 25/11/2026) para [dispatchDealGuessSideEffects] decidir os timers sem
+     * reler `local.value` (que, no momento em que esta função roda, ainda está no meio do `local.update` de quem
+     * chama).
      */
-    private fun reactToGuess(stage: DealGuessStage, seat: Seat, guess: Guess, snapshot: GameSnapshot) {
-        val id = animationIds.incrementAndGet()
-        local.update { it.copy(dealGuessPills = it.dealGuessPills + (seat.index to DealGuessPillReaction(guess.correct, id))) }
-        viewModelScope.launch {
-            delay(DEAL_GUESS_PILL_MILLIS)
-            local.update { state -> if (state.dealGuessPills[seat.index]?.id == id) state.copy(dealGuessPills = state.dealGuessPills - seat.index) else state }
-        }
-        // §3.6 motor liberado SEMPRE na hora, qualquer que seja o papel: nenhum palpite mais espera um toque.
-        controller.guessRevealDone(snapshot.roundNumber, stage == DealGuessStage.HAND)
+    private fun applyDealGuessReaction(state: Local, event: DealGuessReactionEvent, snapshot: GameSnapshot): Pair<Local, DealGuessSideReaction?> {
+        val (stage, seat, guess, id) = event
+        var next = state.copy(dealGuessPills = state.dealGuessPills + (seat.index to DealGuessPillReaction(guess.correct, id)))
         val role = com.gtranca.game.SeatRole.of(snapshot.view.mode, seat, snapshot.viewerSeat)
-        if (role != com.gtranca.game.SeatRole.YOU && role != com.gtranca.game.SeatRole.PARTNER) return
+        if (role != com.gtranca.game.SeatRole.YOU && role != com.gtranca.game.SeatRole.PARTNER) return next to null
         // §3.6 pedido do usuário (14/11/2026): o cartão mostra o alvo público da regra junto da largura que o
         // jogador (próprio ou parceiro) realmente escolheu — mesmo cálculo de [DealGuessPrompt.target] (acima).
         val target = when (stage) {
@@ -884,19 +1139,39 @@ class GameViewModel(
             // §3.6 (25/11/2026) vista atrasada (fase do palpite de novo) seguida da resolvida outra vez: sem isto,
             // o selo do modal e a reação própria se repetiam como se fosse um palpite novo.
             val key = DealGuessKey(snapshot.roundNumber, stage)
-            if (key in local.value.dealGuessDone) return
-            local.update { it.copy(dealGuessDone = it.dealGuessDone + key, dealGuessSent = it.dealGuessSent - key) }
+            if (key in next.dealGuessDone) return next to null
+            next = next.copy(dealGuessDone = next.dealGuessDone + key, dealGuessSent = next.dealGuessSent - key)
         }
         val reaction = DealGuessSideReaction(own, guess.correct, stage, id, target, guess.width)
-        if (!own) {
-            local.update { it.copy(partnerGuessReaction = reaction) }
+        next = if (!own) next.copy(partnerGuessReaction = reaction) else next.copy(dealGuessModalResult = reaction)
+        return next to reaction
+    }
+
+    /**
+     * §3.6 parte com EFEITO da reação a um palpite resolvido (ver [applyDealGuessReaction] para a parte pura, já
+     * aplicada a `local` antes desta chamada): libera o motor **sempre na hora** (`controller.guessRevealDone`,
+     * qualquer que seja o papel) e arma os timers que fecham a pílula e, para `YOU`/`PARTNER`
+     * ([reaction], `null` nos demais papéis ou numa vista atrasada já resolvida), a reação — duas pausas de 1,5 s em
+     * sequência para `YOU` (selo dentro do modal, [DEAL_GUESS_MODAL_RESULT_MILLIS], depois a reação na mesa,
+     * [OWN_GUESS_REACTION_MILLIS]); uma só, imediata, para `PARTNER` ([PARTNER_GUESS_REACTION_MILLIS], que nunca
+     * teve modal).
+     */
+    private fun dispatchDealGuessSideEffects(event: DealGuessReactionEvent, reaction: DealGuessSideReaction?, snapshot: GameSnapshot) {
+        val (stage, seat, _, id) = event
+        viewModelScope.launch {
+            delay(DEAL_GUESS_PILL_MILLIS)
+            local.update { state -> if (state.dealGuessPills[seat.index]?.id == id) state.copy(dealGuessPills = state.dealGuessPills - seat.index) else state }
+        }
+        // §3.6 motor liberado SEMPRE na hora, qualquer que seja o papel: nenhum palpite mais espera um toque.
+        controller.guessRevealDone(snapshot.roundNumber, stage == DealGuessStage.HAND)
+        if (reaction == null) return
+        if (!reaction.own) {
             viewModelScope.launch {
                 delay(PARTNER_GUESS_REACTION_MILLIS)
                 local.update { state -> if (state.partnerGuessReaction?.id == id) state.copy(partnerGuessReaction = null) else state }
             }
             return
         }
-        local.update { it.copy(dealGuessModalResult = reaction) }
         viewModelScope.launch {
             delay(DEAL_GUESS_MODAL_RESULT_MILLIS)
             local.update { state -> if (state.dealGuessModalResult?.id == id) state.copy(dealGuessModalResult = null, ownGuessReaction = reaction) else state }
@@ -1021,10 +1296,12 @@ class GameViewModel(
             // então vão à área de 3 vermelhos, na confirmação.
             val dealt = snapshot.view.hand.filter { it !in hiddenCards } +
                 fresh.filter { it.seat == snapshot.viewerSeat && it.atTurnStart && !it.chained }.flatMap { it.cards }.filter { it !in snapshot.view.hand }
-            // Sorteado a partir da semente do jogo e do número da partida (não do Random global): reproduzível, e as
-            // duas instâncias de um mesmo teste com a mesma semente comparam o mesmo estilo.
-            val dealStyleOptions = TableAnimations.DealStyle.entries
-            val dealStyle = dealStyleOptions[Random(gameSeed xor snapshot.roundNumber.toLong()).nextInt(dealStyleOptions.size)]
+            // §3.1 estilo de verdade sorteado pelo motor (não mais um sorteio só da animação): a tela anima
+            // exatamente o estilo que determinou quais cartas foram para cada jogador (view.dealStyle, público).
+            val dealStyle = when (snapshot.view.dealStyle) {
+                DealStyle.ONE_BY_ONE -> TableAnimations.DealStyle.WAVES
+                DealStyle.THREE_BY_THREE -> TableAnimations.DealStyle.GROUPS_OF_THREE
+            }
             TableAnimations.deal(snapshot, dealt, animationIds::incrementAndGet, durationMillis = animationMillis, style = dealStyle)
                 .map { it.scaled(state.animationScale) }
                 .map { if (state.opening) it.copy(delayMillis = it.delayMillis + com.gtranca.net.PREPARE_MILLIS) else it }
@@ -1168,6 +1445,7 @@ class GameViewModel(
             dealPending = !state.dealDone,
             dealFlightIds = state.dealIds,
             opening = state.opening,
+            shuffleAnnounce = state.shuffleAnnounce,
         ).withoutCardsBeforeDeal()
     }
 
@@ -1316,6 +1594,8 @@ class GameViewModel(
     override fun onDismissMeldChoice() = local.update { it.copy(meldChoice = null) }
 
     override fun onMessageShown() = local.update { it.copy(message = null) }
+
+    override fun onShuffleAnnounceShown() = local.update { it.copy(shuffleAnnounce = null) }
 
     /** "Baixar 3 vermelho": encerra a encenação; o 3 vermelho aparece na mesa e a reposição, como nova. */
     override fun onRevealConfirmed() {
@@ -1595,8 +1875,13 @@ class GameViewModel(
     }
 
     private fun submit(action: Action, requestId: Long): Boolean {
+        val snap = controller.state.value
         val accepted = controller.submit(action, requestId)
         if (accepted) {
+            // XP de desempenho (`docs/plano-xp.md`, Fase 4): só a mesa multijogador local grava aqui (nunca a
+            // online, onde `persistence` nunca é passado); o jogo offline já grava dentro do próprio
+            // `GameController`, antes mesmo de chegar a este `submit`.
+            if (multiplayer && persistence != null) recordMultiplayerXpDecision(snap, action)
             local.update { it.copy(selected = emptyList(), targetMeld = null, newCards = emptySet(), message = null) }
         }
         return accepted

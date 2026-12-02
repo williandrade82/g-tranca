@@ -184,6 +184,49 @@ class LobbyService(
         t.withSeat(from, t.seats[to]).withSeat(to, a)
     }
 
+    /**
+     * §18.9: convida a conta [toAccountId] para o lugar [seat], que precisa estar VAGO agora. So quem esta
+     * sentado na mesa pode convidar (nao precisa ser o anfitriao). A amizade entre [guest] e [toAccountId] e
+     * conferida por quem chama (este servico so sabe de mesas e lugares, nunca do grafo de amigos).
+     */
+    fun sendInvite(guest: Guest, rawId: String, seat: Int, toAccountId: String, toName: String): TableView = mutate(rawId) { t ->
+        requireOpen(t)
+        if (t.seatOf(guest.id) < 0) lobbyError(ErrorCode.SEM_PERMISSAO, "Você precisa estar sentado nesta mesa para convidar.", 403)
+        checkSeat(t, seat)
+        if (t.seats[seat] !is Seat.Vago) lobbyError(ErrorCode.MESA_CHEIA, "Esse lugar já está ocupado.", 409)
+        t.copy(invites = t.invites + TableInvite(randomInviteId(), seat, toAccountId, guest.id, guest.name, clock()))
+    }
+
+    /** §18.9: convites pendentes de [accountId] (mesa ABERTA e com o lugar AINDA vago): mesa, nome e o convite. */
+    fun pendingInvites(accountId: String): List<Pair<Table, TableInvite>> = synchronized(lock) {
+        maintainLocked()
+        store.all()
+            .filter { it.state == TableState.ABERTA }
+            .flatMap { t -> t.invites.filter { it.toAccountId == accountId && t.seats[it.seat] is Seat.Vago }.map { t to it } }
+    }
+
+    /**
+     * §18.9: aceita um convite entrando pela MESMA rota/regra de corrida de [join] (§18.2) - quem chega primeiro ao
+     * servidor vence; se o lugar ja foi ocupado por outra via, [join] lanca o mesmo erro de sempre.
+     */
+    fun acceptInvite(guest: Guest, inviteId: String): TableView {
+        val found = synchronized(lock) {
+            maintainLocked()
+            store.all().asSequence()
+                .flatMap { t -> t.invites.asSequence().filter { it.id == inviteId }.map { t.id to it } }
+                .firstOrNull()
+        } ?: lobbyError(ErrorCode.MESA_INEXISTENTE, "Convite não encontrado.", 404)
+        val (tableId, invite) = found
+        if (invite.toAccountId != guest.id) lobbyError(ErrorCode.SEM_PERMISSAO, "Esse convite não é seu.", 403)
+        return join(guest, tableId, invite.seat)
+    }
+
+    private fun randomInviteId(): String {
+        val bytes = ByteArray(16)
+        random.nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
     /** Entregar a mesa (§18.2, §16.10): so o anfitriao, a um humano da mesa que esteja conectado. */
     fun passHost(guest: Guest, rawId: String, seat: Int): TableView = mutate(rawId) { t ->
         requireHost(t, guest)
@@ -470,8 +513,13 @@ class LobbyService(
     private fun Table.vacate(idx: Int): Table {
         val gone = (seats[idx] as Seat.Humano).guestId
         val left = withSeat(idx, Seat.Vago)
-        // 3.23: sem humanos, os robos sorteados antes do jogo saem junto (a mesa volta vazia).
-        val cleared = if (left.state == TableState.ABERTA && left.seats.none { it is Seat.Humano }) left.copy(seats = left.seats.map { Seat.Vago }) else left
+        // 3.23: sem humanos, os robos sorteados antes do jogo saem junto (a mesa volta vazia); os convites
+        // pendentes tambem caem (§18.9): nao faz sentido um convite antigo apontar pra uma mesa esvaziada.
+        val cleared = if (left.state == TableState.ABERTA && left.seats.none { it is Seat.Humano }) {
+            left.copy(seats = left.seats.map { Seat.Vago }, invites = emptyList())
+        } else {
+            left
+        }
         return cleared.copy(entryOrder = entryOrder - gone).reelectHost()
     }
 
@@ -518,7 +566,9 @@ class LobbyService(
         if (seat !in t.seats.indices) lobbyError(ErrorCode.LUGAR_INVALIDO, "Lugar inexistente nesta mesa.", 400)
     }
 
-    private fun Table.withSeat(i: Int, s: Seat) = copy(seats = seats.toMutableList().also { it[i] = s })
+    /** §18.9: ao trocar o ocupante de um lugar, qualquer convite pendente PARA ESSE lugar deixa de valer. */
+    private fun Table.withSeat(i: Int, s: Seat) =
+        copy(seats = seats.toMutableList().also { it[i] = s }, invites = invites.filterNot { it.seat == i })
 
     companion object {
         private const val MAX_ID_ATTEMPTS = 50

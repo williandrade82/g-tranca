@@ -32,6 +32,9 @@ class GameDeps(
     val registry: MatchRegistry = MatchRegistry(
         config, notifier = HttpLobbyNotifier(config.lobbyUrl, config.internalSecret),
         economy = config.economyUrl?.let { HttpEconomyClient(it, config.internalSecret) },
+        // Fase 5 (docs/plano-xp.md): o lobby sempre existe (lobbyUrl tem padrao); sem INTERNAL_SECRET as chamadas
+        // falham e sao so logadas (ver XpClient), como as demais rotas /internal/*.
+        xp = HttpXpClient(config.lobbyUrl, config.internalSecret),
     ),
     val resolver: GuestResolver = HttpGuestResolver(config.lobbyUrl, config.internalSecret),
 )

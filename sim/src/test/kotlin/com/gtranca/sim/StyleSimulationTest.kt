@@ -63,11 +63,15 @@ class StyleSimulationTest {
 
     @Test
     fun `§14_5 o ousado pega o lixo mais que o neutro e o sobrio menos`() {
+        // §1/§3.1 o sorteio de dealStyle (01/12/2026) deslocou o RNG: com só 60 jogos a 2ª comparação (neutro vs
+        // sobrio, um efeito mais fraco que ousado vs neutro) virava ruído na semente 600 (0.1277 vs 0.1326,
+        // invertido). Medido de novo: a partir de ~150 jogos a diferença real (neutro > sobrio) se estabiliza
+        // positiva (ex.: 200 jogos = +0.023); 200 escolhido por estar nesse platô estável.
         val sides = listOf("medio:ousado", "medio:neutro")
-        val r1 = report(sides, play(sides, games = 60, seed = 600))
+        val r1 = report(sides, play(sides, games = 200, seed = 600))
         r1.styleMetrics(0).pileTakeRate shouldBeGreaterThan r1.styleMetrics(1).pileTakeRate
         val sides2 = listOf("medio:neutro", "medio:sobrio")
-        val r2 = report(sides2, play(sides2, games = 60, seed = 600))
+        val r2 = report(sides2, play(sides2, games = 200, seed = 600))
         r2.styleMetrics(0).pileTakeRate shouldBeGreaterThan r2.styleMetrics(1).pileTakeRate
     }
 

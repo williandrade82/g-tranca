@@ -542,8 +542,10 @@ class GameViewModelTest {
         var withSwaps = 0
         var withChain = 0
         for (slow in listOf(false, true)) {
+            // §1 (30/11/2026): faixa alargada de 120 para 350 porque o embaralhamento repetido entre 2 e 7 vezes
+            // mudou as cartas de cada semente — a 1ª semente com cadeia em individual passou a ser 301.
             for (mode in GameMode.entries) {
-                for (seed in 1L..120L) {
+                for (seed in 1L..350L) {
                     val vm = GameViewModel(
                         GameConfig(mode, Difficulty.FACIL, 3000, rules = NO_DEAL_GUESS),
                         gameSeed = seed,
@@ -726,7 +728,20 @@ class GameViewModelTest {
             settle(vm)
             val state = vm.uiState.value
             when {
-                state.awaitingDraw -> if (state.canDraw) vm.onDraw() else vm.onTakeDiscardPile()
+                state.awaitingDraw -> {
+                    // Monte vazio (mais provável agora que o palpite §3.6 pode queimar cartas, 01/12/2026): sem
+                    // nada pré-selecionado, `onTakeDiscardPile()` só sinaliza erro (`takeMistake`), nunca joga
+                    // por conta própria — joga direto um plano legal em vez de travar a vez.
+                    val take = state.snapshot.humanLegal.filterIsInstance<Action.TakeDiscardPile>().firstOrNull()
+                    when {
+                        state.canDraw -> vm.onDraw()
+                        take != null -> {
+                            vm.onTakeDiscardPile()
+                            vm.onPlanChosen(take)
+                        }
+                        else -> vm.onDeclineDraw()
+                    }
+                }
                 state.playing -> {
                     val discard = state.snapshot.humanLegal.filterIsInstance<Action.Discard>().first()
                     vm.select(state.physical(listOf(discard.card)))
@@ -734,6 +749,8 @@ class GameViewModelTest {
                 }
             }
             advanceUntilIdle()
+            // §10.2 recusar a compra pede confirmação (encerra a partida sem vencedor).
+            if (vm.uiState.value.confirmDecline) { vm.onConfirmDecline(); advanceUntilIdle() }
         }
         val ended = vm.uiState.value
         ended.snapshot.history.size shouldBe 1
@@ -1004,7 +1021,20 @@ class GameViewModelTest {
             settle(vm)
             val state = vm.uiState.value
             when {
-                state.awaitingDraw -> if (state.canDraw) vm.onDraw() else vm.onTakeDiscardPile()
+                state.awaitingDraw -> {
+                    // Monte vazio (mais provável agora que o palpite §3.6 pode queimar cartas, 01/12/2026): sem
+                    // nada pré-selecionado, `onTakeDiscardPile()` só sinaliza erro (`takeMistake`), nunca joga
+                    // por conta própria — joga direto um plano legal em vez de travar a vez.
+                    val take = state.snapshot.humanLegal.filterIsInstance<Action.TakeDiscardPile>().firstOrNull()
+                    when {
+                        state.canDraw -> vm.onDraw()
+                        take != null -> {
+                            vm.onTakeDiscardPile()
+                            vm.onPlanChosen(take)
+                        }
+                        else -> vm.onDeclineDraw()
+                    }
+                }
                 state.playing -> {
                     val discard = state.snapshot.humanLegal.filterIsInstance<Action.Discard>().first()
                     vm.select(state.physical(listOf(discard.card)))
@@ -1012,6 +1042,8 @@ class GameViewModelTest {
                 }
             }
             advanceUntilIdle()
+            // §10.2 recusar a compra pede confirmação (encerra a partida sem vencedor).
+            if (vm.uiState.value.confirmDecline) { vm.onConfirmDecline(); advanceUntilIdle() }
         }
         vm.uiState.value.snapshot.stage shouldBe Stage.ROUND_OVER
         // Abre o diálogo e, sem responder, segue para a próxima partida: ele não volta sozinho.

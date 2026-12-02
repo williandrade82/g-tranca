@@ -20,4 +20,21 @@ object Deck {
 
     /** §1 embaralha usando somente o [random] recebido (partidas reproduzíveis pela semente). */
     fun shuffled(random: Random, rules: RuleSet = RuleSet.DEFAULT): List<Card> = forRules(rules).shuffled(random)
+
+    /** §1 quantas vezes repetir o embaralhamento numa partida: sorteada entre [MIN_SHUFFLES] e [MAX_SHUFFLES]. */
+    const val MIN_SHUFFLES: Int = 2
+    const val MAX_SHUFFLES: Int = 7
+
+    /**
+     * §1 embaralha repetindo o mesmo algoritmo entre [MIN_SHUFFLES] e [MAX_SHUFFLES] vezes, usando somente o
+     * [random] recebido (partidas reproduzíveis pela semente): primeiro sorteia a quantidade, depois embaralha
+     * essa quantidade de vezes em sequência. A quantidade sorteada é pública (mostrada na tela antes do minijogo
+     * da distribuição certeira, §3.6, quando ligado) e volta junto do baralho.
+     */
+    fun shuffledRepeatedly(random: Random, rules: RuleSet = RuleSet.DEFAULT): Pair<List<Card>, Int> {
+        val times = random.nextInt(MIN_SHUFFLES, MAX_SHUFFLES + 1)
+        var deck = forRules(rules)
+        repeat(times) { deck = deck.shuffled(random) }
+        return deck to times
+    }
 }

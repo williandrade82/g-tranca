@@ -67,6 +67,22 @@ fun DealGuess?.bonusFor(mode: GameMode, side: Side, points: Int): Int {
 }
 
 /**
+ * §3.6 quantas cartas foram queimadas (nunca chegam ao monte, somem da partida) por um erro pra mais no
+ * palpite da mão: `0` enquanto os dois palpites não resolveram (ainda não distribuído de verdade, ver
+ * [com.gtranca.engine.distributeAfterDealGuess]) e `0` com `this` nulo (regra desligada ou JSON antigo);
+ * depois disso, fixo pelo resto da partida (a largura do palpite da mão nunca muda). Pura e sem depender do
+ * motor: única dona da conta, usada tanto por [com.gtranca.engine.determinize] (o pool de cartas ocultas do
+ * ISMCTS tem essa quantidade a menos) quanto por `sim/.../Simulator.burnedCardCount` (a invariante de total
+ * de cartas da simulação).
+ */
+fun DealGuess?.burnedCount(mode: GameMode, rules: RuleSet): Int {
+    val guess = this ?: return 0
+    val hand = guess.hand ?: return 0
+    if (guess.morto == null) return 0
+    return maxOf(0, hand.width - dealGuessHandTarget(mode, rules))
+}
+
+/**
  * §3.6 faixa de números que a barra do palpite da mão oferece (ajuste de 14/11/2026): **35..55** em duplas,
  * **12..32** em individual — fixa, não depende mais do tamanho do baralho restante. O alvo de verdade
  * ([dealGuessHandTarget]) está sempre dentro dela (44 em duplas, 22 em individual).

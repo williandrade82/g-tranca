@@ -12,6 +12,13 @@ import kotlinx.serialization.Serializable
  * game-service e o APK precisam subir juntos (app antigo nao entende as mensagens novas; servidor antigo nao as envia).
  * Sem subir a versao (25/11/2026, §17.8): reacoes online (`react`, `reactionShown`, `seatReactions`, `reactionsUsed`);
  * app antigo ignora mensagens desconhecidas; o app novo so envia `react` com o b3, que servidor antigo nunca confirma.
+ * Sem subir a versao (30/11/2026, §1): `OnlineSeatView.shuffleCount` (aviso "Embaralhamos XX vezes as cartas.",
+ * docs/telas-app.md 3.8.2) — mesmo raciocinio das reacoes: so cosmetico, padrao 1 e nunca quebra nada; servidor ou
+ * app desatualizado so mostram o numero errado (ou nao mostram nada), nunca travam nem recusam a mesa.
+ * Sem subir a versao (01/12/2026, §3.1/§3.2): `OnlineSeatView.dealStyle` (estilo de distribuicao sorteado por
+ * partida; §3.6 agora o usa pra decidir o corte real, mas isso roda sempre no servidor — a mao de cada assento ja
+ * chega certa por `hand`/`handSizes`) — mesmo raciocinio do `shuffleCount`: so cosmetico pro lado que recebe,
+ * padrao ONE_BY_ONE e nunca quebra nada; servidor ou app desatualizado so anima a distribuicao no estilo errado.
  */
 const val ONLINE_PROTOCOL_VERSION: Int = 4
 

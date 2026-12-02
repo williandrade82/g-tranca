@@ -16,6 +16,7 @@ import com.gtranca.engine.model.RoundState
 import com.gtranca.engine.model.RuleResult
 import com.gtranca.engine.model.Seat
 import com.gtranca.engine.model.Side
+import com.gtranca.engine.model.burnedCount
 import com.gtranca.engine.play
 import com.gtranca.engine.startMatch
 import com.gtranca.engine.startNextRound
@@ -213,8 +214,13 @@ class Simulator internal constructor(
      */
     internal fun invariantViolation(state: RoundState): String? {
         val all = state.allCards()
-        if (all.size != Deck.SIZE) return "total de cartas ${all.size} ≠ ${Deck.SIZE}"
-        if (all.toSet() != STANDARD_DECK) return "cartas repetidas ou faltando"
+        // §3.6 erro pra mais no palpite da mão queima cartas (nunca chegam ao monte): a partir da distribuição
+        // de verdade (os dois palpites resolvidos), o total cai abaixo de Deck.SIZE pelo tanto queimado.
+        val burned = burnedCardCount(state)
+        val expectedTotal = Deck.SIZE - burned
+        if (all.size != expectedTotal) return "total de cartas ${all.size} ≠ $expectedTotal (§3.6 queimadas: $burned)"
+        if (all.toSet().size != all.size) return "cartas repetidas"
+        if (!STANDARD_DECK.containsAll(all)) return "carta fora do baralho padrão"
         if (!config.checkInvariants) return null
 
         state.mortoStatus.forEachIndexed { i, status ->
@@ -230,8 +236,11 @@ class Simulator internal constructor(
             }
         }
         if (state.phase != Phase.FINISHED) {
+            // §3.6 nas fases de palpite da distribuição certeira, a distribuição de verdade ainda não aconteceu
+            // (RoundState.hands fica vazio até o palpite do morto resolver): não viola a invariante de 1+ carta.
+            val isGuessPhase = state.phase == Phase.DEAL_GUESS_HAND || state.phase == Phase.DEAL_GUESS_MORTO
             state.hands.forEachIndexed { seat, hand ->
-                if (hand.isEmpty()) return "assento $seat sem cartas com a partida em andamento"
+                if (hand.isEmpty() && !isGuessPhase) return "assento $seat sem cartas com a partida em andamento"
                 // §3.5 / §9.4 só assento que ainda não começou a 1ª vez, ou com morto indireto pendente, e nunca o da vez
                 if (hand.any { it.isRedThree }) {
                     val s = Seat(seat)
@@ -240,7 +249,6 @@ class Simulator internal constructor(
                     }
                     // §3.6 nas fases de palpite, o assento da vez é quem palpita (não quem vai jogar): ele
                     // ainda não começou a própria 1ª vez, então pode ter 3 vermelho normalmente.
-                    val isGuessPhase = state.phase == Phase.DEAL_GUESS_HAND || state.phase == Phase.DEAL_GUESS_MORTO
                     if (s == state.currentSeat && !isGuessPhase) return "3 vermelho na mão do assento da vez ($seat)"
                 }
             }
@@ -252,6 +260,14 @@ class Simulator internal constructor(
             return "partida encerrada com ações legais"
         }
         return null
+    }
+
+    /**
+     * §3.6 cartas queimadas por um erro pra mais no palpite da mão: delega para [com.gtranca.engine.model.burnedCount],
+     * a mesma conta usada por `determinize` (`:core-engine`) e por `MatchRunner` (online).
+     */
+    private fun burnedCardCount(state: RoundState): Int {
+        return state.dealGuess.burnedCount(state.mode, config.rules)
     }
 
     companion object {
