@@ -10,6 +10,7 @@ import com.gtranca.online.contracts.AdminAccountDetail
 import com.gtranca.online.contracts.AdminAccountsPage
 import com.gtranca.online.contracts.AdminBlockRequest
 import com.gtranca.online.contracts.AdminCloseTableRequest
+import com.gtranca.online.contracts.AdminResetPasswordResponse
 import com.gtranca.online.contracts.AdminRevokeSessionsResponse
 import com.gtranca.online.contracts.AdminTablesPage
 import com.gtranca.online.contracts.ApiError
@@ -850,6 +851,23 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 val revoked = deps.guests.revokeSessions(id)
                 LoggerFactory.getLogger("lobby.admin").info("sessoes da conta {} encerradas ({} token(s))", id, revoked)
                 call.respondJson(AdminRevokeSessionsResponse(revoked))
+            } catch (e: LobbyException) {
+                call.respondError(e)
+            }
+        }
+        // §18.7 "Redefinir senha": gera uma senha temporaria nova para uma conta de e-mail e, na MESMA chamada,
+        // revoga as sessoes vivas dela (risco (5) do docs/seguranca-pendencias.md, corrigido em 01/12/2026). 404
+        // se a conta nao existir ou nao for de e-mail (Google/convidado nao tem senha). O bcrypt (CPU pesada de
+        // proposito) nao roda na thread que processa a chamada HTTP.
+        post("/internal/admin/accounts/{id}/reset-password") {
+            if (!call.adminAllowed(deps.adminSecret)) return@post
+            try {
+                val id = call.accountIdParam()
+                val temp = withContext(Dispatchers.Default) { deps.emailAccounts.resetPasswordById(id) }
+                    ?: return@post call.respondError(LobbyException(ErrorCode.REQUISICAO_INVALIDA, "Conta não encontrada.", 404))
+                val revoked = deps.guests.revokeSessions(id)
+                LoggerFactory.getLogger("lobby.admin").info("senha da conta {} redefinida ({} sessao(oes) encerrada(s))", id, revoked)
+                call.respondJson(AdminResetPasswordResponse(temp, revoked))
             } catch (e: LobbyException) {
                 call.respondError(e)
             }

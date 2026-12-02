@@ -185,6 +185,22 @@ class EmailAccountRegistry(
         return temp
     }
 
+    /**
+     * §18.7 (console de gerenciamento, acao "Redefinir senha"): como [resetPassword], mas pelo id da conta (o
+     * operador nunca digita o e-mail do jogador). `null` = id inexistente ou conta sem senha (nao e de e-mail) -
+     * "nao se aplica", nao um erro; quem chama converte em 404. A revogacao das sessoes vivas (risco (5) do
+     * `docs/seguranca-pendencias.md`) e feita por quem chama, com o [GuestRegistry] (nao e responsabilidade desta
+     * classe, que nao conhece sessoes).
+     */
+    fun resetPasswordById(id: String): String? {
+        val entry = synchronized(this) { byEmail.values.firstOrNull { it.id == id } } ?: return null
+        val temp = TemporaryPassword.generate()
+        val hash = PasswordHashing.hash(temp, passwordCost)
+        persistence?.updatePasswordHash(entry.id, hash)
+        synchronized(this) { entry.passwordHash = hash }
+        return temp
+    }
+
     private fun randomAccountId(): String {
         val bytes = ByteArray(20)
         secure.nextBytes(bytes)
