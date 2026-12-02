@@ -1062,9 +1062,7 @@
     <string name="online_ranking_me">%1$s (você)</string>
     <string name="online_ranking_empty">Adicione amigos (Perfil) para comparar o nível no servidor.</string>
 
-    <string name="profile_online_server">Servidor online</string>
-    <string name="profile_online_server_hint">Temporário, só neste aparelho. Endereço (IP ou nome) do servidor do jogo online, com porta se houver (ex.: 192.168.0.10:8080). Vazio desliga o online.</string>
-    <string name="profile_online_server_invalid">Endereço inválido. Use IP ou nome, com :porta se houver.</string>
+    <!-- profile_online_server/_hint/_invalid removidas 01/12/2026: o campo saiu do Perfil, o servidor é fixo (OnlineDefaults.SERVER). -->
     <string name="profile_friend_code_label">Código de amigo</string>
     <string name="profile_friend_code_hint">Compartilhe com quem quer te adicionar.</string>
 

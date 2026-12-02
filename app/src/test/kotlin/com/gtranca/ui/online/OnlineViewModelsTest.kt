@@ -92,10 +92,12 @@ class OnlineViewModelsTest {
 
     // ---------- 3.21 Jogar online ----------
 
-    // §18.1 sem servidor informado o online mostra o que falta
+    // §18.1 sem servidor informado o online mostra o que falta — desde 01/12/2026 o Perfil não grava mais "" (o
+    // servidor é sempre o host fixo), mas o código defensivo continua valendo se o DataStore chegar vazio de outro
+    // jeito (ex.: instalação antiga, ou editado por fora da UI).
     @Test
     fun `sem servidor no Perfil mostra NO_SERVER`() = runTest(dispatcher) {
-        val vm = OnlineHomeViewModel(FakeSettings()) { null }
+        val vm = OnlineHomeViewModel(FakeSettings(Settings(onlineServer = ""))) { null }
         advanceUntilIdle()
         vm.uiState.value.status shouldBe OnlineHomeStatus.NO_SERVER
     }

@@ -14,6 +14,16 @@ import kotlinx.coroutines.flow.catch
 import java.io.IOException
 import kotlinx.coroutines.flow.map
 
+/**
+ * §18.1 host fixo do servidor online (pedido do usuário, 01/12/2026): antes era um campo editável no Perfil
+ * (`profile_online_server_hint`, removido — ver `docs/telas-app.md` 6e); agora todo jogador usa sempre este mesmo
+ * endereço, sem exceção. Único jeito de apontar para outro servidor (ex.: ambiente de desenvolvimento local em
+ * Docker Compose) é trocar esta constante manualmente e recompilar — não é mais uma preferência do jogador.
+ */
+object OnlineDefaults {
+    const val SERVER: String = "trancabot.funnyandplay.com.br"
+}
+
 /** Perfil, "Ações impedidas": o que a mesa mostra quando o motor recusa uma jogada (docs/telas.md 3.6, item 6d). */
 enum class RefusalAlert {
     /** Nada aparece. */
@@ -55,8 +65,12 @@ data class Settings(
     val refusalAlert: RefusalAlert = RefusalAlert.EXPLAIN,
     /** §14.4 última montagem da mesa (docs/telas.md 3.2), ou `null` se ainda não montou nenhuma. */
     val tableSetup: TableSetup? = null,
-    /** §18.1 servidor online (campo temporário do Perfil, só no aparelho): `host` ou `host:porta`; vazio = online desligado. */
-    val onlineServer: String = "",
+    /**
+     * §18.1 servidor online: `host` ou `host:porta`. Fixo (`OnlineDefaults.SERVER`) desde 01/12/2026 — o campo
+     * editável saiu do Perfil; só muda se alguém gravar outro valor no DataStore por fora da interface (não há
+     * mais como fazer isso pela UI).
+     */
+    val onlineServer: String = OnlineDefaults.SERVER,
     /** §18.1 convidado provisório no servidor online (fase 1; some quando entrar o login Google), ou `null` se ainda não entrou. */
     val onlineGuest: OnlineGuest? = null,
 )
@@ -130,7 +144,9 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             refusalAlert = prefs[REFUSAL_ALERT]?.let { name -> RefusalAlert.entries.firstOrNull { it.name == name } } ?: RefusalAlert.EXPLAIN,
             // A configuração antiga de "Criar mesa" vale só enquanto não há montagem nova (tipo e nome da mesa ignorados).
             tableSetup = prefs[TABLE_SETUP]?.let(TableSetup::decode) ?: prefs[CREATE_TABLE]?.let(TableSetup::fromLegacy),
-            onlineServer = prefs[ONLINE_SERVER].orEmpty(),
+            // §18.1 (01/12/2026) sem o campo editável, um DataStore vazio (nunca gravado, ou zerado por uma
+            // instalação antiga) sempre resolve para o host fixo — nunca "" (online desligado).
+            onlineServer = prefs[ONLINE_SERVER]?.takeIf { it.isNotBlank() } ?: OnlineDefaults.SERVER,
             onlineGuest = prefs[ONLINE_GUEST]?.let { text -> runCatching { RULES_JSON.decodeFromString(OnlineGuest.serializer(), text) }.getOrNull() },
         )
     }

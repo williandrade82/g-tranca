@@ -241,22 +241,8 @@ fun ProfileScreen(
                     }
                 }
             }
-            // §18.1 servidor do jogo online (campo temporário, só neste aparelho).
-            GPanel(Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = state.onlineServer,
-                    onValueChange = viewModel::onOnlineServer,
-                    label = { Text(stringResource(R.string.profile_online_server)) },
-                    isError = !state.onlineServerValid,
-                    supportingText = {
-                        Text(stringResource(if (state.onlineServerValid) R.string.profile_online_server_hint else R.string.profile_online_server_invalid))
-                    },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
-                    modifier = Modifier.fillMaxWidth().testTag("profile-online-server"),
-                )
-            }
+            // §18.1 (removido 01/12/2026, pedido do usuário): o campo "Servidor online" saiu do Perfil — o
+            // servidor é fixo (`OnlineDefaults.SERVER`), o jogador não escolhe mais (ver `docs/telas-app.md` 6e).
             // §18.9 (fase 4): código de amigo, só com conta por e-mail entrada (nunca convidado).
             state.friendCode?.let { code ->
                 GPanel(Modifier.fillMaxWidth()) {
@@ -280,7 +266,7 @@ fun ProfileScreen(
                     viewModel.onSave(unnamed)
                     onDone()
                 },
-                enabled = state.loaded && state.onlineServerValid,
+                enabled = state.loaded,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("profile-save"),
             ) { Text(stringResource(R.string.profile_save), style = MaterialTheme.typography.titleMedium) }
             GButton(onDone, Modifier.fillMaxWidth().testTag("profile-cancel"), kind = GButtonKind.Text) {
