@@ -1050,6 +1050,9 @@
     <string name="friend_invite_text">%1$s te chamou para a mesa %2$s</string>
     <string name="friend_invite_join">Entrar</string>
     <string name="friends_empty_hint">Adicione um amigo pelo código dele, no Perfil.</string>
+    <!-- Banner de convite de mesa fora da tela Amigos (docs/telas-app.md 3.21c); reaproveita friend_invite_text/friend_invite_join. -->
+    <string name="online_invite_banner_dismiss">Agora não</string>
+
     <string name="online_table_invite">Convidar amigo</string>
     <string name="online_invite_friend_title">Convidar amigo para a mesa</string>
     <string name="online_invite_friend_empty">Nenhum amigo online agora.</string>

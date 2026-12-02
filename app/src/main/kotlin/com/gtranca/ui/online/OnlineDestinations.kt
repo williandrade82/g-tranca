@@ -75,7 +75,8 @@ internal object OnlineServices {
 /** Conta e endereço para o servidor atual do Perfil. */
 internal class OnlineEnv(val account: OnlineAccount, val endpoint: OnlineEndpoint, val client: OnlineClient)
 
-private fun accountFor(data: GameData, defaultName: String, server: String): OnlineEnv? {
+// internal (não private): reaproveitado também por OnlineInviteBanner.kt (outro arquivo do mesmo módulo, docs/telas-app.md 3.21c).
+internal fun accountFor(data: GameData, defaultName: String, server: String): OnlineEnv? {
     val client = OnlineServices.client(server) ?: return null
     val account = OnlineAccount(client, data.settings) {
         PlayerProfile.decode(data.settings.settings.first().profileId).name.trim().ifBlank { defaultName }

@@ -273,6 +273,13 @@ fun AppNavHost() {
         // a área da barra de status, que o NavHost abaixo consome (igual a faixa fazia com statusBarsPadding()).
         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().background(com.gtranca.ui.theme.GColors.Midnight).statusBarsPadding())
     }
+    // §18.9 (docs/telas-app.md 3.21c): aviso de convite de mesa fora da tela Amigos, em qualquer tela do online
+    // fora da partida — item fixo da coluna (empurra o NavHost quando aparece, nunca sobrepõe saldo/status).
+    com.gtranca.ui.online.OnlineInviteBanner(
+        data,
+        navController,
+        androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = com.gtranca.ui.theme.Spacing.md, vertical = com.gtranca.ui.theme.Spacing.xs),
+    )
     NavHost(
         navController,
         startDestination = HomeRoute,
