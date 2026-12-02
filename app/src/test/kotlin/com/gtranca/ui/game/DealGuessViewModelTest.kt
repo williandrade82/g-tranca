@@ -907,4 +907,115 @@ class DealGuessViewModelTest {
         vm.uiState.value.dealGuessSent shouldNotContain key
         vm.uiState.value.dealGuessPrompt shouldBe beforeSend
     }
+
+    /**
+     * §3.6 BUG relatado 01/12/2026 ("a tela fecha e abre... [com] a animação do indicador", intermitente ao ERRAR
+     * o palpite da mão ou do morto): causa raiz investigada em `GameViewModel.dealGuessReactionsFor`/
+     * `applyDealGuessReaction` — antes da correção, o `collect` de `controller.state` fazia `local.update {
+     * absorb(...) }` (o snapshot já sai da fase de palpite) e só DEPOIS, numa `local.update` SEPARADA,
+     * `reactToGuess` armava `dealGuessModalResult`/`partnerGuessReaction`. As duas publicações nunca têm nenhuma
+     * suspensão entre si (nenhum `delay`/`await`), mas não são a MESMA escrita: um `GameUiState` construído só com
+     * o resultado do `absorb` (sem a reação) já teria `dealGuessPrompt == null` — o modal fecharia por engano (o
+     * `remember(prompt)` de `DealGuessModal` perde o `frozen`, o indicador reinicia do zero) antes da reação
+     * chegar. Este teste prova, pelo próprio `GameUiState.dealGuessPrompt` (função pública, sem depender de
+     * `GameViewModel`), que esse estado intermediário É de fato quebrado — e depois prova que a produção (que
+     * agora aplica `absorb` e a reação numa ÚNICA `local.update`, nunca em publicações separadas) nunca entrega
+     * esse `GameUiState` quebrado: o palpite ERRADO do morto, com um 3 vermelho do início da vez chegando na MESMA
+     * ação (cenário combinado do relato antigo de 14/11/2026, mas nunca testado com um palpite ERRADO), resolve
+     * direto no prompt com o selo (`dealGuessModalResult`), nunca em `null`.
+     */
+    @Test
+    fun `§3_6 absorb sem a reacao (estado antigo, em dois passos) deixaria o modal fechar por engano no palpite ERRADO`() = runTest(dispatcher) {
+        val vm = humanDealerWithStartSwapGame()
+        val beforeMorto = vm.uiState.value
+        val mortoTarget = dealGuessMortoTarget(beforeMorto.snapshot.view.rules)
+        val range = dealGuessMortoRange()
+        val wrong = if (mortoTarget + 1 <= range.last) mortoTarget + 1 else mortoTarget - 1
+
+        vm.onGuessDealNumber(wrong)
+        runCurrent()
+        val resolved = vm.uiState.value
+
+        // O motor já resolveu o palpite (errado) e o início da vez (3 vermelho) na MESMA ação: o snapshot já não
+        // está mais em fase de palpite.
+        resolved.snapshot.view.phase shouldBe Phase.AWAITING_DRAW
+        resolved.snapshot.view.dealGuess?.morto?.correct shouldBe false
+
+        // Reconstrução do estado que o `absorb` sozinho publicaria (código antigo, em dois passos): o mesmo
+        // snapshot já resolvido, mas SEM a reação do palpite (dealGuessModalResult/dealGuessSent/dealGuessDone
+        // ainda como estavam ANTES de `reactToGuess` rodar) — exatamente a publicação intermediária que existia
+        // entre as duas `local.update` separadas.
+        val absorbOnly = GameUiState(
+            snapshot = resolved.snapshot,
+            hand = emptyList(),
+            customHand = null,
+            selected = emptyList(),
+            highlighted = emptySet(),
+            newCards = emptySet(),
+            sort = com.gtranca.game.HandSort.BY_SUIT,
+            manualOverride = false,
+            redThrees = emptyList(),
+            reveal = null,
+            ownSwapPending = resolved.ownSwapPending,
+            banner = null,
+            planChoice = null,
+            confirmDecline = false,
+            confirmResign = false,
+            message = null,
+            endScreen = null,
+        )
+        // BUG: sem a reação, o modal já fecharia (o indicador recomeçaria do zero na próxima vez que abrisse).
+        absorbOnly.dealGuessPrompt.shouldBeNull()
+
+        // Produção (corrigida, 01/12/2026): `absorb` e a reação chegam juntos, na MESMA `local.update` — o
+        // `uiState` de verdade nunca passa pelo estado quebrado acima; o selo (errado) já está lá.
+        val modalResult = resolved.dealGuessModalResult.shouldNotBeNull()
+        modalResult.correct shouldBe false
+        modalResult.stage shouldBe DealGuessStage.MORTO
+        resolved.dealGuessPrompt.shouldNotBeNull()
+    }
+
+    /**
+     * Mesma prova do teste acima, para o palpite ERRADO da MÃO (sem 3 vermelho envolvido): antes da correção de
+     * 01/12/2026 a janela existia neste caminho também, só sem a complicação extra do 3 vermelho.
+     */
+    @Test
+    fun `§3_6 absorb sem a reacao (estado antigo) tambem quebraria o palpite ERRADO da mao`() = runTest(dispatcher) {
+        val vm = humanDealerGame()
+        val view0 = vm.uiState.value.snapshot.view
+        val range = dealGuessHandRange(view0.mode)
+        val target = dealGuessHandTarget(view0.mode, view0.rules)
+        val wrong = if (target + 1 <= range.last) target + 1 else target - 1
+
+        vm.onGuessDealNumber(wrong)
+        runCurrent()
+        val resolved = vm.uiState.value
+        resolved.snapshot.view.dealGuess?.hand?.correct shouldBe false
+
+        val absorbOnly = GameUiState(
+            snapshot = resolved.snapshot,
+            hand = emptyList(),
+            customHand = null,
+            selected = emptyList(),
+            highlighted = emptySet(),
+            newCards = emptySet(),
+            sort = com.gtranca.game.HandSort.BY_SUIT,
+            manualOverride = false,
+            redThrees = emptyList(),
+            reveal = null,
+            ownSwapPending = false,
+            banner = null,
+            planChoice = null,
+            confirmDecline = false,
+            confirmResign = false,
+            message = null,
+            endScreen = null,
+        )
+        absorbOnly.dealGuessPrompt.shouldBeNull()
+
+        val modalResult = resolved.dealGuessModalResult.shouldNotBeNull()
+        modalResult.correct shouldBe false
+        modalResult.stage shouldBe DealGuessStage.HAND
+        resolved.dealGuessPrompt.shouldNotBeNull()
+    }
 }

@@ -847,8 +847,22 @@ class GameViewModel(
         viewModelScope.launch {
             controller.state.collect { snapshot ->
                 val beforeGuess = local.value.snapshot
-                local.update { absorb(it, snapshot, it.snapshot) }
-                handleDealGuessTransition(beforeGuess, snapshot)
+                // §3.6 (01/12/2026, achado do usuário: "a tela fecha e abre... animação do indicador", intermitente
+                // ao ERRAR o palpite) a reação ao palpite ([dealGuessReactionsFor]/[applyDealGuessReaction]) é
+                // aplicada dentro do MESMO `local.update` de `absorb`, nunca numa chamada separada depois — ver
+                // KDoc de [dealGuessReactionsFor].
+                val guessReactions = dealGuessReactionsFor(beforeGuess, snapshot)
+                var appliedReactions = emptyList<Pair<DealGuessReactionEvent, DealGuessSideReaction?>>()
+                local.update { state ->
+                    var acc = absorb(state, snapshot, state.snapshot)
+                    appliedReactions = guessReactions.map { event ->
+                        val (next, reaction) = applyDealGuessReaction(acc, event, snapshot)
+                        acc = next
+                        event to reaction
+                    }
+                    acc
+                }
+                appliedReactions.forEach { (event, reaction) -> dispatchDealGuessSideEffects(event, reaction, snapshot) }
                 maybeAnnounceShuffle(snapshot)
                 // §13/§13.1 fim do jogo: estatística (uma vez) e o jogo salvo apagado.
                 if (snapshot.stage == Stage.GAME_OVER && persistence != null && finishSent.compareAndSet(false, true)) {
@@ -1057,48 +1071,63 @@ class GameViewModel(
         }
     }
 
+    /** §3.6 um palpite (mão ou morto) que acabou de resolver entre dois snapshots consecutivos, com o [id] já
+     * reservado para a pílula/reação dele (ver [dealGuessReactionsFor]). */
+    private data class DealGuessReactionEvent(val stage: DealGuessStage, val seat: Seat, val guess: Guess, val id: Long)
+
     /**
-     * §3.6 [before] e [after] são snapshots consecutivos: se algum palpite (mão e/ou morto) resolveu entre eles
-     * (`dealGuess.hand`/`.morto` passou de `null` a não-`null`), aciona a reação dele. Comparar contra [before] (e não
+     * §3.6 [before] e [after] são snapshots consecutivos: devolve um evento para cada palpite (mão e/ou morto) que
+     * resolveu entre eles (`dealGuess.hand`/`.morto` passou de `null` a não-`null`). Comparar contra [before] (e não
      * contra algum "já visto" guardado em [Local]) garante que um jogo retomado no meio da partida, já com o palpite
      * resolvido antes de existir esta tela, nunca reencena a reação (ver `absorb`, mesma ideia das trocas de 3 vermelho).
+     *
+     * §3.6 (01/12/2026, achado do usuário: "a tela fecha e abre... [com] a animação do indicador", intermitente ao
+     * ERRAR o palpite) — esta função só CALCULA os eventos (pura, sem tocar em `local`); quem chama aplica TODOS
+     * eles, junto com `absorb` do MESMO snapshot, numa única `local.update` ([applyDealGuessReaction], no `collect`
+     * do `init`) — para a mudança de fase (`snapshot` já fora da fase de palpite) e a reação do palpite
+     * (`dealGuessModalResult`/`partnerGuessReaction`) nunca chegarem como DOIS valores PUBLICADOS separadamente em
+     * `local`/`uiState`. Antes desta correção, o `collect` fazia `local.update { absorb(...) }` e só DEPOIS reagia ao
+     * palpite (outra `local.update`, dentro do que hoje é [applyDealGuessReaction]/[dispatchDealGuessSideEffects]):
+     * mesmo as duas chamadas sendo síncronas, sem nenhuma suspensão entre elas (o `StateFlow`/Compose costumam
+     * conflar — por isso o sintoma nunca era garantido), a publicação em dois passos deixava uma janela real — rara,
+     * dependente de exatamente quando o quadro seguinte do Android cai em relação às duas escritas — em que um
+     * quadro de verdade podia chegar a renderizar o estado intermediário (fase já avançada, mas sem a reação ainda):
+     * `GameUiState.dealGuessPrompt` voltava `null` por um quadro (`DealGuessModal` desmontava, `remember(prompt)`
+     * perdia o `frozen` e o indicador recomeçava a animar do zero) e reaparecia no quadro seguinte, já com a
+     * reação — a tela "fechava e abria". A correção do §3.6 para erro de palpite (`distributeAfterDealGuess`, "erro
+     * pra menos"/"erro pra mais") faz mais trabalho no mesmo passo do motor do que um palpite exato, alargando um
+     * pouco essa janela — por isso o relato batia mais com os palpites ERRADOS, mesmo o risco (antes desta correção)
+     * não dependendo da exatidão do palpite.
      */
-    private fun handleDealGuessTransition(before: GameSnapshot, after: GameSnapshot) {
-        if (before.roundNumber != after.roundNumber) return
+    private fun dealGuessReactionsFor(before: GameSnapshot, after: GameSnapshot): List<DealGuessReactionEvent> {
+        if (before.roundNumber != after.roundNumber) return emptyList()
         val oldGuess = before.view.dealGuess
-        val newGuess = after.view.dealGuess ?: return
-        val hand = newGuess.hand
-        if (oldGuess?.hand == null && hand != null) reactToGuess(DealGuessStage.HAND, newGuess.dealerSeat, hand, after)
-        val morto = newGuess.morto
-        if (oldGuess?.morto == null && morto != null) reactToGuess(DealGuessStage.MORTO, newGuess.mortoDealerSeat, morto, after)
+        val newGuess = after.view.dealGuess ?: return emptyList()
+        val events = mutableListOf<DealGuessReactionEvent>()
+        newGuess.hand?.let { hand ->
+            if (oldGuess?.hand == null) events += DealGuessReactionEvent(DealGuessStage.HAND, newGuess.dealerSeat, hand, animationIds.incrementAndGet())
+        }
+        newGuess.morto?.let { morto ->
+            if (oldGuess?.morto == null) events += DealGuessReactionEvent(DealGuessStage.MORTO, newGuess.mortoDealerSeat, morto, animationIds.incrementAndGet())
+        }
+        return events
     }
 
     /**
-     * §3.6 reage ao palpite de [seat] resolvido ([guess] vem só do motor, nunca calculado aqui): a pílula (telas.md
-     * 3.8.2 `deal-guess-pill-burst`/`-shake`) sempre aparece, em qualquer aparelho. O motor é liberado **na hora**
-     * (`controller.guessRevealDone`), para qualquer assento, inclusive o próprio jogador deste aparelho (`role ==
-     * YOU`) — ajuste de 15/11/2026, que aposentou a antiga tela cheia bloqueante (`DealGuessReveal`, só fechava no
-     * toque): agora `YOU` e `PARTNER` (duplas) ganham a mesma reação pequena e não bloqueante
-     * ([DealGuessSideReaction], dentro da mesa, na área de jogos do próprio lado), só com [DealGuessSideReaction.own]
-     * diferente (controla o tempo de repouso e o selo de acerto/erro — ver [GuessSideReactionOverlay]).
-     *
-     * §3.6 (17/11/2026, pedido do usuário) só para `YOU`: antes de armar [GameUiState.ownGuessReaction] (a reação na
-     * mesa), passa primeiro por [GameUiState.dealGuessModalResult] — o modal do palpite (ainda na tela, com o
-     * mesmo número congelado) ganha o selo ✓/✗ e fica assim por [DEAL_GUESS_MODAL_RESULT_MILLIS] antes de fechar.
-     * São duas pausas de 1,5 s em sequência, não a mesma: a de [PARTNER] continua imediata, como sempre (ele nunca
-     * teve modal).
+     * §3.6 parte PURA da reação a um palpite resolvido: só transforma [state] (pílula sempre, mais
+     * `dealGuessModalResult`/`partnerGuessReaction` quando o papel é `YOU`/`PARTNER`), nunca o motor nem os timers
+     * (ver [dispatchDealGuessSideEffects], chamada depois, no MESMO snapshot, para esses) — nenhum toque é esperado
+     * em nenhum papel (o motor é liberado sempre na hora, 15/11/2026). Devolve a [DealGuessSideReaction] de verdade
+     * aplicada (`null` se o papel não é `YOU`/`PARTNER`, ou se `YOU` mas a chave já estava em `dealGuessDone` — vista
+     * atrasada resolvida de novo, achado 25/11/2026) para [dispatchDealGuessSideEffects] decidir os timers sem
+     * reler `local.value` (que, no momento em que esta função roda, ainda está no meio do `local.update` de quem
+     * chama).
      */
-    private fun reactToGuess(stage: DealGuessStage, seat: Seat, guess: Guess, snapshot: GameSnapshot) {
-        val id = animationIds.incrementAndGet()
-        local.update { it.copy(dealGuessPills = it.dealGuessPills + (seat.index to DealGuessPillReaction(guess.correct, id))) }
-        viewModelScope.launch {
-            delay(DEAL_GUESS_PILL_MILLIS)
-            local.update { state -> if (state.dealGuessPills[seat.index]?.id == id) state.copy(dealGuessPills = state.dealGuessPills - seat.index) else state }
-        }
-        // §3.6 motor liberado SEMPRE na hora, qualquer que seja o papel: nenhum palpite mais espera um toque.
-        controller.guessRevealDone(snapshot.roundNumber, stage == DealGuessStage.HAND)
+    private fun applyDealGuessReaction(state: Local, event: DealGuessReactionEvent, snapshot: GameSnapshot): Pair<Local, DealGuessSideReaction?> {
+        val (stage, seat, guess, id) = event
+        var next = state.copy(dealGuessPills = state.dealGuessPills + (seat.index to DealGuessPillReaction(guess.correct, id)))
         val role = com.gtranca.game.SeatRole.of(snapshot.view.mode, seat, snapshot.viewerSeat)
-        if (role != com.gtranca.game.SeatRole.YOU && role != com.gtranca.game.SeatRole.PARTNER) return
+        if (role != com.gtranca.game.SeatRole.YOU && role != com.gtranca.game.SeatRole.PARTNER) return next to null
         // §3.6 pedido do usuário (14/11/2026): o cartão mostra o alvo público da regra junto da largura que o
         // jogador (próprio ou parceiro) realmente escolheu — mesmo cálculo de [DealGuessPrompt.target] (acima).
         val target = when (stage) {
@@ -1110,19 +1139,39 @@ class GameViewModel(
             // §3.6 (25/11/2026) vista atrasada (fase do palpite de novo) seguida da resolvida outra vez: sem isto,
             // o selo do modal e a reação própria se repetiam como se fosse um palpite novo.
             val key = DealGuessKey(snapshot.roundNumber, stage)
-            if (key in local.value.dealGuessDone) return
-            local.update { it.copy(dealGuessDone = it.dealGuessDone + key, dealGuessSent = it.dealGuessSent - key) }
+            if (key in next.dealGuessDone) return next to null
+            next = next.copy(dealGuessDone = next.dealGuessDone + key, dealGuessSent = next.dealGuessSent - key)
         }
         val reaction = DealGuessSideReaction(own, guess.correct, stage, id, target, guess.width)
-        if (!own) {
-            local.update { it.copy(partnerGuessReaction = reaction) }
+        next = if (!own) next.copy(partnerGuessReaction = reaction) else next.copy(dealGuessModalResult = reaction)
+        return next to reaction
+    }
+
+    /**
+     * §3.6 parte com EFEITO da reação a um palpite resolvido (ver [applyDealGuessReaction] para a parte pura, já
+     * aplicada a `local` antes desta chamada): libera o motor **sempre na hora** (`controller.guessRevealDone`,
+     * qualquer que seja o papel) e arma os timers que fecham a pílula e, para `YOU`/`PARTNER`
+     * ([reaction], `null` nos demais papéis ou numa vista atrasada já resolvida), a reação — duas pausas de 1,5 s em
+     * sequência para `YOU` (selo dentro do modal, [DEAL_GUESS_MODAL_RESULT_MILLIS], depois a reação na mesa,
+     * [OWN_GUESS_REACTION_MILLIS]); uma só, imediata, para `PARTNER` ([PARTNER_GUESS_REACTION_MILLIS], que nunca
+     * teve modal).
+     */
+    private fun dispatchDealGuessSideEffects(event: DealGuessReactionEvent, reaction: DealGuessSideReaction?, snapshot: GameSnapshot) {
+        val (stage, seat, _, id) = event
+        viewModelScope.launch {
+            delay(DEAL_GUESS_PILL_MILLIS)
+            local.update { state -> if (state.dealGuessPills[seat.index]?.id == id) state.copy(dealGuessPills = state.dealGuessPills - seat.index) else state }
+        }
+        // §3.6 motor liberado SEMPRE na hora, qualquer que seja o papel: nenhum palpite mais espera um toque.
+        controller.guessRevealDone(snapshot.roundNumber, stage == DealGuessStage.HAND)
+        if (reaction == null) return
+        if (!reaction.own) {
             viewModelScope.launch {
                 delay(PARTNER_GUESS_REACTION_MILLIS)
                 local.update { state -> if (state.partnerGuessReaction?.id == id) state.copy(partnerGuessReaction = null) else state }
             }
             return
         }
-        local.update { it.copy(dealGuessModalResult = reaction) }
         viewModelScope.launch {
             delay(DEAL_GUESS_MODAL_RESULT_MILLIS)
             local.update { state -> if (state.dealGuessModalResult?.id == id) state.copy(dealGuessModalResult = null, ownGuessReaction = reaction) else state }
