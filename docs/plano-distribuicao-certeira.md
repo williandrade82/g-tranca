@@ -136,3 +136,62 @@ partida depois da 1ª (`GameViewModel.dealGuessPrompt` retornava `null` na fase 
 6. `:app`: reação reduzida na pílula dos adversários.
 7. `:net`/`:online-client`: sincronização entre aparelhos.
 8. `rules-auditor` antes do PR final.
+
+## Investigação 02/12/2026: "a tela fecha e abre" ao errar o palpite do MORTO, mesa online só com robôs
+
+Achado do usuário, relatado de novo mesmo depois de duas correções anteriores (05c998c, 01/12/2026, e e0ce27c,
+02/12/2026 — ver KDoc de `GameViewModel.dealGuessAwaitingServer` e `GameUiState.dealGuessAwaitingServer` em
+`app/src/main/kotlin/com/gtranca/ui/game/GameViewModel.kt`): numa mesa ONLINE com o jogador sozinho contra robôs
+(sem outro humano na mesa), ao ERRAR o palpite do morto o modal "fecha e abre de novo", mostrando o indicador
+animado em vez do selo ✓/✗.
+
+**Testes de integração de verdade, não simplificados** (`app/src/test/kotlin/com/gtranca/ui/online/
+OnlineDealGuessMortoIntegrationTest.kt`): ao contrário dos testes anteriores (que usam um `TableDriver` escrito à
+mão para o teste), estes ligam o `OnlineTableDriver`/`SnapshotPacer` DE VERDADE a um servidor WebSocket real (Ktor
+`testApplication`, tempo e threads de verdade — a mesma técnica do `FakeMatchServer` de `:online-client`, que não é
+reaproveitável direto porque o construtor de `MatchSession` é `internal` àquele módulo). Três cenários tentados:
+
+1. **Individual, erro simples no morto**: em individual (2 assentos), `DealGuess.mortoDealerSeat` é sempre o
+   `firstSeat` (`core-engine` `DealGuess.kt`) — quem acaba de errar o morto é, na MESMA mensagem do servidor
+   (`RoundEngine.guessDealRange` do morto já faz `distributeAfterDealGuess` + `beginTurn` numa chamada só), quem
+   abre a partida. **Não reproduz**: `dealGuessModalResult` (e portanto `dealGuessPrompt`) nasce no mesmo instante
+   em que `dealGuess.morto` resolve, sem nenhuma janela em que o prompt fique `null`.
+2. **Individual, erro no morto + 3 vermelho do início da vez na mesma ação** (cenário mais complexo, mistura a
+   reação do palpite com `ownSwapPending`/o aviso "Baixar 3 vermelho"): também não reproduz — mas uma PRIMEIRA
+   tentativa deste teste reproduziu o sintoma de forma **100 % repetível** (5/5 execuções). Investigado a fundo: era
+   um ARTEFATO DO TESTE, não um bug de produção — o teste chamava `GameViewModel.onGuessDealNumber`/lia `uiState`
+   de uma coroutine em `Dispatchers.Default`, enquanto o `OnlineTableDriver`/`GameViewModel` de verdade vivem em
+   `Dispatchers.Main.immediate`; em produção a Compose UI SEMPRE chama esses métodos já na Main thread (a mesma do
+   `viewModelScope`), então essa corrida entre duas threads diferentes não existe de verdade. Corrigido envolvendo a
+   chamada em `withContext(Dispatchers.Main.immediate) { ... }` — depois disso, 5/5 execuções passam. **Lição**: um
+   teste de integração "de verdade" só vale a prova se também respeitar o confinamento de thread real do código que
+   exercita; não basta usar dispatchers e tempo reais, tem que chamar os métodos do `ViewModel` do mesmo jeito que a
+   UI chamaria.
+3. **Duplas, robô jogando na rajada logo depois do morto errado**: em duplas (4 assentos), `dealerSeat`/
+   `mortoDealerSeat`/`firstSeat` são sempre três assentos diferentes — quem erra o morto NÃO é quem abre a partida;
+   é sempre um robô nesta mesa. No servidor de verdade (`online/game-service` `MatchSession.scheduleAuto`/
+   `botMove`), o robô joga sozinho depois de `GameConfig.botDelayMs` (1,2 s por padrão, mas configurável por
+   variável de ambiente — ex. um ambiente de desenvolvimento com o valor reduzido) — exatamente a "rajada" (duas
+   mensagens do servidor sem atraso real entre elas) que a investigação original cogitava como possível gatilho.
+   Reproduzida a rajada de verdade (duas `SeatUpdate` mandadas uma atrás da outra, sem suspensão nenhuma entre os
+   `send`, dirigindo o motor direto com `Match.play`/`RoundEngine.legalActions`/um bot de `:ai` — sem
+   `GameController`/coroutines no meio, pela mesma razão do item 2: nada deveria "pular" um passo). **Não reproduz**.
+
+**Conclusão desta rodada**: a camada `OnlineTableDriver`/`SnapshotPacer`/`GameViewModel` (com um servidor real por
+trás) é robusta nos três cenários tentados — incluindo o mais complexo (duplas, rajada de verdade sem atraso). O
+achado do usuário pode depender de algo fora do que foi reproduzido aqui:
+- Um ambiente com `BOT_DELAY_MS` reduzido de verdade (não testado: o valor exato usado pelo usuário ao reproduzir
+  não é conhecido; os testes acima usam `botDelayMillis = 0` no motor local, que já é o caso mais agressivo, mas o
+  SERVIDOR de verdade tem o próprio agendamento assíncrono — `MatchSession.run()`/`select{}` — que não foi
+  exercitado aqui; só o protocolo/mensagens que ele produziria).
+- Algo específico do app ANDROID de verdade (Looper real, GC, disputa de CPU) que um `Dispatchers.Main.immediate`
+  de teste (ainda que de thread única) não reproduz — ex. uma pausa real entre o clique e o próximo quadro grande
+  o bastante para a VM observar uma combinação de estados que os testes aqui nunca viram.
+- Uma versão de app DIFERENTE da testada (o usuário confirmou o bug com o commit e0ce27c já instalado, mas não há
+  como saber se o APK de teste tinha outra pendência fora do diff git, ex. cache/instalação antiga).
+- Uma reconexão real (queda de rede momentânea) bem na janela do palpite — `MatchSession`/`OnlineTableDriver` já
+  tratam reconexão (`Welcome` reenviado, `answered.value = 0`), mas isso não foi testado em combinação com o
+  palpite do morto especificamente.
+
+Nenhuma correção especulativa foi aplicada ao código de produção nesta rodada — só o teste de integração nova
+(`OnlineDealGuessMortoIntegrationTest.kt`) e a correção do artefato do próprio teste (item 2 acima).
