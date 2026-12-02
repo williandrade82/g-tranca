@@ -358,6 +358,44 @@ data class GameUiState(
             }
         }
 
+    /**
+     * §3.6 (02/12/2026, achado do usuário: mesa online, errar o palpite reabre o indicador animado) sinal
+     * autoritativo de que ESTE palpite específico (partida + etapa) ainda está "em voo" — enviado ao motor, sem
+     * resolução vista por este aparelho ainda, ou resolvido mas com o selo ainda na tela. [DealGuessModal] usa
+     * **só este sinal** para decidir se destrava o número congelado, nunca [isHumanTurn]/`humanLegal`: numa mesa
+     * online, [GameUiState.snapshot] (e portanto [isHumanTurn]) pode publicar uma vista intermediária com
+     * `humanLegal` cheio de novo — voltando a `true` — por um motivo que **nada tem a ver** com este palpite (ex.:
+     * `OnlineTableDriver.refresh()` reexibe a jogada como pendente quando a versão da vista muda por um evento de
+     * OUTRO assento, como um abandono, enquanto a versão enviada ainda não foi confirmada pelo servidor; ou uma
+     * recusa `STALE_STATE` chega e o `answered` do condutor volta a zero antes da resolução de verdade aparecer).
+     * Antes desta correção, [DealGuessModal] usava [isHumanTurn] para essa decisão (`LaunchedEffect(isHumanTurn,
+     * result)`): esse sinal volta a `true` nesses casos SEM que o palpite tenha, de fato, se perdido — o indicador
+     * destravava e recomeçava a animar sozinho, e como [dealGuessPrompt] continua igual (mesmo `stage`/`range`/
+     * `target`, `remember(prompt)` não percebe a troca), a barra ficava "viva" bem no instante em que a resolução
+     * de verdade chegava, mostrando o selo ✓/✗ ao lado de um número ainda subindo e descendo — exatamente o
+     * relato do usuário ("a tela fecha e abre... com a animação do indicador"), intermitente porque depende de um
+     * evento concorrente raro, não da exatidão do palpite. A correção de 01/12/2026 (commit 05c998c) não cobria
+     * este caminho porque ela só unificou, dentro do `GameViewModel`, duas publicações SEPARADAS do próprio
+     * `local.update` (a mudança de fase e a reação) numa só — nunca tocou na camada do `TableDriver`/
+     * `OnlineTableDriver`, de onde vêm as oscilações de `humanLegal`/`isHumanTurn` que não têm relação com a
+     * resolução deste palpite. `true` enquanto [dealGuessModalResult] mostrar o selo deste palpite OU, antes dele,
+     * enquanto a fase ainda for de palpite e a chave (partida + etapa) estiver em [dealGuessSent] (enviada, sem
+     * resposta do motor ainda) — exatamente as duas janelas em que [dealGuessPrompt] continua devolvendo o mesmo
+     * prompt por causa deste palpite específico. `false` fora delas: ou nunca foi tocado (nada a destravar), ou o
+     * envio realmente se perdeu ([GameViewModel.DEAL_GUESS_RESEND_MILLIS] sem resolver, [dealGuessSent] já não tem
+     * mais a chave) — aí sim o modal deve destravar para aceitar um novo toque.
+     */
+    val dealGuessAwaitingServer: Boolean
+        get() {
+            if (dealGuessModalResult != null) return true
+            val stage = when (snapshot.view.phase) {
+                Phase.DEAL_GUESS_HAND -> DealGuessStage.HAND
+                Phase.DEAL_GUESS_MORTO -> DealGuessStage.MORTO
+                else -> return false
+            }
+            return DealGuessKey(snapshot.roundNumber, stage) in dealGuessSent
+        }
+
     /** Faixa fixa do papel/modo (§3.8.2: 35..55 na mão em duplas, 12..32 nos demais casos) — não muda na partida. */
     private fun dealGuessRangeFor(stage: DealGuessStage): IntRange = if (stage == DealGuessStage.HAND) {
         com.gtranca.engine.model.dealGuessHandRange(snapshot.view.mode)

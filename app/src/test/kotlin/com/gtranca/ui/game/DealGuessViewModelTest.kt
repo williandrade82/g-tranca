@@ -1018,4 +1018,153 @@ class DealGuessViewModelTest {
         modalResult.stage shouldBe DealGuessStage.HAND
         resolved.dealGuessPrompt.shouldNotBeNull()
     }
+
+    /**
+     * Condutor que reproduz a mecânica real de `OnlineTableDriver` (`:app`
+     * `ui/online/OnlineTableDriver.kt`, `answered`/`refresh`) sem depender do `MatchSession` de verdade (interno ao
+     * módulo `:online-client`): [submit] esvazia `humanLegal` da vista otimisticamente, como o condutor de verdade
+     * faz antes do servidor confirmar; [reject] simula uma recusa chegando (`answered` volta a zero, igual ao
+     * handler de `Rejected`/`STALE_STATE` do condutor de verdade) — a vista TORNA A MOSTRAR `humanLegal` cheio,
+     * mesmo sem o palpite ter se perdido de verdade; [resolve] publica a vista de verdade, já com o palpite
+     * resolvido pelo motor.
+     */
+    private class OnlineRefreshDriver(initial: com.gtranca.game.GameSnapshot) : com.gtranca.game.TableDriver {
+        private var shown = initial
+        private var answered = 0L
+        private val flow = kotlinx.coroutines.flow.MutableStateFlow(initial)
+        override val state: kotlinx.coroutines.flow.StateFlow<com.gtranca.game.GameSnapshot> = flow
+        val sent = mutableListOf<Action>()
+        override fun awaitingHuman() = shown.humanRequestId > 0 && shown.humanLegal.isNotEmpty() && shown.humanRequestId != answered
+        override fun submit(action: Action, requestId: Long): Boolean {
+            if (requestId <= 0L || requestId == answered) return false
+            answered = requestId
+            sent += action
+            refresh()
+            return true
+        }
+        override fun explain(action: Action, requestId: Long) = null
+        override var dealDelayScale: Double = 1.0
+        override fun continueToNextRound() {}
+        override fun resign() {}
+        override suspend fun run() = kotlinx.coroutines.awaitCancellation()
+
+        private fun refresh() {
+            var snap = shown
+            if (answered != 0L && snap.humanRequestId == answered) snap = snap.copy(humanLegal = emptyList())
+            flow.value = snap
+        }
+
+        /** §18.3 uma recusa chega (ex.: `STALE_STATE` por um evento concorrente, de outro assento): `answered`
+         * volta a zero, igual ao handler de `Rejected` do condutor de verdade — a MESMA vista antiga volta a
+         * mostrar `humanLegal` cheio, mesmo sem o palpite ter se perdido. */
+        fun reject() {
+            answered = 0
+            refresh()
+        }
+
+        /** O servidor resolveu de verdade: publica [next] (já fora da fase de palpite, ou com `dealGuess` preenchido). */
+        fun resolve(next: com.gtranca.game.GameSnapshot) {
+            shown = next
+            refresh()
+        }
+    }
+
+    /**
+     * §3.6 BUG relatado 02/12/2026 (mesa online, confirmado pelo usuário mesmo depois de 05c998c): uma recusa
+     * (`Rejected`/`STALE_STATE`) chegando pouco depois do envio do palpite — por um motivo QUALQUER, até sem
+     * relação com este palpite (ex.: outro assento abandonando a mesa, que também incrementa a versão da vista no
+     * servidor, `MatchSession.kt` `abandon()`/`version++`) — faz `OnlineTableDriver.refresh()` reexibir a vista
+     * antiga com `humanLegal` cheio de novo, e portanto [GameUiState.isHumanTurn] volta a `true`, ANTES da
+     * resolução de verdade chegar ([GameUiState.dealGuessModalResult] ainda `null`). Esta é a janela exata em que
+     * `DealGuessModal.LaunchedEffect(isHumanTurn, result)` (antes da correção de 02/12/2026) destravava o número
+     * congelado por engano: a causa raiz que a correção de 01/12/2026 (05c998c, só dentro do `GameViewModel`) não
+     * cobria, porque está na camada do `TableDriver`, não na atomicidade do `local.update`. Prova: nesta janela,
+     * `isHumanTurn` é `true` e `dealGuessModalResult` é `null` (combinação que destravaria o `frozen` com o sinal
+     * antigo), mas [GameUiState.dealGuessAwaitingServer] (o sinal novo, correto) continua `true` — porque a chave
+     * deste palpite ainda está em [GameUiState.dealGuessSent], a resolução de verdade ainda não chegou.
+     */
+    @Test
+    fun `§3_6 02_12 uma recusa concorrente faz isHumanTurn voltar a true antes da resolucao, mas dealGuessAwaitingServer continua true`() = runTest(dispatcher) {
+        // Referência: joga a mesma semente localmente até o palpite ERRADO resolver, para colher o snapshot "de
+        // verdade" que o servidor mandaria depois (mesmo efeito do `StaleViewDriver` já usado nos testes acima).
+        val reference = humanDealerGame()
+        val asking = reference.uiState.value.snapshot
+        val range = dealGuessHandRange(asking.view.mode)
+        val target = dealGuessHandTarget(asking.view.mode, asking.view.rules)
+        val wrong = if (target + 1 <= range.last) target + 1 else target - 1
+        reference.onGuessDealNumber(wrong).shouldBeTrue()
+        runCurrent()
+        val resolved = reference.uiState.value.snapshot
+        resolved.view.dealGuess?.hand?.correct shouldBe false
+
+        val driver = OnlineRefreshDriver(asking)
+        val vm = GameViewModel(asking.config, gameSeed = 1, computeDispatcher = dispatcher, externalDriver = driver, multiplayer = true, animationMillis = 0)
+        advanceUntilIdle()
+        vm.uiState.value.isHumanTurn.shouldBeTrue()
+        vm.uiState.value.dealGuessAwaitingServer.shouldBeFalse() // nada enviado ainda: nada a destravar.
+
+        vm.onGuessDealNumber(wrong).shouldBeTrue()
+        runCurrent()
+        // Enviado: humanLegal esvaziado otimisticamente (como o condutor de verdade faz antes do servidor responder).
+        vm.uiState.value.isHumanTurn.shouldBeFalse()
+        vm.uiState.value.dealGuessAwaitingServer.shouldBeTrue()
+
+        // Uma recusa concorrente chega (por QUALQUER motivo, nem precisa ser sobre este palpite): o condutor
+        // reexibe a vista antiga com humanLegal cheio — isHumanTurn volta a `true` SEM nenhuma resolução de verdade.
+        driver.reject()
+        runCurrent()
+        vm.uiState.value.isHumanTurn.shouldBeTrue() // o sinal antigo (isHumanTurn) oscilou de volta...
+        vm.uiState.value.dealGuessModalResult.shouldBeNull() // ...mas a resolução de verdade ainda não chegou.
+        // O sinal novo, correto, não se deixa confundir pela oscilação: continua sabendo que este palpite
+        // específico ainda está em voo (`dealGuessSent`), então `DealGuessModal` não destrava o número congelado.
+        vm.uiState.value.dealGuessAwaitingServer.shouldBeTrue()
+
+        // E a resolução de verdade chega pouco depois: o selo aparece, e o sinal novo continua `true` (agora pelo
+        // selo em exibição, não mais por `dealGuessSent`) até ele fechar.
+        driver.resolve(resolved)
+        runCurrent()
+        val modalResult = vm.uiState.value.dealGuessModalResult.shouldNotBeNull()
+        modalResult.correct shouldBe false
+        vm.uiState.value.dealGuessAwaitingServer.shouldBeTrue()
+        // A barra continuaria congelada: o mesmo `DealGuessPrompt` de antes (stage/range/target iguais).
+        vm.uiState.value.dealGuessPrompt shouldBe DealGuessPrompt(DealGuessStage.HAND, range, target)
+
+        advanceTimeBy(GameViewModel.DEAL_GUESS_MODAL_RESULT_MILLIS + GameViewModel.OWN_GUESS_REACTION_MILLIS + 10)
+        runCurrent()
+        vm.uiState.value.dealGuessAwaitingServer.shouldBeFalse() // resolvido de vez: nada mais em voo.
+        vm.uiState.value.dealGuessPrompt.shouldBeNull()
+    }
+
+    /**
+     * §3.6 (02/12/2026) contraprova direta, sem precisar de um `TableDriver`/`GameViewModel` inteiro: igual ao
+     * teste acima, mas construindo [GameUiState] à mão (como os testes de "absorb sem a reação" acima), para
+     * provar [GameUiState.dealGuessAwaitingServer] isoladamente nas três janelas que importam (nunca tocada, em
+     * voo, resolvida com selo) e no caso do envio de verdade perdido (chave já fora de `dealGuessSent`, sem ter
+     * resolvido — `dealGuessAwaitingServer` deve voltar a `false`, para `DealGuessModal` aceitar um novo toque).
+     */
+    @Test
+    fun `§3_6 dealGuessAwaitingServer so vale true enquanto o palpite deste aparelho estiver em voo`() = runTest(dispatcher) {
+        val vm = humanDealerGame()
+        val askingState = vm.uiState.value
+        val view0 = askingState.snapshot.view
+        val stage = DealGuessStage.HAND
+        val key = DealGuessKey(askingState.snapshot.roundNumber, stage)
+
+        // Nunca tocado: nada em voo.
+        askingState.dealGuessAwaitingServer.shouldBeFalse()
+
+        // Enviado, sem resposta: em voo (dealGuessSent tem a chave).
+        val sentState = askingState.copy(dealGuessSent = askingState.dealGuessSent + key)
+        sentState.dealGuessAwaitingServer.shouldBeTrue()
+
+        // Resolvido, selo na tela (dealGuessModalResult não nulo): ainda em voo, mesmo sem a chave em dealGuessSent
+        // (já foi tirada por `applyDealGuessReaction` no mesmo passo em que o selo nasceu).
+        val reaction = DealGuessSideReaction(own = true, correct = false, stage = stage, id = 1, target = dealGuessHandTarget(view0.mode, view0.rules), guessedWidth = 1)
+        val withModalResult = askingState.copy(dealGuessModalResult = reaction, dealGuessDone = setOf(key))
+        withModalResult.dealGuessAwaitingServer.shouldBeTrue()
+
+        // Envio de verdade perdido: a chave já saiu de dealGuessSent (rede de segurança, DEAL_GUESS_RESEND_MILLIS)
+        // sem nunca ter resolvido (nem dealGuessDone, nem dealGuessModalResult) — de volta a `false`, livre pra um novo toque.
+        askingState.dealGuessAwaitingServer.shouldBeFalse()
+    }
 }
