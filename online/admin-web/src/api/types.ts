@@ -124,6 +124,18 @@ export interface RevokeSessionsResponse {
   revoked: number
 }
 
+/**
+ * POST /admin/accounts/{id}/reset-password (operador+, so conta `kind === 'EMAIL'`): espelha
+ * `com.gtranca.online.contracts.AdminResetPasswordResponse`. `temporaryPassword` vem em texto puro - a UNICA
+ * vez que ela aparece; a tela mostra uma vez (copiar + aviso "anote agora") e nunca a guarda depois de fechar
+ * o aviso. Repetir a chamada (duplo clique, nova tentativa) gera uma senha DIFERENTE a cada vez - ver KDoc da
+ * rota em `Main.kt` (admin-api): essa acao nao e idempotente pelo valor retornado.
+ */
+export interface ResetPasswordResponse {
+  temporaryPassword: string
+  sessionsRevoked: number
+}
+
 export type TableMode = 'INDIVIDUAL' | 'DUPLAS'
 export type TempoDeJogada = 'INDETERMINADO' | 'UM_MINUTO' | 'CINCO_MINUTOS' | 'QUINZE_MINUTOS'
 export type Punicao = 'SEM_PUNICAO' | 'PERDE_APOSTA'

@@ -6,7 +6,7 @@ import { AccountDetail } from './AccountDetail'
 import { SessionProvider } from '../auth/SessionContext'
 import { ProtectedRoute } from '../auth/ProtectedRoute'
 import { saveSession } from '../api/session'
-import type { AccountDetailResponse, AdminWalletDto, LedgerPageResponse, Role } from '../api/types'
+import type { AccountDetailResponse, AdminWalletDto, LedgerPageResponse, ResetPasswordResponse, Role } from '../api/types'
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -262,6 +262,148 @@ describe('AccountDetail (Sec18.7, docs/telas-admin-web.md: ficha da conta)', () 
     await waitFor(() => expect(screen.getByText('Sessões encerradas: 2.')).toBeInTheDocument())
     const [url] = vi.mocked(fetch).mock.calls[2]
     expect(String(url)).toBe('/admin/accounts/G_1/revoke-sessions')
+  })
+
+  // ---------------------------------------------------------------------------------------- redefinir senha
+
+  it('botao Redefinir senha so aparece para conta EMAIL (operador+); conta GOOGLE/CONVIDADO nao mostra', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, { ...FICHA, account: { ...FICHA.account, kind: 'GOOGLE' } }))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, LEDGER_VAZIO))
+    renderDetail('G_1', 'OPERADOR')
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Ana' })).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Redefinir senha' })).not.toBeInTheDocument()
+  })
+
+  it('leitor nao ve Redefinir senha mesmo numa conta EMAIL', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, FICHA))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, LEDGER_VAZIO))
+    renderDetail('G_1', 'LEITOR')
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Ana' })).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Redefinir senha' })).not.toBeInTheDocument()
+  })
+
+  it('operador redefine a senha de uma conta EMAIL: motivo obrigatorio, confirma, mostra a senha e a contagem', async () => {
+    const resultado: ResetPasswordResponse = { temporaryPassword: 'tmp-ABC123xyz', sessionsRevoked: 2 }
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, FICHA))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, LEDGER_VAZIO))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, resultado))
+    const user = userEvent.setup()
+    renderDetail('G_1', 'OPERADOR')
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Ana' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Redefinir senha' }))
+
+    const dialogo = screen.getByRole('dialog', { name: 'Redefinir senha' })
+    expect(dialogo).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Motivo'), 'usuário esqueceu a senha')
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Senha temporária gerada' })).toBeInTheDocument())
+    expect(screen.getByText('tmp-ABC123xyz')).toBeInTheDocument()
+    expect(screen.getByText('Sessões encerradas: 2.')).toBeInTheDocument()
+    expect(screen.getByText('Anote agora: esta senha não será mostrada de novo.')).toBeInTheDocument()
+    // O dialogo de confirmacao fechou; so o de resultado ficou.
+    expect(screen.queryByRole('dialog', { name: 'Redefinir senha' })).not.toBeInTheDocument()
+
+    const [url, options] = vi.mocked(fetch).mock.calls[2]
+    expect(String(url)).toBe('/admin/accounts/G_1/reset-password')
+    const body = JSON.parse(String(options?.body))
+    expect(body.reason).toBe('usuário esqueceu a senha')
+    expect(typeof body.operationId).toBe('string')
+    expect(body.operationId.length).toBeGreaterThan(0)
+  })
+
+  it('Copiar na caixa da senha temporaria usa a area de transferencia e avisa "Senha copiada."', async () => {
+    const resultado: ResetPasswordResponse = { temporaryPassword: 'tmp-copiar-999', sessionsRevoked: 0 }
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, FICHA))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, LEDGER_VAZIO))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, resultado))
+    const user = userEvent.setup()
+    renderDetail('G_1', 'OPERADOR')
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Ana' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Redefinir senha' }))
+    await user.type(screen.getByLabelText('Motivo'), 'motivo válido')
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+    await waitFor(() => expect(screen.getByText('tmp-copiar-999')).toBeInTheDocument())
+
+    // navigator.clipboard, neste ambiente de teste, e o stub do PROPRIO @testing-library/user-event (instalado
+    // na primeira interacao) - nao um Clipboard real nem algo que o componente cria. Espiar o metodo dele
+    // (em vez de substituir o objeto clipboard inteiro) e o jeito que funciona aqui.
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+
+    await user.click(screen.getByRole('button', { name: 'Copiar' }))
+
+    expect(writeText).toHaveBeenCalledWith('tmp-copiar-999')
+    await waitFor(() => expect(screen.getByText('Senha copiada.')).toBeInTheDocument())
+  })
+
+  it('Fechar na caixa da senha temporaria some com a caixa (a senha nao fica guardada em lugar nenhum)', async () => {
+    const resultado: ResetPasswordResponse = { temporaryPassword: 'tmp-fechar-111', sessionsRevoked: 1 }
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, FICHA))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, LEDGER_VAZIO))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, resultado))
+    const user = userEvent.setup()
+    renderDetail('G_1', 'OPERADOR')
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Ana' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Redefinir senha' }))
+    await user.type(screen.getByLabelText('Motivo'), 'motivo válido')
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+    await waitFor(() => expect(screen.getByText('tmp-fechar-111')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'Fechar' }))
+
+    expect(screen.queryByText('tmp-fechar-111')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Senha temporária gerada' })).not.toBeInTheDocument()
+  })
+
+  it('redefinir senha sem motivo: o campo obrigatorio bloqueia o envio no navegador, nunca chama o admin-api', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, FICHA))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, LEDGER_VAZIO))
+    const user = userEvent.setup()
+    renderDetail('G_1', 'OPERADOR')
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Ana' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Redefinir senha' }))
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('dialog', { name: 'Redefinir senha' })).toBeInTheDocument()
+  })
+
+  it('erro ao redefinir senha mostra a mensagem dentro do dialogo, sem fechar nem mostrar caixa de senha', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, FICHA))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, LEDGER_VAZIO))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(503, { code: 'SERVICO_INDISPONIVEL', message: 'Contas indisponíveis agora. Tente de novo.' }))
+    const user = userEvent.setup()
+    renderDetail('G_1', 'OPERADOR')
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Ana' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Redefinir senha' }))
+    await user.type(screen.getByLabelText('Motivo'), 'motivo válido')
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+    const alerta = await screen.findByRole('alert')
+    expect(alerta).toHaveTextContent('Contas indisponíveis agora. Tente de novo.')
+    expect(screen.getByRole('dialog', { name: 'Redefinir senha' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Senha temporária gerada' })).not.toBeInTheDocument()
+  })
+
+  it('Cancelar no dialogo de redefinir senha fecha sem chamar o admin-api', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, FICHA))
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, LEDGER_VAZIO))
+    const user = userEvent.setup()
+    renderDetail('G_1', 'OPERADOR')
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Ana' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Redefinir senha' }))
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 
   it('erro ao confirmar bloqueio mostra a mensagem dentro do dialogo, sem fechar', async () => {
