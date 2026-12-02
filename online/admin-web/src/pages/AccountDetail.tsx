@@ -563,21 +563,25 @@ export function AccountDetail() {
 
           {resetResult && (
             <div role="dialog" aria-modal="true" aria-label="Senha temporária gerada" className="dialogo-confirmacao">
-              <h3>Senha temporária gerada</h3>
-              <p role="alert">Anote agora: esta senha não será mostrada de novo.</p>
-              <p>
-                Senha temporária: <code>{resetResult.temporaryPassword}</code>
-              </p>
-              <p>Sessões encerradas: {resetResult.sessionsRevoked}.</p>
-              <div className="dialogo-botoes">
-                <button type="button" onClick={copyTemporaryPassword}>
-                  Copiar
-                </button>
-                <button type="button" onClick={() => setResetResult(null)}>
-                  Fechar
-                </button>
+              {/* Sem <form> (nao submete nada) - "dialogo-caixa" reusa o mesmo cartao branco centralizado do
+                  <form> dos demais dialogos (ver styles.css), senao o conteudo fica solto por cima do fundo. */}
+              <div className="dialogo-caixa">
+                <h3>Senha temporária gerada</h3>
+                <p role="alert">Anote agora: esta senha não será mostrada de novo.</p>
+                <p>
+                  Senha temporária: <code>{resetResult.temporaryPassword}</code>
+                </p>
+                <p>Sessões encerradas: {resetResult.sessionsRevoked}.</p>
+                <div className="dialogo-botoes">
+                  <button type="button" onClick={copyTemporaryPassword}>
+                    Copiar
+                  </button>
+                  <button type="button" onClick={() => setResetResult(null)}>
+                    Fechar
+                  </button>
+                </div>
+                {resetCopied && <p role="status">Senha copiada.</p>}
               </div>
-              {resetCopied && <p role="status">Senha copiada.</p>}
             </div>
           )}
 
