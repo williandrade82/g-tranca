@@ -366,3 +366,124 @@ vez de mais testes automatizados).
 Testes novos desta rodada: `app/src/androidTest/kotlin/com/gtranca/DealGuessModalRemountTest.kt` (precisa de
 emulador/dispositivo; roda com `.\gradlew.bat :app:connectedDebugAndroidTest`). `LocalDealGuessMortoRaceTest.kt`
 e `OnlineDealGuessMortoIntegrationTest.kt` (rodadas anteriores) não foram alterados.
+
+## Investigação 03/12/2026 (4ª rodada): o próprio usuário reproduziu "MODAL MOUNTED #2" — prova definitiva da
+## remontagem, mas a causa exata continua sem reprodução automática
+
+O APK com `DealGuessMountCounter` (commit `8d78e24`, enviado ao usuário) foi usado numa partida de verdade e o
+usuário gravou um vídeo novo em que o próprio contador prova a remontagem, sem precisar interpretar nada:
+
+```
+1450 ms  MODAL MOUNTED #1 stage=HAND          (montagem inicial, antes do toque)
+18358 ms onGuessDealNumber(44) aceito, dealGuessSent += DealGuessKey(roundNumber=1, stage=HAND)
+18359 ms toque em stage=44 -> onGuess=true
+18402 ms MODAL MOUNTED #2 stage=HAND           <<< REMONTAGEM, 43 ms depois do toque, ANTES da resolução
+18470 ms awaitingServer=true result=null frozen=null stage=HAND
+18486 ms resolvido stage=HAND correct=true width=44, dealGuessSent -= DealGuessKey(roundNumber=1, stage=HAND)
+18544 ms awaitingServer=true result=true frozen=null stage=HAND
+```
+
+Diferença importante desta vez: é o palpite da MÃO (não do morto, como nas rodadas 2/3) e o palpite estava
+CERTO (não errado) — o bug não é específico de uma etapa nem de um resultado; acontece nos ~40–120 ms logo
+depois de QUALQUER toque aceito em `DealGuessModal`, antes da resolução chegar.
+
+### 1. Instrumentação pedida: pilha de chamadas de toda remontagem (`n > 1`)
+
+`DealGuessMountCounter.mount` (`DealGuessOverlay.kt`) agora guarda, a partir da 2ª montagem de cada `prompt`
+(nunca na 1ª), a pilha de chamadas do próprio instante (`Throwable().stackTraceToString()`) em
+`remountStackTraces()` — e o `DealGuessModal` publica um resumo dela (sem os frames do runtime do
+`kotlinx.coroutines`, que nunca apontam a causa) direto em `DealGuessDebugLog`/`DealGuessDebugOverlay`, visível
+na gravação de tela do usuário (ele grava a TELA, não `adb logcat`). Continua tudo temporário, junto do resto do
+diagnóstico desta investigação.
+
+### 2. A hipótese de reentrância do `StateFlow`/`viewModelScope`: CONFIRMADA como mecanismo, mas sem efeito
+### demonstrado no bug
+
+Investigação pedida pelo usuário: `GameViewModel.viewModelScope` é o padrão do AndroidX, `Dispatchers.Main.immediate`
+— cuja particularidade é: chamado já na própria thread (a `Main`/UI thread), `isDispatchNeeded()` devolve
+`false` e o kotlinx-coroutines roda a continuação **inline, na mesma pilha de chamadas**, em vez de agendar via
+`Handler.post()`. Isso é DIFERENTE de um dispatcher comum de uma thread só (como o `newSingleThreadContext` que
+as rodadas 2/3 usaram para substituir `Dispatchers.Main` nos testes): esse sempre agenda via
+`executor.execute(...)`, mesmo chamado de dentro da própria thread.
+
+Prova direta, num teste JVM puro e rápido, sem `GameViewModel`/Compose/`GameController`
+(`app/src/test/kotlin/com/gtranca/ui/game/StateFlowImmediateReentrancyTest.kt`): com um dispatcher "immediate" de
+verdade (implementação mínima que reproduz a mesma regra do `HandlerContext` do Android), chamar
+`MutableStateFlow.update { }` da própria thread do dispatcher **reentra de verdade** dentro de um downstream
+`.stateIn(scope, SharingStarted.Eagerly, ...)` — o valor novo já está visível antes de `update{}` retornar. Com
+um `newSingleThreadContext()` comum (o teste de controle, o mesmo tipo de dispatcher usado nas rodadas 2/3), a
+mesma chamada NÃO reentra — o valor novo só aparece depois, quando a tarefa agendada é processada. **Isto
+confirma, com prova, que as rodadas 2/3 (que usaram `newSingleThreadContext` para "Main") nunca poderiam ter
+reproduzido um bug que dependesse especificamente desta reentrância**: o dispatcher delas nunca a tem — gap real
+na metodologia anterior, agora identificado e coberto.
+
+Confirmado que a reentrância É real e ACONTECE na produção: `GameViewModel.onGuessDealNumber` (chamado sempre na
+mesma thread do `viewModelScope`, como qualquer gesto da Compose UI) chama `local.update { ... }` duas vezes
+(UPDATE A, dentro de `submit()`, limpando `selected`/`targetMeld`/etc.; UPDATE B, depois, adicionando a chave em
+`dealGuessSent`) — e `uiState = local.map(::build).stateIn(viewModelScope, SharingStarted.Eagerly, ...)` reage a
+cada uma, inline, antes de `onGuessDealNumber` retornar.
+
+**Mas uma inspeção linha a linha não achou um efeito desta reentrância que produza `dealGuessPrompt == null`**
+(a condição que de fato desmontaria `DealGuessModal` em `TableScreen.kt`,
+`state.dealGuessPrompt?.let { prompt -> DealGuessModal(prompt, ...) }`, sem `key()` nenhum ali):
+- Em UPDATE A, `local.value.snapshot` ainda é o snapshot de ANTES do toque (a resolução do motor roda no
+  `GameController.loop()`, lançado com `launch(computeDispatcher)` — **`Dispatchers.Default`, uma thread
+  genuinamente diferente da `Main`/`viewModelScope`**, nunca a mesma: o handoff `controller.state.collect` é
+  sempre um `Handler.post()` de verdade, nunca reentrante, porque vem de outra thread). `dealGuessPrompt` nesse
+  instante ainda cai no mesmo ramo de antes (`isHumanTurn` ainda `true`, nada mudou) — mesmo valor, sem remontar.
+- Em UPDATE B, o ramo `if (key in dealGuessSent) { ... }` reconstrói o MESMO `DealGuessPrompt` (mesmo
+  `stage`/`range`/`target`) do ramo anterior — de novo, sem mudança.
+- Quando o snapshot resolvido de verdade chega (via `controller.state.collect`, da thread do `computeDispatcher`,
+  então sempre um `Handler.post()` assíncrono — nunca reentrante com `onGuessDealNumber`, que já terminou antes
+  disso ser processado, porque o loop do Android processa uma mensagem por vez), `absorb` (nova fase, ex.
+  `DEAL_GUESS_MORTO`) e `applyDealGuessReaction` (que seta `dealGuessModalResult`) acontecem dentro do MESMO
+  `local.update` atômico (correção de 01/12/2026, ainda válida) — e o primeiro ramo de `dealGuessPrompt`
+  (`dealGuessModalResult?.let { ... }`) reconstrói, de novo, o MESMO prompt da etapa que acabou de resolver,
+  mesmo que `snapshot.view.phase` já tenha avançado (`dealGuessPhase` continua `true` enquanto a fase for
+  `DEAL_GUESS_MORTO`, então `isDealGuessing`/`beforeDeal` também não oscilam).
+
+### 3. Tentativa de reprodução, de novo, com a condição CERTA (não a antiga, proxy) e muito mais cenários
+
+As rodadas 2/3 só monitoravam `dealGuessAwaitingServer == false && dealGuessModalResult == null` — a condição
+que o `LaunchedEffect` usa para resetar `frozen` PELO PRÓPRIO CÓDIGO (já descartada pela rodada 3: nenhum
+`"DESTRAVOU"` no log do usuário). A condição que realmente desmontaria `DealGuessModal` é outra:
+`GameUiState.dealGuessPrompt == null`. Nenhum teste anterior checava isso direto.
+`app/src/test/kotlin/com/gtranca/ui/game/LocalDealGuessPromptRaceTest.kt` (mesma técnica de fidelidade de thread
+das rodadas 2/3 — `Dispatchers.Main` substituído por um `newSingleThreadContext` real, toque disparado com
+`runBlocking(mainThread)`) testa exatamente essa condição, nas duas etapas (mão e morto), acerto E erro, Duplas
+e Individual, pausa `0` e a de produção (`GameController.DEFAULT_BOT_DELAY_MILLIS`): **54 cenários novos (12+8+
+12+6+8+8 sementes), todos passam — nenhuma amostra de `uiState` observada entre o toque e a 1ª resolução teve
+`dealGuessPrompt == null`.**
+
+### Conclusão desta rodada
+
+A remontagem é real (prova do próprio usuário, sem ambiguidade). O mecanismo de reentrância do
+`viewModelScope`/`StateFlow` que o usuário suspeitou também é real (prova própria, isolada, nesta rodada) — mas,
+lendo o código linha a linha E testando automaticamente a condição exata (`dealGuessPrompt == null`) em 54
+cenários novos (além dos 18 da rodada 2 e dos 8 instrumentados da rodada 3 — total 80 tentativas automatizadas
+através de 4 rodadas), **nenhum dos dois caminhos reproduz o sintoma**. Não foi encontrada, com confiança, uma
+explicação causal demonstrável para a remontagem — por isso **nenhuma correção especulativa foi aplicada ao
+código de produção** nesta rodada (só a instrumentação de pilha, pedida explicitamente, e os três testes novos,
+que ficam como regressão/documentação mesmo sem ter reproduzido nada). Hipóteses que sobram, nenhuma eliminada:
+
+- Algo específico do runtime Compose/Android real (`Recomposer`, `Choreographer`, agendamento de frame) que um
+  teste JVM — mesmo com threads e dispatchers reais, incluindo agora um "immediate" de verdade — não reproduz
+  sem a árvore de composição de verdade rodando sob um `Looper` real (a rodada 3 já tentou isto com
+  `DealGuessModalRemountTest.kt` via Espresso, 8 cenários, sem reproduzir; não repetido aqui por falta de
+  evidência de que mudaria o resultado sem uma pista nova de ONDE olhar).
+- Um ponto de reentrância AINDA NÃO mapeado, fora do par UPDATE A/UPDATE B de `onGuessDealNumber` — ex. um dos
+  vários outros `local.update{}` publicados por `dispatchDealGuessSideEffects`/outros gestos da tela, chamado em
+  um instante concorrente específico que os cenários automatizados (sementes, atrasos) não acertaram.
+- Uma condição de corrida rara demais para 54+18+8 = 80 tentativas pegarem por amostragem (o vídeo mostra um
+  caso em muitas partidas jogadas pelo usuário).
+
+**Próximo passo recomendado, já com a instrumentação pronta**: se o usuário reproduzir de novo com esta versão
+(`DealGuessMountCounter` com captura de pilha), a linha `"REMONTAGEM #N pilha:"` no `DealGuessDebugOverlay`
+deve, pela primeira vez, apontar literalmente qual função de composição está causando a remontagem — o próximo
+degrau necessário que esta rodada não tinha ainda. Até lá, manter os três diagnósticos (`DealGuessDebugLog`,
+`DealGuessMountCounter` com pilha, `DealGuessDebugOverlay`) no código.
+
+Testes novos desta rodada: `StateFlowImmediateReentrancyTest.kt` (prova a reentrância em si, isolada, rápida,
+sem Android), `LocalDealGuessPromptRaceTest.kt` (54 cenários novos, a condição certa de remontagem). Nenhum
+arquivo das rodadas anteriores foi alterado, exceto `DealGuessOverlay.kt` (captura de pilha em
+`DealGuessMountCounter`, aditiva — `mount`/`countFor`/`reset` continuam com a mesma assinatura).

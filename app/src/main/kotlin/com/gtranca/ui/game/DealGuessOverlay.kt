@@ -106,18 +106,44 @@ internal object DealGuessDebugLog {
  * ser desmontado/remontado (hipótese do usuário) em vez de destravado pelo próprio código (`DESTRAVOU`, já
  * descartado pelo log de `DealGuessDebugLog`). Acessível diretamente de um teste instrumentado (visibilidade
  * `internal`, o `androidTest` compila como "friend" do `main`), sem precisar ler a tela.
+ *
+ * (4ª rodada, 03/12/2026, prova direta recebida do usuário — commit `8d78e24`: a REMONTAGEM é real, "MODAL
+ * MOUNTED #2" apareceu no vídeo do usuário, 43 ms depois do toque, antes da resolução.) A partir desta rodada,
+ * toda remontagem que NÃO for a primeira ([mount] devolvendo `n > 1`) também guarda a pilha de chamadas de quem
+ * recompôs o PAI que decidiu montar [DealGuessModal] de novo (`Throwable().stackTraceToString()`, barato o
+ * bastante para capturar sempre — só grava quando `n > 1`, nunca na 1ª montagem de cada partida) — sem ela, o
+ * log (`DealGuessDebugLog`) prova QUE remontou e QUANDO, mas não prova QUEM/O QUÊ causou a remontagem (Compose
+ * não expõe "motivo da recomposição" por si só; a pilha de QUEM chamou [mount] de dentro do `remember(prompt)`
+ * do Compose aponta pelo menos a função de composição/`Recomposer` responsável, o próximo degrau necessário caso
+ * o usuário reproduza de novo com este diagnóstico ligado).
  */
 internal object DealGuessMountCounter {
     private val counts = java.util.concurrent.ConcurrentHashMap<DealGuessPrompt, java.util.concurrent.atomic.AtomicInteger>()
+    private val remountStackTraces = java.util.concurrent.CopyOnWriteArrayList<String>()
 
-    /** Registra uma montagem nova de [DealGuessModal] para [prompt]; devolve quantas montagens esse prompt já teve. */
-    fun mount(prompt: DealGuessPrompt): Int = counts.getOrPut(prompt) { java.util.concurrent.atomic.AtomicInteger(0) }.incrementAndGet()
+    /**
+     * Registra uma montagem nova de [DealGuessModal] para [prompt]; devolve quantas montagens esse prompt já
+     * teve. A partir da 2ª (`n > 1`), guarda também a pilha de chamadas deste exato instante (ver KDoc da classe)
+     * em [remountStackTraces], para um teste ou o próprio usuário (via log) inspecionar depois.
+     */
+    fun mount(prompt: DealGuessPrompt): Int {
+        val n = counts.getOrPut(prompt) { java.util.concurrent.atomic.AtomicInteger(0) }.incrementAndGet()
+        if (n > 1) remountStackTraces += Throwable("DealGuessModal remontou (#$n) para $prompt").stackTraceToString()
+        return n
+    }
 
     /** Quantas vezes [DealGuessModal] já montou para [prompt] (0 se nunca). Só para os testes lerem o resultado. */
     fun countFor(prompt: DealGuessPrompt): Int = counts[prompt]?.get() ?: 0
 
-    /** Só para os testes: reinicia a contagem entre casos. */
-    fun reset() = counts.clear()
+    /** Pilha de chamadas de cada remontagem (`n > 1`) já registrada, na ordem em que aconteceram. Só para os
+     * testes/diagnóstico lerem; vazia se nenhuma remontagem ocorreu ainda. */
+    fun remountStackTraces(): List<String> = remountStackTraces.toList()
+
+    /** Só para os testes: reinicia a contagem (e as pilhas guardadas) entre casos. */
+    fun reset() {
+        counts.clear()
+        remountStackTraces.clear()
+    }
 }
 
 /** Overlay fino, no topo da tela, com as últimas linhas de [DealGuessDebugLog] — só aparece depois do 1º evento. */
@@ -273,7 +299,23 @@ private fun DealGuessGauge(fill: Float, modifier: Modifier = Modifier) {
 fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, awaitingServer: Boolean, onGuess: (Int) -> Boolean) {
     // Diagnóstico TEMPORÁRIO (ver KDoc de `DealGuessMountCounter`, acima): registra TODA montagem (1ª composição)
     // deste composable para este `prompt` — prova direta de remontagem, sem precisar interpretar nenhum log.
-    remember(prompt) { DealGuessMountCounter.mount(prompt).also { n -> DealGuessDebugLog.add("MODAL MOUNTED #$n stage=${prompt.stage}") } }
+    remember(prompt) {
+        val n = DealGuessMountCounter.mount(prompt)
+        DealGuessDebugLog.add("MODAL MOUNTED #$n stage=${prompt.stage}")
+        // 4ª rodada (03/12/2026): a remontagem é real (prova do próprio usuário); a partir da 2ª montagem de um
+        // mesmo prompt, mostra também um resumo da pilha de chamadas de quem recompôs/montou de novo — direto na
+        // tela (o usuário grava vídeo da TELA, não `adb logcat`), truncado às linhas úteis (sem o cabeçalho do
+        // `Throwable` nem frames do próprio runtime do Kotlin/coroutines, que nunca apontam a causa).
+        if (n > 1) {
+            val frames = DealGuessMountCounter.remountStackTraces().lastOrNull()
+                ?.lineSequence()
+                ?.drop(1) // descarta a 1ª linha (a mensagem do Throwable, já coberta pelo "MODAL MOUNTED #n" acima)
+                ?.filterNot { it.contains("kotlinx.coroutines") || it.contains("kotlin.coroutines") }
+                ?.take(8)
+                ?.joinToString("\n")
+            if (frames != null) DealGuessDebugLog.add("REMONTAGEM #$n pilha:\n$frames")
+        }
+    }
     var frozen by remember(prompt) { mutableStateOf<Int?>(null) }
     // Diagnóstico temporário (ver KDoc de `DealGuessDebugLog`, acima): regista o exato instante e combinação de
     // valores em que o indicador destrava — é isto que reproduziria o relato do usuário, se acontecer cedo demais.
