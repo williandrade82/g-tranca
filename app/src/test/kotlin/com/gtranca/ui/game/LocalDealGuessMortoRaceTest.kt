@@ -119,6 +119,14 @@ class LocalDealGuessMortoRaceTest {
             swapAnimationMillis = 0,
             animationMillis = 0,
         )
+        // Declarado FORA do `try` (ver KDoc acima, item do vazamento): se `pollUntil`/`withClue` lançar antes da
+        // linha que cancela, o `finally` abaixo precisa alcançar esta referência mesmo assim — sem isto, um
+        // monitor em `GlobalScope` (nunca preso ao ciclo de vida do teste) fica rodando pra sempre, segurando
+        // `vm`/`GameController`/`Match` vivos (a coleta do `StateFlow` referencia `vm`) e acumulando pela suíte
+        // inteira a cada cenário que falhar/estourar o tempo — achado 03/12/2026 ao rodar a suíte completa depois
+        // da 4ª rodada: `:app:testDebugUnitTest` morria com `java.io.EOFException` (o worker do Gradle caindo),
+        // não um teste falhando — sintoma clássico de vazamento de memória/thread acumulado, não de asserção.
+        var monitor: kotlinx.coroutines.Job? = null
         try {
             // Tempo real: espera o(s) palpite(s) anterior(es) (de outros assentos, robôs) resolverem sozinhos e o
             // motor liberar o palpite do morto para o assento 0 — exatamente como aconteceria no celular.
@@ -130,7 +138,7 @@ class LocalDealGuessMortoRaceTest {
             // Monitor numa 3ª thread (nem a "Main" nem o computeDispatcher): coleta CADA emissão de `uiState` (o
             // mesmo StateFlow conflado que o Compose observaria), com o instante em que a observou.
             val samples = CopyOnWriteArrayList<Pair<Long, GameUiState>>()
-            val monitor = kotlinx.coroutines.GlobalScope.launch(Dispatchers.IO) {
+            monitor = kotlinx.coroutines.GlobalScope.launch(Dispatchers.IO) {
                 vm.uiState.collect { state -> samples += System.nanoTime() to state }
             }
             pollUntil(timeoutMillis = 5_000) { samples.isNotEmpty() }
@@ -145,7 +153,6 @@ class LocalDealGuessMortoRaceTest {
             // Espera (tempo real) a reação própria terminar de vez (as duas pausas em sequência, §3.6) ou, em
             // individual, a vez do próprio humano começar de verdade (ele mesmo é quem abre a partida).
             pollUntil(timeoutMillis = 15_000) { !vm.uiState.value.isDealGuessing }
-            runBlocking { monitor.cancelAndJoin() }
 
             // Só o que foi observado DEPOIS do toque interessa: antes dele, `dealGuessAwaitingServer == false` com
             // `dealGuessModalResult == null` é o estado normal de "ninguém tocou nada ainda" (não é o achado).
@@ -180,6 +187,9 @@ class LocalDealGuessMortoRaceTest {
             // mas falhavam com `Looper`/`TestMainDispatcherJvm` quando esta classe rodava antes deles no mesmo
             // processo do Gradle — clássico vazamento de coroutine entre testes, não um bug de produção).
             vm.viewModelScope.cancel()
+            // Idempotente (cancelar um Job já cancelado não faz nada): cobre o caminho de ERRO, onde o `monitor`
+            // nunca chegaria a ser cancelado no corpo do `try` (ver comentário na declaração, acima).
+            monitor?.cancel()
         }
     }
 
