@@ -487,3 +487,151 @@ Testes novos desta rodada: `StateFlowImmediateReentrancyTest.kt` (prova a reentr
 sem Android), `LocalDealGuessPromptRaceTest.kt` (54 cenários novos, a condição certa de remontagem). Nenhum
 arquivo das rodadas anteriores foi alterado, exceto `DealGuessOverlay.kt` (captura de pilha em
 `DealGuessMountCounter`, aditiva — `mount`/`countFor`/`reset` continuam com a mesma assinatura).
+
+## Investigação 03/12/2026 (5ª rodada): a pilha de chamadas confirma o mecanismo de recomposição (nada de novo por
+## si só) — mas vasculhar a cadeia completa achou um candidato nunca testado: dois pontos de chamada de
+## `GameScreen`/`TableScreen` dentro de `GameDestination`
+
+Continuação da 4ª rodada: o usuário reproduziu de novo (print de tela, não vídeo) com a captura de pilha já
+ligada. Log, resumido:
+
+```
+1440 ms  MODAL MOUNTED #1 stage=HAND
+...
+12457 ms onGuessDealNumber(39) aceito, dealGuessSent += DealGuessKey(roundNumber=1, stage=HAND)
+12457 ms toque em stage=39 -> onGuess=true
+12512 ms MODAL MOUNTED #2 stage=HAND
+12513 ms REMONTAGEM #2 pilha:
+  at com.gtranca.ui.game.DealGuessMountCounter.mount(DealGuessOverlay.kt:131)
+  at com.gtranca.ui.game.DealGuessOverlayKt.DealGuessModal(DealGuessOverlay.kt:303)
+  at com.gtranca.ui.game.TableScreenKt.TableScreenContent_hoxmgTI$lambda$67(TableScreen.kt:720)
+  at ... ComposableLambdaImpl.invoke ... RecomposeScopeImpl.compose(RecomposeScopeImpl.kt:204)
+```
+
+### 1. A pilha, por si só: confirmado que é só o mecanismo padrão do Compose, não uma pista nova
+
+`TableScreenKt.TableScreenContent_hoxmgTI$lambda$67` é o nome sintético gerado pelo compilador para o lambda
+trailing de `com.gtranca.ui.tour.TourHost(..., autoStart = tourReady) { startTour -> ... }` (`TableScreen.kt:492`,
+dentro de `TableScreenContent`) — é literalmente o `content: @Composable (start: () -> Unit) -> Unit` de
+`TourHost` (`Tour.kt:218`), que o compilador do Compose empacota num `ComposableLambdaImpl` com o próprio
+`RecomposeScopeImpl`, justamente para poder ser invalidado e recomposto **sozinho**, sem precisar recompor
+`TourHost` inteiro, sempre que algo que ele lê mudar (aqui, qualquer leitura de `state`/`rawState`, que muda a
+cada `GameUiState` novo). `RecomposeScopeImpl.compose()` reexecutando esse lambda do começo ao fim é o
+comportamento NORMAL de qualquer recomposição do Compose — ele não destrói e recria os grupos dos composables
+filhos (inclusive o `state.dealGuessPrompt?.let { DealGuessModal(...) }` da linha 720): a posição de cada chamada
+dentro do lambda decide a identidade do grupo, não o fato de o lambda ter sido chamado de novo. **Confirmado**: a
+pilha prova ONDE (`TableScreen.kt:720`, dentro do lambda do `TourHost`) e QUANDO a recomposição aconteceu, mas,
+como o próprio pedido já suspeitava, não prova por si só que o GRUPO de `DealGuessModal` foi destruído e
+recriado — isso só uma remontagem de um ANCESTRAL (um `if`/`when` que troca de ramo, ou a função inteira sendo
+chamada de um ponto de código diferente) explicaria.
+
+### 2. Vasculhando a cadeia completa: `GameUiState` chega por `collectAsStateWithLifecycle` (sem problema aqui) —
+### mas achou-se, pela primeira vez, `GameScreen`/`TableScreen` chamados de DOIS PONTOS DE CÓDIGO DIFERENTES
+
+- `state: GameUiState` chega a `GameScreen` via `viewModel.uiState.collectAsStateWithLifecycle()`
+  (`GameScreen.kt:80`) — não um `GameUiState` fabricado a cada recomposição; `TableScreen` recebe `state` como
+  parâmetro direto (`GameScreen.kt:173`/`223`), sem outro `collectAsState*` no meio. A peculiaridade de
+  `collectAsStateWithLifecycle` (resubscrever ao cruzar `STARTED`) foi considerada, mas ela reemite o ÚLTIMO
+  valor do `StateFlow` (nunca `null`/um valor "zerado") — não explicaria `dealGuessPrompt` virando `null` por si
+  só, e o `GameUiState` em si não seria recriado desse jeito (é o `StateFlow` da ViewModel, não um state local).
+- Dentro de `TableScreen.kt`, nenhum `key(`, `Crossfade`, `AnimatedContent`, `SaveableStateHolder` nem
+  `remember(state)`/`remember(snapshot)` (chave ampla) foi achado perto da linha 720 nem entre ela e o topo da
+  função — só `if`s normais (`onReviewContinue == null`, `state.opening`, etc.), nenhum alternando de ramo
+  durante uma partida normal.
+- **Achado novo, nunca examinado nas 4 rodadas anteriores**: `TableScreenContent`'s lambda do `TourHost` (linha
+  492) é, ela mesma, aninhada dentro de `GameScreen` (`GameScreen.kt`), que por sua vez é chamada por
+  `GameDestination` (`app/src/main/kotlin/com/gtranca/ui/AppNavHost.kt`) de **dois pontos de código diferentes**
+  dentro da MESMA função:
+  ```kotlin
+  @Composable
+  private fun GameDestination(route: GameRoute, data: GameData, navController: NavHostController) {
+      ...
+      val session = viewModel { GameSession() }
+      if (session.started) {
+          val existing = viewModel<GameViewModel> { error(...) }
+          GameScreen(existing, wifi = rememberLocalWifi(existing, data, navController)) { goHome() }  // PONTO A (linha 567)
+          return
+      }
+      ...
+      when (val ready = load) {
+          ...
+          is GameLoad.Ready -> {
+              ... else {
+                  ...
+                  session.started = true
+                  ...
+                  GameScreen(viewModel, wifi = rememberLocalWifi(viewModel, data, navController)) { goHome() }  // PONTO B (linha 627)
+              }
+          }
+      }
+  }
+  ```
+  `GameSession.started` é um `var` comum (`class GameSession : ViewModel() { var started = false }`), **fora**
+  do sistema de snapshot do Compose — mudar seu valor não invalida nada por si só. Isso por si só não é um bug: o
+  PONTO B só é alcançado enquanto `started` ainda é `false` (a 1ª composição depois de escolher os boosters); a
+  partir da primeira vez que vira `true`, qualquer reexecução de `GameDestination` segue sempre pelo PONTO A.
+  **O problema em potencial**: PONTO A e PONTO B são posições de código DIFERENTES — o Compose identifica grupos
+  de composição primariamente pela posição da chamada, não pelo valor dos parâmetros. Se `GameDestination`
+  reexecutar do zero depois que `started` já é `true` (troca de PONTO B para PONTO A), o Compose não reconhece o
+  `GameScreen(...)` do PONTO A como "o mesmo" `GameScreen(...)` do PONTO B — destrói o grupo antigo (com tudo
+  dentro: `TableScreen`, `TourHost`, `DealGuessModal`, `remember(prompt)`, `frozen`) e cria um grupo novo do zero,
+  exatamente a assinatura do sintoma (`frozen = null`, indicador reiniciando do início da faixa).
+  - `GameDestination` tem parâmetros (`data: GameData`, `navController: NavHostController`) de tipos **sem**
+    `@Stable`/`@Immutable`, definidos fora do módulo do Compose compiler plugin ou com propriedades de tipos de
+    interface não anotados (`GameData`: só `val`s, mas de tipos de repositório como `SavedGameStore`,
+    `SettingsRepository`, etc. — o compilador do Compose não consegue provar estabilidade desses tipos sem
+    anotação) — o que torna bem provável que `GameDestination` seja **não-"skippable"**: qualquer recomposição do
+    grupo pai (o `composable<GameRoute> { entry -> GameDestination(...) }` do `NavHost`, `AppNavHost.kt:316`) por
+    QUALQUER razão (mesmo sem a identidade de `data`/`navController` mudar) obrigaria `GameDestination` a
+    reexecutar do zero, revisitando o `if (session.started)` já `true` — e aí o PONTO A.
+  - **Por que nenhum teste das 4 rodadas anteriores (80 cenários) poderia ter achado isto**: todos monatam
+    `DealGuessModal`/`TableScreen` **direto** (`DealGuessModalRemountTest.kt`: `rule.setContent { ... TableScreen(state, vm) }`
+    — nunca passam por `GameScreen`/`GameDestination`/`AppNavHost`). Por construção, o dual call-site nunca foi
+    exercitado.
+- `absorb()` (`GameViewModel.kt`) foi relido de novo por inteiro à procura de qualquer branch que publicasse
+  `dealGuessPrompt == null` fora de `dealGuessSent`/`dealGuessDone` — nada novo encontrado além do que a 4ª
+  rodada já tinha testado automaticamente em 54 cenários (`LocalDealGuessPromptRaceTest.kt`); mantém-se a
+  conclusão de que a CAUSA, se estiver no `GameViewModel`, não foi achada por leitura nem por teste.
+
+### 3. Prova do MECANISMO geral (não ainda da causa exata em produção)
+
+`app/src/androidTest/kotlin/com/gtranca/DualCallSiteRemountTest.kt` (novo, 2 testes, roda com
+`.\gradlew.bat :app:connectedDebugAndroidTest`, **ambos passam** no `Pixel_4_API_33`): reproduz, isolado (sem
+precisar construir `GameDestination`/`AppNavHost`/`GameViewModel` de verdade), o formato exato do `if
+(session.started) { content(); return } ... else { session.started = true; content() }` de `GameDestination` —
+e prova que, ao forçar essa função a reexecutar do zero (simulando a leitura de um parâmetro "instável", como
+`GameData`/`NavHostController` fariam na produção), o `content()` interno **perde todo o `remember`** por ter
+sido chamado de um PONTO DE CÓDIGO diferente da vez anterior — exatamente o mecanismo que explicaria a
+remontagem do `DealGuessModal`. Um 2º teste de controle, com um ÚNICO ponto de chamada (como `GameDestination`
+deveria ser), prova que o MESMO gatilho, sem call-site duplicado, **não** remonta nada — isolando a causa ao
+call-site duplicado em si, não a qualquer recomposição.
+
+**O que isto prova e o que ainda não prova**: prova que o mecanismo (`if/else` com dois pontos de chamada do
+mesmo composable, dentro da MESMA função) É capaz, em geral, de causar exatamente este tipo de remontagem.
+**Não prova ainda** que é isto que acontece de verdade em produção, porque faltaria demonstrar (a) que
+`GameDestination` É de fato não-"skippable" (não medido: precisaria do relatório do compilador do Compose,
+`-P plugin:androidx.compose.compiler.plugins.kotlin:reportsDestination=...`, não gerado nesta rodada) e (b) que
+ela de fato reexecuta pelo menos uma vez depois que `session.started` já é `true`, durante uma partida real (não
+observado diretamente — precisaria instrumentar `GameDestination` em si, o que esta rodada não fez por ainda não
+ter certeza de que vale a pena mexer num arquivo tão sensível, `AppNavHost.kt`, sem mais evidência).
+
+### 4. Diagnóstico novo acrescentado, para a PRÓXIMA reprodução provar ou refutar de vez
+
+`TableScreenMountCounter` (novo, `DealGuessOverlay.kt`, ao lado do resto do diagnóstico temporário): conta
+quantas vezes `TableScreenContent` (que hospeda `DealGuessModal`, bem mais perto da raiz da tela) executa a 1ª
+composição (`remember(Unit)`, que só reinicia se o PRÓPRIO composable for destruído e recriado — nunca numa
+recomposição normal). Loga em `DealGuessDebugLog` (já visível na tela, no mesmo vídeo que o usuário grava) como
+`"TABLE SCREEN MOUNTED #N"`. **Na próxima reprodução**: se, no mesmo instante em que aparecer "MODAL MOUNTED #2"
+(do `DealGuessModal`), o log TAMBÉM mostrar um novo "TABLE SCREEN MOUNTED #2", confirma que a TELA INTEIRA
+remontou (abrindo oficialmente a investigação de `GameDestination`/`AppNavHost`, com instrumentação direta nesse
+arquivo, próxima rodada); se "TABLE SCREEN MOUNTED" ficar em #1 o tempo todo enquanto "MODAL MOUNTED" sobe sem
+parar, a causa é mais local a `DealGuessModal`/`TourHost` (algo ainda não identificado), não o call-site
+duplicado.
+
+**Nada foi corrigido especulativamente em `GameDestination`/`AppNavHost.kt` nesta rodada** (o call-site duplicado
+é, de todo modo, um padrão frágil que vale limpar independente da causa — unificar num ponto só de chamada de
+`GameScreen` seria a correção óbvia — mas o pedido explícito desta rodada foi não aplicar nada especulativo sem
+prova de causa; a limpeza fica para quando o diagnóstico do item 4 confirmar ou refutar a hipótese). Testes
+novos desta rodada: `DualCallSiteRemountTest.kt` (mecanismo geral, prova positiva). Nenhum arquivo das rodadas
+anteriores foi alterado, exceto `DealGuessOverlay.kt` (novo `TableScreenMountCounter`, aditivo) e `TableScreen.kt`
+(uma linha de `remember(Unit) { TableScreenMountCounter.mount() }` no topo de `TableScreenContent`).

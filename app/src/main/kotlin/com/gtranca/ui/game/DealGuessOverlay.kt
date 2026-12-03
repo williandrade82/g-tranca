@@ -146,6 +146,26 @@ internal object DealGuessMountCounter {
     }
 }
 
+/**
+ * Diagnóstico TEMPORÁRIO (5ª rodada, 03/12/2026, `docs/plano-distribuicao-certeira.md`): conta quantas vezes
+ * `TableScreenContent` (o composable que hospeda [DealGuessModal], via `TourHost`) executa a 1ª composição
+ * (`remember(Unit)`, que só reinicia se o PRÓPRIO grupo deste composable for destruído e recriado — nunca numa
+ * recomposição normal da mesma instância). Serve para, na próxima vez que o usuário reproduzir "MODAL MOUNTED
+ * #N", provar de uma vez se a TELA INTEIRA remontou junto (validando a hipótese do dual call-site de
+ * `GameScreen`/`TableScreen` em `GameDestination`, ver KDoc de `DualCallSiteRemountTest`) ou só o `DealGuessModal`
+ * isoladamente (uma causa ainda não identificada, mais local). Loga direto em [DealGuessDebugLog] (já visível na
+ * tela, `DealGuessDebugOverlay`), para aparecer no mesmo vídeo que o usuário já grava.
+ */
+internal object TableScreenMountCounter {
+    private val count = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Registra uma montagem nova de `TableScreenContent`; devolve quantas montagens já houve (1 na 1ª vez). */
+    fun mount(): Int = count.incrementAndGet()
+
+    /** Só para os testes: reinicia a contagem entre casos. */
+    fun reset() = count.set(0)
+}
+
 /** Overlay fino, no topo da tela, com as últimas linhas de [DealGuessDebugLog] — só aparece depois do 1º evento. */
 @Composable
 fun DealGuessDebugOverlay() {

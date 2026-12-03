@@ -324,6 +324,13 @@ private fun TableScreenContent(
     hostSeat: Seat?,
     reviewBanner: (@Composable () -> Unit)? = null,
 ) {
+    // Diagnóstico TEMPORÁRIO (5ª rodada, 03/12/2026, ver KDoc de `TableScreenMountCounter`, `DealGuessOverlay.kt`):
+    // prova se a TELA INTEIRA (não só `DealGuessModal`) remonta junto com "MODAL MOUNTED #N" — `remember(Unit)`
+    // só reinicia se este composable for destruído e recriado de verdade (nunca numa recomposição normal).
+    remember(Unit) {
+        val n = TableScreenMountCounter.mount()
+        DealGuessDebugLog.add("TABLE SCREEN MOUNTED #$n")
+    }
     // Voos que já chegaram: a carta aparece no destino só então (sai da origem, voa, aparece no destino).
     val arrived = remember { mutableStateMapOf<Long, Boolean>() }
     // Voos que ainda não pousaram (em voo ou na fila), usado tanto para R6 (cartas saindo do morto) quanto para
