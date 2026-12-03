@@ -100,6 +100,26 @@ internal object DealGuessDebugLog {
     }
 }
 
+/**
+ * Diagnóstico TEMPORÁRIO (2ª rodada, 02/12/2026): contador de MONTAGENS de [DealGuessModal] por [DealGuessPrompt]
+ * — prova em definitivo (sem precisar interpretar nada) se `remember(prompt)` perde o `frozen` por o composable
+ * ser desmontado/remontado (hipótese do usuário) em vez de destravado pelo próprio código (`DESTRAVOU`, já
+ * descartado pelo log de `DealGuessDebugLog`). Acessível diretamente de um teste instrumentado (visibilidade
+ * `internal`, o `androidTest` compila como "friend" do `main`), sem precisar ler a tela.
+ */
+internal object DealGuessMountCounter {
+    private val counts = java.util.concurrent.ConcurrentHashMap<DealGuessPrompt, java.util.concurrent.atomic.AtomicInteger>()
+
+    /** Registra uma montagem nova de [DealGuessModal] para [prompt]; devolve quantas montagens esse prompt já teve. */
+    fun mount(prompt: DealGuessPrompt): Int = counts.getOrPut(prompt) { java.util.concurrent.atomic.AtomicInteger(0) }.incrementAndGet()
+
+    /** Quantas vezes [DealGuessModal] já montou para [prompt] (0 se nunca). Só para os testes lerem o resultado. */
+    fun countFor(prompt: DealGuessPrompt): Int = counts[prompt]?.get() ?: 0
+
+    /** Só para os testes: reinicia a contagem entre casos. */
+    fun reset() = counts.clear()
+}
+
 /** Overlay fino, no topo da tela, com as últimas linhas de [DealGuessDebugLog] — só aparece depois do 1º evento. */
 @Composable
 fun DealGuessDebugOverlay() {
@@ -251,6 +271,9 @@ private fun DealGuessGauge(fill: Float, modifier: Modifier = Modifier) {
  */
 @Composable
 fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, awaitingServer: Boolean, onGuess: (Int) -> Boolean) {
+    // Diagnóstico TEMPORÁRIO (ver KDoc de `DealGuessMountCounter`, acima): registra TODA montagem (1ª composição)
+    // deste composable para este `prompt` — prova direta de remontagem, sem precisar interpretar nenhum log.
+    remember(prompt) { DealGuessMountCounter.mount(prompt).also { n -> DealGuessDebugLog.add("MODAL MOUNTED #$n stage=${prompt.stage}") } }
     var frozen by remember(prompt) { mutableStateOf<Int?>(null) }
     // Diagnóstico temporário (ver KDoc de `DealGuessDebugLog`, acima): regista o exato instante e combinação de
     // valores em que o indicador destrava — é isto que reproduziria o relato do usuário, se acontecer cedo demais.

@@ -267,3 +267,102 @@ não deste ambiente de teste):
 Nenhuma correção especulativa foi aplicada ao código de produção nesta rodada — só o teste de investigação novo
 (`LocalDealGuessMortoRaceTest.kt`), que fica no repositório como regressão (ainda que não tenha reproduzido nada,
 prova que o caminho local se comporta como documentado nesses 18 cenários).
+
+## Investigação 02/12/2026 (3ª rodada, mesmo dia): log de diagnóstico ligado, mesmo sintoma reproduzido pelo usuário
+
+Depois da 2ª rodada (sem reproduzir nada), um log de diagnóstico TEMPORÁRIO foi adicionado direto na tela
+(`DealGuessDebugLog`/`DealGuessDebugOverlay`, `DealGuessOverlay.kt`, commit `76a699e`): mostra, em tempo real, por
+cima da própria mesa, as transições de `frozen`/`awaitingServer`/`result` que `DealGuessModal` usa para travar/
+destravar o indicador. O usuário reproduziu o bug DE NOVO (jogo offline, Duplas) com esse log ligado e gravou um
+vídeo novo, quadro a quadro. Desta vez há PROVA DIRETA, com os `timestamps` do próprio log (`System.nanoTime()`
+desde a criação do singleton):
+
+1. `11231 ms` — `onGuessDealNumber(17) aceito, dealGuessSent += DealGuessKey(roundNumber=1, stage=MORTO)` (log em
+   `GameViewModel.onGuessDealNumber`, logo após `submit()` aceitar).
+2. `11232 ms` — `toque em stage=17 -> onGuess=true` (log no `clickable` do `DealGuessModal`, a MESMA lambda que, na
+   linha seguinte, faz `frozen = stage` já que `onGuess` devolveu `true`).
+3. `11347 ms` (115 ms depois) — `awaitingServer=true result=null frozen=null stage=MORTO`: log de dentro do
+   `LaunchedEffect(awaitingServer, result)` do MESMO `DealGuessModal` — e ele lê `frozen` como **null**, não 17.
+4. `11360 ms` — `resolvido stage=MORTO correct=false width=17, dealGuessSent -= DealGuessKey(...)` (log em
+   `applyDealGuessReaction`, dentro do `local.update` atômico junto do `absorb`, como documentado na correção de
+   01/12 — commit `05c998c`).
+5. `11546 ms` — `awaitingServer=true result=false frozen=null stage=MORTO` (de novo `frozen=null`).
+
+**Confirmação visual, quadro a quadro, batendo com os timestamps**: o número mostrado na tela é 17 no instante do
+toque, fica em branco por 2 quadros, e no quadro seguinte (exatamente quando `11347 ms frozen=null` aparece no log)
+já não é mais 17: pulou para 12 (`dealGuessMortoRange().first`, `core-engine/.../DealGuess.kt:110`) e volta a subir
+normalmente, como o indicador reiniciando do início da faixa. A resolução de verdade (linha 4) julgou 17 (o valor
+do toque, correto), não o que a tela mostrava depois — igual ao vídeo da 2ª rodada (lá era 18→12→24).
+
+**O que isto já descarta, com prova, não só hipótese**: NENHUM log `"DESTRAVOU frozen=... -> null"` apareceu no
+log circular — ou seja, o reset de `frozen` NÃO passou pelo caminho explícito `if (!awaitingServer && result ==
+null) frozen = null` dentro do próprio `LaunchedEffect` (esse caminho já tinha sido corrigido/blindado em
+01/12/2026 e continua correto). `frozen` simplesmente já estava `null` quando o efeito leu, 115 ms depois de ter
+sido supostamente travado em 17, na MESMA composable instance (mesma lambda do `clickable`) — a única explicação
+que sobra é `DealGuessModal` ter sido desmontada e remontada nesse meio-tempo, perdendo o `remember(prompt)` sem
+passar pelo código documentado.
+
+### Prova direta da hipótese de remontagem: `DealGuessMountCounter` + testes instrumentados de verdade
+
+Diferente das rodadas anteriores (que só observavam `GameViewModel.uiState`, um `StateFlow` puro, sem nunca montar
+o `DealGuessModal` de verdade — por isso não pegariam um bug da CAMADA DE COMPOSIÇÃO), esta rodada:
+
+1. Acrescentou `DealGuessMountCounter` (`DealGuessOverlay.kt`, ao lado do `DealGuessDebugLog` já existente):
+   conta, por valor de `DealGuessPrompt` (não por referência), quantas vezes `DealGuessModal` executa a 1ª
+   composição (`remember(prompt) { ... }`) — prova DIRETA de remontagem, sem precisar interpretar log nenhum. Fica
+   no código como diagnóstico temporário, junto do resto (ainda não removido: a causa raiz não foi encontrada).
+2. Dois testes instrumentados novos (`app/src/androidTest/kotlin/com/gtranca/DealGuessModalRemountTest.kt`,
+   precisam de emulador/dispositivo, rodados com `:app:connectedDebugAndroidTest` num `Pixel_4_API_33`):
+   - `tocarNoPalpiteDoMortoNaoRemontaOModalAntesDaResolucao`: monta SÓ o `DealGuessModal`, com o MESMO padrão de
+     `TableScreen.kt` (`state.dealGuessPrompt?.let { prompt -> DealGuessModal(...) }`), alimentado por um
+     `GameViewModel`/`GameController` de verdade (`computeDispatcher = Dispatchers.Default`, uma thread de
+     verdade, publicando `controller.state` de lá — a mesma concorrência real da 2ª rodada). O toque é um
+     `performClick()` de verdade (não uma chamada direta a `onGuessDealNumber`), passando pelo MESMO `onClick` do
+     `clickable` que a interface usa. Rodado em 7 cenários (Duplas, várias sementes, `botDelayMillis` 0 e 700 —
+     o padrão de produção, `GameController.DEFAULT_BOT_DELAY_MILLIS`).
+   - `tocarNoPalpiteDoMortoNaoRemontaOModalDentroDaMesaCompleta`: a mesma prova, mas com a `TableScreen` INTEIRA
+     (placar, mãos, jogos, monte/mortos — não só o modal isolado), para testar se a remontagem depende do
+     TAMANHO da árvore de composição em volta (hipótese não eliminada por uma UI minúscula).
+
+   **Achado no caminho, não do app**: `rule.waitForIdle()`/`waitUntil`/`performClick()` nunca terminam enquanto o
+   indicador animado estiver "vivo" (`dealGuessLiveStage`, `withFrameNanos` em laço `while(true)` de propósito —
+   roda mesmo com "remover animações" ligado) nem enquanto outras animações contínuas da `TableScreen` (LEDs,
+   barras, tour) estiverem rodando: o `Recomposer` nunca fica ocioso de verdade e o `IdlingResourceRegistry` do
+   Espresso estoura (`ComposeNotIdleException: ... possibly infinite re-compositions`) — inclusive dentro do
+   PRÓPRIO `setContent`, antes de qualquer toque. Corrigido com `rule.mainClock.autoAdvance = false` ANTES do
+   `setContent` e avanço manual de quadros (`pump()`) — o controlador/bots de verdade continuam rodando livremente
+   em `Dispatchers.Default`, sem depender do relógio da composição; é o padrão documentado do próprio Compose
+   para testar telas com animação contínua.
+
+**Resultado: NÃO REPRODUZIU em nenhum dos 8 cenários** (7 do `DealGuessModal` isolado + 1 da `TableScreen`
+inteira) — `DealGuessMountCounter.countFor(mortoPrompt)` ficou em exatamente 1 do início (1ª aparição do prompt)
+ao fim (reação do próprio jogador terminada) em todos eles, mesmo com threads e timing reais, `performClick()` de
+verdade e, numa das variantes, a árvore de composição completa da mesa.
+
+### Conclusão desta rodada e o que falta
+
+A hipótese de remontagem (a única que sobrava da análise do log, já que o caminho explícito de destravar foi
+definitivamente descartado pelos próprios logs do usuário) **não foi reproduzida automaticamente**, nem isolada
+nem dentro da `TableScreen` completa, com threads/timing reais e toques de verdade via Espresso. A causa raiz
+exata continua sem prova — hipóteses que sobram, nenhuma eliminada:
+- Diferença entre um toque SINTÉTICO do Espresso (`performClick()`, um par down/up instantâneo) e um toque de
+  dedo de VERDADE num aparelho físico (`MotionEvent`s reais, com posição/pressão/tempo variáveis) — pode disparar
+  um caminho de gesto ou de agendamento de frame diferente que não foi exercitado aqui.
+- Algo específico do hardware/Android do aparelho do usuário (Looper real, GC, disputa de CPU com outros apps,
+  throttling em segundo plano) que nem o emulador nem as threads físicas usadas nos testes reproduzem.
+- Uma condição de corrida rara demais para aparecer em 8 tentativas (o vídeo mostra UM caso em muitas partidas
+  jogadas) — precisaria de muito mais repetições (centenas?) para ter chance de pegar por amostragem, inviável
+  manualmente num emulador.
+
+**Nada foi corrigido especulativamente** (nenhuma mudança no código de produção fora dos dois diagnósticos
+temporários, `DealGuessDebugLog` já existente e `DealGuessMountCounter` novo). O log de diagnóstico (ambos)
+**continua no código**, ainda não removido: se o usuário reproduzir de novo com esta versão, o próprio
+`DealGuessMountCounter` (visível no `DealGuessDebugOverlay` como `"MODAL MOUNTED #N"`) vai provar, de uma vez por
+todas, se há ou não uma remontagem de verdade no aparelho dele — se `N` for maior que 1 para o mesmo palpite, é a
+remontagem; se `N` ficar em 1 o tempo todo (como nos 8 testes aqui), a causa é outra, ainda não identificada, e a
+investigação deve mudar de direção (ex.: capturar um `adb bugreport`/trace de sistema no exato momento do bug, em
+vez de mais testes automatizados).
+
+Testes novos desta rodada: `app/src/androidTest/kotlin/com/gtranca/DealGuessModalRemountTest.kt` (precisa de
+emulador/dispositivo; roda com `.\gradlew.bat :app:connectedDebugAndroidTest`). `LocalDealGuessMortoRaceTest.kt`
+e `OnlineDealGuessMortoIntegrationTest.kt` (rodadas anteriores) não foram alterados.
