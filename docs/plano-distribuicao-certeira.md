@@ -195,3 +195,75 @@ achado do usuário pode depender de algo fora do que foi reproduzido aqui:
 
 Nenhuma correção especulativa foi aplicada ao código de produção nesta rodada — só o teste de integração nova
 (`OnlineDealGuessMortoIntegrationTest.kt`) e a correção do artefato do próprio teste (item 2 acima).
+
+## Investigação 02/12/2026 (2ª rodada, mesmo dia): mesmo sintoma, agora num jogo OFFLINE contra robôs (Duplas)
+
+Depois da rodada acima (que só olhou a mesa ONLINE e não reproduziu nada), o usuário gravou um vídeo (~6,8 s,
+quadro a quadro, ~32,5 fps) de um jogo **offline** contra robôs (barra superior "Partida 1 · alvo 1500", nomes de
+assento do pool de bots como "Domino"/"Turbo", sem nenhum ícone de rede/chat — ou seja, `GameController`/
+`LocalTableDriver` de verdade, nunca `OnlineTableDriver`/`SnapshotPacer`) em que, ao errar o palpite do MORTO
+(§3.6, modo Duplas), o indicador animado volta a subir/descer por quase 2 s DEPOIS de o toque já ter congelado um
+número (18) — e o banner final confirma que o palpite JULGADO foi mesmo 18 (o do 1º congelamento), não o último
+número mostrado (24, quando o modal finalmente sai da tela). Caminho de código nunca tocado pela rodada anterior.
+
+**Hipótese** (ver KDoc de `DealGuessModal`/`GameUiState.dealGuessAwaitingServer`, `GameViewModel.kt`): uma corrida
+entre o toque (`GameViewModel.onGuessDealNumber`, que primeiro `submit()` a ação no `GameController` — que acorda
+o laço do jogo, rodando em `Dispatchers.Default`, uma thread de verdade diferente da `Main` — e SÓ DEPOIS marca a
+chave em `dealGuessSent`) e a propagação do snapshot resolvido pelo `controller.state.collect` do `init`: se essas
+duas coisas chegassem a `uiState` em passos separados, ou se `dealGuessAwaitingServer` lesse `false` com
+`dealGuessModalResult == null` antes da resolução de verdade aparecer, `DealGuessModal` destravaria `frozen` cedo
+demais (`LaunchedEffect(awaitingServer, result)`), reiniciando o indicador do zero — exatamente o "jump" do vídeo.
+
+**Teste de integração de verdade** (`app/src/test/kotlin/com/gtranca/ui/game/LocalDealGuessMortoRaceTest.kt`,
+threads e tempo reais, sem `TestDispatcher`/tempo virtual, ao contrário de `DealGuessViewModelTest`): um
+`GameViewModel` de verdade, com `GameController`/bots reais (`:ai`), `computeDispatcher = Dispatchers.Default`
+(thread pool de verdade) e `Dispatchers.Main` trocado por um `newSingleThreadContext` de VERDADE (outra thread
+física, não a do teste nem a do `computeDispatcher`) — o toque é disparado com `runBlocking(mainThread)`,
+exatamente como a Compose UI chamaria (sempre na mesma thread do `viewModelScope`), para não reintroduzir a
+corrida artificial já documentada na rodada anterior (item 2, acima: um teste só vale a prova se respeitar o
+confinamento de thread real do código). Um monitor numa 3ª thread (nem a `Main` nem o `computeDispatcher`) coleta
+cada emissão de `uiState` com o instante em que a observou, e a prova procura, entre o toque e a 1ª resolução
+vista, qualquer amostra com `dealGuessAwaitingServer == false` e `dealGuessModalResult == null` — a combinação
+exata que destravaria `frozen` antes da hora.
+
+**Achado e corrigido no próprio teste, não reproduzido no código**: a 1ª versão do teste comparava essa combinação
+em TODAS as amostras antes da resolução, inclusive as de ANTES do toque — e essa combinação é o estado NORMAL de
+"ninguém tocou nada ainda" (`dealGuessSent` começa vazio, claro que `dealGuessAwaitingServer` é `false` então).
+Isso dava um falso positivo garantido, reproduzindo o sintoma 100% das vezes — mas era um bug do teste, não do
+app: cada amostra precisa do instante em que foi observada (`System.nanoTime()`), para só considerar as de DEPOIS
+do toque. Corrigido, o teste passa.
+
+Três cenários tentados, com várias sementes cada (18 no total, buscadas de verdade no `:core-engine` por
+`dealGuess.mortoDealerSeat == Seat(0)`), todos rodados 2× (3× para o 1º, por ser o mais parecido com o vídeo):
+
+1. **Duplas, sem pausa entre jogadas de robô** (`botDelayMillis = 0`, o cenário mais agressivo): o assento 0 só
+   palpita o MORTO (a mão já foi resolvida por outro assento, um robô) e, logo depois, a vez passa a OUTRO
+   assento (bot) — `firstSeat != mortoDealerSeat` em Duplas — então o laço do `GameController` pode emendar a
+   jogada de um robô na mesma passagem, sem pausa real nenhuma (a "rajada" que a rodada online também cogitou,
+   agora 100% local). 8 sementes. **Não reproduz.**
+2. **Duplas, com a pausa REAL de produção** (`GameController.DEFAULT_BOT_DELAY_MILLIS`, 700 ms) — caso a corrida
+   dependesse de um tempo específico de agendamento, não só de "o mais rápido possível". 4 sementes. **Não
+   reproduz.**
+3. **Individual** (`mortoDealerSeat` é sempre `firstSeat`: é o PRÓPRIO humano quem começa a jogar imediatamente
+   depois de errar o morto, sem nenhum robô no meio — forma de corrida diferente da de Duplas). 6 sementes. **Não
+   reproduz.**
+
+**Conclusão desta rodada**: assim como a mesa online, o caminho local (`GameController`/`GameViewModel` sem
+`externalDriver`) também não reproduziu a corrida hipotetizada em nenhum dos 18 cenários × até 3 repetições. A
+arquitetura (toque sempre na mesma thread `Main`/`viewModelScope`, publicação do snapshot resolvido sempre
+atômica dentro de um único `local.update`, ver KDoc de `dealGuessReactionsFor`) parece realmente livre dessa
+corrida específica, tanto local quanto online. O que falta para reproduzir o vídeo do usuário continua uma
+incógnita; hipóteses não eliminadas (algumas repetem as da rodada online, porque o vídeo é de um aparelho real,
+não deste ambiente de teste):
+- Algo específico do Android de verdade (Looper real, GC, disputa de CPU com outros apps, throttling de CPU em
+  segundo plano) que nenhuma das duas threads físicas usadas aqui reproduz.
+- Um toque DUPLO (dois dedos, ou um "bounce" do toque físico) processado como dois toques de verdade — o 2º,
+  depois do 1º já ter congelado, cairia no `if (frozen != null) return@clickable` do `DealGuessModal` e não devia
+  fazer nada, mas não foi isolado num teste específico ainda (precisaria simular dois toques físicos bem próximos,
+  não só duas chamadas de `onGuessDealNumber` sequenciais na mesma thread, que o Compose nunca deixaria acontecer
+  assim).
+- Uma versão de app diferente da testada (o commit exibido no vídeo não foi confirmado).
+
+Nenhuma correção especulativa foi aplicada ao código de produção nesta rodada — só o teste de investigação novo
+(`LocalDealGuessMortoRaceTest.kt`), que fica no repositório como regressão (ainda que não tenha reproduzido nada,
+prova que o caminho local se comporta como documentado nesses 18 cenários).
