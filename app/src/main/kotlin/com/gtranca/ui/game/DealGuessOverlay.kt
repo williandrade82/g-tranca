@@ -73,8 +73,51 @@ import com.gtranca.ui.theme.Spacing
 import com.gtranca.ui.theme.goldTitleStyle
 import com.gtranca.ui.theme.loungeDialog
 import com.gtranca.ui.theme.rememberMotionEnabled
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.text.font.FontFamily
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlin.math.roundToInt
+
+/**
+ * Diagnóstico TEMPORÁRIO (investigação 02/12/2026, `docs/plano-distribuicao-certeira.md`: duas rodadas de testes
+ * automatizados — mesa online e jogo offline contra robôs — não reproduziram o relato do usuário "a tela do
+ * palpite fecha e abre sozinha com o indicador animado"). Um log circular, em memória, das transições que
+ * [DealGuessModal] usa para travar/destravar o indicador (`frozen`/`awaitingServer`/`result`) — mostrado na
+ * própria tela ([DealGuessDebugOverlay], abaixo) para o usuário gravar o PRÓXIMO vídeo já com a causa exposta,
+ * sem precisar de `adb logcat`. Remover (ou apagar de vez, se a causa não for achada) depois desta investigação.
+ */
+internal object DealGuessDebugLog {
+    private val startNanos = System.nanoTime()
+    private val _lines = MutableStateFlow<List<String>>(emptyList())
+    val lines: StateFlow<List<String>> = _lines
+
+    fun add(event: String) {
+        val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000
+        _lines.update { (it + "%6d ms  %s".format(elapsedMs, event)).takeLast(14) }
+    }
+}
+
+/** Overlay fino, no topo da tela, com as últimas linhas de [DealGuessDebugLog] — só aparece depois do 1º evento. */
+@Composable
+fun DealGuessDebugOverlay() {
+    val lines by DealGuessDebugLog.lines.collectAsState()
+    if (lines.isEmpty()) return
+    Box(Modifier.fillMaxSize().zIndex(30f), contentAlignment = Alignment.TopStart) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.8f))
+                .padding(Spacing.xs),
+        ) {
+            lines.forEach { line ->
+                Text(line, color = GColors.Gold, fontFamily = FontFamily.Monospace, fontSize = 9.sp)
+            }
+        }
+    }
+}
 
 /** Um ciclo (subida OU descida) do indicador, por padrão dentro de 2 a 4 s (§14.5), como as demais animações cíclicas. */
 private const val DEAL_GUESS_CYCLE_MILLIS = 2_600
@@ -209,8 +252,14 @@ private fun DealGuessGauge(fill: Float, modifier: Modifier = Modifier) {
 @Composable
 fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, awaitingServer: Boolean, onGuess: (Int) -> Boolean) {
     var frozen by remember(prompt) { mutableStateOf<Int?>(null) }
+    // Diagnóstico temporário (ver KDoc de `DealGuessDebugLog`, acima): regista o exato instante e combinação de
+    // valores em que o indicador destrava — é isto que reproduziria o relato do usuário, se acontecer cedo demais.
     LaunchedEffect(awaitingServer, result) {
-        if (!awaitingServer && result == null) frozen = null
+        DealGuessDebugLog.add("awaitingServer=$awaitingServer result=$result frozen=$frozen stage=${prompt.stage}")
+        if (!awaitingServer && result == null) {
+            if (frozen != null) DealGuessDebugLog.add("DESTRAVOU frozen=$frozen -> null")
+            frozen = null
+        }
     }
     val stage = dealGuessLiveStage(prompt.range, frozen)
     val title = stringResource(if (prompt.stage == DealGuessStage.HAND) R.string.deal_guess_title_hand else R.string.deal_guess_title_morto)
@@ -220,8 +269,13 @@ fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, awaitingServer: Bo
             .zIndex(10f)
             .background(Color.Black.copy(alpha = 0.55f))
             .clickable(remember { MutableInteractionSource() }, indication = null) {
-                if (frozen != null) return@clickable // já resolvido: espera o motor (sem toque duplo)
-                if (onGuess(stage)) frozen = stage
+                if (frozen != null) {
+                    DealGuessDebugLog.add("toque IGNORADO (ja congelado em $frozen), stage atual=$stage")
+                    return@clickable // já resolvido: espera o motor (sem toque duplo)
+                }
+                val accepted = onGuess(stage)
+                DealGuessDebugLog.add("toque em stage=$stage -> onGuess=$accepted")
+                if (accepted) frozen = stage
             }
             .semantics(mergeDescendants = true) { contentDescription = title; liveRegion = LiveRegionMode.Polite }
             .testTag("deal-guess-modal"),

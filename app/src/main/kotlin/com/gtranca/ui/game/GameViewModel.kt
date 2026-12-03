@@ -1179,6 +1179,7 @@ class GameViewModel(
             val key = DealGuessKey(snapshot.roundNumber, stage)
             if (key in next.dealGuessDone) return next to null
             next = next.copy(dealGuessDone = next.dealGuessDone + key, dealGuessSent = next.dealGuessSent - key)
+            DealGuessDebugLog.add("resolvido stage=$stage correct=${guess.correct} width=${guess.width}, dealGuessSent -= $key")
         }
         val reaction = DealGuessSideReaction(own, guess.correct, stage, id, target, guess.width)
         next = if (!own) next.copy(partnerGuessReaction = reaction) else next.copy(dealGuessModalResult = reaction)
@@ -1563,9 +1564,11 @@ class GameViewModel(
         // pedir depois de DEAL_GUESS_RESEND_MILLIS (envio perdido, fdbcd17).
         val key = DealGuessKey(snapshot.roundNumber, stage)
         local.update { it.copy(dealGuessSent = it.dealGuessSent + key) }
+        DealGuessDebugLog.add("onGuessDealNumber($number) aceito, dealGuessSent += $key")
         viewModelScope.launch {
             delay(DEAL_GUESS_RESEND_MILLIS)
             local.update { it.copy(dealGuessSent = it.dealGuessSent - key) }
+            DealGuessDebugLog.add("DEAL_GUESS_RESEND_MILLIS esgotado, dealGuessSent -= $key")
         }
         return true
     }

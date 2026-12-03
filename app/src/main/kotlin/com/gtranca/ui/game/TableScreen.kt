@@ -719,6 +719,9 @@ private fun TableScreenContent(
     if (onReviewContinue == null) {
         state.dealGuessPrompt?.let { prompt -> DealGuessModal(prompt, state.dealGuessModalResult?.correct, state.dealGuessAwaitingServer, events::onGuessDealNumber) }
     }
+    // Diagnóstico TEMPORÁRIO da investigação 02/12/2026 (ver KDoc de `DealGuessDebugLog`, `DealGuessOverlay.kt`):
+    // fora do `if` acima de propósito, para continuar visível mesmo se o modal desmontar/remontar.
+    DealGuessDebugOverlay()
     }
 
     if (showLegend) LegendDialog(view.rules, snapshot.config.targetScore) { showLegend = false }
