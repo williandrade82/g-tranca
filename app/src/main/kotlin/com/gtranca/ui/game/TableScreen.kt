@@ -739,7 +739,9 @@ private fun TableScreenContent(
             val n = DealGuessIfBlockMountCounter.mount()
             DealGuessDebugLog.add("IF BLOCK MOUNTED #$n")
         }
-        state.dealGuessPrompt?.let { prompt -> DealGuessModal(prompt, state.dealGuessModalResult?.correct, state.dealGuessAwaitingServer, events::onGuessDealNumber) }
+        state.dealGuessPrompt?.let { prompt ->
+            DealGuessModal(prompt, state.dealGuessModalResult?.correct, state.dealGuessAwaitingServer, state.dealGuessTappedNumber, events::onGuessDealNumber)
+        }
     }
     // Diagnóstico TEMPORÁRIO da investigação 02/12/2026 (ver KDoc de `DealGuessDebugLog`, `DealGuessOverlay.kt`):
     // fora do `if` acima de propósito, para continuar visível mesmo se o modal desmontar/remontar.

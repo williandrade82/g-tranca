@@ -329,9 +329,21 @@ private fun DealGuessGauge(fill: Float, modifier: Modifier = Modifier) {
  * perdido (o `remember(prompt)` não percebe: a fase não mudou, o mesmo [DealGuessPrompt] continua valendo) — a
  * barra pararia, congelada, sem jeito de tentar de novo; [dealGuessAwaitingServer] volta a `false` sozinho depois
  * de [GameViewModel.DEAL_GUESS_RESEND_MILLIS] sem resolver, destravando para um novo toque, como antes.
+ *
+ * [tappedNumber] (8ª rodada, 04/12/2026, `docs/plano-distribuicao-certeira.md`): o número que o jogador tocou,
+ * vindo de [GameUiState.dealGuessTappedNumber] — depois de 7 rodadas de investigação sem achar o mecanismo exato
+ * do Compose por trás de "este composable perde o `remember(prompt)` local numa remontagem que nem a árvore
+ * inteira, nem o bloco que o envolve, sofrem junto" (ver KDoc de [DealGuessMountCounter]), a correção escolhida
+ * não depende de identificar essa causa: `frozen` deixou de ser um `var remember(prompt) { mutableStateOf<Int?>
+ * (null) }` local (que o Compose pode perder por qualquer motivo, conhecido ou não) e passou a ser lido DIRETO
+ * deste parâmetro, publicado pelo [GameViewModel] — a mesma fonte de verdade de [result]/[awaitingServer]. Mesmo
+ * que este composable seja desmontado e remontado, a próxima composição sempre lê o número certo (ou `null`) do
+ * [GameUiState] atual, nunca de uma memória local perdível; não precisa mais de nenhum `LaunchedEffect` para
+ * "destravar", porque o próprio `GameViewModel` já limpa a entrada do mapa (`onGuessDealNumber`/
+ * `applyDealGuessReaction`/timeout de `DEAL_GUESS_RESEND_MILLIS`) e o parâmetro volta a `null` sozinho, recompondo.
  */
 @Composable
-fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, awaitingServer: Boolean, onGuess: (Int) -> Boolean) {
+fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, awaitingServer: Boolean, tappedNumber: Int?, onGuess: (Int) -> Boolean) {
     // Diagnóstico TEMPORÁRIO (ver KDoc de `DealGuessMountCounter`, acima): registra TODA montagem (1ª composição)
     // deste composable para este `prompt` — prova direta de remontagem, sem precisar interpretar nenhum log.
     remember(prompt) {
@@ -351,16 +363,12 @@ fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, awaitingServer: Bo
             if (frames != null) DealGuessDebugLog.add("REMONTAGEM #$n pilha:\n$frames")
         }
     }
-    var frozen by remember(prompt) { mutableStateOf<Int?>(null) }
-    // Diagnóstico temporário (ver KDoc de `DealGuessDebugLog`, acima): regista o exato instante e combinação de
-    // valores em que o indicador destrava — é isto que reproduziria o relato do usuário, se acontecer cedo demais.
-    LaunchedEffect(awaitingServer, result) {
-        DealGuessDebugLog.add("awaitingServer=$awaitingServer result=$result frozen=$frozen stage=${prompt.stage}")
-        if (!awaitingServer && result == null) {
-            if (frozen != null) DealGuessDebugLog.add("DESTRAVOU frozen=$frozen -> null")
-            frozen = null
-        }
-    }
+    // §3.6 (8ª rodada, 04/12/2026): `frozen` deixou de ser `remember(prompt)` local — vem direto de [tappedNumber]
+    // ([GameUiState.dealGuessTappedNumber], publicado pelo [GameViewModel]). Nenhum `LaunchedEffect` "destrava"
+    // mais nada: o próprio [GameViewModel] limpa a entrada quando o palpite resolve ou o envio se perde
+    // (`DEAL_GUESS_RESEND_MILLIS`), e [tappedNumber] volta a `null` sozinho na próxima composição — ver KDoc do
+    // parâmetro, acima, para por que isto torna "perder o `remember`" inofensivo mesmo sem causa raiz confirmada.
+    val frozen = tappedNumber
     val stage = dealGuessLiveStage(prompt.range, frozen)
     val title = stringResource(if (prompt.stage == DealGuessStage.HAND) R.string.deal_guess_title_hand else R.string.deal_guess_title_morto)
     Box(
@@ -373,9 +381,11 @@ fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, awaitingServer: Bo
                     DealGuessDebugLog.add("toque IGNORADO (ja congelado em $frozen), stage atual=$stage")
                     return@clickable // já resolvido: espera o motor (sem toque duplo)
                 }
+                // §3.6 (8ª rodada) `onGuess` já grava o número tocado no `GameViewModel`
+                // (`dealGuessTapped`/`onGuessDealNumber`) quando aceito; não guarda mais nada numa variável local —
+                // a próxima composição lê o número congelado de volta por [tappedNumber] (ver KDoc acima).
                 val accepted = onGuess(stage)
                 DealGuessDebugLog.add("toque em stage=$stage -> onGuess=$accepted")
-                if (accepted) frozen = stage
             }
             .semantics(mergeDescendants = true) { contentDescription = title; liveRegion = LiveRegionMode.Polite }
             .testTag("deal-guess-modal"),

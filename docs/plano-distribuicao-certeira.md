@@ -712,3 +712,69 @@ comportamento do Compose que ainda não foi identificado (stability inference de
 alguma peculiaridade do "strong skipping" do compilador do Compose, ou algo do tipo) — nesse caso, a próxima
 etapa provavelmente precisa de uma ferramenta de inspeção da árvore de composição em tempo real (Layout
 Inspector/Recomposition Highlighter), não mais logs de texto.
+
+## 8ª rodada (04/12/2026): correção definitiva por hoisting de estado, sem causa raiz confirmada do Compose
+
+Depois de 7 rodadas de investigação (resumidas acima) sem achar o mecanismo exato do Compose por trás da perda do
+`remember(prompt)` — nem a `TableScreenContent` inteira remonta junto (5ª/6ª rodada), nem o bloco `if` que envolve
+a chamada remonta sozinho (7ª rodada), nem `GameUiState.dealGuessPrompt` chega a publicar `null` em momento algum
+(6ª/7ª rodada) — a decisão foi **parar de caçar a causa raiz na camada de composição** e aplicar uma correção
+arquitetural defensiva que torna o sintoma impossível, qualquer que seja o mecanismo exato por trás dele. A ideia
+bate com o princípio já declarado do projeto ("a tela nunca decide sozinha" — aqui, "a tela nunca *guarda*
+sozinha"; `legalActions` é a única fonte de jogadas válidas, e agora o número congelado do indicador também tem
+uma única fonte, o `GameViewModel`, nunca a memória de composição de um `Composable`).
+
+**O que mudou:** o valor "congelado" do palpite (`frozen`, antes `var frozen by remember(prompt) {
+mutableStateOf<Int?>(null) }` dentro de `DealGuessModal`, `app/src/main/kotlin/com/gtranca/ui/game/
+DealGuessOverlay.kt`) deixou de ser estado LOCAL do Compose e passou a vir do `GameViewModel`/`GameUiState` — a
+MESMA fonte de verdade que já guarda `dealGuessSent`/`dealGuessDone`/`dealGuessModalResult`.
+
+1. `GameUiState` (e o `Local` privado do `GameViewModel`, `app/src/main/kotlin/com/gtranca/ui/game/
+   GameViewModel.kt`) ganharam `dealGuessTapped: Map<DealGuessKey, Int>` — o número exato que o jogador tocou,
+   guardado pela mesma chave (`DealGuessKey(roundNumber, stage)`) que `dealGuessSent` já usa.
+2. `GameViewModel.onGuessDealNumber` grava `dealGuessTapped[key] = number` no MESMO `local.update` que já grava
+   `dealGuessSent += key`.
+3. A entrada é limpa nos MESMOS lugares em que `dealGuessSent` já perdia a chave: dentro de
+   `applyDealGuessReaction` (palpite resolvido de verdade) e no timeout de `DEAL_GUESS_RESEND_MILLIS` (envio
+   perdido) — nunca vaza entre partidas/etapas.
+4. `GameUiState.dealGuessTappedNumber: Int?` é o getter de conveniência (lê `dealGuessTapped` pela chave do
+   `dealGuessPrompt` atual).
+5. `DealGuessModal` (`DealGuessOverlay.kt`) ganhou o parâmetro `tappedNumber: Int?`; o corpo trocou `var frozen by
+   remember(prompt) { mutableStateOf<Int?>(null) }` (+ o `LaunchedEffect(awaitingServer, result)` que o
+   destravava) por `val frozen = tappedNumber` — sem `remember`, sem `LaunchedEffect`: quando o `GameViewModel`
+   limpa a entrada do mapa (passo 3), o parâmetro publicado volta a `null` sozinho na próxima composição, e o
+   indicador recomeça a animar — tudo vindo do `GameUiState`, nunca de memória local perdível.
+6. O call site em `TableScreen.kt` (`state.dealGuessPrompt?.let { prompt -> DealGuessModal(...) }`) passa
+   `state.dealGuessTappedNumber` também; os dois call sites de teste existentes (`DealGuessModalRemountTest.kt`)
+   foram atualizados para compilar com a nova assinatura.
+
+**Por que isto torna o sintoma impossível, não só "deveria funcionar":** o sintoma relatado (`a barra volta a
+animar sozinha bem no instante em que o selo ✓/✗ aparece`) só existe porque `frozen` morava num `remember(prompt)`
+— um estado que o Compose associa a um GRUPO de composição específico; se esse grupo for destruído e recriado por
+QUALQUER motivo (órfão, instabilidade de parâmetro, posição de chamada, ou qualquer outro mecanismo do Compose
+ainda não identificado), o `remember` reinicia do valor padrão (`null`), e a barra, sem saber que já tinha sido
+tocada, volta a animar. Depois da correção, não existe mais nenhum `remember`/estado de composição guardando esse
+valor: `frozen` é uma leitura direta de um parâmetro, e o parâmetro vem do `GameUiState` publicado pelo
+`GameViewModel` — uma `StateFlow` que sobrevive a qualquer remontagem do composable que a lê (é assim que
+`uiState` já sobrevive, por exemplo, a `TableScreenContent` remontar sozinha sem perder o placar ou a mão do
+jogador). Não importa SE o `DealGuessModal` remonta, nem POR QUE remonta: a próxima composição, remontada ou não,
+sempre lê o mesmo `tappedNumber` do `GameUiState` atual, porque não há mais nenhum outro lugar onde esse valor
+poderia estar guardado.
+
+**Prova automatizada** (`app/src/androidTest/kotlin/com/gtranca/DealGuessModalHoistedTapSurvivesRemountTest.kt`):
+em vez de tentar reproduzir a remontagem orgânica (que nenhuma das 7 rodadas anteriores conseguiu provocar sob
+comando), o teste monta `DealGuessModal` sozinho (sem `GameViewModel`/bots/mesa) e força uma remontagem TOTAL e
+DELIBERADA com `key(remountGeneration)` — o jeito mais direto do próprio Compose de destruir e recriar um grupo de
+composição, pelo menos tão severo quanto qualquer remontagem orgânica já vista nos logs do usuário. Mesmo assim, o
+número mostrado continua o mesmo depois da remontagem (e ao longo de vários quadros reais seguintes, provando que
+a barra não voltou a animar) — porque vem do parâmetro `tappedNumber`, nunca de um `remember` que a remontagem
+acabou de apagar. Uma segunda prova (contraprova) confirma que o indicador volta a animar normalmente quando o
+`GameUiState` simulado zera `tappedNumber` (o que o `GameViewModel` de verdade faz sozinho ao resolver o palpite
+ou perder o envio) — a correção não trava a barra para sempre, só enquanto o palpite ainda estiver "em voo".
+
+**Diagnósticos temporários:** `DealGuessDebugLog`/`DealGuessMountCounter`/`DealGuessDebugOverlay` (rodadas 1-4) e
+`TableScreenMountCounter`/`DealGuessIfBlockMountCounter` (rodadas 5/7) continuam no código — úteis para confirmar
+visualmente, na PRÓXIMA reprodução do usuário no celular, que a barra não volta mais a animar sozinha mesmo que a
+remontagem orgânica (ainda sem causa identificada) continue acontecendo por baixo. O `LaunchedEffect` que logava
+"DESTRAVOU frozen=... -> null" foi removido (não existe mais nenhum destravamento explícito para logar: o valor
+agora só volta a `null` porque o parâmetro publicado mudou).

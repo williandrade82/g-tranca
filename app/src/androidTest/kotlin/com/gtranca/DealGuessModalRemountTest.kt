@@ -162,7 +162,7 @@ class DealGuessModalRemountTest {
             val state by vm.uiState.collectAsState()
             GTrancaTheme {
                 state.dealGuessPrompt?.let { prompt ->
-                    DealGuessModal(prompt, state.dealGuessModalResult?.correct, state.dealGuessAwaitingServer, vm::onGuessDealNumber)
+                    DealGuessModal(prompt, state.dealGuessModalResult?.correct, state.dealGuessAwaitingServer, state.dealGuessTappedNumber, vm::onGuessDealNumber)
                 }
             }
         }
