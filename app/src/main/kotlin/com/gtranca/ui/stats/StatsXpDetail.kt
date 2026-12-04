@@ -412,7 +412,14 @@ private fun TeamCell(participant: XpParticipant, livePersona: Persona?, modifier
     } else if (!participant.isRobot) {
         // Fase 4 (`docs/plano-xp.md`, mesa multijogador local, 30/11/2026): outro jogador humano real — a XP dele
         // não é compartilhada entre aparelhos, então só o nome, sem estrelas/dificuldade de robô.
-        val persona = livePersona ?: Persona(participant.name.ifEmpty { stringResource(R.string.side_opponent) })
+        // BUG relatado 02/12/2026: este ramo usava `livePersona ?: ...` como se fosse a persona do PARCEIRO — mas
+        // `livePersona` é sempre a persona AO VIVO DESTE APARELHO (a mesma do ramo `isHuman` acima), nunca a de
+        // outro assento. Como [livePersona] quase sempre existe (o próprio jogador deste aparelho tem uma), a
+        // célula do parceiro acabava mostrando o avatar e o nome do PRÓPRIO jogador, duplicados — exatamente o
+        // relato ("aparece duas vezes os dados do jogador do celular, e não aparece os dados do parceiro"). Este
+        // ramo nunca tem a foto/avatar de outro aparelho (só o nome é conhecido, ver `isRobot` acima): sempre um
+        // medalhão com a inicial do nome gravado, nunca [livePersona].
+        val persona = Persona(participant.name.ifEmpty { stringResource(R.string.side_opponent) })
         persona to stringResource(R.string.stats_xp_team_other_human, persona.fullName)
     } else {
         // §29/11/2026 Jogo gravado antes do `profileCode` existir: cai num perfil qualquer, só para ter avatar.

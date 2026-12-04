@@ -116,6 +116,12 @@ dependencies {
     testImplementation(libs.kotest.assertions.core)
     testImplementation(libs.kotest.property)
     testImplementation(libs.kotlinx.coroutines.test)
+    // §3.6 (02/12/2026): servidor WebSocket de teste de verdade (Ktor), para exercitar o OnlineTableDriver/SnapshotPacer
+    // de verdade (não um TableDriver simplificado) num teste de integração — mesma técnica do FakeMatchServer de
+    // :online-client (não reaproveitável direto: o construtor de MatchSession é `internal` a esse módulo).
+    testImplementation(libs.ktor.server.test.host)
+    testImplementation(libs.ktor.server.websockets)
+    testImplementation(libs.ktor.client.websockets)
     testRuntimeOnly(libs.junit.platform.launcher)
 
     // Testes de UI Compose no emulador/dispositivo.

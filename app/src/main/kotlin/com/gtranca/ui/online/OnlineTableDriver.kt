@@ -173,6 +173,18 @@ class OnlineTableDriver private constructor(
         },
     )
 
+    /**
+     * §3.6 (achado do usuário, 02/12/2026): esta comparação faz [GameUiState.isHumanTurn] (`humanLegal.isNotEmpty()`)
+     * voltar a `true` por **qualquer** motivo que mude [shown] (uma nova [SeatUpdate] diferente desta jogada)
+     * enquanto [answered] ainda não bate com `snapshot.humanRequestId` — inclusive um [shown] antigo (ainda a
+     * mesma vista de antes do toque) republicado depois de uma [Rejected] que zerou [answered] por um motivo
+     * concorrente, sem relação nenhuma com o palpite em voo (ex.: outro assento abandonando a mesa, que também
+     * incrementa a versão da vista no servidor). Isso é **esperado e necessário** para destravar um toque de
+     * verdade perdido (KDoc de [TableDriver.submit]/[DealGuessModal.awaitingServer]) — mas o palpite da
+     * distribuição certeira (§3.6) não pode usar este `isHumanTurn` para decidir se o número congelado da barra
+     * ainda vale: ele usa [GameUiState.dealGuessAwaitingServer], que só olha o próprio registro do palpite
+     * (`dealGuessSent`/`dealGuessModalResult`), nunca esta oscilação de `humanLegal`.
+     */
     private fun refresh() {
         synchronized(lock) {
             var snapshot = shown

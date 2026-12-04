@@ -183,39 +183,41 @@ private fun DealGuessGauge(fill: Float, modifier: Modifier = Modifier) {
  * quanto, via `GameViewModel.DEAL_GUESS_MODAL_RESULT_MILLIS`) antes de fechar — pausa separada da reação na mesa
  * ([GuessSideReactionOverlay]), que só começa depois.
  *
- * [isHumanTurn] (achado 19/11/2026, mesa online): [onGuess] devolve `true` assim que o pedido é aceito
- * *localmente* (ver KDoc de [TableDriver.submit]), não quando o SERVIDOR confirma de verdade — numa mesa online
- * com a conexão instável bem no instante do toque, o envio pode se perder (ex.: `OnlineTableDriver.submit` zera
- * `answered` de volta, assíncrono, se `session.play` falhar) e o motor nunca avança. Sem isto, [frozen] ficava
- * travado para sempre (o `remember(prompt)` não percebe: a fase não mudou, o mesmo [DealGuessPrompt] continua
- * valendo) — a barra parava, congelada, sem jeito de tentar de novo. [isHumanTurn] reflete
- * [GameUiState.isHumanTurn] de fora: vira `false` assim que o toque é aceito localmente (humanLegal esvaziado
- * enquanto se espera o servidor) e volta a `true` se a vez continuar sendo deste mesmo palpite (recusa/queda) —
- * só então destrava [frozen], para o próximo toque valer de novo, como qualquer outro controle da mesa.
+ * [awaitingServer] (achado 19/11/2026, corrigido de vez em 02/12/2026, mesa online): reflete
+ * [GameUiState.dealGuessAwaitingServer] — **nunca** `isHumanTurn`/`humanLegal`. [onGuess] devolve `true` assim que
+ * o pedido é aceito *localmente* (ver KDoc de [TableDriver.submit]), não quando o SERVIDOR confirma de verdade, e
+ * uma mesa online pode fazer `humanLegal` oscilar de volta a não-vazio por motivos que **nada têm a ver** com a
+ * resolução deste palpite (ex.: `OnlineTableDriver.refresh()` reexibe a jogada como pendente quando a versão da
+ * vista muda por um evento de OUTRO assento — um abandono, por exemplo — antes do servidor confirmar o pedido
+ * deste aparelho; ou uma recusa `STALE_STATE` chega e o `answered` do condutor volta a zero antes da resolução de
+ * verdade aparecer). Até 02/12/2026 este parâmetro era `isHumanTurn` (`GameUiState.isHumanTurn`), e exatamente
+ * essas oscilações — sem relação alguma com o palpite em si — faziam [frozen] destravar e o indicador recomeçar a
+ * animar sozinho, bem no instante em que a resolução de verdade chegava: a barra "ao vivo" aparecia ao lado do
+ * selo ✓/✗ ([result] não nulo), reproduzindo o relato do usuário ("a tela fecha e abre... com a animação do
+ * indicador") de forma intermitente (depende de um evento concorrente raro do lado do servidor, não da exatidão
+ * do palpite) — a correção de 01/12/2026 (commit 05c998c) não cobria este caminho porque atuava só dentro do
+ * `GameViewModel` (unificar duas publicações separadas do `local.update` numa só), nunca na camada do
+ * `TableDriver`/`OnlineTableDriver`, de onde vêm essas oscilações de `humanLegal`. [dealGuessAwaitingServer]
+ * ataca a raiz: só vale `true` enquanto a chave (partida + etapa) deste palpite estiver em
+ * [GameUiState.dealGuessSent] (enviada, sem resposta do motor ainda) ou enquanto o selo ([GameUiState.
+ * dealGuessModalResult]) deste palpite ainda estiver na tela — nunca por causa de outro assento, outro palpite ou
+ * uma vista intermediária qualquer. Sem isto, [frozen] ficaria travado para sempre no caso de um envio de verdade
+ * perdido (o `remember(prompt)` não percebe: a fase não mudou, o mesmo [DealGuessPrompt] continua valendo) — a
+ * barra pararia, congelada, sem jeito de tentar de novo; [dealGuessAwaitingServer] volta a `false` sozinho depois
+ * de [GameViewModel.DEAL_GUESS_RESEND_MILLIS] sem resolver, destravando para um novo toque, como antes.
  *
- * **Guarda contra o achado de 26/11/2026:** [isHumanTurn] também volta a `true` quando o palpite resolve de
- * verdade e o motor já libera a MESMA vez ao jogador para a jogada seguinte — por exemplo o `mortoDealerSeat` em
- * individual, que joga a 1ª carta logo depois do próprio palpite (telas-app.md 3.8.2). Sem a condição `result ==
- * null` abaixo, esse `isHumanTurn` voltando a `true` destravava [frozen] **enquanto o selo ✓/✗ ainda estava na
- * tela** ([result] não nulo): o indicador voltava a animar ao vivo por um instante, com o selo do lado, e só então
- * o modal fechava — o mesmo sintoma do bug que [GameUiState.dealGuessSent] resolve para a janela anterior ao
- * envio. Com o selo em exibição, [frozen] não deve mudar: o modal já está no seu tempo de fechamento
- * (`GameViewModel.DEAL_GUESS_MODAL_RESULT_MILLIS`), não esperando um novo toque.
+ * [tappedNumber] (`docs/plano-distribuicao-certeira.md`, §3.6): o número que o jogador tocou, vindo de
+ * [GameUiState.dealGuessTappedNumber], publicado pelo [GameViewModel] — a mesma fonte de verdade de
+ * [result]/[awaitingServer]. `frozen` nunca é `remember(prompt)` local: mesmo que este composable seja
+ * desmontado e remontado por qualquer motivo, a próxima composição sempre lê o número certo (ou `null`) do
+ * [GameUiState] atual, nunca de uma memória local perdível; não precisa de nenhum `LaunchedEffect` para
+ * "destravar" — o próprio `GameViewModel` já limpa a entrada do mapa quando o selo de resultado sai de vez da
+ * tela (`dispatchDealGuessSideEffects`, [GameViewModel.DEAL_GUESS_MODAL_RESULT_MILLIS]) ou o envio se perde
+ * (`GameViewModel.DEAL_GUESS_RESEND_MILLIS`), e [tappedNumber] volta a `null` sozinho na próxima composição.
  */
 @Composable
-fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, isHumanTurn: Boolean, onGuess: (Int) -> Boolean) {
-    var frozen by remember(prompt) { mutableStateOf<Int?>(null) }
-    // Verdadeiro só depois que este toque foi enviado (isHumanTurn caiu); volta a `false` ao destravar, para não
-    // reagir de novo a um "ainda não tocou" inicial (isHumanTurn já nasce `true` antes do 1º toque).
-    var awaitingServer by remember(prompt) { mutableStateOf(false) }
-    LaunchedEffect(isHumanTurn, result) {
-        if (!isHumanTurn) {
-            awaitingServer = true
-        } else if (awaitingServer && result == null) {
-            awaitingServer = false
-            frozen = null
-        }
-    }
+fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, awaitingServer: Boolean, tappedNumber: Int?, onGuess: (Int) -> Boolean) {
+    val frozen = tappedNumber
     val stage = dealGuessLiveStage(prompt.range, frozen)
     val title = stringResource(if (prompt.stage == DealGuessStage.HAND) R.string.deal_guess_title_hand else R.string.deal_guess_title_morto)
     Box(
@@ -225,7 +227,9 @@ fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, isHumanTurn: Boole
             .background(Color.Black.copy(alpha = 0.55f))
             .clickable(remember { MutableInteractionSource() }, indication = null) {
                 if (frozen != null) return@clickable // já resolvido: espera o motor (sem toque duplo)
-                if (onGuess(stage)) frozen = stage
+                // `onGuess` já grava o número tocado no `GameViewModel` (`dealGuessTapped`/`onGuessDealNumber`)
+                // quando aceito — a próxima composição lê o número congelado de volta por [tappedNumber] (acima).
+                onGuess(stage)
             }
             .semantics(mergeDescendants = true) { contentDescription = title; liveRegion = LiveRegionMode.Polite }
             .testTag("deal-guess-modal"),
