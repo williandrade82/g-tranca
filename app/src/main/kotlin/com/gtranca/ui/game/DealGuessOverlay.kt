@@ -166,6 +166,21 @@ internal object TableScreenMountCounter {
     fun reset() = count.set(0)
 }
 
+/**
+ * Diagnóstico TEMPORÁRIO (7ª rodada, 04/12/2026): conta quantas vezes o bloco `if (onReviewContinue == null) {
+ * ... }` que envolve a chamada de [DealGuessModal] (`TableScreen.kt`) executa a 1ª composição — entre
+ * [TableScreenMountCounter] (a tela inteira) e [DealGuessMountCounter] (só o modal), para bisecar exatamente
+ * onde o `remember` se perde quando nenhum dos dois extremos é a causa.
+ */
+internal object DealGuessIfBlockMountCounter {
+    private val count = java.util.concurrent.atomic.AtomicInteger(0)
+
+    fun mount(): Int = count.incrementAndGet()
+
+    /** Só para os testes: reinicia a contagem entre casos. */
+    fun reset() = count.set(0)
+}
+
 /** Overlay fino, no topo da tela, com as últimas linhas de [DealGuessDebugLog] — só aparece depois do 1º evento. */
 @Composable
 fun DealGuessDebugOverlay() {

@@ -681,3 +681,34 @@ linha 727 e o topo de `TableScreenContent`).
 
 Nenhuma correção aplicada ainda — só o diagnóstico novo. `TableScreenMountCounter`/a pilha de chamadas continuam
 no código (podem ajudar a descartar outras hipóteses numa próxima captura, mesmo não tendo confirmado esta).
+
+## Investigação 04/12/2026 (7ª rodada): a hipótese do `GameUiState.dealGuessPrompt` nulo também é REFUTADA
+
+O usuário reproduziu de novo com o diagnóstico "flagrante" da 6ª rodada ligado (commit `6ef3206`). O log mostrou
+de novo a mesma remontagem (`MODAL MOUNTED #2`, pilha idêntica em `TableScreen.kt:727`, nem `TABLE SCREEN MOUNTED
+#2` por perto) — mas, desta vez, **a linha `"dealGuessPrompt=NULL com dealGuessSent=... (flagrante!)"` também
+NÃO apareceu**. Ou seja: o próprio `GameUiState` publicado nunca teve `dealGuessPrompt == null` enquanto
+`dealGuessSent` tinha a chave, na janela toda entre o toque e a resolução — confirmado agora por instrumentação
+direta no `GameViewModel`, não só por inferência.
+
+Isso refuta (ou pelo menos não suporta) a hipótese de que o getter cai no `else -> return null` por uma sequência
+de snapshots inesperada. Resumindo as 3 últimas rodadas: nem a `TableScreenContent` inteira remonta (5ª/6ª), nem
+`dealGuessPrompt` chega a publicar `null` (6ª/7ª) — mas o `DealGuessModal` perde o `remember(prompt)` mesmo assim.
+
+Também descartei por raciocínio (sem reprodução ainda) a hipótese de `onReviewContinue` oscilar entre `null`/
+não-`null`: isso levaria `GameScreen.kt` (o `if/else if/else` que decide entre `BoosterSelectorScreen`/
+`FinalTableReview`/`EndScreens`/`TableScreen`, linhas ~110-174) a trocar de ramo, o que destruiria a
+`TableScreenContent` inteira — já descartado pela 6ª rodada (`TableScreenMountCounter` ficaria em 2, não só o
+`DealGuessMountCounter`).
+
+**Novo diagnóstico adicionado** (`DealGuessIfBlockMountCounter`, `DealGuessOverlay.kt` + uma linha em
+`TableScreen.kt`, dentro do `if (onReviewContinue == null) { ... }` mas FORA do `?.let { DealGuessModal(...) }`):
+biseca o que sobra entre os dois extremos já descartados. Se `"IF BLOCK MOUNTED #2"` aparecer junto de `"MODAL
+MOUNTED #2"` na próxima reprodução, confirma que o PRÓPRIO bloco `if` perde o grupo (algo específico dele, não
+`onReviewContinue` nem `dealGuessPrompt` publicado) — hipótese ainda não identificada. Se NÃO aparecer (ficar em
+#1), a perda é hiper-localizada ao `?.let { DealGuessModal(...) }` sozinho — nesse caso a única explicação que
+sobra é algo na leitura de `state.dealGuessPrompt` especificamente DENTRO da expressão `?.let`, possivelmente um
+comportamento do Compose que ainda não foi identificado (stability inference de `DealGuessPrompt`/`IntRange`,
+alguma peculiaridade do "strong skipping" do compilador do Compose, ou algo do tipo) — nesse caso, a próxima
+etapa provavelmente precisa de uma ferramenta de inspeção da árvore de composição em tempo real (Layout
+Inspector/Recomposition Highlighter), não mais logs de texto.
