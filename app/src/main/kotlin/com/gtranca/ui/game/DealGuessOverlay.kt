@@ -369,6 +369,15 @@ fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, awaitingServer: Bo
     // (`DEAL_GUESS_RESEND_MILLIS`), e [tappedNumber] volta a `null` sozinho na próxima composição — ver KDoc do
     // parâmetro, acima, para por que isto torna "perder o `remember`" inofensivo mesmo sem causa raiz confirmada.
     val frozen = tappedNumber
+    // Diagnóstico TEMPORÁRIO (9ª rodada, 04/12/2026): o usuário confirmou que o indicador AINDA reabre mesmo
+    // depois do hoisting (8ª rodada) — o número exibido voltou a pular pro início da faixa, igual antes, só que
+    // agora o valor errado veio de `tappedNumber` lido como `null` numa recomposição deste MESMO parâmetro, não
+    // de um `remember` perdido. Registra toda vez que esta função roda de novo (não só na 1ª montagem) o valor
+    // exato de `tappedNumber` recebido, para flagrar se alguma recomposição específica recebe um `GameUiState`
+    // atrasado/inconsistente (tem `dealGuessPrompt` não-nulo mas `dealGuessTapped` ainda sem a chave, algo que
+    // não deveria existir já que os dois são escritos juntos no mesmo `local.update`, mas que precisa ser visto
+    // para ser crido).
+    DealGuessDebugLog.add("compoe tappedNumber=$tappedNumber result=$result awaitingServer=$awaitingServer stage=${prompt.stage}")
     val stage = dealGuessLiveStage(prompt.range, frozen)
     val title = stringResource(if (prompt.stage == DealGuessStage.HAND) R.string.deal_guess_title_hand else R.string.deal_guess_title_morto)
     Box(

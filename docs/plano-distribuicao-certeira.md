@@ -682,6 +682,25 @@ linha 727 e o topo de `TableScreenContent`).
 Nenhuma correção aplicada ainda — só o diagnóstico novo. `TableScreenMountCounter`/a pilha de chamadas continuam
 no código (podem ajudar a descartar outras hipóteses numa próxima captura, mesmo não tendo confirmado esta).
 
+## Investigação 04/12/2026 (9ª rodada): o hoisting da 8ª rodada NÃO resolveu — o pulo continua
+
+O usuário reproduziu de novo com o APK da 8ª rodada (commit `38deb71`, `dealGuessTappedNumber` hospedado no
+`GameViewModel`). Minha 1ª análise do vídeo (olhando só uma janela de quadros que começava pouco depois do toque)
+pareceu mostrar o número subindo liso, sem pulo — EU relatei ao usuário que parecia corrigido. O usuário confirmou
+que **o bug ainda repete nitidamente**, e uma reanálise cuidadosa (quadro a quadro, desta vez cobrindo o instante
+exato do toque) achou o pulo que eu tinha perdido: o número mostrado (21, o valor tocado) cai pra 12
+(`dealGuessMortoRange().first`) bem no instante da remontagem (`MODAL MOUNTED #2`/`REMONTAGEM #2`, mesma pilha de
+sempre), exatamente como antes da 8ª rodada — a única diferença é que agora `frozen` vem de `tappedNumber`
+(parâmetro), não de `remember` local, então o pulo só pode significar que `tappedNumber` (`GameUiState.
+dealGuessTappedNumber`) foi lido como `null` NESSA recomposição específica — mesmo o código mostrando que
+`dealGuessSent`/`dealGuessTapped` são sempre escritos JUNTOS, atomicamente, no mesmo `local.update` (não deveria
+ser possível ter um sem o outro).
+
+**Novo diagnóstico adicionado** (`DealGuessOverlay.kt`, logo após `val frozen = tappedNumber`): loga
+`"compoe tappedNumber=... result=... awaitingServer=... stage=..."` toda vez que o corpo de `DealGuessModal`
+recompõe (não só na 1ª montagem) — para flagrar, em qual composição específica, `tappedNumber` chega `null`
+quando não deveria. Ainda não ligado numa reprodução real do usuário no momento desta nota.
+
 ## Investigação 04/12/2026 (7ª rodada): a hipótese do `GameUiState.dealGuessPrompt` nulo também é REFUTADA
 
 O usuário reproduziu de novo com o diagnóstico "flagrante" da 6ª rodada ligado (commit `6ef3206`). O log mostrou
