@@ -635,3 +635,49 @@ prova de causa; a limpeza fica para quando o diagnóstico do item 4 confirmar ou
 novos desta rodada: `DualCallSiteRemountTest.kt` (mecanismo geral, prova positiva). Nenhum arquivo das rodadas
 anteriores foi alterado, exceto `DealGuessOverlay.kt` (novo `TableScreenMountCounter`, aditivo) e `TableScreen.kt`
 (uma linha de `remember(Unit) { TableScreenMountCounter.mount() }` no topo de `TableScreenContent`).
+
+## Investigação 03-04/12/2026 (6ª rodada): a hipótese do `AppNavHost` é REFUTADA (nesta captura)
+
+O usuário reproduziu de novo com o `TableScreenMountCounter` ligado (commit `ef4ea7a`). O log mostrou:
+
+```
+0 ms      TABLE SCREEN MOUNTED #1
+22942 ms  TABLE SCREEN MOUNTED #2        (muito antes do palpite, provavelmente troca de partida/rodada normal)
+24453 ms  MODAL MOUNTED #1 stage=MORTO   (1ª aparição do modal do morto desta rodada, não é remontagem)
+...
+35763 ms  onGuessDealNumber(19) aceito, dealGuessSent += DealGuessKey(roundNumber=1, stage=MORTO)
+35764 ms  toque em stage=19 -> onGuess=true
+35793 ms  MODAL MOUNTED #2 stage=MORTO   <<< remontagem do MODAL, 29 ms depois do toque
+35794 ms  REMONTAGEM #2 pilha: [mesma pilha das rodadas 3-5, TableScreen.kt:727]
+35843 ms  awaitingServer=true result=null frozen=null stage=MORTO
+35859 ms  resolvido stage=MORTO correct=false width=19, dealGuessSent -= DealGuessKey(...)
+```
+
+**Achado decisivo**: a remontagem do `DealGuessModal` (35793ms) NÃO veio acompanhada de nenhuma nova entrada
+`"TABLE SCREEN MOUNTED #3"` por perto (o log não corta nenhuma linha nesse intervalo — todas as 10+ linhas desde
+0ms até 35859ms aparecem juntas na mesma captura). Ou seja: desta vez, o `DealGuessModal` remontou **sozinho**,
+SEM a `TableScreenContent` (e tudo que ela hospeda) remontar junto. Isso **refuta** a hipótese do `GameDestination`
+de dois pontos de chamada (5ª rodada): se fosse essa a causa, a `TableScreenContent` inteira teria que remontar
+JUNTO com o modal (ela está mais embaixo na mesma árvore que seria descartada). A pilha de chamadas continua
+idêntica (`TableScreen.kt:727`, mesmo `RecomposeScopeImpl.compose()`), mas agora sabemos que é um recompose scope
+**LOCAL** a essa linha, não um descarte de uma árvore inteira vindo de cima.
+
+**Novo diagnóstico adicionado** (`GameViewModel.kt`, função `build()`, achado/implementado por mim diretamente,
+não por um agente): pega em flagrante o próprio `GameUiState.dealGuessPrompt` devolvendo `null` enquanto
+`dealGuessSent` ainda tem a chave — a única combinação que, pela leitura do getter, explicaria o
+`?.let { ... DealGuessModal(...) }` em `TableScreen.kt` deixar de chamar o composable por um instante (e por isso
+perder o `remember(prompt)` na próxima vez que `dealGuessPrompt` voltar a não-nulo). Loga
+`"dealGuessPrompt=NULL com dealGuessSent=... (flagrante!) phase=... done=... result=..."` direto em
+`DealGuessDebugLog` (já visível na tela) toda vez que essa combinação aparecer no `GameUiState` realmente
+publicado (não um valor fabricado por teste) — nenhuma rodada anterior tinha instrumentado isto diretamente no
+`GameViewModel`; só inferiam a partir da remontagem do composable ou testavam a condição antiga (`dealGuessAwaitingServer`).
+
+Se esta linha aparecer na próxima reprodução, confirma que a causa é do lado do `GameViewModel`/motor (uma
+sequência de snapshots que ainda não foi identificada faz o getter cair no `else -> return null` por engano). Se
+NÃO aparecer, mesmo com uma nova remontagem do modal capturada, a causa é puramente da camada de composição (algo
+acima de `DealGuessModal` mas abaixo de `TableScreenContent` — ainda não identificado; precisaria de mais
+contadores de montagem em pontos intermediários, ex. `TourHost`, ou revisar com cuidado o que existe entre a
+linha 727 e o topo de `TableScreenContent`).
+
+Nenhuma correção aplicada ainda — só o diagnóstico novo. `TableScreenMountCounter`/a pilha de chamadas continuam
+no código (podem ajudar a descartar outras hipóteses numa próxima captura, mesmo não tendo confirmado esta).

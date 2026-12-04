@@ -1485,7 +1485,20 @@ class GameViewModel(
             dealFlightIds = state.dealIds,
             opening = state.opening,
             shuffleAnnounce = state.shuffleAnnounce,
-        ).withoutCardsBeforeDeal()
+        ).withoutCardsBeforeDeal().also { built ->
+            // Diagnóstico TEMPORÁRIO (6ª rodada, 03/12/2026, `docs/plano-distribuicao-certeira.md`): pega em
+            // flagrante o próprio [GameUiState.dealGuessPrompt] devolvendo `null` enquanto [dealGuessSent] ainda
+            // tem a chave — a condição exata que, em teoria, nunca deveria acontecer (KDoc do getter) mas que
+            // nenhum teste das rodadas 1-4 conseguiu capturar diretamente (só inferida pela remontagem do
+            // composable). Loga no MESMO `GameUiState` publicado (não um valor intermediário fabricado por este
+            // diagnóstico): se isto aparecer, a causa é do lado do `GameViewModel`, não da árvore de composição.
+            if (built.dealGuessSent.isNotEmpty() && built.dealGuessPrompt == null) {
+                DealGuessDebugLog.add(
+                    "dealGuessPrompt=NULL com dealGuessSent=${built.dealGuessSent} (flagrante!) " +
+                        "phase=${built.snapshot.view.phase} done=${built.dealGuessDone} result=${built.dealGuessModalResult}",
+                )
+            }
+        }
     }
 
     /** §3.5 o 3 vermelho em cadeia de [notice] já chegou à mão: a troca que o traz foi confirmada. */
