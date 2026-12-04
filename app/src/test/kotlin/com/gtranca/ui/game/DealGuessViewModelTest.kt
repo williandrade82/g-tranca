@@ -290,6 +290,44 @@ class DealGuessViewModelTest {
     }
 
     /**
+     * §3.6 (achado do usuário, 9ª rodada de `docs/plano-distribuicao-certeira.md`, 04/12/2026): o hoisting do
+     * número congelado para [GameUiState.dealGuessTappedNumber] (8ª rodada) limpava esse valor no MESMO instante
+     * da resolução (`applyDealGuessReaction`) — mas o modal continua na tela por [GameViewModel.
+     * DEAL_GUESS_MODAL_RESULT_MILLIS] ainda, mostrando o selo ✓/✗ ao lado do número. Com o número já voltando a
+     * `null` ali, o indicador descongelava e recomeçava a animar sozinho DURANTE essa janela — reproduzindo o
+     * mesmo sintoma do usuário ("a tela reabre com a animação") por um caminho diferente do original, sem
+     * nenhuma remontagem do composable (confirmado pelo log do próprio usuário: nenhuma linha "MODAL MOUNTED"
+     * nova apareceu). [dealGuessTappedNumber] só pode sumir quando [GameUiState.dealGuessModalResult] também some.
+     */
+    @Test
+    fun `§3_6 02_12 dealGuessTappedNumber continua igual ao toque enquanto o selo ainda esta na tela`() = runTest(dispatcher) {
+        val vm = humanDealerGame()
+        val rules = vm.uiState.value.snapshot.view.rules
+        val mode = vm.uiState.value.snapshot.view.mode
+        val target = dealGuessHandTarget(mode, rules)
+
+        vm.onGuessDealNumber(target)
+        runCurrent()
+
+        // Fase 1 (igual ao teste acima): o selo está na tela — o número tocado precisa continuar visível.
+        val afterGuess = vm.uiState.value
+        afterGuess.dealGuessModalResult.shouldNotBeNull()
+        afterGuess.dealGuessTappedNumber shouldBe target
+
+        advanceTimeBy(GameViewModel.DEAL_GUESS_MODAL_RESULT_MILLIS - 1)
+        runCurrent()
+        // Ainda dentro da janela do selo (1 ms antes dela acabar): o número continua o mesmo, nunca `null` cedo.
+        vm.uiState.value.dealGuessTappedNumber shouldBe target
+
+        advanceTimeBy(1)
+        runCurrent()
+        // Só agora, com o selo já tendo saído de vez, o número pode sumir.
+        val afterModal = vm.uiState.value
+        afterModal.dealGuessModalResult.shouldBeNull()
+        afterModal.dealGuessTappedNumber.shouldBeNull()
+    }
+
+    /**
      * §3.6 (ajuste de 15/11/2026; 17/11/2026, selo dentro do modal): o motor já avança para a 1ª jogada de verdade
      * na hora (sem esperar toque); o monte só reaparece depois das DUAS pausas em sequência — primeiro o selo
      * dentro do modal ([GameUiState.dealGuessModalResult], [GameViewModel.DEAL_GUESS_MODAL_RESULT_MILLIS]), depois

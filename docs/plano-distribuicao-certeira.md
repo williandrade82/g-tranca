@@ -699,7 +699,40 @@ ser possível ter um sem o outro).
 **Novo diagnóstico adicionado** (`DealGuessOverlay.kt`, logo após `val frozen = tappedNumber`): loga
 `"compoe tappedNumber=... result=... awaitingServer=... stage=..."` toda vez que o corpo de `DealGuessModal`
 recompõe (não só na 1ª montagem) — para flagrar, em qual composição específica, `tappedNumber` chega `null`
-quando não deveria. Ainda não ligado numa reprodução real do usuário no momento desta nota.
+quando não deveria.
+
+**Achado, com o diagnóstico ligado**: o usuário reproduziu de novo (`compoe tappedNumber=...` no log) e desta vez
+**NÃO houve nenhuma remontagem** (nenhuma linha "MODAL MOUNTED #2"/"REMONTAGEM" no log) — mas o sintoma apareceu
+mesmo assim. A sequência exata:
+
+```
+8946 ms  onGuessDealNumber(29) aceito, dealGuessSent += DealGuessKey(roundNumber=1, stage=MORTO)
+8947 ms  toque em stage=29 -> onGuess=true
+8951 ms  compoe tappedNumber=29 result=null awaitingServer=true stage=MORTO      (correto, logo após o toque)
+9019 ms  resolvido stage=MORTO correct=false width=29, dealGuessSent -= DealGuessKey(...)
+9030 ms  compoe tappedNumber=null result=false awaitingServer=true stage=MORTO   <<< tappedNumber já null aqui!
+9234 ms  compoe tappedNumber=null result=false awaitingServer=true stage=MORTO
+... (continua null por mais ~1,5 s, o indicador volta a animar sozinho)
+```
+
+**Causa raiz, desta vez confirmada e simples**: a 8ª rodada limpava `dealGuessTapped` em `applyDealGuessReaction`,
+no MESMO instante da resolução — mas o modal continua na tela por mais `DEAL_GUESS_MODAL_RESULT_MILLIS` (1,5 s)
+mostrando o selo ✓/✗ ao lado do número. Com `dealGuessTapped` já vazio, `tappedNumber` volta a `null` ali, o
+indicador descongela e recomeça a animar sozinho DURANTE essa janela — reproduzindo o sintoma do usuário por um
+mecanismo totalmente diferente do original (nenhuma remontagem envolvida desta vez), um bug NOVO introduzido pelo
+próprio hoisting da 8ª rodada, não um resquício do mistério das rodadas 3-8.
+
+**Corrigido** (`GameViewModel.kt`): `dealGuessTapped` deixou de ser limpo em `applyDealGuessReaction` e passou a
+ser limpo em `dispatchDealGuessSideEffects`, no MESMO `local.update` que zera `dealGuessModalResult` (depois de
+`DEAL_GUESS_MODAL_RESULT_MILLIS`) — nunca antes do selo sumir. Teste novo em `DealGuessViewModelTest.kt`
+(`` `§3_6 02_12 dealGuessTappedNumber continua igual ao toque enquanto o selo ainda esta na tela` ``) prova a
+janela exata: o número continua igual ao tocado até 1 ms antes do fim de `DEAL_GUESS_MODAL_RESULT_MILLIS`, e só
+vira `null` depois dele passar — falhava sem a correção, passa com ela.
+
+Isto NÃO prova nem refuta o mistério da remontagem em si (rodadas 3-8) — só prova que ele não é a ÚNICA causa do
+sintoma relatado: havia pelo menos dois mecanismos diferentes produzindo o mesmo efeito visual. Falta confirmar,
+numa próxima reprodução, se o sintoma desaparece de vez agora que os dois estão corrigidos (o hoisting cobre a
+remontagem, se ela ainda acontecer; esta correção cobre o caminho sem remontagem nenhuma).
 
 ## Investigação 04/12/2026 (7ª rodada): a hipótese do `GameUiState.dealGuessPrompt` nulo também é REFUTADA
 

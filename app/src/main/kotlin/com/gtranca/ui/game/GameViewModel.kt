@@ -1211,13 +1211,14 @@ class GameViewModel(
             // o selo do modal e a reação própria se repetiam como se fosse um palpite novo.
             val key = DealGuessKey(snapshot.roundNumber, stage)
             if (key in next.dealGuessDone) return next to null
-            next = next.copy(
-                dealGuessDone = next.dealGuessDone + key,
-                dealGuessSent = next.dealGuessSent - key,
-                // §3.6 (8ª rodada) resolvido de verdade: limpa o número tocado junto de `dealGuessSent`, no MESMO
-                // lugar — nunca vaza para a próxima partida/etapa.
-                dealGuessTapped = next.dealGuessTapped - key,
-            )
+            next = next.copy(dealGuessDone = next.dealGuessDone + key, dealGuessSent = next.dealGuessSent - key)
+            // §3.6 (9ª rodada, 04/12/2026, achado do usuário com o log de composição: a 8ª rodada limpava
+            // `dealGuessTapped` AQUI, junto com `dealGuessSent` — mas o modal continua na tela por mais
+            // `DEAL_GUESS_MODAL_RESULT_MILLIS` (1,5 s) mostrando o selo ✓/✗ ao lado do número; com o número já
+            // voltando a `null` neste instante, o indicador descongelava e recomeçava a animar sozinho DURANTE
+            // essa janela — um bug novo, introduzido pelo hoisting, reproduzindo o mesmo sintoma por um motivo
+            // totalmente diferente do original. `dealGuessTapped` só deve sumir quando `dealGuessModalResult`
+            // também sumir (ver `dispatchDealGuessSideEffects`, abaixo) — nunca antes.
             DealGuessDebugLog.add("resolvido stage=$stage correct=${guess.correct} width=${guess.width}, dealGuessSent -= $key")
         }
         val reaction = DealGuessSideReaction(own, guess.correct, stage, id, target, guess.width)
@@ -1252,7 +1253,15 @@ class GameViewModel(
         }
         viewModelScope.launch {
             delay(DEAL_GUESS_MODAL_RESULT_MILLIS)
-            local.update { state -> if (state.dealGuessModalResult?.id == id) state.copy(dealGuessModalResult = null, ownGuessReaction = reaction) else state }
+            // §3.6 (9ª rodada, 04/12/2026) `dealGuessTapped` só sai daqui, junto do selo (`dealGuessModalResult`)
+            // sumindo de vez — nunca antes (ver KDoc em `applyDealGuessReaction`, achado do usuário). Limpo sempre
+            // (não só no `if` de baixo) para nunca vazar, mesmo no caso raro de outra resolução ter substituído
+            // este `id` antes do atraso terminar.
+            val key = DealGuessKey(snapshot.roundNumber, stage)
+            local.update { state ->
+                val cleared = state.copy(dealGuessTapped = state.dealGuessTapped - key)
+                if (cleared.dealGuessModalResult?.id == id) cleared.copy(dealGuessModalResult = null, ownGuessReaction = reaction) else cleared
+            }
             delay(OWN_GUESS_REACTION_MILLIS)
             local.update { state -> if (state.ownGuessReaction?.id == id) state.copy(ownGuessReaction = null) else state }
         }
