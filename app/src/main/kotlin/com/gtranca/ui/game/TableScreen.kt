@@ -324,13 +324,6 @@ private fun TableScreenContent(
     hostSeat: Seat?,
     reviewBanner: (@Composable () -> Unit)? = null,
 ) {
-    // Diagnóstico TEMPORÁRIO (5ª rodada, 03/12/2026, ver KDoc de `TableScreenMountCounter`, `DealGuessOverlay.kt`):
-    // prova se a TELA INTEIRA (não só `DealGuessModal`) remonta junto com "MODAL MOUNTED #N" — `remember(Unit)`
-    // só reinicia se este composable for destruído e recriado de verdade (nunca numa recomposição normal).
-    remember(Unit) {
-        val n = TableScreenMountCounter.mount()
-        DealGuessDebugLog.add("TABLE SCREEN MOUNTED #$n")
-    }
     // Voos que já chegaram: a carta aparece no destino só então (sai da origem, voa, aparece no destino).
     val arrived = remember { mutableStateMapOf<Long, Boolean>() }
     // Voos que ainda não pousaram (em voo ou na fila), usado tanto para R6 (cartas saindo do morto) quanto para
@@ -724,28 +717,10 @@ private fun TableScreenContent(
     // por cima de tudo o mais da mesa. As reações (própria e do parceiro) são compostas dentro da mesa, antes do
     // `FlightsLayer` (acima), para ficar atrás das cartas voando; nenhuma delas bloqueia o modal seguinte (15/11/2026).
     if (onReviewContinue == null) {
-        // Diagnóstico TEMPORÁRIO (7ª rodada, 04/12/2026, `docs/plano-distribuicao-certeira.md`): a 6ª rodada
-        // provou (vídeo do usuário) que nem a `TableScreenContent` inteira remonta junto com o `DealGuessModal`,
-        // nem `GameUiState.dealGuessPrompt` chega a publicar `null` (o log de `GameViewModel.build()` nunca
-        // acusou "flagrante!") — mesmo assim o modal perde o `remember(prompt)`. Este contador biseca o que
-        // sobra: fica DENTRO deste `if`, mas FORA do `?.let` de baixo — só reinicia se este bloco (não o
-        // `TableScreenContent` todo) for desmontado e remontado, o que só aconteceria se `onReviewContinue`
-        // oscilasse entre `null`/não-`null` (improvável: isso trocaria o `GameScreen` inteiro para o ramo de
-        // `FinalTableReview`, que também desmontaria `TableScreenContent`, já descartado). Se "IF BLOCK MOUNTED
-        // #2" NÃO aparecer junto de "MODAL MOUNTED #2" na próxima reprodução, a perda é hiper-localizada ao
-        // `?.let { DealGuessModal(...) }` em si — a única explicação que sobraria é `dealGuessPrompt` de fato
-        // virar `null` por um instante que o diagnóstico de `GameViewModel.build()` não está pegando.
-        remember(Unit) {
-            val n = DealGuessIfBlockMountCounter.mount()
-            DealGuessDebugLog.add("IF BLOCK MOUNTED #$n")
-        }
         state.dealGuessPrompt?.let { prompt ->
             DealGuessModal(prompt, state.dealGuessModalResult?.correct, state.dealGuessAwaitingServer, state.dealGuessTappedNumber, events::onGuessDealNumber)
         }
     }
-    // Diagnóstico TEMPORÁRIO da investigação 02/12/2026 (ver KDoc de `DealGuessDebugLog`, `DealGuessOverlay.kt`):
-    // fora do `if` acima de propósito, para continuar visível mesmo se o modal desmontar/remontar.
-    DealGuessDebugOverlay()
     }
 
     if (showLegend) LegendDialog(view.rules, snapshot.config.targetScore) { showLegend = false }

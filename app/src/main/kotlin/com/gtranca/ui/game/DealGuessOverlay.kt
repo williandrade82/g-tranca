@@ -73,132 +73,8 @@ import com.gtranca.ui.theme.Spacing
 import com.gtranca.ui.theme.goldTitleStyle
 import com.gtranca.ui.theme.loungeDialog
 import com.gtranca.ui.theme.rememberMotionEnabled
-import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.text.font.FontFamily
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
 import kotlin.math.roundToInt
-
-/**
- * Diagnóstico TEMPORÁRIO (investigação 02/12/2026, `docs/plano-distribuicao-certeira.md`: duas rodadas de testes
- * automatizados — mesa online e jogo offline contra robôs — não reproduziram o relato do usuário "a tela do
- * palpite fecha e abre sozinha com o indicador animado"). Um log circular, em memória, das transições que
- * [DealGuessModal] usa para travar/destravar o indicador (`frozen`/`awaitingServer`/`result`) — mostrado na
- * própria tela ([DealGuessDebugOverlay], abaixo) para o usuário gravar o PRÓXIMO vídeo já com a causa exposta,
- * sem precisar de `adb logcat`. Remover (ou apagar de vez, se a causa não for achada) depois desta investigação.
- */
-internal object DealGuessDebugLog {
-    private val startNanos = System.nanoTime()
-    private val _lines = MutableStateFlow<List<String>>(emptyList())
-    val lines: StateFlow<List<String>> = _lines
-
-    fun add(event: String) {
-        val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000
-        _lines.update { (it + "%6d ms  %s".format(elapsedMs, event)).takeLast(14) }
-    }
-}
-
-/**
- * Diagnóstico TEMPORÁRIO (2ª rodada, 02/12/2026): contador de MONTAGENS de [DealGuessModal] por [DealGuessPrompt]
- * — prova em definitivo (sem precisar interpretar nada) se `remember(prompt)` perde o `frozen` por o composable
- * ser desmontado/remontado (hipótese do usuário) em vez de destravado pelo próprio código (`DESTRAVOU`, já
- * descartado pelo log de `DealGuessDebugLog`). Acessível diretamente de um teste instrumentado (visibilidade
- * `internal`, o `androidTest` compila como "friend" do `main`), sem precisar ler a tela.
- *
- * (4ª rodada, 03/12/2026, prova direta recebida do usuário — commit `8d78e24`: a REMONTAGEM é real, "MODAL
- * MOUNTED #2" apareceu no vídeo do usuário, 43 ms depois do toque, antes da resolução.) A partir desta rodada,
- * toda remontagem que NÃO for a primeira ([mount] devolvendo `n > 1`) também guarda a pilha de chamadas de quem
- * recompôs o PAI que decidiu montar [DealGuessModal] de novo (`Throwable().stackTraceToString()`, barato o
- * bastante para capturar sempre — só grava quando `n > 1`, nunca na 1ª montagem de cada partida) — sem ela, o
- * log (`DealGuessDebugLog`) prova QUE remontou e QUANDO, mas não prova QUEM/O QUÊ causou a remontagem (Compose
- * não expõe "motivo da recomposição" por si só; a pilha de QUEM chamou [mount] de dentro do `remember(prompt)`
- * do Compose aponta pelo menos a função de composição/`Recomposer` responsável, o próximo degrau necessário caso
- * o usuário reproduza de novo com este diagnóstico ligado).
- */
-internal object DealGuessMountCounter {
-    private val counts = java.util.concurrent.ConcurrentHashMap<DealGuessPrompt, java.util.concurrent.atomic.AtomicInteger>()
-    private val remountStackTraces = java.util.concurrent.CopyOnWriteArrayList<String>()
-
-    /**
-     * Registra uma montagem nova de [DealGuessModal] para [prompt]; devolve quantas montagens esse prompt já
-     * teve. A partir da 2ª (`n > 1`), guarda também a pilha de chamadas deste exato instante (ver KDoc da classe)
-     * em [remountStackTraces], para um teste ou o próprio usuário (via log) inspecionar depois.
-     */
-    fun mount(prompt: DealGuessPrompt): Int {
-        val n = counts.getOrPut(prompt) { java.util.concurrent.atomic.AtomicInteger(0) }.incrementAndGet()
-        if (n > 1) remountStackTraces += Throwable("DealGuessModal remontou (#$n) para $prompt").stackTraceToString()
-        return n
-    }
-
-    /** Quantas vezes [DealGuessModal] já montou para [prompt] (0 se nunca). Só para os testes lerem o resultado. */
-    fun countFor(prompt: DealGuessPrompt): Int = counts[prompt]?.get() ?: 0
-
-    /** Pilha de chamadas de cada remontagem (`n > 1`) já registrada, na ordem em que aconteceram. Só para os
-     * testes/diagnóstico lerem; vazia se nenhuma remontagem ocorreu ainda. */
-    fun remountStackTraces(): List<String> = remountStackTraces.toList()
-
-    /** Só para os testes: reinicia a contagem (e as pilhas guardadas) entre casos. */
-    fun reset() {
-        counts.clear()
-        remountStackTraces.clear()
-    }
-}
-
-/**
- * Diagnóstico TEMPORÁRIO (5ª rodada, 03/12/2026, `docs/plano-distribuicao-certeira.md`): conta quantas vezes
- * `TableScreenContent` (o composable que hospeda [DealGuessModal], via `TourHost`) executa a 1ª composição
- * (`remember(Unit)`, que só reinicia se o PRÓPRIO grupo deste composable for destruído e recriado — nunca numa
- * recomposição normal da mesma instância). Serve para, na próxima vez que o usuário reproduzir "MODAL MOUNTED
- * #N", provar de uma vez se a TELA INTEIRA remontou junto (validando a hipótese do dual call-site de
- * `GameScreen`/`TableScreen` em `GameDestination`, ver KDoc de `DualCallSiteRemountTest`) ou só o `DealGuessModal`
- * isoladamente (uma causa ainda não identificada, mais local). Loga direto em [DealGuessDebugLog] (já visível na
- * tela, `DealGuessDebugOverlay`), para aparecer no mesmo vídeo que o usuário já grava.
- */
-internal object TableScreenMountCounter {
-    private val count = java.util.concurrent.atomic.AtomicInteger(0)
-
-    /** Registra uma montagem nova de `TableScreenContent`; devolve quantas montagens já houve (1 na 1ª vez). */
-    fun mount(): Int = count.incrementAndGet()
-
-    /** Só para os testes: reinicia a contagem entre casos. */
-    fun reset() = count.set(0)
-}
-
-/**
- * Diagnóstico TEMPORÁRIO (7ª rodada, 04/12/2026): conta quantas vezes o bloco `if (onReviewContinue == null) {
- * ... }` que envolve a chamada de [DealGuessModal] (`TableScreen.kt`) executa a 1ª composição — entre
- * [TableScreenMountCounter] (a tela inteira) e [DealGuessMountCounter] (só o modal), para bisecar exatamente
- * onde o `remember` se perde quando nenhum dos dois extremos é a causa.
- */
-internal object DealGuessIfBlockMountCounter {
-    private val count = java.util.concurrent.atomic.AtomicInteger(0)
-
-    fun mount(): Int = count.incrementAndGet()
-
-    /** Só para os testes: reinicia a contagem entre casos. */
-    fun reset() = count.set(0)
-}
-
-/** Overlay fino, no topo da tela, com as últimas linhas de [DealGuessDebugLog] — só aparece depois do 1º evento. */
-@Composable
-fun DealGuessDebugOverlay() {
-    val lines by DealGuessDebugLog.lines.collectAsState()
-    if (lines.isEmpty()) return
-    Box(Modifier.fillMaxSize().zIndex(30f), contentAlignment = Alignment.TopStart) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.8f))
-                .padding(Spacing.xs),
-        ) {
-            lines.forEach { line ->
-                Text(line, color = GColors.Gold, fontFamily = FontFamily.Monospace, fontSize = 9.sp)
-            }
-        }
-    }
-}
 
 /** Um ciclo (subida OU descida) do indicador, por padrão dentro de 2 a 4 s (§14.5), como as demais animações cíclicas. */
 private const val DEAL_GUESS_CYCLE_MILLIS = 2_600
@@ -330,54 +206,18 @@ private fun DealGuessGauge(fill: Float, modifier: Modifier = Modifier) {
  * barra pararia, congelada, sem jeito de tentar de novo; [dealGuessAwaitingServer] volta a `false` sozinho depois
  * de [GameViewModel.DEAL_GUESS_RESEND_MILLIS] sem resolver, destravando para um novo toque, como antes.
  *
- * [tappedNumber] (8ª rodada, 04/12/2026, `docs/plano-distribuicao-certeira.md`): o número que o jogador tocou,
- * vindo de [GameUiState.dealGuessTappedNumber] — depois de 7 rodadas de investigação sem achar o mecanismo exato
- * do Compose por trás de "este composable perde o `remember(prompt)` local numa remontagem que nem a árvore
- * inteira, nem o bloco que o envolve, sofrem junto" (ver KDoc de [DealGuessMountCounter]), a correção escolhida
- * não depende de identificar essa causa: `frozen` deixou de ser um `var remember(prompt) { mutableStateOf<Int?>
- * (null) }` local (que o Compose pode perder por qualquer motivo, conhecido ou não) e passou a ser lido DIRETO
- * deste parâmetro, publicado pelo [GameViewModel] — a mesma fonte de verdade de [result]/[awaitingServer]. Mesmo
- * que este composable seja desmontado e remontado, a próxima composição sempre lê o número certo (ou `null`) do
- * [GameUiState] atual, nunca de uma memória local perdível; não precisa mais de nenhum `LaunchedEffect` para
- * "destravar", porque o próprio `GameViewModel` já limpa a entrada do mapa (`onGuessDealNumber`/
- * `applyDealGuessReaction`/timeout de `DEAL_GUESS_RESEND_MILLIS`) e o parâmetro volta a `null` sozinho, recompondo.
+ * [tappedNumber] (`docs/plano-distribuicao-certeira.md`, §3.6): o número que o jogador tocou, vindo de
+ * [GameUiState.dealGuessTappedNumber], publicado pelo [GameViewModel] — a mesma fonte de verdade de
+ * [result]/[awaitingServer]. `frozen` nunca é `remember(prompt)` local: mesmo que este composable seja
+ * desmontado e remontado por qualquer motivo, a próxima composição sempre lê o número certo (ou `null`) do
+ * [GameUiState] atual, nunca de uma memória local perdível; não precisa de nenhum `LaunchedEffect` para
+ * "destravar" — o próprio `GameViewModel` já limpa a entrada do mapa quando o selo de resultado sai de vez da
+ * tela (`dispatchDealGuessSideEffects`, [GameViewModel.DEAL_GUESS_MODAL_RESULT_MILLIS]) ou o envio se perde
+ * (`GameViewModel.DEAL_GUESS_RESEND_MILLIS`), e [tappedNumber] volta a `null` sozinho na próxima composição.
  */
 @Composable
 fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, awaitingServer: Boolean, tappedNumber: Int?, onGuess: (Int) -> Boolean) {
-    // Diagnóstico TEMPORÁRIO (ver KDoc de `DealGuessMountCounter`, acima): registra TODA montagem (1ª composição)
-    // deste composable para este `prompt` — prova direta de remontagem, sem precisar interpretar nenhum log.
-    remember(prompt) {
-        val n = DealGuessMountCounter.mount(prompt)
-        DealGuessDebugLog.add("MODAL MOUNTED #$n stage=${prompt.stage}")
-        // 4ª rodada (03/12/2026): a remontagem é real (prova do próprio usuário); a partir da 2ª montagem de um
-        // mesmo prompt, mostra também um resumo da pilha de chamadas de quem recompôs/montou de novo — direto na
-        // tela (o usuário grava vídeo da TELA, não `adb logcat`), truncado às linhas úteis (sem o cabeçalho do
-        // `Throwable` nem frames do próprio runtime do Kotlin/coroutines, que nunca apontam a causa).
-        if (n > 1) {
-            val frames = DealGuessMountCounter.remountStackTraces().lastOrNull()
-                ?.lineSequence()
-                ?.drop(1) // descarta a 1ª linha (a mensagem do Throwable, já coberta pelo "MODAL MOUNTED #n" acima)
-                ?.filterNot { it.contains("kotlinx.coroutines") || it.contains("kotlin.coroutines") }
-                ?.take(8)
-                ?.joinToString("\n")
-            if (frames != null) DealGuessDebugLog.add("REMONTAGEM #$n pilha:\n$frames")
-        }
-    }
-    // §3.6 (8ª rodada, 04/12/2026): `frozen` deixou de ser `remember(prompt)` local — vem direto de [tappedNumber]
-    // ([GameUiState.dealGuessTappedNumber], publicado pelo [GameViewModel]). Nenhum `LaunchedEffect` "destrava"
-    // mais nada: o próprio [GameViewModel] limpa a entrada quando o palpite resolve ou o envio se perde
-    // (`DEAL_GUESS_RESEND_MILLIS`), e [tappedNumber] volta a `null` sozinho na próxima composição — ver KDoc do
-    // parâmetro, acima, para por que isto torna "perder o `remember`" inofensivo mesmo sem causa raiz confirmada.
     val frozen = tappedNumber
-    // Diagnóstico TEMPORÁRIO (9ª rodada, 04/12/2026): o usuário confirmou que o indicador AINDA reabre mesmo
-    // depois do hoisting (8ª rodada) — o número exibido voltou a pular pro início da faixa, igual antes, só que
-    // agora o valor errado veio de `tappedNumber` lido como `null` numa recomposição deste MESMO parâmetro, não
-    // de um `remember` perdido. Registra toda vez que esta função roda de novo (não só na 1ª montagem) o valor
-    // exato de `tappedNumber` recebido, para flagrar se alguma recomposição específica recebe um `GameUiState`
-    // atrasado/inconsistente (tem `dealGuessPrompt` não-nulo mas `dealGuessTapped` ainda sem a chave, algo que
-    // não deveria existir já que os dois são escritos juntos no mesmo `local.update`, mas que precisa ser visto
-    // para ser crido).
-    DealGuessDebugLog.add("compoe tappedNumber=$tappedNumber result=$result awaitingServer=$awaitingServer stage=${prompt.stage}")
     val stage = dealGuessLiveStage(prompt.range, frozen)
     val title = stringResource(if (prompt.stage == DealGuessStage.HAND) R.string.deal_guess_title_hand else R.string.deal_guess_title_morto)
     Box(
@@ -386,15 +226,10 @@ fun DealGuessModal(prompt: DealGuessPrompt, result: Boolean?, awaitingServer: Bo
             .zIndex(10f)
             .background(Color.Black.copy(alpha = 0.55f))
             .clickable(remember { MutableInteractionSource() }, indication = null) {
-                if (frozen != null) {
-                    DealGuessDebugLog.add("toque IGNORADO (ja congelado em $frozen), stage atual=$stage")
-                    return@clickable // já resolvido: espera o motor (sem toque duplo)
-                }
-                // §3.6 (8ª rodada) `onGuess` já grava o número tocado no `GameViewModel`
-                // (`dealGuessTapped`/`onGuessDealNumber`) quando aceito; não guarda mais nada numa variável local —
-                // a próxima composição lê o número congelado de volta por [tappedNumber] (ver KDoc acima).
-                val accepted = onGuess(stage)
-                DealGuessDebugLog.add("toque em stage=$stage -> onGuess=$accepted")
+                if (frozen != null) return@clickable // já resolvido: espera o motor (sem toque duplo)
+                // `onGuess` já grava o número tocado no `GameViewModel` (`dealGuessTapped`/`onGuessDealNumber`)
+                // quando aceito — a próxima composição lê o número congelado de volta por [tappedNumber] (acima).
+                onGuess(stage)
             }
             .semantics(mergeDescendants = true) { contentDescription = title; liveRegion = LiveRegionMode.Polite }
             .testTag("deal-guess-modal"),

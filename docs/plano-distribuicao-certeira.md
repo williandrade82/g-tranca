@@ -797,8 +797,7 @@ MESMA fonte de verdade que já guarda `dealGuessSent`/`dealGuessDone`/`dealGuess
    limpa a entrada do mapa (passo 3), o parâmetro publicado volta a `null` sozinho na próxima composição, e o
    indicador recomeça a animar — tudo vindo do `GameUiState`, nunca de memória local perdível.
 6. O call site em `TableScreen.kt` (`state.dealGuessPrompt?.let { prompt -> DealGuessModal(...) }`) passa
-   `state.dealGuessTappedNumber` também; os dois call sites de teste existentes (`DealGuessModalRemountTest.kt`)
-   foram atualizados para compilar com a nova assinatura.
+   `state.dealGuessTappedNumber` também.
 
 **Por que isto torna o sintoma impossível, não só "deveria funcionar":** o sintoma relatado (`a barra volta a
 animar sozinha bem no instante em que o selo ✓/✗ aparece`) só existe porque `frozen` morava num `remember(prompt)`
@@ -824,9 +823,21 @@ acabou de apagar. Uma segunda prova (contraprova) confirma que o indicador volta
 `GameUiState` simulado zera `tappedNumber` (o que o `GameViewModel` de verdade faz sozinho ao resolver o palpite
 ou perder o envio) — a correção não trava a barra para sempre, só enquanto o palpite ainda estiver "em voo".
 
-**Diagnósticos temporários:** `DealGuessDebugLog`/`DealGuessMountCounter`/`DealGuessDebugOverlay` (rodadas 1-4) e
-`TableScreenMountCounter`/`DealGuessIfBlockMountCounter` (rodadas 5/7) continuam no código — úteis para confirmar
-visualmente, na PRÓXIMA reprodução do usuário no celular, que a barra não volta mais a animar sozinha mesmo que a
-remontagem orgânica (ainda sem causa identificada) continue acontecendo por baixo. O `LaunchedEffect` que logava
-"DESTRAVOU frozen=... -> null" foi removido (não existe mais nenhum destravamento explícito para logar: o valor
-agora só volta a `null` porque o parâmetro publicado mudou).
+## Encerramento (04/12/2026): debug removido, o usuário não conseguiu mais reproduzir
+
+Depois da correção de timing (acima), o usuário tentou reproduzir várias vezes e não conseguiu mais — nem o
+pulo do indicador, nem qualquer sinal do sintoma original. A pedido dele, removi todo o diagnóstico temporário
+das 10 rodadas (`DealGuessDebugLog`, `DealGuessMountCounter`, `TableScreenMountCounter`,
+`DealGuessIfBlockMountCounter`, `DealGuessDebugOverlay`, a pilha de chamadas da remontagem, e todas as chamadas de
+log espalhadas por `GameViewModel.kt`/`DealGuessOverlay.kt`/`TableScreen.kt`) — nenhum deles tinha mais função
+depois da correção confirmada. `DealGuessModalRemountTest.kt` (rodadas 3/4, dependia do `DealGuessMountCounter`)
+foi removido junto; `DealGuessModalHoistedTapSurvivesRemountTest.kt` (prova a garantia real — o número sobrevive
+a uma remontagem forçada, sem depender de contador nenhum) continua como regressão definitiva. Os demais testes
+de investigação (`LocalDealGuessMortoRaceTest`, `LocalDealGuessPromptRaceTest`, `StateFlowImmediateReentrancyTest`,
+`OnlineDealGuessMortoIntegrationTest`, `DualCallSiteRemountTest`, o teste de timing em `DealGuessViewModelTest`)
+também ficam, como regressão.
+
+**Status final**: a causa raiz exata da remontagem orgânica do Compose (rodadas 3-9) nunca foi identificada com
+certeza — mas o sintoma está coberto por dois ângulos independentes (hoisting do número para o `GameViewModel`,
+que sobrevive a qualquer remontagem; e o timing de limpeza corrigido para nunca soltar o número antes do selo
+sumir), e o usuário confirmou não reproduzir mais depois de ambos aplicados.
