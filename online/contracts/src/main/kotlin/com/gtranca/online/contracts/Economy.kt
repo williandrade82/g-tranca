@@ -47,6 +47,23 @@ data class ShopOfferDto(val index: Int, val boosterId: String, val price: Long, 
 @Serializable
 data class ShopConfigDto(val offers: List<ShopOfferDto>, val dailyGain: Long)
 
+/**
+ * GET/POST /economy/{guestId}/boosters-marcados (§17.2/§18.5): a marcação ATUAL do próximo jogo online, guardada na
+ * CONTA (nunca no aparelho) — até [EconomyLimits.MAX_LOADOUT] ids distintos do catálogo; lista vazia é um estado
+ * válido ("nenhum marcado"), nunca erro. [boosterIds] pode conter um id de quantidade 0 (a mesma regra da marcação
+ * local, §17.2: continua marcado, só não pode ser pré-selecionado — quem lê filtra os de quantidade 0, não aqui).
+ */
+@Serializable
+data class BoosterLoadoutDto(val boosterIds: List<String>)
+
+/**
+ * POST /economy/{guestId}/boosters-marcados: substitui a marcação anterior (nunca soma) pelos [boosterIds]
+ * informados; lista vazia desmarca tudo. O servidor recusa (REQUISICAO_INVALIDA) mais de
+ * [EconomyLimits.MAX_LOADOUT] ids distintos ou um id fora do catálogo.
+ */
+@Serializable
+data class SetBoosterLoadoutRequest(val boosterIds: List<String>)
+
 @Serializable
 enum class EconomyErrorCode {
     SALDO_INSUFICIENTE, JA_RESGATADO, OFERTA_INEXISTENTE, CONTA_INEXISTENTE, REQUISICAO_INVALIDA, APP_NAO_RECONHECIDO,
@@ -77,6 +94,9 @@ object EconomyLimits {
 
     /** §18.7: paginacao das listas administrativas (livro-razao, migracoes). */
     const val MAX_ADMIN_PAGE_LIMIT = 100
+
+    /** §17.2/§18.5: ids distintos marcados para o proximo jogo (o mesmo `Loadout.MAX` do `:core-engine`). */
+    const val MAX_LOADOUT = 3
 }
 
 // ------------------------------------------------------------------------------------------------ interno (2.3)

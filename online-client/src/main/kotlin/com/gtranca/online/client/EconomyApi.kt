@@ -1,5 +1,6 @@
 package com.gtranca.online.client
 
+import com.gtranca.online.contracts.BoosterLoadoutDto
 import com.gtranca.online.contracts.EconomyStateDto
 import com.gtranca.online.contracts.ShopConfigDto
 
@@ -40,4 +41,20 @@ interface EconomyApi {
      * do app, ver `docs/seguranca-pendencias.md`, 2026-11-08). Rota pública: sem `accountId`/token de jogador.
      */
     suspend fun shopConfig(): ShopConfigDto
+
+    /**
+     * §17.2/§18.5 (06/12/2026): a marcação ATUAL de boosters para o próximo jogo online, guardada na CONTA (nunca no
+     * aparelho) — a guia Online do Inventário (3.18) lê por aqui; lista vazia = nenhum marcado, nunca erro.
+     * Implementação padrão com [UnsupportedOperationException] (como [LobbyApi.loginGoogle]): um fake de teste mais
+     * antigo que ainda não conhece a marcação não precisa ser mudado para continuar compilando.
+     */
+    suspend fun boosterLoadout(token: String, accountId: String): BoosterLoadoutDto =
+        throw UnsupportedOperationException("boosterLoadout")
+
+    /**
+     * §17.2/§18.5: substitui a marcação online de [accountId] pelos [boosterIds] (nunca soma com a anterior; lista
+     * vazia desmarca tudo). O servidor recusa mais de 3 ids distintos ou um id fora do catálogo.
+     */
+    suspend fun setBoosterLoadout(token: String, accountId: String, boosterIds: List<String>): BoosterLoadoutDto =
+        throw UnsupportedOperationException("setBoosterLoadout")
 }

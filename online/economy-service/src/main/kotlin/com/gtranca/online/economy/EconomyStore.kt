@@ -314,6 +314,52 @@ class EconomyStore(private val db: DataSource, private val clock: () -> Long = S
     }
 
     /**
+     * §17.2/§18.5 (06/12/2026): a marcação online ATUAL de [accountId] para o próximo jogo online (até
+     * [Loadout.MAX] ids distintos, guardada na conta). Lista vazia = nenhum marcado, estado válido (nunca erro) —
+     * inclusive para uma conta que nunca marcou nada. Não filtra quantidade 0 aqui (a mesma regra da marcação
+     * local, §17.2): quem lê para pré-preencher o seletor filtra os de quantidade 0, não esta consulta.
+     */
+    fun markedLoadout(accountId: String): List<String> = tx { c -> readLoadout(c, accountId) }
+
+    /**
+     * §17.2/§18.5: substitui a marcação online de [accountId] pelos [boosterIds] (nunca soma com a anterior; lista
+     * vazia desmarca tudo). Valida no máximo [Loadout.MAX] ids DISTINTOS e que cada um exista no catálogo (nunca
+     * confia no chamador); não valida quantidade em estoque (como a marcação local: um booster que zera continua
+     * marcado, só não pode ser pré-selecionado depois).
+     */
+    fun setMarkedLoadout(accountId: String, boosterIds: List<String>): List<String> {
+        val distinct = boosterIds.distinct()
+        if (distinct.size > Loadout.MAX) {
+            throw EconomyException(EconomyException.Code.REQUISICAO_INVALIDA, "No máximo ${Loadout.MAX} boosters distintos.")
+        }
+        val catalogIds = BoosterCatalog.DEFAULT.map { it.id }.toSet()
+        if (distinct.any { it !in catalogIds }) {
+            throw EconomyException(EconomyException.Code.REQUISICAO_INVALIDA, "Booster inválido.")
+        }
+        ensureAccount(accountId)
+        return tx { c -> writeLoadout(c, accountId, distinct); distinct }
+    }
+
+    private fun readLoadout(c: Connection, accountId: String): List<String> =
+        c.prepareStatement("SELECT boosters FROM marcacao_boosters WHERE conta_id = ?").use { st ->
+            st.setString(1, accountId)
+            st.executeQuery().use { rs -> if (rs.next()) parseLoadout(rs.getString(1)) else emptyList() }
+        }
+
+    private fun writeLoadout(c: Connection, accountId: String, boosterIds: List<String>) {
+        c.prepareStatement(
+            "INSERT INTO marcacao_boosters (conta_id, boosters) VALUES (?, ?) " +
+                "ON CONFLICT (conta_id) DO UPDATE SET boosters = EXCLUDED.boosters, atualizado_em = now()",
+        ).use { st ->
+            st.setString(1, accountId)
+            st.setString(2, boosterIds.joinToString(","))
+            st.executeUpdate()
+        }
+    }
+
+    private fun parseLoadout(raw: String?): List<String> = raw?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+
+    /**
      * §18.7 "ajustar saldo ou booster": o operador soma (negativo para subtrair) moedas e/ou a quantidade de UM
      * booster, sempre com [reason] (texto livre, gravado como [LedgerEntry.detail], motivo fixo `AJUSTE`) e
      * idempotente por [operationId] (repetir a mesma chamada — retry de rede do admin-api — nunca ajusta duas

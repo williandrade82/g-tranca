@@ -1,6 +1,7 @@
 package com.gtranca.online.client
 
 import com.gtranca.online.contracts.AppSignature
+import com.gtranca.online.contracts.BoosterLoadoutDto
 import com.gtranca.online.contracts.BuyRequest
 import com.gtranca.online.contracts.DailyClaimRequest
 import com.gtranca.online.contracts.EconomyError
@@ -238,5 +239,58 @@ class EconomyClientTest {
         }
         shouldThrow<IllegalArgumentException> { c.buyOffer("tok", "g1", 0, "") }
         called shouldBe false
+    }
+
+    // §17.2/§18.5 (06/12/2026)
+    @Test
+    fun `le a marcacao online pelo caminho boosters-marcados`() = runBlocking<Unit> {
+        var seen: HttpRequestData? = null
+        val loadout = BoosterLoadoutDto(listOf("b1", "b3"))
+        val c = client { req ->
+            seen = req
+            respond(OnlineJson.encodeToString(BoosterLoadoutDto.serializer(), loadout), HttpStatusCode.OK, json)
+        }
+        c.boosterLoadout("tok", "g1") shouldBe loadout
+        seen!!.url.encodedPath shouldBe "/economy/g1/boosters-marcados"
+        seen!!.method shouldBe HttpMethod.Get
+        seen!!.headers[HttpHeaders.Authorization] shouldBe "Bearer tok"
+    }
+
+    // §17.2/§18.5
+    @Test
+    fun `grava a marcacao online com os ids informados`() = runBlocking<Unit> {
+        var seen: HttpRequestData? = null
+        var body = ""
+        val loadout = BoosterLoadoutDto(listOf("b4"))
+        val c = client { req ->
+            seen = req
+            body = String(req.body.toByteArray())
+            respond(OnlineJson.encodeToString(BoosterLoadoutDto.serializer(), loadout), HttpStatusCode.OK, json)
+        }
+        c.setBoosterLoadout("tok", "g1", listOf("b4")) shouldBe loadout
+        seen!!.url.encodedPath shouldBe "/economy/g1/boosters-marcados"
+        seen!!.method shouldBe HttpMethod.Post
+        OnlineJson.decodeFromString(com.gtranca.online.contracts.SetBoosterLoadoutRequest.serializer(), body).boosterIds shouldBe listOf("b4")
+    }
+
+    // §17.2/§18.5: id invalido de conta tambem recusa esta rota sem chamar o servidor
+    @Test
+    fun `marcacao online com id de conta invalido e recusada sem chamar o servidor`() = runBlocking<Unit> {
+        var called = false
+        val c = client { req ->
+            called = true
+            respond(OnlineJson.encodeToString(BoosterLoadoutDto.serializer(), BoosterLoadoutDto(emptyList())), HttpStatusCode.OK, json)
+        }
+        shouldThrow<IllegalArgumentException> { c.boosterLoadout("tok", "g1/../outra") }
+        called shouldBe false
+    }
+
+    // §17.2: mais de 3 ids distintos e recusa de negocio do servidor, nao erro de rede
+    @Test
+    fun `marcacao online recusada pelo servidor vira API com o codigo da economia`() = runBlocking<Unit> {
+        val c = client { error(HttpStatusCode.BadRequest, EconomyErrorCode.REQUISICAO_INVALIDA) }
+        val e = shouldThrow<OnlineException> { c.setBoosterLoadout("tok", "g1", listOf("b1", "b2", "b3", "b4")) }
+        e.kind shouldBe OnlineErrorKind.API
+        e.economyCode shouldBe EconomyErrorCode.REQUISICAO_INVALIDA
     }
 }
