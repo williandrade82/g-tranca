@@ -715,7 +715,7 @@ Boosters são itens do **inventário** do jogador que ele escolhe usar **no iní
 | b4 | Placar | Skill | Mostra os pontos da mesa de cada lado e o valor de cada conjunto | 5 | 1 a 3 |
 
 ### **17.2. Escolha no inventário**
-- Na tela do inventário o jogador marca **até 3 boosters distintos** para a próxima partida; **moedas não podem** ser marcadas. A marcação é gravada e **vale também para as próximas partidas** até ser mudada; booster com quantidade **0** não pode ser marcado e, se estava marcado, sai da marcação.
+- Na guia **Local** do Inventário (3.18) o jogador marca **até 3 boosters distintos** para a próxima partida contra os robôs ou no multijogador local; **moedas não podem** ser marcadas. A marcação é gravada **no aparelho** e **vale também para as próximas partidas** até ser mudada; booster com quantidade **0** não pode ser marcado e, se estava marcado, sai da marcação. A guia **Online** do Inventário tem a mesma mecânica, mas para o inventário da conta (§18.5).
 
 ### **17.3. Escolha no início do jogo**
 - **No início do jogo** (antes da 1ª partida; *mudança de 30/10/2026: antes era a cada partida*), cada jogador **humano** vê o **seletor de boosters** **sem ver a distribuição das cartas**: a mesa só mostra as cartas (mão, jogos e descartes já feitos) depois que ele confirma.
@@ -858,7 +858,7 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 ### **18.3. A partida**
 - O **servidor** é a autoridade: guarda todas as cartas, valida cada jogada com as mesmas regras do motor e só envia a cada jogador a **vista do assento** dele (§16.4: mão **só** do próprio jogador; nunca a mão dos outros, o monte nem os mortos). O celular só envia a jogada que quer fazer.
 - Cada aparelho mostra a **própria animação**, na velocidade escolhida pelo jogador (como em §16.6).
-- **Boosters:** vêm do **inventário online** da conta (§18.5). No início do jogo cada humano vê o **seletor** (§17.3, prazo de 30 s); o custo é debitado do inventário **da conta**.
+- **Boosters:** vêm do **inventário online** da conta (§18.5). No início do jogo cada humano vê o **seletor** (§17.3, prazo de 30 s), pré-preenchido com a marcação salva na conta (§18.5) quando ela puder ser lida a tempo; o custo é debitado do inventário **da conta**.
 
 ### **18.4. Critérios da mesa: tempo de jogada e abandono**
 - **Tempo de jogada** (opção da mesa): **indeterminado**, **1 minuto**, **5 minutos** ou **15 minutos** (a mesa do servidor usa 15 minutos, §18.2). A contagem é da **vez** do jogador (comprar, baixar e descartar) e aparece na mesa. No **indeterminado** não há limite.
@@ -884,6 +884,7 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 
 ### **18.5. Moedas, inventário e loja online**
 - A conta tem **carteira** e **inventário de boosters** **guardados no servidor**, separados dos do aparelho. Nada do que se ganha ou gasta no online altera a carteira e o inventário **locais**, e vice-versa — as duas são **permanentemente separadas** (§18.6).
+- **Marcação online (06/12/2026):** na guia **Online** do Inventário (3.18) o jogador marca **até 3 boosters distintos** para o próximo jogo online, do mesmo jeito que a marcação local (§17.2) — moedas não podem ser marcadas, e vale até ser mudada. Essa marcação fica **guardada na conta** (servidor), nunca no aparelho, e **pré-preenche o seletor** (§17.3) ao entrar numa mesa online (§18.3); sem conexão para lê-la a tempo, o seletor abre **sem nenhum marcado** (nunca atrasa nem trava a entrada na mesa).
 - Valem as mesmas regras de §14.6 (saldo inicial, ganho diário, aposta, rateio e prêmio), §17.5 (presente diário) e §17.10 (loja e suas ofertas); o servidor as aplica e **registra cada lançamento** (ninguém altera o saldo sem registro).
 - Operações são **idempotentes**: repetir uma compra ou uma liquidação por falha de rede não debita nem credita duas vezes. O saldo **nunca fica negativo**.
 - **Convidado (30/10/2026):** antes do login Google, o **convidado** do servidor (§18.1) também tem **carteira e inventário online**, criados junto com ele, com o saldo inicial de §14.6 (1.000 moedas) e a quantidade inicial de cada booster (§17.1), e vale tudo o que vale para a conta (apostas, ganho diário, presente, loja).
