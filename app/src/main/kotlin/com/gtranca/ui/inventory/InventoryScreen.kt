@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -23,10 +24,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,7 +68,6 @@ import com.gtranca.engine.Loadout
 import com.gtranca.ui.online.OnlineInventoryStatus
 import com.gtranca.ui.online.OnlineInventoryUi
 import com.gtranca.ui.online.OnlineInventoryViewModel
-import com.gtranca.ui.online.OnlineProblem
 import com.gtranca.ui.online.ProblemText
 import com.gtranca.ui.theme.FitText
 import com.gtranca.ui.theme.GBackground
@@ -186,50 +186,95 @@ fun InventoryIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 22.dp)
     }
 }
 
-/** Posição dos nichos na imagem do armário (frações da largura e da altura; `booster-stock-v1.png`, 3 × 3). */
+/** Ícone de sacola de compras para o botão **Loja** (3.18/3.20), desenhado no código. */
+@Composable
+fun ShopIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = w * 0.09f
+        drawArc(
+            color = color,
+            startAngle = 200f,
+            sweepAngle = 140f,
+            useCenter = false,
+            topLeft = Offset(w * 0.28f, h * 0.04f),
+            size = Size(w * 0.44f, h * 0.42f),
+            style = Stroke(stroke),
+        )
+        drawRoundRect(
+            color,
+            Offset(w * 0.14f, h * 0.34f),
+            Size(w * 0.72f, h * 0.58f),
+            CornerRadius(w * 0.08f),
+            style = Stroke(stroke),
+        )
+    }
+}
+
+/**
+ * Posição dos nichos na imagem do armário (frações da largura e da altura; `booster_stock`, 06/12/2026: grade
+ * **3 colunas × 4 linhas** — a linha extra cabe os itens locais e online juntos no armário único, docs/telas-app.md
+ * 3.18). As frações horizontais (colunas) não mudaram da versão 3 × 3 anterior; só as verticais ganharam uma 4ª
+ * linha, medidas direto na nova imagem (`docs/assets/booster_stock.png`).
+ */
 private object Shelf {
-    const val ASPECT = 1000f / 914f
-    val nicheCenterX = listOf(0.215f, 0.499f, 0.783f)
-    val nicheCenterY = listOf(0.2325f, 0.5175f, 0.7925f)
+    const val ASPECT = 1024f / 1536f
+    val nicheCenterX = listOf(0.207f, 0.496f, 0.789f)
+    val nicheCenterY = listOf(0.2379f, 0.4271f, 0.6023f, 0.7757f)
     const val NICHE_W = 0.255f
-    const val NICHE_H = 0.265f
+    const val NICHE_H = 0.14f
 
     /** O ícone fica na cavidade de cima do nicho. */
-    val iconCenterY = listOf(0.205f, 0.487f, 0.765f)
+    val iconCenterY = listOf(0.2106f, 0.4121f, 0.5876f, 0.7604f)
     const val ICON_W = 0.17f
 
     /** A plaquinha do nome (embaixo à esquerda) e o aro da quantidade (embaixo à direita). */
-    val plateCenterX = listOf(0.186f, 0.470f, 0.752f)
-    val ringCenterX = listOf(0.311f, 0.597f, 0.878f)
-    val labelCenterY = listOf(0.335f, 0.620f, 0.874f)
-    const val PLATE_W = 0.165f
-    const val PLATE_H = 0.045f
+    val plateCenterX = listOf(0.179f, 0.468f, 0.759f)
+    val ringCenterX = listOf(0.323f, 0.615f, 0.901f)
+    val labelCenterY = listOf(0.3040f, 0.4821f, 0.6573f, 0.8294f)
+    const val PLATE_W = 0.175f
+    const val PLATE_H = 0.028f
     const val RING_D = 0.05f
 }
 
-/** Guia do Inventário (docs/telas-app.md 3.18, 06/12/2026): a marcação local (aparelho) e a online (conta, §18.5)
- * nunca se misturam — cada guia lê e grava a própria fonte (§18.6). */
-enum class InventoryTab { LOCAL, ONLINE }
+/** De qual estoque um nicho do armário veio (docs/telas-app.md 3.18, 06/12/2026: armário único, sem guias). Decide
+ * a cor da borda quando marcado (amarela local/verde online), o selo do globo (só boosters online) e o prefixo das
+ * tags `booster-slot-local-<id>`/`booster-slot-online-<id>`. */
+private enum class InventorySource { LOCAL, ONLINE }
 
 /**
- * Inventário (docs/telas-app.md 3.18): o armário e a marcação de até 3 boosters, em duas guias — **Local**
- * ([local], sempre disponível) e **Online** ([online], §18.5: `null` = sem servidor/conta configurados, a guia
- * aparece desabilitada com a mesma mensagem de 3.21). Trocar de guia não perde a marcação feita na outra. [onShop]
- * recebe a guia aberta agora, para a Loja (3.20) abrir na guia correspondente.
+ * Inventário (docs/telas-app.md 3.18, 06/12/2026): um único armário com os itens **locais** ([local], sempre
+ * presentes) seguidos dos **online** ([online], §18.5: `null` = sem servidor/conta configurados — nenhum nicho
+ * online aparece, só o aviso de indisponibilidade). As duas marcações (até 3 cada) são independentes: cada nicho
+ * grava na própria fonte (o aparelho ou a conta) sem afetar a outra. [onShop] abre a Loja (3.20), sempre na guia
+ * Local dela.
  */
 @Composable
 fun InventoryScreen(
     local: InventoryViewModel,
     online: OnlineInventoryViewModel?,
-    onShop: (InventoryTab) -> Unit,
+    onShop: () -> Unit,
     onBack: () -> Unit,
-    /** Avisa qual guia está aberta agora (mesmo mecanismo da Loja única, docs/telas-app.md 3.20). */
-    onTabChange: (InventoryTab) -> Unit = {},
 ) {
     val localUi by local.state.collectAsStateWithLifecycle()
     val onlineUi = online?.uiState?.collectAsStateWithLifecycle()?.value
-    var tab by rememberSaveable { mutableStateOf(InventoryTab.LOCAL) }
-    LaunchedEffect(tab) { onTabChange(tab) }
+    // Qual grupo (local/online) está representado na caixa de descrição agora; `null` antes do 1º toque.
+    var infoSource by rememberSaveable { mutableStateOf<InventorySource?>(null) }
+    // Os nichos online só aparecem prontos (READY): enquanto carregam ou falham, nenhum nicho online é mostrado.
+    val onlineReady = onlineUi?.takeIf { it.status == OnlineInventoryStatus.READY }
+
+    val slots = buildInventorySlots(
+        localUi,
+        onlineReady,
+        onLocalItem = { id -> infoSource = InventorySource.LOCAL; local.onItem(id) },
+        onOnlineItem = { id -> infoSource = InventorySource.ONLINE; online?.onItem(id) },
+    )
+    val infoUi = when (infoSource) {
+        InventorySource.LOCAL -> localUi
+        InventorySource.ONLINE -> onlineReady?.inventory ?: InventoryUi()
+        null -> InventoryUi()
+    }
 
     GBackground(Modifier.fillMaxSize().testTag("inventory-screen")) {
         Column(
@@ -244,107 +289,65 @@ fun InventoryScreen(
                 color = GColors.OnTable,
                 textAlign = TextAlign.Center,
             )
-            InventoryTabsRow(tab, onlineEnabled = online != null) { picked -> tab = picked }
-            when (tab) {
-                InventoryTab.LOCAL -> {
-                    Shelf(localUi, onToggle = local::onItem)
-                    InfoBox(localUi)
-                    SelectedCount(localUi.selectedCount)
-                    InventoryNoticeText(localUi.notice)
-                }
-                InventoryTab.ONLINE -> InventoryOnlineGuide(online, onlineUi)
+            InventoryShelves(slots)
+            when {
+                online == null || onlineUi?.status == OnlineInventoryStatus.ERROR -> Text(
+                    stringResource(R.string.inventory_online_unavailable),
+                    Modifier.fillMaxWidth().widthIn(max = 520.dp).testTag("inventory-online-unavailable"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = GColors.Champagne,
+                    textAlign = TextAlign.Center,
+                )
+                onlineUi != null && onlineUi.status == OnlineInventoryStatus.LOADING ->
+                    Box(Modifier.fillMaxWidth().padding(Spacing.xs), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = GColors.Gold, modifier = Modifier.size(28.dp).testTag("inventory-online-loading"))
+                    }
+                else -> Unit
             }
-            GButton(onClick = { onShop(tab) }, Modifier.heightIn(min = 48.dp).testTag("inventory-shop")) { Text(stringResource(R.string.inventory_open_shop)) }
+            InfoBox(infoUi)
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
+                SelectedCount(localUi.selectedCount, R.string.inventory_selected_count_local, GColors.Gold, "inventory-selected-local")
+                onlineReady?.let { SelectedCount(it.inventory.selectedCount, R.string.inventory_selected_count_online, GColors.Emerald, "inventory-selected-online") }
+            }
+            InventoryNoticeText(localUi.notice, "inventory-notice-local")
+            onlineReady?.inventory?.notice?.let { InventoryNoticeText(it, "inventory-notice-online") }
+            onlineReady?.problem?.let { problem ->
+                ProblemText(problem, "inventory-online-error")
+                GButton(online!!::retry, Modifier.heightIn(min = 48.dp).testTag("inventory-online-retry"), kind = GButtonKind.Secondary) {
+                    Text(stringResource(R.string.online_retry))
+                }
+            }
+            GButton(onClick = onShop, Modifier.heightIn(min = 48.dp).testTag("inventory-shop")) {
+                ShopIcon(LocalContentColor.current)
+                Spacer(Modifier.size(Spacing.sm))
+                Text(stringResource(R.string.inventory_open_shop))
+            }
             GButton(onBack, Modifier.heightIn(min = 48.dp).testTag("inventory-back"), kind = GButtonKind.Text) { Text(stringResource(R.string.back)) }
         }
     }
 }
 
-/** As guias Local/Online, no mesmo padrão visual da Loja (docs/telas-app.md 3.18/3.20). */
 @Composable
-private fun InventoryTabsRow(tab: InventoryTab, onlineEnabled: Boolean, onSelect: (InventoryTab) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().widthIn(max = 520.dp).padding(bottom = Spacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-    ) {
-        InventoryTabButton(stringResource(R.string.shop_tab_local), tab == InventoryTab.LOCAL, true, "inventory-tab-local", Modifier.weight(1f)) { onSelect(InventoryTab.LOCAL) }
-        InventoryTabButton(stringResource(R.string.shop_tab_online), tab == InventoryTab.ONLINE, onlineEnabled, "inventory-tab-online", Modifier.weight(1f)) { onSelect(InventoryTab.ONLINE) }
-    }
-}
-
-@Composable
-private fun InventoryTabButton(label: String, isSelected: Boolean, enabled: Boolean, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    GButton(
-        onClick,
-        modifier.heightIn(min = 48.dp).testTag(tag).semantics { this.selected = isSelected },
-        enabled = enabled,
-        kind = if (isSelected) GButtonKind.Primary else GButtonKind.Secondary,
-    ) { Text(label) }
-}
-
-/**
- * O miolo da guia Online (docs/telas-app.md 3.18): sem servidor/conta ([online] `null`), a mesma mensagem de 3.21;
- * carregando ou com erro, indicador/aviso com *Tentar de novo* (tags `inventory-online-loading`/`-error`/`-retry`,
- * §18.5); pronta, o mesmo armário da guia Local, travado ([OnlineInventoryUi.locked]) enquanto uma marcação está
- * sendo gravada no servidor.
- */
-@Composable
-private fun InventoryOnlineGuide(online: OnlineInventoryViewModel?, onlineUi: OnlineInventoryUi?) {
-    when {
-        online == null -> Text(
-            stringResource(R.string.online_no_server),
-            Modifier.fillMaxWidth().widthIn(max = 520.dp).testTag("inventory-online-disabled"),
-            style = MaterialTheme.typography.bodyMedium,
-            color = GColors.Champagne,
-            textAlign = TextAlign.Center,
-        )
-        onlineUi == null || onlineUi.status == OnlineInventoryStatus.LOADING ->
-            Box(Modifier.fillMaxWidth().padding(Spacing.sm), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = GColors.Gold, modifier = Modifier.testTag("inventory-online-loading"))
-            }
-        onlineUi.status == OnlineInventoryStatus.ERROR ->
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                ProblemText(onlineUi.problem ?: OnlineProblem.UNEXPECTED, "inventory-online-error")
-                GButton(online::retry, Modifier.heightIn(min = 48.dp).testTag("inventory-online-retry"), kind = GButtonKind.Secondary) {
-                    Text(stringResource(R.string.online_retry))
-                }
-            }
-        else -> {
-            Shelf(onlineUi.inventory, locked = onlineUi.locked, onToggle = online::onItem)
-            InfoBox(onlineUi.inventory)
-            SelectedCount(onlineUi.inventory.selectedCount)
-            InventoryNoticeText(onlineUi.inventory.notice)
-            onlineUi.problem?.let { problem ->
-                ProblemText(problem, "inventory-online-error")
-                GButton(online::retry, Modifier.heightIn(min = 48.dp).testTag("inventory-online-retry"), kind = GButtonKind.Secondary) {
-                    Text(stringResource(R.string.online_retry))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SelectedCount(count: Int) {
+private fun SelectedCount(count: Int, labelRes: Int, color: Color, tag: String) {
     Text(
-        stringResource(R.string.inventory_selected_count, count, Loadout.MAX),
+        stringResource(labelRes, count, Loadout.MAX),
         style = MaterialTheme.typography.titleMedium,
-        color = GColors.Gold,
-        modifier = Modifier.testTag("inventory-selected"),
+        color = color,
+        modifier = Modifier.testTag(tag),
     )
 }
 
 @Composable
-private fun InventoryNoticeText(notice: InventoryNotice?) {
+private fun InventoryNoticeText(notice: InventoryNotice?, tag: String) {
     when (notice) {
-        InventoryNotice.MAX_SELECTED -> Notice(stringResource(R.string.inventory_notice_max, Loadout.MAX))
-        InventoryNotice.NO_STOCK -> Notice(stringResource(R.string.inventory_notice_stock))
+        InventoryNotice.MAX_SELECTED -> Notice(stringResource(R.string.inventory_notice_max, Loadout.MAX), tag)
+        InventoryNotice.NO_STOCK -> Notice(stringResource(R.string.inventory_notice_stock), tag)
         null -> Unit
     }
 }
 
 @Composable
-private fun Notice(text: String) {
+private fun Notice(text: String, tag: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
@@ -354,36 +357,83 @@ private fun Notice(text: String) {
             .background(GColors.Midnight.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
             .border(1.dp, GColors.Gold.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
             .padding(horizontal = Spacing.md, vertical = Spacing.sm)
-            .testTag("inventory-notice"),
+            .testTag(tag),
     )
 }
 
 /**
- * O armário com 9 nichos: as moedas primeiro (só para ver) e os boosters do catálogo, na ordem. [locked] trava o
- * toque nos boosters (guia Online enquanto uma marcação está sendo gravada no servidor, §18.5) sem esmaecer o que
- * já é mostrado (as moedas continuam só de ver, nunca travam).
+ * Um nicho do armário combinado (docs/telas-app.md 3.18): o catálogo (ou "coins"), a quantidade, se está marcado e
+ * de onde vem ([InventorySource]). [onToggle] já é o toque certo (mostra a descrição e, se for booster, marca ou
+ * desmarca na fonte certa — o aparelho ou a conta).
+ */
+private data class Slot(
+    val source: InventorySource,
+    val id: String,
+    val name: String,
+    val icon: Int?,
+    val quantity: Int,
+    val selected: Boolean,
+    val enabled: Boolean,
+    val onToggle: () -> Unit,
+) {
+    val isCoin: Boolean get() = id == "coins"
+    val tag: String get() = "${if (source == InventorySource.LOCAL) "local" else "online"}-$id"
+}
+
+/**
+ * A lista combinada de nichos (docs/telas-app.md 3.18): primeiro os boosters locais (na ordem do catálogo, mesmo
+ * com quantidade 0) e a moeda local, depois — só com [onlineReady] (servidor disponível e pronto) — os boosters
+ * online com quantidade acima de 0 e a moeda online (sempre, mesmo com saldo 0).
  */
 @Composable
-private fun Shelf(ui: InventoryUi, locked: Boolean = false, onToggle: (String) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().widthIn(max = 520.dp)) {
-        val w = maxWidth
-        val h = w / Shelf.ASPECT
-        Box(Modifier.size(w, h)) {
-            Image(painterResource(R.drawable.booster_stock), null, Modifier.size(w, h), contentScale = ContentScale.FillBounds)
-            val coinName = stringResource(R.string.inventory_coins)
-            val slots = buildList {
-                ui.balance?.let { add(Slot("coins", coinName, R.drawable.coin_bag, it, selected = false, enabled = true)) }
-                ui.items.forEach { add(Slot(it.def.id, it.def.name, boosterIconRes(it.def.id), it.quantity, it.selected, enabled = !locked)) }
-            }.take(9)
-            slots.forEachIndexed { index, slot -> Niche(slot, index % 3, index / 3, w, h, onToggle) }
+private fun buildInventorySlots(
+    localUi: InventoryUi,
+    onlineReady: OnlineInventoryUi?,
+    onLocalItem: (String) -> Unit,
+    onOnlineItem: (String) -> Unit,
+): List<Slot> {
+    val coinName = stringResource(R.string.inventory_coins)
+    return buildList {
+        localUi.items.forEach { item ->
+            add(Slot(InventorySource.LOCAL, item.def.id, item.def.name, boosterIconRes(item.def.id), item.quantity, item.selected, enabled = true) { onLocalItem(item.def.id) })
+        }
+        localUi.balance?.let { balance ->
+            add(Slot(InventorySource.LOCAL, "coins", coinName, R.drawable.coin_bag, balance, selected = false, enabled = true) { onLocalItem("coins") })
+        }
+        if (onlineReady != null) {
+            onlineReady.inventory.items.filter { it.quantity > 0 }.forEach { item ->
+                add(Slot(InventorySource.ONLINE, item.def.id, item.def.name, boosterIconRes(item.def.id), item.quantity, item.selected, enabled = !onlineReady.locked) { onOnlineItem(item.def.id) })
+            }
+            onlineReady.inventory.balance?.let { balance ->
+                add(Slot(InventorySource.ONLINE, "coins", coinName, R.drawable.coin_bag, balance, selected = false, enabled = true) { onOnlineItem("coins") })
+            }
         }
     }
 }
 
-private data class Slot(val id: String, val name: String, val icon: Int?, val quantity: Int, val selected: Boolean, val enabled: Boolean)
+/** Os nichos em páginas de 12 (o armário, `booster_stock`, é uma grade 3 × 4): até 5 locais + 5 online cabem
+ * numa página só; mais de 12 (hoje não ocorre, o catálogo tem só 4 boosters) abriria um 2º armário. */
+@Composable
+private fun InventoryShelves(slots: List<Slot>) {
+    Column(Modifier.fillMaxWidth().widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        slots.chunked(12).forEach { page -> ShelfPage(page) }
+    }
+}
 
 @Composable
-private fun Niche(slot: Slot, col: Int, row: Int, w: Dp, h: Dp, onToggle: (String) -> Unit) {
+private fun ShelfPage(slots: List<Slot>) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val w = maxWidth
+        val h = w / Shelf.ASPECT
+        Box(Modifier.size(w, h)) {
+            Image(painterResource(R.drawable.booster_stock), null, Modifier.size(w, h), contentScale = ContentScale.FillBounds)
+            slots.forEachIndexed { index, slot -> Niche(slot, index % 3, index / 3, w, h) }
+        }
+    }
+}
+
+@Composable
+private fun Niche(slot: Slot, col: Int, row: Int, w: Dp, h: Dp) {
     val empty = slot.quantity <= 0 && slot.enabled
     val description = stringResource(if (slot.selected) R.string.inventory_slot_desc_selected else R.string.inventory_slot_desc, slot.name, slot.quantity)
     fun xAt(fraction: Float, size: Dp) = w * fraction - size / 2
@@ -391,27 +441,36 @@ private fun Niche(slot: Slot, col: Int, row: Int, w: Dp, h: Dp, onToggle: (Strin
     val nicheW = w * Shelf.NICHE_W
     val nicheH = h * Shelf.NICHE_H
     val shape = RoundedCornerShape(10.dp)
-    // O nicho todo é o alvo do toque e leva o aro dourado quando marcado.
+    // Borda amarela (local) ou verde (online) quando marcado; o nicho todo é o alvo do toque.
+    val borderColor = if (slot.source == InventorySource.ONLINE) GColors.Emerald else GColors.Gold
     Box(
         Modifier
             .offset(xAt(Shelf.nicheCenterX[col], nicheW), yAt(Shelf.nicheCenterY[row], nicheH))
             .size(nicheW, nicheH)
-            .then(if (slot.selected) Modifier.border(3.dp, GColors.Gold, shape).background(GColors.Gold.copy(alpha = 0.12f), shape) else Modifier)
-            .then(if (slot.enabled) Modifier.clickable(role = Role.Button) { onToggle(slot.id) } else Modifier)
+            .then(if (slot.selected) Modifier.border(3.dp, borderColor, shape).background(borderColor.copy(alpha = 0.12f), shape) else Modifier)
+            .then(if (slot.enabled) Modifier.clickable(role = Role.Button, onClick = slot.onToggle) else Modifier)
             .semantics(mergeDescendants = true) { contentDescription = description }
-            .testTag("booster-slot-${slot.id}"),
+            .testTag("booster-slot-${slot.tag}"),
     )
     slot.icon?.let { icon ->
         val iconW = w * Shelf.ICON_W
-        Image(
-            painterResource(icon),
-            null,
+        Box(
             Modifier
                 .offset(xAt(Shelf.nicheCenterX[col], iconW), yAt(Shelf.iconCenterY[row], iconW * 0.8f))
-                .size(iconW, iconW * 0.8f)
-                .alpha(if (empty) 0.35f else 1f),
-            contentScale = ContentScale.Fit,
-        )
+                .size(iconW, iconW * 0.8f),
+        ) {
+            Image(
+                painterResource(icon),
+                null,
+                Modifier.fillMaxSize().alpha(if (empty) 0.35f else 1f),
+                contentScale = ContentScale.Fit,
+            )
+            // Selo do globo (3.21/AnimatedGlobe) só nos boosters online, pra diferenciar de um nicho local do
+            // mesmo booster quando os dois aparecem lado a lado (docs/telas-app.md 3.18); as moedas nunca o levam.
+            if (slot.source == InventorySource.ONLINE && !slot.isCoin) {
+                com.gtranca.ui.theme.AnimatedGlobe(size = iconW * 0.4f, modifier = Modifier.align(Alignment.TopEnd))
+            }
+        }
     }
     val plateW = w * Shelf.PLATE_W
     val plateH = h * Shelf.PLATE_H
@@ -433,7 +492,7 @@ private fun Niche(slot: Slot, col: Int, row: Int, w: Dp, h: Dp, onToggle: (Strin
         FitText(
             slot.quantity.toString(),
             TextStyle(color = GColors.Gold, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, textAlign = TextAlign.Center, fontFeatureSettings = TabularNums),
-            Modifier.testTag("booster-qty-${slot.id}"),
+            Modifier.testTag("booster-qty-${slot.tag}"),
             minFontSp = 6,
         )
     }

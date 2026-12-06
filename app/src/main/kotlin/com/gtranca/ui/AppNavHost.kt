@@ -101,12 +101,11 @@ object StatsRoute
 object InventoryRoute
 
 /**
- * §17.10 *Loja*: compra de boosters com moedas, aberta pelo Inventário (docs/telas.md 3.20). [tab] é o nome de um
- * [com.gtranca.ui.shop.ShopTab] (docs/telas-app.md 3.18: o Inventário abre a Loja já na guia correspondente à sua
- * própria guia aberta); sem indicação (ex.: nenhum outro ponto de entrada hoje), a guia inicial é Local.
+ * §17.10 *Loja*: compra de boosters com moedas, aberta pelo Inventário (docs/telas.md 3.20). A guia inicial é
+ * sempre Local (docs/telas-app.md 3.20, 06/12/2026), não importa de onde a tela foi aberta.
  */
 @Serializable
-data class ShopRoute(val tab: String = com.gtranca.ui.shop.ShopTab.LOCAL.name)
+object ShopRoute
 
 /** §14.4 *Iniciar novo jogo*: as opções da mesa (docs/telas.md 3.2). */
 @Serializable
@@ -385,9 +384,9 @@ fun AppNavHost() {
             )
         }
         composable<InventoryRoute> {
-            // Inventário com guias Local/Online (docs/telas-app.md 3.18, 06/12/2026): guia Local sempre disponível;
-            // a Online só com servidor/conta configurados no Perfil (senão [onlineVm] fica `null` e a guia aparece
-            // desabilitada, como na Loja única).
+            // Armário único (docs/telas-app.md 3.18, 06/12/2026, sem guias): os itens locais sempre aparecem; os
+            // online só com servidor/conta configurados no Perfil (senão [onlineVm] fica `null` e a tela mostra o
+            // aviso de indisponibilidade).
             val env = com.gtranca.ui.online.rememberOnlineEnv(data)
             val onlineVm = env?.getOrNull()?.let {
                 viewModel(key = "online-inventory") { com.gtranca.ui.online.OnlineInventoryViewModel(it.account, it.client, data.inventory.catalog) }
@@ -395,18 +394,14 @@ fun AppNavHost() {
             com.gtranca.ui.inventory.InventoryScreen(
                 viewModel { com.gtranca.ui.inventory.InventoryViewModel(data.inventory, data.wallet) },
                 onlineVm,
-                onShop = { tab ->
-                    // docs/telas-app.md 3.18: a Loja abre já na guia correspondente à guia aberta do Inventário.
-                    val shopTab = if (tab == com.gtranca.ui.inventory.InventoryTab.ONLINE) com.gtranca.ui.shop.ShopTab.ONLINE else com.gtranca.ui.shop.ShopTab.LOCAL
-                    navController.navigate(ShopRoute(shopTab.name)) { launchSingleTop = true }
-                },
+                onShop = { navController.navigate(ShopRoute) { launchSingleTop = true } },
                 onBack = { navController.popBackStack() },
             )
         }
         composable<ShopRoute> { entry ->
-            // Loja única (docs/telas-app.md 3.20, 06/12/2026): guia Local sempre disponível; a Online só com
-            // servidor/conta configurados no Perfil (senão [onlineVm] fica `null` e a guia aparece desabilitada).
-            val route = entry.toRoute<ShopRoute>()
+            // Loja única (docs/telas-app.md 3.20, 06/12/2026): guia Local sempre disponível (e sempre a guia
+            // inicial, não importa de onde a tela foi aberta); a Online só com servidor/conta configurados no
+            // Perfil (senão [onlineVm] fica `null` e a guia aparece desabilitada).
             val env = com.gtranca.ui.online.rememberOnlineEnv(data)
             val onlineVm = env?.getOrNull()?.let {
                 viewModel(key = "online-shop") { com.gtranca.ui.online.OnlineShopViewModel(it.account, it.client, data.inventory.catalog) }
@@ -414,7 +409,6 @@ fun AppNavHost() {
             com.gtranca.ui.shop.ShopScreen(
                 viewModel { com.gtranca.ui.shop.ShopViewModel(data.wallet, data.shop, data.inventory.catalog, WriteQueue.app) },
                 onlineVm,
-                initialTab = com.gtranca.ui.shop.ShopTab.entries.firstOrNull { it.name == route.tab } ?: com.gtranca.ui.shop.ShopTab.LOCAL,
                 onBack = { navController.popBackStack() },
                 // docs/telas-app.md 3.21c: o banner de convite de mesa só aparece enquanto a guia Online está aberta.
                 onTabChange = { tab -> entry.savedStateHandle[SHOP_TAB] = tab.name },

@@ -826,7 +826,10 @@
     <string name="home_inventory">Meu inventário</string>
     <string name="inventory_title">Inventário</string>
     <string name="inventory_hint">Escolha até %1$d boosters para a próxima partida.</string>
-    <string name="inventory_selected_count">Marcados: %1$d de %2$d</string>
+    <!-- Armário único (docs/telas-app.md 3.18, 06/12/2026): a marcação local e a online são independentes. -->
+    <string name="inventory_selected_count_local">Locais: %1$d de %2$d</string>
+    <string name="inventory_selected_count_online">Online: %1$d de %2$d</string>
+    <string name="inventory_online_unavailable">O inventário online está indisponível no momento.</string>
     <string name="inventory_notice_max">Você já marcou %1$d boosters. Desmarque um para trocar.</string>
     <string name="inventory_notice_stock">Este booster acabou.</string>
     <string name="inventory_coins">Moedas</string>
@@ -870,7 +873,7 @@
     <string name="booster_kind_skill">Booster de Skill</string>
     <string name="booster_kind_interaction">Booster de Interação</string>
     <!-- §17.10 Loja -->
-    <string name="inventory_open_shop">Acessar loja</string>
+    <string name="inventory_open_shop">Loja</string>
     <string name="shop_title">Loja</string>
     <string name="shop_hint">Troque suas moedas por boosters.</string>
     <!-- Loja única (3.20, 06/12/2026): guias Local/Online -->
