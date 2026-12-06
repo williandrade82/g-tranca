@@ -32,7 +32,6 @@ import com.gtranca.online.contracts.BuyRequest
 import com.gtranca.online.contracts.DailyClaimRequest
 import com.gtranca.online.contracts.ShopConfigDto
 import com.gtranca.online.contracts.ShopOfferDto
-import com.gtranca.online.contracts.MigrateLocalWalletRequest
 import com.gtranca.online.contracts.EconomyError
 import com.gtranca.online.contracts.EconomyErrorCode
 import com.gtranca.online.contracts.EconomyLimits
@@ -235,14 +234,6 @@ fun Application.economyModule(deps: EconomyDeps) {
                 withContext(Dispatchers.IO) { store.buy(id, req.offerIndex, req.key) }
             }
         }
-        // §18.6: so conta (e-mail/Google) migra a carteira local, uma unica vez (o store recusa convidado e repetir).
-        post("/economy/{guestId}/migrate") {
-            call.guarded { id ->
-                val req = call.receiveLimited<MigrateLocalWalletRequest>()
-                withContext(Dispatchers.IO) { store.migrateLocalWallet(id, req.coins, req.inventory) }
-            }
-        }
-
         internalEconomyRoutes(deps)
         adminEconomyRoutes(deps)
     }

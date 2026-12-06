@@ -61,6 +61,36 @@ class EconomyAdminLedgerTest {
     private fun adjust(id: String) = "/internal/admin/accounts/$id/adjust"
     private val migrations = "/internal/admin/migrations"
 
+    /**
+     * §18.6 (decisao de 06/12/2026): a migracao de carteira local foi removida — nao ha mais nenhum metodo do
+     * [EconomyStore] que grave `MIGRACAO_CARTEIRA_LOCAL`. Para testar que o operador continua vendo o HISTORICO de
+     * migracoes que ja aconteceram antes da remocao, este helper grava a linha diretamente no banco, como o
+     * `migrateLocalWallet` (ja removido) gravava — simula dados legados, nunca um jeito novo de migrar.
+     */
+    private fun insertLegacyMigration(accountId: String, coins: Long, boosterId: String? = null, quantity: Int = 0) {
+        EconomyStore(db, clock = { now }).ensureAccount(accountId)
+        db.connection.use { c ->
+            c.prepareStatement(
+                "INSERT INTO lancamento (conta_id, motivo, moedas, chave) VALUES (?, 'MIGRACAO_CARTEIRA_LOCAL', ?, ?)",
+            ).use { st -> st.setString(1, accountId); st.setLong(2, coins); st.setString(3, "migracao-carteira-$accountId"); st.executeUpdate() }
+            c.prepareStatement("UPDATE carteira SET saldo = saldo + ? WHERE conta_id = ?").use { st ->
+                st.setLong(1, coins); st.setString(2, accountId); st.executeUpdate()
+            }
+            if (boosterId != null && quantity > 0) {
+                c.prepareStatement(
+                    "INSERT INTO lancamento (conta_id, motivo, booster_id, quantidade, chave) VALUES (?, 'MIGRACAO_CARTEIRA_LOCAL', ?, ?, ?)",
+                ).use { st ->
+                    st.setString(1, accountId); st.setString(2, boosterId); st.setInt(3, quantity)
+                    st.setString(4, "migracao-carteira-$accountId-$boosterId"); st.executeUpdate()
+                }
+                c.prepareStatement(
+                    "INSERT INTO inventario (conta_id, booster_id, quantidade) VALUES (?, ?, ?) " +
+                        "ON CONFLICT (conta_id, booster_id) DO UPDATE SET quantidade = inventario.quantidade + EXCLUDED.quantidade",
+                ).use { st -> st.setString(1, accountId); st.setString(2, boosterId); st.setInt(3, quantity); st.executeUpdate() }
+            }
+        }
+    }
+
     private suspend fun HttpClient.adminGet(path: String): HttpResponse = get(path) {
         header(ADMIN_SECRET_HEADER, adminSecret)
         header(ADMIN_API_VERSION_HEADER, ADMIN_API_VERSION)
@@ -193,14 +223,13 @@ class EconomyAdminLedgerTest {
         }.status shouldBe HttpStatusCode.Unauthorized
     }
 
-    // ------------------------------------------------------------------------------------------------ migracoes
+    // ------------------------------------------------------------------------------------------------ migracoes (historico, §18.6)
 
     @Test
-    fun `18_6 e 18_7 as migracoes de carteira local aparecem na lista, so a linha de moedas, mais recente primeiro`() = app {
+    fun `18_6 e 18_7 as migracoes de carteira local JA feitas aparecem na lista, so a linha de moedas, mais recente primeiro`() = app {
         val boosterId = com.gtranca.engine.BoosterCatalog.DEFAULT.first().id
-        val store = EconomyStore(db, clock = { now })
-        store.migrateLocalWallet("E_conta1", 300L, mapOf(boosterId to 2))
-        store.migrateLocalWallet("E_conta2", 700L, emptyMap())
+        insertLegacyMigration("E_conta1", 300L, boosterId, 2)
+        insertLegacyMigration("E_conta2", 700L)
 
         val page = json.decodeFromString<AdminMigrationsPage>(adminGet(migrations).bodyAsText())
         page.total shouldBe 2
@@ -211,8 +240,7 @@ class EconomyAdminLedgerTest {
 
     @Test
     fun `18_7 migracoes nao exige id de conta e paginacao funciona`() = app {
-        val store = EconomyStore(db, clock = { now })
-        repeat(3) { i -> store.migrateLocalWallet("E_conta$i", 100L, emptyMap()) }
+        repeat(3) { i -> insertLegacyMigration("E_conta$i", 100L) }
 
         val page = json.decodeFromString<AdminMigrationsPage>(adminGet("$migrations?limit=2&offset=0").bodyAsText())
         page.total shouldBe 3

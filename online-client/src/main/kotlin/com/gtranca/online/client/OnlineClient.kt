@@ -18,7 +18,6 @@ import com.gtranca.online.contracts.CreateTableRequest
 import com.gtranca.online.contracts.GuestIdentity
 import com.gtranca.online.contracts.JoinRequest
 import com.gtranca.online.contracts.TableInviteRequest
-import com.gtranca.online.contracts.MigrateLocalWalletRequest
 import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.OnlineJson
 import com.gtranca.online.contracts.PROTOCOL_HEADER
@@ -210,12 +209,6 @@ class OnlineClient(
             OnlineJson.encodeToString(BuyRequest.serializer(), BuyRequest(offerIndex, key)),
         )
     }
-
-    override suspend fun migrateLocalWallet(token: String, accountId: String, coins: Long, inventory: Map<String, Int>): EconomyStateDto =
-        economyCall(
-            EconomyStateDto.serializer(), token, HttpMethod.Post, "economy/${accountIdOf(accountId)}/migrate",
-            OnlineJson.encodeToString(MigrateLocalWalletRequest.serializer(), MigrateLocalWalletRequest(coins, inventory)),
-        )
 
     // §17.10/§14.6: rota pública, sem token de jogador (ver EconomyApi.shopConfig).
     override suspend fun shopConfig(): ShopConfigDto =

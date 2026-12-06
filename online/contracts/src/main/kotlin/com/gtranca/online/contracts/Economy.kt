@@ -6,8 +6,8 @@ import kotlinx.serialization.Serializable
 
 /**
  * Carteira e inventario da conta. [lastDailyClaim] em dias desde a epoca (nulo = nunca resgatou). [migratedLocal] =
- * a conta ja trouxe a carteira do aparelho (§18.6): o app usa para esconder o botao "Trazer minha carteira" para
- * sempre depois da 1a vez (convidado sempre false, a migracao nao vale para ele).
+ * a conta trouxe a carteira do aparelho ANTES de 06/12/2026 (§18.6): o recurso foi removido (sem rota, sem botao no
+ * app), entao hoje este campo e so historico — nenhuma conta nova fica `true` por ele.
  */
 @Serializable
 data class EconomyStateDto(
@@ -46,15 +46,6 @@ data class ShopOfferDto(val index: Int, val boosterId: String, val price: Long, 
  */
 @Serializable
 data class ShopConfigDto(val offers: List<ShopOfferDto>, val dailyGain: Long)
-
-/**
- * POST /economy/{guestId}/migrate (§18.6): o saldo e o inventario (so boosters com quantidade > 0) da carteira LOCAL
- * do aparelho, para somar a carteira online uma unica vez por conta. O servidor nao confia em nada do aparelho alem
- * do que vem aqui (o save local nao tem autoridade nenhuma): so confere limites defensivos (negativo, absurdo) e
- * confia no valor informado, como a regra pede ("sem teto").
- */
-@Serializable
-data class MigrateLocalWalletRequest(val coins: Long, val inventory: Map<String, Int> = emptyMap())
 
 @Serializable
 enum class EconomyErrorCode {
