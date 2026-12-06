@@ -12,7 +12,9 @@ import com.gtranca.online.client.OnlineErrorKind
 import com.gtranca.online.client.OnlineException
 import com.gtranca.online.contracts.AccountKind
 import com.gtranca.online.contracts.AccountLogin
+import com.gtranca.online.contracts.BoosterLoadoutDto
 import com.gtranca.online.contracts.EconomyErrorCode
+import com.gtranca.online.contracts.EconomyLimits
 import com.gtranca.online.contracts.EconomyStateDto
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.FriendCodeView
@@ -428,6 +430,8 @@ class FakeEconomy(private val initialBalance: Long = 1_000) : EconomyApi {
         var balance: Long,
         val inventory: MutableMap<String, Int> = mutableMapOf(),
         var lastDailyClaim: Long? = null,
+        /** §17.2/§18.5 (06/12/2026): a marcação do próximo jogo online, guardada "na conta" (aqui, em memória). */
+        var boosterLoadout: List<String> = emptyList(),
     )
 
     private val accounts = mutableMapOf<String, Account>()
@@ -442,6 +446,12 @@ class FakeEconomy(private val initialBalance: Long = 1_000) : EconomyApi {
     var failNext: OnlineException? = null
 
     private fun account(id: String) = accounts.getOrPut(id) { Account(initialBalance) }
+
+    /** Dá [quantity] unidades de [boosterId] à conta [accountId] direto no estoque (sem passar pela loja/presente),
+     * só para testes que precisam de estoque antes de marcar um booster (§17.2/§18.5). */
+    fun seedInventory(accountId: String, boosterId: String, quantity: Int) {
+        account(accountId).inventory[boosterId] = quantity
+    }
 
     private fun enter() { failNext?.let { failNext = null; throw it } }
 
@@ -498,5 +508,21 @@ class FakeEconomy(private val initialBalance: Long = 1_000) : EconomyApi {
     override suspend fun shopConfig(): ShopConfigDto {
         failShopConfig?.let { failShopConfig = null; throw it }
         return shopConfigValue
+    }
+
+    /** §17.2/§18.5 (06/12/2026): a marcação atual do próximo jogo online, guardada "na conta" (aqui, em memória). */
+    override suspend fun boosterLoadout(token: String, accountId: String): BoosterLoadoutDto {
+        enter()
+        return BoosterLoadoutDto(account(accountId).boosterLoadout)
+    }
+
+    override suspend fun setBoosterLoadout(token: String, accountId: String, boosterIds: List<String>): BoosterLoadoutDto {
+        enter()
+        if (boosterIds.size > EconomyLimits.MAX_LOADOUT || boosterIds.toSet().size != boosterIds.size) {
+            error(EconomyErrorCode.REQUISICAO_INVALIDA, 400)
+        }
+        val a = account(accountId)
+        a.boosterLoadout = boosterIds
+        return BoosterLoadoutDto(a.boosterLoadout)
     }
 }
