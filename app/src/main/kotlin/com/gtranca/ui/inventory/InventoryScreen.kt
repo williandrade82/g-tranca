@@ -22,10 +22,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -42,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +64,11 @@ import com.gtranca.data.WalletRepository
 import com.gtranca.engine.BoosterCatalog
 import com.gtranca.engine.BoosterDef
 import com.gtranca.engine.Loadout
+import com.gtranca.ui.online.OnlineInventoryStatus
+import com.gtranca.ui.online.OnlineInventoryUi
+import com.gtranca.ui.online.OnlineInventoryViewModel
+import com.gtranca.ui.online.OnlineProblem
+import com.gtranca.ui.online.ProblemText
 import com.gtranca.ui.theme.FitText
 import com.gtranca.ui.theme.GBackground
 import com.gtranca.ui.theme.GButton
@@ -196,9 +207,30 @@ private object Shelf {
     const val RING_D = 0.05f
 }
 
+/** Guia do Inventário (docs/telas-app.md 3.18, 06/12/2026): a marcação local (aparelho) e a online (conta, §18.5)
+ * nunca se misturam — cada guia lê e grava a própria fonte (§18.6). */
+enum class InventoryTab { LOCAL, ONLINE }
+
+/**
+ * Inventário (docs/telas-app.md 3.18): o armário e a marcação de até 3 boosters, em duas guias — **Local**
+ * ([local], sempre disponível) e **Online** ([online], §18.5: `null` = sem servidor/conta configurados, a guia
+ * aparece desabilitada com a mesma mensagem de 3.21). Trocar de guia não perde a marcação feita na outra. [onShop]
+ * recebe a guia aberta agora, para a Loja (3.20) abrir na guia correspondente.
+ */
 @Composable
-fun InventoryScreen(viewModel: InventoryViewModel, onShop: () -> Unit, onBack: () -> Unit) {
-    val ui by viewModel.state.collectAsStateWithLifecycle()
+fun InventoryScreen(
+    local: InventoryViewModel,
+    online: OnlineInventoryViewModel?,
+    onShop: (InventoryTab) -> Unit,
+    onBack: () -> Unit,
+    /** Avisa qual guia está aberta agora (mesmo mecanismo da Loja única, docs/telas-app.md 3.20). */
+    onTabChange: (InventoryTab) -> Unit = {},
+) {
+    val localUi by local.state.collectAsStateWithLifecycle()
+    val onlineUi = online?.uiState?.collectAsStateWithLifecycle()?.value
+    var tab by rememberSaveable { mutableStateOf(InventoryTab.LOCAL) }
+    LaunchedEffect(tab) { onTabChange(tab) }
+
     GBackground(Modifier.fillMaxSize().testTag("inventory-screen")) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(Spacing.lg),
@@ -212,22 +244,102 @@ fun InventoryScreen(viewModel: InventoryViewModel, onShop: () -> Unit, onBack: (
                 color = GColors.OnTable,
                 textAlign = TextAlign.Center,
             )
-            Shelf(ui, viewModel::onItem)
-            InfoBox(ui)
-            Text(
-                stringResource(R.string.inventory_selected_count, ui.selectedCount, Loadout.MAX),
-                style = MaterialTheme.typography.titleMedium,
-                color = GColors.Gold,
-                modifier = Modifier.testTag("inventory-selected"),
-            )
-            when (ui.notice) {
-                InventoryNotice.MAX_SELECTED -> Notice(stringResource(R.string.inventory_notice_max, Loadout.MAX))
-                InventoryNotice.NO_STOCK -> Notice(stringResource(R.string.inventory_notice_stock))
-                null -> Unit
+            InventoryTabsRow(tab, onlineEnabled = online != null) { picked -> tab = picked }
+            when (tab) {
+                InventoryTab.LOCAL -> {
+                    Shelf(localUi, onToggle = local::onItem)
+                    InfoBox(localUi)
+                    SelectedCount(localUi.selectedCount)
+                    InventoryNoticeText(localUi.notice)
+                }
+                InventoryTab.ONLINE -> InventoryOnlineGuide(online, onlineUi)
             }
-            GButton(onShop, Modifier.heightIn(min = 48.dp).testTag("inventory-shop")) { Text(stringResource(R.string.inventory_open_shop)) }
+            GButton(onClick = { onShop(tab) }, Modifier.heightIn(min = 48.dp).testTag("inventory-shop")) { Text(stringResource(R.string.inventory_open_shop)) }
             GButton(onBack, Modifier.heightIn(min = 48.dp).testTag("inventory-back"), kind = GButtonKind.Text) { Text(stringResource(R.string.back)) }
         }
+    }
+}
+
+/** As guias Local/Online, no mesmo padrão visual da Loja (docs/telas-app.md 3.18/3.20). */
+@Composable
+private fun InventoryTabsRow(tab: InventoryTab, onlineEnabled: Boolean, onSelect: (InventoryTab) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().widthIn(max = 520.dp).padding(bottom = Spacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        InventoryTabButton(stringResource(R.string.shop_tab_local), tab == InventoryTab.LOCAL, true, "inventory-tab-local", Modifier.weight(1f)) { onSelect(InventoryTab.LOCAL) }
+        InventoryTabButton(stringResource(R.string.shop_tab_online), tab == InventoryTab.ONLINE, onlineEnabled, "inventory-tab-online", Modifier.weight(1f)) { onSelect(InventoryTab.ONLINE) }
+    }
+}
+
+@Composable
+private fun InventoryTabButton(label: String, isSelected: Boolean, enabled: Boolean, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    GButton(
+        onClick,
+        modifier.heightIn(min = 48.dp).testTag(tag).semantics { this.selected = isSelected },
+        enabled = enabled,
+        kind = if (isSelected) GButtonKind.Primary else GButtonKind.Secondary,
+    ) { Text(label) }
+}
+
+/**
+ * O miolo da guia Online (docs/telas-app.md 3.18): sem servidor/conta ([online] `null`), a mesma mensagem de 3.21;
+ * carregando ou com erro, indicador/aviso com *Tentar de novo* (tags `inventory-online-loading`/`-error`/`-retry`,
+ * §18.5); pronta, o mesmo armário da guia Local, travado ([OnlineInventoryUi.locked]) enquanto uma marcação está
+ * sendo gravada no servidor.
+ */
+@Composable
+private fun InventoryOnlineGuide(online: OnlineInventoryViewModel?, onlineUi: OnlineInventoryUi?) {
+    when {
+        online == null -> Text(
+            stringResource(R.string.online_no_server),
+            Modifier.fillMaxWidth().widthIn(max = 520.dp).testTag("inventory-online-disabled"),
+            style = MaterialTheme.typography.bodyMedium,
+            color = GColors.Champagne,
+            textAlign = TextAlign.Center,
+        )
+        onlineUi == null || onlineUi.status == OnlineInventoryStatus.LOADING ->
+            Box(Modifier.fillMaxWidth().padding(Spacing.sm), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = GColors.Gold, modifier = Modifier.testTag("inventory-online-loading"))
+            }
+        onlineUi.status == OnlineInventoryStatus.ERROR ->
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                ProblemText(onlineUi.problem ?: OnlineProblem.UNEXPECTED, "inventory-online-error")
+                GButton(online::retry, Modifier.heightIn(min = 48.dp).testTag("inventory-online-retry"), kind = GButtonKind.Secondary) {
+                    Text(stringResource(R.string.online_retry))
+                }
+            }
+        else -> {
+            Shelf(onlineUi.inventory, locked = onlineUi.locked, onToggle = online::onItem)
+            InfoBox(onlineUi.inventory)
+            SelectedCount(onlineUi.inventory.selectedCount)
+            InventoryNoticeText(onlineUi.inventory.notice)
+            onlineUi.problem?.let { problem ->
+                ProblemText(problem, "inventory-online-error")
+                GButton(online::retry, Modifier.heightIn(min = 48.dp).testTag("inventory-online-retry"), kind = GButtonKind.Secondary) {
+                    Text(stringResource(R.string.online_retry))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectedCount(count: Int) {
+    Text(
+        stringResource(R.string.inventory_selected_count, count, Loadout.MAX),
+        style = MaterialTheme.typography.titleMedium,
+        color = GColors.Gold,
+        modifier = Modifier.testTag("inventory-selected"),
+    )
+}
+
+@Composable
+private fun InventoryNoticeText(notice: InventoryNotice?) {
+    when (notice) {
+        InventoryNotice.MAX_SELECTED -> Notice(stringResource(R.string.inventory_notice_max, Loadout.MAX))
+        InventoryNotice.NO_STOCK -> Notice(stringResource(R.string.inventory_notice_stock))
+        null -> Unit
     }
 }
 
@@ -246,9 +358,13 @@ private fun Notice(text: String) {
     )
 }
 
-/** O armário com 9 nichos: as moedas primeiro (só para ver) e os boosters do catálogo, na ordem. */
+/**
+ * O armário com 9 nichos: as moedas primeiro (só para ver) e os boosters do catálogo, na ordem. [locked] trava o
+ * toque nos boosters (guia Online enquanto uma marcação está sendo gravada no servidor, §18.5) sem esmaecer o que
+ * já é mostrado (as moedas continuam só de ver, nunca travam).
+ */
 @Composable
-private fun Shelf(ui: InventoryUi, onToggle: (String) -> Unit) {
+private fun Shelf(ui: InventoryUi, locked: Boolean = false, onToggle: (String) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().widthIn(max = 520.dp)) {
         val w = maxWidth
         val h = w / Shelf.ASPECT
@@ -257,7 +373,7 @@ private fun Shelf(ui: InventoryUi, onToggle: (String) -> Unit) {
             val coinName = stringResource(R.string.inventory_coins)
             val slots = buildList {
                 ui.balance?.let { add(Slot("coins", coinName, R.drawable.coin_bag, it, selected = false, enabled = true)) }
-                ui.items.forEach { add(Slot(it.def.id, it.def.name, boosterIconRes(it.def.id), it.quantity, it.selected, enabled = true)) }
+                ui.items.forEach { add(Slot(it.def.id, it.def.name, boosterIconRes(it.def.id), it.quantity, it.selected, enabled = !locked)) }
             }.take(9)
             slots.forEachIndexed { index, slot -> Niche(slot, index % 3, index / 3, w, h, onToggle) }
         }

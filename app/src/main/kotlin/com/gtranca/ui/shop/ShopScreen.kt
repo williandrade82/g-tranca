@@ -86,12 +86,17 @@ fun ShopScreen(
     local: ShopViewModel,
     online: OnlineShopViewModel?,
     onBack: () -> Unit,
+    /**
+     * Guia aberta ao entrar (docs/telas-app.md 3.18: o Inventário abre a Loja já na guia correspondente à sua
+     * própria guia). Sem indicação, Local — nunca Online se [online] for `null` (guia desabilitada de todo jeito).
+     */
+    initialTab: ShopTab = ShopTab.LOCAL,
     /** Avisa qual guia está aberta agora (docs/telas-app.md 3.21c: o banner de convite só aparece na guia Online). */
     onTabChange: (ShopTab) -> Unit = {},
 ) {
     val localUi by local.state.collectAsStateWithLifecycle()
     val onlineUi = online?.uiState?.collectAsStateWithLifecycle()?.value
-    var tab by rememberSaveable { mutableStateOf(ShopTab.LOCAL) }
+    var tab by rememberSaveable { mutableStateOf(if (initialTab == ShopTab.ONLINE && online != null) ShopTab.ONLINE else ShopTab.LOCAL) }
     LaunchedEffect(tab) { onTabChange(tab) }
     val activeUi = if (tab == ShopTab.LOCAL) localUi else onlineUi?.shop
     val onOffer: (ShopItem) -> Unit = { item -> if (tab == ShopTab.LOCAL) local.onOffer(item) else online?.onOffer(item) }
