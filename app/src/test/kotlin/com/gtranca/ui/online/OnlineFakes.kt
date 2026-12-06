@@ -3,7 +3,6 @@ package com.gtranca.ui.online
 import com.gtranca.data.OnlineGuest
 import com.gtranca.data.Settings
 import com.gtranca.data.SettingsRepository
-import com.gtranca.engine.BoosterCatalog
 import com.gtranca.engine.Coins
 import com.gtranca.engine.Shop
 import com.gtranca.engine.model.GameMode
@@ -429,7 +428,6 @@ class FakeEconomy(private val initialBalance: Long = 1_000) : EconomyApi {
         var balance: Long,
         val inventory: MutableMap<String, Int> = mutableMapOf(),
         var lastDailyClaim: Long? = null,
-        var migratedLocal: Boolean = false,
     )
 
     private val accounts = mutableMapOf<String, Account>()
@@ -453,7 +451,7 @@ class FakeEconomy(private val initialBalance: Long = 1_000) : EconomyApi {
     override suspend fun economyState(token: String, accountId: String): EconomyStateDto {
         enter()
         val a = account(accountId)
-        return EconomyStateDto(a.balance, a.inventory.toMap(), a.lastDailyClaim, a.migratedLocal)
+        return EconomyStateDto(a.balance, a.inventory.toMap(), a.lastDailyClaim)
     }
 
     override suspend fun claimDaily(token: String, accountId: String, today: Long): EconomyStateDto {
@@ -464,7 +462,7 @@ class FakeEconomy(private val initialBalance: Long = 1_000) : EconomyApi {
         // nunca a constante Coins.DAILY_GAIN isolada — por padrão os dois valem o mesmo.
         a.balance += shopConfigValue.dailyGain
         a.lastDailyClaim = today
-        return EconomyStateDto(a.balance, a.inventory.toMap(), a.lastDailyClaim, a.migratedLocal)
+        return EconomyStateDto(a.balance, a.inventory.toMap(), a.lastDailyClaim)
     }
 
     /** O índice de cada pedido de compra que chegou a este servidor falso, na ordem (§18.7: confere que o app manda o
@@ -477,7 +475,7 @@ class FakeEconomy(private val initialBalance: Long = 1_000) : EconomyApi {
         buyOfferIndexAttempts += offerIndex
         enter()
         val a = account(accountId)
-        if (accountId to key in appliedKeys) return EconomyStateDto(a.balance, a.inventory.toMap(), a.lastDailyClaim, a.migratedLocal)
+        if (accountId to key in appliedKeys) return EconomyStateDto(a.balance, a.inventory.toMap(), a.lastDailyClaim)
         // §18.7: lê o preço/quantidade de shopConfigValue (como o economy-service real lê config_loja dentro da
         // própria transação de compra) — nunca Shop.OFFERS isolado, senão um override do teste não se refletiria aqui.
         val offer = shopConfigValue.offers.getOrNull(offerIndex) ?: error(EconomyErrorCode.OFERTA_INEXISTENTE, 404)
@@ -485,28 +483,7 @@ class FakeEconomy(private val initialBalance: Long = 1_000) : EconomyApi {
         appliedKeys += accountId to key
         a.balance -= offer.price
         a.inventory[offer.boosterId] = (a.inventory[offer.boosterId] ?: 0) + offer.quantity.toInt()
-        return EconomyStateDto(a.balance, a.inventory.toMap(), a.lastDailyClaim, a.migratedLocal)
-    }
-
-    /**
-     * §18.6: mesma recusa (convidado) e a mesma idempotencia por chave fixa do servidor real. Também recusa a
-     * requisição inteira (nada muda) se algum id não estiver em [BoosterCatalog.DEFAULT] — o mesmo catálogo fixo
-     * que o economy-service real aceita (`EconomyStore.migrateLocalWallet`, commit d67ce11): um descompasso de
-     * versão nunca perde um booster silenciosamente, o jogador tenta de novo depois de atualizar.
-     */
-    override suspend fun migrateLocalWallet(token: String, accountId: String, coins: Long, inventory: Map<String, Int>): EconomyStateDto {
-        enter()
-        if (!(accountId.startsWith("G_") || accountId.startsWith("E_"))) error(EconomyErrorCode.CONTA_NAO_ELEGIVEL, 403)
-        val catalog = BoosterCatalog.DEFAULT.map { it.id }.toSet()
-        if (inventory.keys.any { it !in catalog }) error(EconomyErrorCode.REQUISICAO_INVALIDA, 400)
-        val a = account(accountId)
-        val key = accountId to "migrar-carteira"
-        if (key in appliedKeys) return EconomyStateDto(a.balance, a.inventory.toMap(), a.lastDailyClaim, a.migratedLocal)
-        appliedKeys += key
-        a.balance += coins
-        inventory.filterValues { it > 0 }.forEach { (id, qty) -> a.inventory[id] = (a.inventory[id] ?: 0) + qty }
-        a.migratedLocal = true
-        return EconomyStateDto(a.balance, a.inventory.toMap(), a.lastDailyClaim, a.migratedLocal)
+        return EconomyStateDto(a.balance, a.inventory.toMap(), a.lastDailyClaim)
     }
 
     /** §17.10/§14.6: a configuração pública simulada do servidor; o padrão espelha `Shop.OFFERS`/`Coins.DAILY_GAIN`
