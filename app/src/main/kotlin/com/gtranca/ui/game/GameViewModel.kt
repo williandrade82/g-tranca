@@ -294,6 +294,19 @@ data class GameUiState(
      * mesmo que chegue (ou o `SnapshotPacer` republique) uma vista atrasada ainda na fase do palpite.
      */
     val dealGuessDone: Set<DealGuessKey> = emptySet(),
+    /**
+     * §3.6 (`docs/plano-distribuicao-certeira.md`) o número exato que o jogador tocou no indicador, por palpite
+     * (partida + etapa) — a fonte de verdade do "congelamento" da barra, hospedada aqui em vez de
+     * `remember(prompt)` dentro de [DealGuessModal] (`DealGuessOverlay.kt`): o composable recebe o número tocado
+     * como PARÂMETRO (via [GameUiState.dealGuessTappedNumber]), nunca de um estado local — então, mesmo que ele
+     * seja desmontado e remontado por qualquer motivo, sempre reconstrói o valor certo a partir do [GameUiState]
+     * publicado, a MESMA fonte de verdade de [dealGuessSent]/[dealGuessDone]/[dealGuessModalResult]. Preenchido em
+     * `GameViewModel.onGuessDealNumber` (o `number: Int` que o toque pegou do indicador); limpo em
+     * `GameViewModel.dispatchDealGuessSideEffects`, junto de [dealGuessModalResult] (nunca antes: o modal mostra
+     * o selo ✓/✗ ao lado do número por mais `DEAL_GUESS_MODAL_RESULT_MILLIS` depois de resolver), e no timeout de
+     * `GameViewModel.DEAL_GUESS_RESEND_MILLIS` (envio perdido) — nunca vaza entre partidas.
+     */
+    val dealGuessTapped: Map<DealGuessKey, Int> = emptyMap(),
 ) {
     val isHumanTurn: Boolean get() = snapshot.isHumanTurn && !ownSwapPending && !turnHeld
     // §3.6 (15/11/2026, ampliado 17/11/2026 com dealGuessModalResult): a antiga tela cheia da reação própria
@@ -356,6 +369,57 @@ data class GameUiState(
                     DealGuessPrompt(stage, dealGuessRangeFor(stage), dealGuessTargetFor(stage))
                 }
             }
+        }
+
+    /**
+     * §3.6 (02/12/2026, achado do usuário: mesa online, errar o palpite reabre o indicador animado) sinal
+     * autoritativo de que ESTE palpite específico (partida + etapa) ainda está "em voo" — enviado ao motor, sem
+     * resolução vista por este aparelho ainda, ou resolvido mas com o selo ainda na tela. [DealGuessModal] usa
+     * **só este sinal** para decidir se destrava o número congelado, nunca [isHumanTurn]/`humanLegal`: numa mesa
+     * online, [GameUiState.snapshot] (e portanto [isHumanTurn]) pode publicar uma vista intermediária com
+     * `humanLegal` cheio de novo — voltando a `true` — por um motivo que **nada tem a ver** com este palpite (ex.:
+     * `OnlineTableDriver.refresh()` reexibe a jogada como pendente quando a versão da vista muda por um evento de
+     * OUTRO assento, como um abandono, enquanto a versão enviada ainda não foi confirmada pelo servidor; ou uma
+     * recusa `STALE_STATE` chega e o `answered` do condutor volta a zero antes da resolução de verdade aparecer).
+     * Antes desta correção, [DealGuessModal] usava [isHumanTurn] para essa decisão (`LaunchedEffect(isHumanTurn,
+     * result)`): esse sinal volta a `true` nesses casos SEM que o palpite tenha, de fato, se perdido — o indicador
+     * destravava e recomeçava a animar sozinho, e como [dealGuessPrompt] continua igual (mesmo `stage`/`range`/
+     * `target`, `remember(prompt)` não percebe a troca), a barra ficava "viva" bem no instante em que a resolução
+     * de verdade chegava, mostrando o selo ✓/✗ ao lado de um número ainda subindo e descendo — exatamente o
+     * relato do usuário ("a tela fecha e abre... com a animação do indicador"), intermitente porque depende de um
+     * evento concorrente raro, não da exatidão do palpite. A correção de 01/12/2026 (commit 05c998c) não cobria
+     * este caminho porque ela só unificou, dentro do `GameViewModel`, duas publicações SEPARADAS do próprio
+     * `local.update` (a mudança de fase e a reação) numa só — nunca tocou na camada do `TableDriver`/
+     * `OnlineTableDriver`, de onde vêm as oscilações de `humanLegal`/`isHumanTurn` que não têm relação com a
+     * resolução deste palpite. `true` enquanto [dealGuessModalResult] mostrar o selo deste palpite OU, antes dele,
+     * enquanto a fase ainda for de palpite e a chave (partida + etapa) estiver em [dealGuessSent] (enviada, sem
+     * resposta do motor ainda) — exatamente as duas janelas em que [dealGuessPrompt] continua devolvendo o mesmo
+     * prompt por causa deste palpite específico. `false` fora delas: ou nunca foi tocado (nada a destravar), ou o
+     * envio realmente se perdeu ([GameViewModel.DEAL_GUESS_RESEND_MILLIS] sem resolver, [dealGuessSent] já não tem
+     * mais a chave) — aí sim o modal deve destravar para aceitar um novo toque.
+     */
+    val dealGuessAwaitingServer: Boolean
+        get() {
+            if (dealGuessModalResult != null) return true
+            val stage = when (snapshot.view.phase) {
+                Phase.DEAL_GUESS_HAND -> DealGuessStage.HAND
+                Phase.DEAL_GUESS_MORTO -> DealGuessStage.MORTO
+                else -> return false
+            }
+            return DealGuessKey(snapshot.roundNumber, stage) in dealGuessSent
+        }
+
+    /**
+     * §3.6 (8ª rodada, 04/12/2026) o número que o jogador tocou para ESTE [dealGuessPrompt] específico, lido direto
+     * de [dealGuessTapped] pela mesma chave (partida + etapa) que [dealGuessSent]/[dealGuessDone] já usam — nunca de
+     * um `remember` local do composable (ver KDoc de [dealGuessTapped]). `null` enquanto o jogador ainda não tocou
+     * (ou o palpite já não é o que está na tela); [DealGuessModal] usa este valor, sozinho, para decidir se congela
+     * a barra — nunca `remember(prompt)`.
+     */
+    val dealGuessTappedNumber: Int?
+        get() {
+            val stage = dealGuessPrompt?.stage ?: return null
+            return dealGuessTapped[DealGuessKey(snapshot.roundNumber, stage)]
         }
 
     /** Faixa fixa do papel/modo (§3.8.2: 35..55 na mão em duplas, 12..32 nos demais casos) — não muda na partida. */
@@ -743,6 +807,8 @@ class GameViewModel(
         val dealGuessSent: Set<DealGuessKey> = emptySet(),
         /** §3.6 palpites deste aparelho já resolvidos (o modal e o selo nunca voltam para eles). */
         val dealGuessDone: Set<DealGuessKey> = emptySet(),
+        /** §3.6 (8ª rodada, 04/12/2026) número tocado por palpite — ver KDoc de [GameUiState.dealGuessTapped]. */
+        val dealGuessTapped: Map<DealGuessKey, Int> = emptyMap(),
     )
 
     private val human = HumanPlayer()
@@ -1141,6 +1207,10 @@ class GameViewModel(
             val key = DealGuessKey(snapshot.roundNumber, stage)
             if (key in next.dealGuessDone) return next to null
             next = next.copy(dealGuessDone = next.dealGuessDone + key, dealGuessSent = next.dealGuessSent - key)
+            // `dealGuessTapped` NÃO sai aqui: o modal ainda mostra o selo ✓/✗ por mais
+            // `DEAL_GUESS_MODAL_RESULT_MILLIS` — só sai junto de `dealGuessModalResult`, em
+            // `dispatchDealGuessSideEffects` (achado do usuário: limpar aqui fazia o indicador descongelar e
+            // reanimar durante a janela do selo).
         }
         val reaction = DealGuessSideReaction(own, guess.correct, stage, id, target, guess.width)
         next = if (!own) next.copy(partnerGuessReaction = reaction) else next.copy(dealGuessModalResult = reaction)
@@ -1174,7 +1244,15 @@ class GameViewModel(
         }
         viewModelScope.launch {
             delay(DEAL_GUESS_MODAL_RESULT_MILLIS)
-            local.update { state -> if (state.dealGuessModalResult?.id == id) state.copy(dealGuessModalResult = null, ownGuessReaction = reaction) else state }
+            // §3.6 (9ª rodada, 04/12/2026) `dealGuessTapped` só sai daqui, junto do selo (`dealGuessModalResult`)
+            // sumindo de vez — nunca antes (ver KDoc em `applyDealGuessReaction`, achado do usuário). Limpo sempre
+            // (não só no `if` de baixo) para nunca vazar, mesmo no caso raro de outra resolução ter substituído
+            // este `id` antes do atraso terminar.
+            val key = DealGuessKey(snapshot.roundNumber, stage)
+            local.update { state ->
+                val cleared = state.copy(dealGuessTapped = state.dealGuessTapped - key)
+                if (cleared.dealGuessModalResult?.id == id) cleared.copy(dealGuessModalResult = null, ownGuessReaction = reaction) else cleared
+            }
             delay(OWN_GUESS_REACTION_MILLIS)
             local.update { state -> if (state.ownGuessReaction?.id == id) state.copy(ownGuessReaction = null) else state }
         }
@@ -1440,6 +1518,7 @@ class GameViewModel(
             dealGuessModalResult = state.dealGuessModalResult,
             dealGuessSent = state.dealGuessSent,
             dealGuessDone = state.dealGuessDone,
+            dealGuessTapped = state.dealGuessTapped,
             dealGuessPills = state.dealGuessPills,
             partnerGuessReaction = state.partnerGuessReaction,
             dealPending = !state.dealDone,
@@ -1524,10 +1603,14 @@ class GameViewModel(
         // §3.6 (25/11/2026) o modal não reabre para este palpite por uma vista atrasada; só se o servidor ainda o
         // pedir depois de DEAL_GUESS_RESEND_MILLIS (envio perdido, fdbcd17).
         val key = DealGuessKey(snapshot.roundNumber, stage)
-        local.update { it.copy(dealGuessSent = it.dealGuessSent + key) }
+        // §3.6 (8ª rodada, 04/12/2026) o número tocado vai para o MESMO mapa que [GameUiState.dealGuessTappedNumber]
+        // lê — a fonte de verdade do "congelamento" da barra passa a morar aqui, não em `remember(prompt)` dentro
+        // de `DealGuessModal` (ver KDoc de `GameUiState.dealGuessTapped`).
+        local.update { it.copy(dealGuessSent = it.dealGuessSent + key, dealGuessTapped = it.dealGuessTapped + (key to number)) }
         viewModelScope.launch {
             delay(DEAL_GUESS_RESEND_MILLIS)
-            local.update { it.copy(dealGuessSent = it.dealGuessSent - key) }
+            // Envio perdido de verdade: limpa os dois juntos, para o próximo toque poder tentar de novo do zero.
+            local.update { it.copy(dealGuessSent = it.dealGuessSent - key, dealGuessTapped = it.dealGuessTapped - key) }
         }
         return true
     }
