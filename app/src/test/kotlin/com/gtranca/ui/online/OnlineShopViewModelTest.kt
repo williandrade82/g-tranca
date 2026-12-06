@@ -19,7 +19,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/** §17.10/§18.5 Loja online (docs/telas.md 3.20a): mesmo painel/modal da Loja, carteira e inventário no servidor. */
+/** §17.10/§18.5 guia Online da Loja (docs/telas-app.md 3.20): mesmo painel/modal da Loja, carteira e inventário no servidor. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnlineShopViewModelTest {
     private val dispatcher = StandardTestDispatcher()

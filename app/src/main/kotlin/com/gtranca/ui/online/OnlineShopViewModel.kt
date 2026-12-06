@@ -24,7 +24,7 @@ import java.util.UUID
 enum class OnlineShopStatus { LOADING, READY, ERROR }
 
 /**
- * Estado da Loja online (docs/telas.md 3.20a). [shop] é o mesmo painel/modal da Loja (3.20, [com.gtranca.ui.shop.ShopUi]);
+ * Estado da guia Online da Loja (docs/telas-app.md 3.20). [shop] é o mesmo painel/modal da Loja ([com.gtranca.ui.shop.ShopUi]);
  * [problem] é o aviso de rede/servidor fora na própria tela — nunca fecha a loja (§17.10/§18.5). [staleOffers] avisa
  * que o preço/quantidade mostrados são o padrão do `:core-engine` porque a configuração do servidor ([EconomyApi.shopConfig])
  * não pôde ser lida agora: a COMPRA em si nunca cobra esse valor desatualizado (o servidor sempre decide pelo preço
@@ -38,7 +38,7 @@ data class OnlineShopUi(
 )
 
 /**
- * §17.10/§18.5/§18.7 Loja online (docs/telas.md 3.20a): as nove ofertas com o preço/quantidade ATUAL do servidor
+ * §17.10/§18.5/§18.7 guia Online da Loja (docs/telas-app.md 3.20): as nove ofertas com o preço/quantidade ATUAL do servidor
  * ([EconomyApi.shopConfig], nunca `Shop.OFFERS` isolado do app — ver `docs/seguranca-pendencias.md`, 2026-11-08),
  * lendo e gravando a carteira e o inventário ONLINE pela [economy] (nunca os do aparelho). Falha ao buscar a
  * configuração não derruba a tela: mostra o padrão do `:core-engine` com [OnlineShopUi.staleOffers] — a compra

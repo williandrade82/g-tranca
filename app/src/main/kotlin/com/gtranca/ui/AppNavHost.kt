@@ -250,7 +250,7 @@ fun AppNavHost() {
         .collectAsStateWithLifecycle(null)
     // Na mesa de jogo o saldo vai na linha do cabeçalho (não ganha faixa).
     val onGame = entry?.destination?.let { it.hasRoute<GameRoute>() || it.hasRoute<MultiplayerGameRoute>() || it.hasRoute<com.gtranca.ui.online.OnlineGameRoute>() } == true
-    // §18.5: dentro do online (3.21/3.20a, docs/telas.md) o saldo do topo é o ONLINE, mostrado na própria tela — a
+    // §18.5: dentro do online (3.21, docs/telas-app.md) o saldo do topo é o ONLINE, mostrado na própria tela — a
     // faixa global aqui é a carteira LOCAL e mostraria o número errado.
     val onOnlineWallet = entry?.destination?.let { it.hasRoute<com.gtranca.ui.online.OnlineHomeRoute>() } == true
     CompositionLocalProvider(
