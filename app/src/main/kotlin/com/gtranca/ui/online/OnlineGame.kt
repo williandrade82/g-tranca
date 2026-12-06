@@ -58,7 +58,7 @@ class OnlineGameHolder(
     private val account: OnlineAccount,
     tableId: String,
     private val self: Persona,
-    /** §17.2/§17.3 Inventário do aparelho: só para o catálogo e a marcação que pré-preenche o seletor online. */
+    /** §17.1 só para o catálogo (os boosters e a marcação do seletor online vêm da CONTA, §17.2/§18.5, nunca do aparelho). */
     private val inventory: InventoryRepository,
     /** Mostrada no seletor se não houver conexão agora ao tentar confirmar (antes de qualquer resposta do servidor). */
     private val boosterNetworkErrorMessage: String,
@@ -126,7 +126,6 @@ class OnlineGameHolder(
                 session = session,
                 economy = client,
                 account = account,
-                deviceSelection = { inventory.selection.first() },
                 outcomes = _boosterOutcomes,
                 networkErrorMessage = boosterNetworkErrorMessage,
                 catalog = inventory.catalog,

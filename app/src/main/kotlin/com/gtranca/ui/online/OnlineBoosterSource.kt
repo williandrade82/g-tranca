@@ -33,14 +33,18 @@ class OnlineBoosterSource(
     private val session: MatchSession,
     private val economy: EconomyApi,
     private val account: OnlineAccount,
-    /** §17.2 a marcação do Inventário DO APARELHO, só para pré-preencher os nichos (a quantidade é sempre a online). */
-    private val deviceSelection: suspend () -> List<String>,
     private val outcomes: Flow<BoosterOutcomeEvent>,
     /** Mostrada se [session] não tiver conexão agora ao tentar o Seguir (antes de qualquer resposta do servidor). */
     private val networkErrorMessage: String,
     override val catalog: List<BoosterDef> = BoosterCatalog.DEFAULT,
 ) : BoosterSelectionSource {
 
+    /**
+     * §17.2/§18.5 (06/12/2026): pré-preenche com a marcação feita na guia Online do Inventário (3.18), guardada
+     * NA CONTA — nunca a marcação local do aparelho (essa é só para o jogo contra robôs/multijogador local, §17.3).
+     * Uma falha ao ler qualquer uma das duas (saldo ou marcação) não atrasa nem trava a entrada na mesa: o seletor
+     * abre sem nada marcado.
+     */
     override suspend fun load(): BoosterSourceState {
         val quantities = try {
             account.callWith(economy) { api, guest -> api.economyState(guest.token, guest.id) }.inventory
@@ -50,7 +54,7 @@ class OnlineBoosterSource(
             emptyMap()
         }
         val marked = try {
-            deviceSelection()
+            account.callWith(economy) { api, guest -> api.boosterLoadout(guest.token, guest.id) }.boosterIds
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
