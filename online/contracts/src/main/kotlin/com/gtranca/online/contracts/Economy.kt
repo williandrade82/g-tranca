@@ -59,9 +59,6 @@ enum class EconomyErrorCode {
 
     /** Liquidacao de uma aposta que nao foi retida (§14.6: nunca se ganha sem apostar). */
     APOSTA_INEXISTENTE,
-
-    /** §18.6: so conta (e-mail/Google) migra a carteira local; convidado nao e elegivel. */
-    CONTA_NAO_ELEGIVEL,
 }
 
 @Serializable

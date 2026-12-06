@@ -53,7 +53,6 @@ data class ConfigHistoryEntry(
 class EconomyException(val code: Code, message: String) : RuntimeException(message) {
     enum class Code {
         SALDO_INSUFICIENTE, JA_RESGATADO, OFERTA_INEXISTENTE, CONTA_INEXISTENTE, REQUISICAO_INVALIDA, APOSTA_INEXISTENTE,
-        CONTA_NAO_ELEGIVEL,
     }
 }
 

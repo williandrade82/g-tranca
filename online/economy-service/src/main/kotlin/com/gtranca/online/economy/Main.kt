@@ -154,7 +154,6 @@ private fun EconomyException.status(): Int = when (code) {
     EconomyException.Code.CONTA_INEXISTENTE -> 404
     EconomyException.Code.OFERTA_INEXISTENTE, EconomyException.Code.REQUISICAO_INVALIDA -> 400
     EconomyException.Code.APOSTA_INEXISTENTE -> 404
-    EconomyException.Code.CONTA_NAO_ELEGIVEL -> 403
 }
 
 private val GUEST_ID = Regex("[A-Za-z0-9_-]{1,${EconomyLimits.MAX_GUEST_ID}}")
