@@ -883,17 +883,17 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 - Os critérios aparecem na **lista de mesas** (§18.2), junto da aposta, antes de o jogador ocupar um assento; ocupar o assento é aceitar.
 
 ### **18.5. Moedas, inventário e loja online**
-- A conta tem **carteira** e **inventário de boosters** **guardados no servidor**, separados dos do aparelho. Nada do que se ganha ou gasta no online altera a carteira e o inventário **locais**, e vice-versa (depois da migração, §18.6).
+- A conta tem **carteira** e **inventário de boosters** **guardados no servidor**, separados dos do aparelho. Nada do que se ganha ou gasta no online altera a carteira e o inventário **locais**, e vice-versa — as duas são **permanentemente separadas** (§18.6).
 - Valem as mesmas regras de §14.6 (saldo inicial, ganho diário, aposta, rateio e prêmio), §17.5 (presente diário) e §17.10 (loja e suas ofertas); o servidor as aplica e **registra cada lançamento** (ninguém altera o saldo sem registro).
 - Operações são **idempotentes**: repetir uma compra ou uma liquidação por falha de rede não debita nem credita duas vezes. O saldo **nunca fica negativo**.
 - **Convidado (30/10/2026):** antes do login Google, o **convidado** do servidor (§18.1) também tem **carteira e inventário online**, criados junto com ele, com o saldo inicial de §14.6 (1.000 moedas) e a quantidade inicial de cada booster (§17.1), e vale tudo o que vale para a conta (apostas, ganho diário, presente, loja).
 - **Do convidado para a conta:** ao entrar pela primeira vez **no mesmo aparelho** (por qualquer método de login), a carteira e o inventário do convidado **passam para a conta** se ela **ainda não tem** carteira online; se a conta já tem, a do convidado fica com ele e deixa de ser usada. *(provisório, revisar com produto: evita juntar saldos iniciais de vários convidados numa conta)*
 - Cada reinstalação do app sem login cria um convidado novo com saldo inicial: risco aceito até o login Google (o limite de criação de convidados por endereço continua valendo).
 
-### **18.6. Migração da carteira local**
-- Cada conta pode **trazer a carteira do aparelho para o online uma única vez**: o saldo local é **copiado** para a carteira online, **sem teto**, e o servidor marca que a conta já migrou. O saldo local **não é alterado** e o jogo offline continua como sempre.
-- A migração acontece por escolha do jogador (botão na tela *Jogar online*), com um aviso de que só pode ser feita uma vez. O **inventário de boosters** migra junto, na mesma operação e com a mesma regra de uma vez só.
-- O operador pode **revisar** migrações e ajustar saldos pela interface de gerenciamento (§18.7).
+### **18.6. Carteiras separadas (sem migração)**
+- A carteira e o inventário **locais** (do aparelho — jogo contra robôs e multijogador local entre amigos próximos, §14.6/§16) e a carteira e o inventário **online** (da conta — jogo contra amigos ou desconhecidos pela internet, §18.5) são **permanentemente separados**: não existe nenhuma operação que some o saldo de um no outro.
+- **Histórico (decisão de 06/12/2026):** até esta data existia uma migração manual, de uma vez por conta (botão **Trazer minha carteira** na tela *Jogar online*), que copiava o saldo local para a carteira online. Essa migração foi **removida** (regra, botão e rota do servidor); não é mais possível trazer a carteira local para o online, por ninguém, a partir de agora.
+- **O que já foi migrado antes da remoção não é desfeito**: o saldo que uma conta já recebeu por essa migração continua na carteira online dela. O operador continua podendo **consultar** o histórico dessas migrações (quem, quanto, quando) pela interface de gerenciamento (§18.7), como antes — só não há mais como criar uma migração nova.
 
 ### **18.7. Gerenciamento (operação)**
 - Uma **interface web separada** administra o serviço (contas, mesas, economia, configurações). Só entra quem tem o **e-mail numa lista permitida** e um **papel**: **leitor** (só consulta), **operador** (consulta e ações do dia a dia: bloquear conta, encerrar mesa, ajustar saldo ou booster **com motivo**) e **administrador** (tudo, inclusive a lista de e-mails e os papéis, as configurações do serviço e o catálogo e as ofertas da loja).
