@@ -177,6 +177,7 @@ fun OnlineHomeScreen(
         stringResource(R.string.online_title),
         "online-home",
         bottom = { BottomButton(stringResource(R.string.back), "online-back", GButtonKind.Secondary, onClick = onBack) },
+        online = true,
     ) {
         notice?.let { GSubPanel { Text(stringResource(it.textRes()), Modifier.testTag("online-notice"), style = MaterialTheme.typography.bodyLarge, color = GColors.Champagne) } }
         when (state.status) {
@@ -541,6 +542,7 @@ fun OnlineAccountScreen(
         stringResource(R.string.online_account_title),
         "online-account",
         bottom = { BottomButton(stringResource(R.string.back), "online-account-back", GButtonKind.Secondary, enabled = !state.busy, onClick = onBack) },
+        online = true,
     ) {
         GPanel(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.online_account_offline_hint), style = MaterialTheme.typography.bodyMedium, color = GColors.Champagne)
@@ -629,6 +631,7 @@ fun OnlineRoomScreen(
                 }
             }
         },
+        online = true,
     ) {
         if (state.connectionLost) {
             Text(stringResource(R.string.online_connection_lost), Modifier.fillMaxWidth().testTag("online-connection-lost"), style = MaterialTheme.typography.bodyMedium, color = GColors.Champagne, textAlign = TextAlign.Center)

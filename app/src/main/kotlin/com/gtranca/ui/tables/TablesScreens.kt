@@ -99,6 +99,10 @@ internal fun TableFrame(
     tag: String,
     bottom: @Composable RowScope.() -> Unit,
     titleExtra: (@Composable () -> Unit)? = null,
+    /** docs/telas-app.md 3.21: globo girando decorativo (tag `online-title-globe`) ao lado do título, nas telas
+     * puramente online (3.21, 3.21a, 3.21b, 3.22, 3.23) — nunca na Loja (3.20) nem nas Estatísticas (3.7), que
+     * misturam conteúdo local e online. Só decorativo: nunca reage a toque. */
+    online: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val motion = com.gtranca.ui.home.rememberHomeMotion()
@@ -118,12 +122,15 @@ internal fun TableFrame(
                     modifier = Modifier.align(Alignment.CenterHorizontally).width(120.dp).aspectRatio(640f / 298f)
                         .homeCrest(motion),
                 )
-                if (titleExtra == null) {
+                if (!online && titleExtra == null) {
                     GTitle(title, Modifier.semantics { heading() })
                 } else {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         GTitle(title, Modifier.weight(1f).semantics { heading() })
-                        titleExtra()
+                        if (online) {
+                            com.gtranca.ui.theme.AnimatedGlobe(size = 22.dp, modifier = Modifier.padding(start = Spacing.sm).testTag("online-title-globe"))
+                        }
+                        titleExtra?.invoke()
                     }
                 }
                 // O conteúdo entra subindo de leve (uma vez).
