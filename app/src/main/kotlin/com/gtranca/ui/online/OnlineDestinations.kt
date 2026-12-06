@@ -35,10 +35,6 @@ data class OnlineRoomRoute(val tableId: String)
 @Serializable
 data class OnlineGameRoute(val tableId: String)
 
-/** §17.10/§18.5 *Loja online* (docs/telas.md 3.20a), aberta de [OnlineHomeRoute]. */
-@Serializable
-object OnlineShopRoute
-
 /** §18.1 *Conta online* (docs/telas.md 3.22), aberta de [OnlineHomeRoute] enquanto a conta ainda é convidado. */
 @Serializable
 object OnlineAccountRoute
@@ -84,9 +80,11 @@ internal fun accountFor(data: GameData, defaultName: String, server: String): On
     return OnlineEnv(account, client.endpoint, client)
 }
 
-/** Lê o servidor do Perfil uma vez; `null` enquanto carrega e `Unit`-vazio se o online está desligado. */
+/** Lê o servidor do Perfil uma vez; `null` enquanto carrega e `Unit`-vazio se o online está desligado.
+ * `internal` (não `private`): a Loja única (docs/telas-app.md 3.20, [com.gtranca.ui.shop.ShopScreen]) também usa,
+ * de fora deste pacote, para saber se a guia Online deve aparecer habilitada. */
 @Composable
-private fun rememberOnlineEnv(data: GameData): Result<OnlineEnv?>? {
+internal fun rememberOnlineEnv(data: GameData): Result<OnlineEnv?>? {
     val defaultName = LocalContext.current.getString(R.string.online_default_name)
     val env by produceState<Result<OnlineEnv?>?>(null, data) {
         val server = data.settings.settings.catch { emit(com.gtranca.data.Settings()) }.first().onlineServer
@@ -133,7 +131,6 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
             },
             onProfile = { navController.navigate(ProfileRoute) { launchSingleTop = true } },
             onBack = { navController.popBackStack() },
-            onShop = { navController.navigate(OnlineShopRoute) { launchSingleTop = true } },
             onLogin = { navController.navigate(OnlineAccountRoute) { launchSingleTop = true } },
             onFriends = { navController.navigate(OnlineFriendsRoute) { launchSingleTop = true } },
             notice = notice?.let { name -> OnlineRoomEnd.entries.firstOrNull { it.name == name } },
@@ -156,13 +153,6 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
         env?.getOrNull()?.let { online ->
             val vm = viewModel { OnlineRankingViewModel(online.account) }
             OnlineRankingScreen(vm, onBack = { navController.popBackStack() })
-        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
-    }
-    composable<OnlineShopRoute> {
-        val env = rememberOnlineEnv(data)
-        env?.getOrNull()?.let { online ->
-            val vm = viewModel { OnlineShopViewModel(online.account, online.client, data.inventory.catalog) }
-            OnlineShopScreen(vm, onBack = { navController.popBackStack() })
         } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
     }
     composable<OnlineAccountRoute> {

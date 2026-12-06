@@ -158,8 +158,6 @@ fun OnlineHomeScreen(
     onJoined: (String) -> Unit,
     onProfile: () -> Unit,
     onBack: () -> Unit,
-    /** Abre a Loja online (3.20a, §18.5). */
-    onShop: () -> Unit = {},
     /** Abre "Entrar / Criar conta" (3.22, §18.1); some quando a conta já não é mais convidado. */
     onLogin: () -> Unit = {},
     /** Abre *Amigos* (3.21a, §18.9); só aparece com conta por e-mail. */
@@ -256,9 +254,6 @@ fun OnlineHomeScreen(
                                 Text(stringResource(R.string.home_daily_claim, state.dailyGain), style = MaterialTheme.typography.labelLarge)
                             }
                         }
-                    }
-                    GButton(onShop, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-shop"), kind = GButtonKind.Secondary) {
-                        Text(stringResource(R.string.online_shop_button), style = MaterialTheme.typography.titleMedium)
                     }
                 }
                 state.problem?.let { ProblemText(it, "online-error") }

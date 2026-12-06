@@ -147,6 +147,10 @@ data class RulesEditorRoute(val fromCreate: Boolean = false)
 /** Chave do resultado do editor de regras na entrada de [TablesRoute]. */
 private const val CUSTOM_RULES_SAVED = "custom_rules_saved"
 
+/** Chave, no `savedStateHandle` da entrada de [ShopRoute], da guia aberta agora (um [com.gtranca.ui.shop.ShopTab]):
+ * `internal` para [com.gtranca.ui.online.OnlineInviteBanner] ler (docs/telas-app.md 3.21c, só aparece na guia Online). */
+internal const val SHOP_TAB = "shop_tab"
+
 /**
  * Jogo: novo, com a configuração escolhida no início (§14), ou retomado do jogo salvo ([resume]; aí a configuração
  * vem do arquivo).
@@ -248,7 +252,7 @@ fun AppNavHost() {
     val onGame = entry?.destination?.let { it.hasRoute<GameRoute>() || it.hasRoute<MultiplayerGameRoute>() || it.hasRoute<com.gtranca.ui.online.OnlineGameRoute>() } == true
     // §18.5: dentro do online (3.21/3.20a, docs/telas.md) o saldo do topo é o ONLINE, mostrado na própria tela — a
     // faixa global aqui é a carteira LOCAL e mostraria o número errado.
-    val onOnlineWallet = entry?.destination?.let { it.hasRoute<com.gtranca.ui.online.OnlineHomeRoute>() || it.hasRoute<com.gtranca.ui.online.OnlineShopRoute>() } == true
+    val onOnlineWallet = entry?.destination?.let { it.hasRoute<com.gtranca.ui.online.OnlineHomeRoute>() } == true
     CompositionLocalProvider(
         com.gtranca.ui.theme.LocalCoinBalance provides coinBalance,
         com.gtranca.ui.tour.LocalTours provides tourSettings,
@@ -382,10 +386,20 @@ fun AppNavHost() {
                 onShop = { navController.navigate(ShopRoute) { launchSingleTop = true } },
             ) { navController.popBackStack() }
         }
-        composable<ShopRoute> {
+        composable<ShopRoute> { entry ->
+            // Loja única (docs/telas-app.md 3.20, 06/12/2026): guia Local sempre disponível; a Online só com
+            // servidor/conta configurados no Perfil (senão [onlineVm] fica `null` e a guia aparece desabilitada).
+            val env = com.gtranca.ui.online.rememberOnlineEnv(data)
+            val onlineVm = env?.getOrNull()?.let {
+                viewModel(key = "online-shop") { com.gtranca.ui.online.OnlineShopViewModel(it.account, it.client, data.inventory.catalog) }
+            }
             com.gtranca.ui.shop.ShopScreen(
                 viewModel { com.gtranca.ui.shop.ShopViewModel(data.wallet, data.shop, data.inventory.catalog, WriteQueue.app) },
-            ) { navController.popBackStack() }
+                onlineVm,
+                onBack = { navController.popBackStack() },
+                // docs/telas-app.md 3.21c: o banner de convite de mesa só aparece enquanto a guia Online está aberta.
+                onTabChange = { tab -> entry.savedStateHandle[SHOP_TAB] = tab.name },
+            )
         }
         composable<StatsRoute> {
             // XP de desempenho (`docs/plano-xp.md`, extensão): medalhão do próprio jogador nos modais de jogada histórica.
