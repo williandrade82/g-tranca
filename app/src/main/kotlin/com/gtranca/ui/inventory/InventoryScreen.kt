@@ -628,6 +628,8 @@ private fun Niche(slot: Slot, col: Int, row: Int, w: Dp, h: Dp) {
     // esquerdo do nicho, continua sendo a única forma de marcar (docs/telas-app.md 3.18).
     val borderColor = if (slot.source == InventorySource.ONLINE) GColors.Emerald else GColors.Gold
     val showViewedBorder = slot.viewed && !slot.isCoin
+    // Mesmo tamanho do checkbox (nicheW * 0.22f), usado também pelo selo do globo logo abaixo dele.
+    val checkSize = nicheW * 0.22f
     Box(
         Modifier
             .offset(nicheLeft, nicheTop)
@@ -650,12 +652,16 @@ private fun Niche(slot: Slot, col: Int, row: Int, w: Dp, h: Dp) {
                 Modifier.fillMaxSize().alpha(if (empty) 0.35f else 1f),
                 contentScale = ContentScale.Fit,
             )
-            // Selo do globo (3.21/AnimatedGlobe) só nos boosters online, pra diferenciar de um nicho local do
-            // mesmo booster quando os dois aparecem lado a lado (docs/telas-app.md 3.18); as moedas nunca o levam.
-            if (slot.source == InventorySource.ONLINE && !slot.isCoin) {
-                com.gtranca.ui.theme.AnimatedGlobe(size = iconW * 0.4f, modifier = Modifier.align(Alignment.TopEnd))
-            }
         }
+    }
+    // Selo do globo (3.21/AnimatedGlobe) só nos boosters online, pra diferenciar de um nicho local do mesmo
+    // booster quando os dois aparecem lado a lado (docs/telas-app.md 3.18); as moedas nunca o levam. Mesmo
+    // tamanho do checkbox, logo abaixo dele (07/12/2026) — não fica mais sobre o ícone.
+    if (slot.source == InventorySource.ONLINE && !slot.isCoin) {
+        com.gtranca.ui.theme.AnimatedGlobe(
+            size = checkSize,
+            modifier = Modifier.offset(nicheLeft, nicheTop + checkSize),
+        )
     }
     val plateW = w * Shelf.PLATE_W
     val plateH = h * Shelf.PLATE_H
@@ -686,7 +692,6 @@ private fun Niche(slot: Slot, col: Int, row: Int, w: Dp, h: Dp) {
     // zerado ou marcação online em voo. Desenhado por último para ficar acima do ícone e da borda de seleção.
     if (slot.onCheck != null) {
         val checkDescription = stringResource(R.string.inventory_check_desc, slot.name)
-        val checkSize = nicheW * 0.22f
         Checkbox(
             checked = slot.selected,
             onCheckedChange = { slot.onCheck.invoke() },
