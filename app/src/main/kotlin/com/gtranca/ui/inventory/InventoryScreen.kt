@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -45,6 +44,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -575,14 +576,26 @@ private fun ShelfPage(slots: List<Slot>) {
         // de coordenadas cheio (w, h) — só a caixa visível é menor, com a arte deslocada pra cima dentro dela.
         val topCrop = h * Shelf.TOP_MARGIN * CROP_FRACTION
         val bottomCrop = h * Shelf.BOTTOM_MARGIN * CROP_FRACTION
-        Box(Modifier.size(w, h - topCrop - bottomCrop).clipToBounds()) {
-            // requiredSize (não size): a caixa externa já mede menor (h - crops), e size() nesta caixa
-            // interna seria clampado a essa altura menor, comprimindo a arte e os nichos abaixo do topo
-            // (desalinhamento crescente nas fileiras mais baixas). requiredSize ignora a constraint do pai
-            // e preserva o sistema de coordenadas cheio (w, h) tanto aqui quanto nos filhos (Image e Niche).
-            Box(Modifier.requiredSize(w, h).offset(y = -topCrop)) {
-                Image(painterResource(R.drawable.booster_stock), null, Modifier.requiredSize(w, h), contentScale = ContentScale.FillBounds)
+        // Layout customizado (não Box(requiredSize) aninhado numa Box(size) menor): esta última combinação faz o
+        // Compose relatar ao pai um apparentSize coagido ao teto e somar, na hora de posicionar, um deslocamento
+        // automático de centralização (Placeable.apparentToRealOffset) por cima do offset manual já aplicado aqui
+        // — o corte fica maior que o pretendido e torto (entra conteúdo de verdade, não só margem). Medindo e
+        // posicionando os filhos diretamente neste Layout, com Constraints.fixed(w, h) e place(0, -topCrop), o
+        // tamanho reportado ao pai via layout(...) é decidido por este mesmo escopo, então não existe divergência
+        // entre measuredSize e o tamanho relatado: apparentToRealOffset não entra em jogo.
+        Layout(
+            content = {
+                Image(painterResource(R.drawable.booster_stock), null, Modifier.size(w, h), contentScale = ContentScale.FillBounds)
                 slots.forEachIndexed { index, slot -> Niche(slot, index % 3, index / 3, w, h) }
+            },
+            modifier = Modifier.clipToBounds(),
+        ) { measurables, _ ->
+            val fixed = Constraints.fixed(w.roundToPx(), h.roundToPx())
+            val placeables = measurables.map { it.measure(fixed) }
+            val topCropPx = topCrop.roundToPx()
+            val croppedHeightPx = (h - topCrop - bottomCrop).roundToPx()
+            layout(w.roundToPx(), croppedHeightPx) {
+                placeables.forEach { it.place(0, -topCropPx) }
             }
         }
     }
