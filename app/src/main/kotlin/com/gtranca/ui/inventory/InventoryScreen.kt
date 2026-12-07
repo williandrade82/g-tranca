@@ -240,8 +240,8 @@ private object Shelf {
 
 /** De qual estoque um nicho do armário veio (docs/telas-app.md 3.18, 06/12/2026: armário único, sem guias). Decide
  * a cor da borda quando marcado (amarela local/verde online), o selo do globo (só boosters online) e o prefixo das
- * tags `booster-slot-local-<id>`/`booster-slot-online-<id>`. */
-private enum class InventorySource { LOCAL, ONLINE }
+ * tags `booster-slot-local-<id>`/`booster-slot-online-<id>`. `internal` para o teste de [buildInventorySlots]. */
+internal enum class InventorySource { LOCAL, ONLINE }
 
 /**
  * Inventário (docs/telas-app.md 3.18, 06/12/2026): um único armário com os itens **locais** ([local], sempre
@@ -364,9 +364,9 @@ private fun Notice(text: String, tag: String) {
 /**
  * Um nicho do armário combinado (docs/telas-app.md 3.18): o catálogo (ou "coins"), a quantidade, se está marcado e
  * de onde vem ([InventorySource]). [onToggle] já é o toque certo (mostra a descrição e, se for booster, marca ou
- * desmarca na fonte certa — o aparelho ou a conta).
+ * desmarca na fonte certa — o aparelho ou a conta). `internal` para o teste de [buildInventorySlots].
  */
-private data class Slot(
+internal data class Slot(
     val source: InventorySource,
     val id: String,
     val name: String,
@@ -383,7 +383,9 @@ private data class Slot(
 /**
  * A lista combinada de nichos (docs/telas-app.md 3.18): primeiro os boosters locais (na ordem do catálogo, mesmo
  * com quantidade 0) e a moeda local, depois — só com [onlineReady] (servidor disponível e pronto) — os boosters
- * online com quantidade acima de 0 e a moeda online (sempre, mesmo com saldo 0).
+ * online com quantidade acima de 0 e a moeda online (sempre, mesmo com saldo 0). Só busca [coinName] via
+ * [stringResource]; o resto é puro ([buildInventorySlots] sem `@Composable`, testado direto em
+ * `InventoryScreenSlotsTest`).
  */
 @Composable
 private fun buildInventorySlots(
@@ -391,22 +393,29 @@ private fun buildInventorySlots(
     onlineReady: OnlineInventoryUi?,
     onLocalItem: (String) -> Unit,
     onOnlineItem: (String) -> Unit,
-): List<Slot> {
-    val coinName = stringResource(R.string.inventory_coins)
-    return buildList {
-        localUi.items.forEach { item ->
-            add(Slot(InventorySource.LOCAL, item.def.id, item.def.name, boosterIconRes(item.def.id), item.quantity, item.selected, enabled = true) { onLocalItem(item.def.id) })
+): List<Slot> = buildInventorySlots(localUi, onlineReady, stringResource(R.string.inventory_coins), onLocalItem, onOnlineItem)
+
+/** Versão pura de [buildInventorySlots] (sem `@Composable`): mesma montagem de nichos, recebendo [coinName] já
+ * resolvido. `internal` para o teste unitário direto (sem framework de teste de Compose no módulo). */
+internal fun buildInventorySlots(
+    localUi: InventoryUi,
+    onlineReady: OnlineInventoryUi?,
+    coinName: String,
+    onLocalItem: (String) -> Unit,
+    onOnlineItem: (String) -> Unit,
+): List<Slot> = buildList {
+    localUi.items.forEach { item ->
+        add(Slot(InventorySource.LOCAL, item.def.id, item.def.name, boosterIconRes(item.def.id), item.quantity, item.selected, enabled = true) { onLocalItem(item.def.id) })
+    }
+    localUi.balance?.let { balance ->
+        add(Slot(InventorySource.LOCAL, "coins", coinName, R.drawable.coin_bag, balance, selected = false, enabled = true) { onLocalItem("coins") })
+    }
+    if (onlineReady != null) {
+        onlineReady.inventory.items.filter { it.quantity > 0 }.forEach { item ->
+            add(Slot(InventorySource.ONLINE, item.def.id, item.def.name, boosterIconRes(item.def.id), item.quantity, item.selected, enabled = !onlineReady.locked) { onOnlineItem(item.def.id) })
         }
-        localUi.balance?.let { balance ->
-            add(Slot(InventorySource.LOCAL, "coins", coinName, R.drawable.coin_bag, balance, selected = false, enabled = true) { onLocalItem("coins") })
-        }
-        if (onlineReady != null) {
-            onlineReady.inventory.items.filter { it.quantity > 0 }.forEach { item ->
-                add(Slot(InventorySource.ONLINE, item.def.id, item.def.name, boosterIconRes(item.def.id), item.quantity, item.selected, enabled = !onlineReady.locked) { onOnlineItem(item.def.id) })
-            }
-            onlineReady.inventory.balance?.let { balance ->
-                add(Slot(InventorySource.ONLINE, "coins", coinName, R.drawable.coin_bag, balance, selected = false, enabled = true) { onOnlineItem("coins") })
-            }
+        onlineReady.inventory.balance?.let { balance ->
+            add(Slot(InventorySource.ONLINE, "coins", coinName, R.drawable.coin_bag, balance, selected = false, enabled = true) { onOnlineItem("coins") })
         }
     }
 }

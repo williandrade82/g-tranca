@@ -18,10 +18,11 @@ import kotlinx.coroutines.launch
 enum class OnlineInventoryStatus { LOADING, READY, ERROR }
 
 /**
- * Estado da guia Online do Inventário (docs/telas-app.md 3.18, §17.2/§18.5, 06/12/2026). [inventory] reaproveita o
- * mesmo [InventoryUi] da guia Local (armário, saldo, caixa de descrição, aviso de 4ª marcação/sem estoque) — só a
- * fonte dos dados muda (a conta, nunca o aparelho). [locked] trava os nichos enquanto uma marcação está sendo
- * gravada no servidor (§18.5: "evita duas marcações divergentes na mesma guia").
+ * Estado do grupo online do armário único do Inventário (docs/telas-app.md 3.18, §17.2/§18.5, 06/12/2026).
+ * [inventory] reaproveita o mesmo [InventoryUi] do grupo local (saldo, caixa de descrição, aviso de 4ª
+ * marcação/sem estoque) — só a fonte dos dados muda (a conta, nunca o aparelho). [locked] trava os nichos
+ * online enquanto uma marcação está sendo gravada no servidor (§18.5: "evita duas marcações divergentes na
+ * mesma conta").
  */
 data class OnlineInventoryUi(
     val status: OnlineInventoryStatus = OnlineInventoryStatus.LOADING,
@@ -31,13 +32,14 @@ data class OnlineInventoryUi(
 )
 
 /**
- * §17.2/§18.5 (06/12/2026) guia Online do Inventário: lê o saldo/inventário e a marcação ATUAIS da CONTA (nunca do
- * aparelho) pela [economy], e grava cada marca/desmarca de volta nela (até 3 boosters distintos, como
- * [com.gtranca.ui.inventory.InventoryViewModel] faz localmente, mas aqui a fonte da verdade é o servidor). Essa
- * marcação é a que [OnlineBoosterSource] usa para pré-preencher o seletor (3.19 "Online") ao entrar numa mesa online.
+ * §17.2/§18.5 (06/12/2026) grupo online do armário único do Inventário: lê o saldo/inventário e a marcação ATUAIS
+ * da CONTA (nunca do aparelho) pela [economy], e grava cada marca/desmarca de volta nela (até 3 boosters distintos,
+ * como [com.gtranca.ui.inventory.InventoryViewModel] faz localmente, mas aqui a fonte da verdade é o servidor).
+ * Essa marcação é a que [OnlineBoosterSource] usa para pré-preencher o seletor (3.19 "Online") ao entrar numa mesa
+ * online.
  *
- * Uma falha ao abrir a guia mostra o aviso com *Tentar de novo* (sem travar a guia Local, docs/telas-app.md 3.18).
- * Uma falha ao marcar/desmarcar também avisa e **desfaz** a troca na tela (volta à última marcação confirmada pelo
+ * Uma falha ao abrir mostra o aviso com *Tentar de novo* (sem travar o grupo local, docs/telas-app.md 3.18). Uma
+ * falha ao marcar/desmarcar também avisa e **desfaz** a troca na tela (volta à última marcação confirmada pelo
  * servidor) — nunca deixa a tela mostrando uma marcação que o servidor não confirmou.
  */
 class OnlineInventoryViewModel(
@@ -91,8 +93,9 @@ class OnlineInventoryViewModel(
     )
 
     /**
-     * Toque num nicho: mostra a descrição (como na guia Local) e, se for um booster, marca/desmarca. Ver a descrição
-     * das moedas continua valendo mesmo travado ([OnlineInventoryUi.locked] só trava a MARCAÇÃO, nunca a descrição).
+     * Toque num nicho: mostra a descrição (como no grupo local) e, se for um booster, marca/desmarca. Ver a
+     * descrição das moedas continua valendo mesmo travado ([OnlineInventoryUi.locked] só trava a MARCAÇÃO, nunca
+     * a descrição).
      */
     fun onItem(id: String) {
         if (_uiState.value.status != OnlineInventoryStatus.READY) return
