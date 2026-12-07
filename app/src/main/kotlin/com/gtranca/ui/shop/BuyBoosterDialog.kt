@@ -36,7 +36,8 @@ import com.gtranca.ui.theme.TabularNums
  * pacote selecionado agora; [packs] são os 3 pacotes do mesmo booster (×1, ×5, ×10, nesta ordem) para o seletor —
  * [onPack] troca o pacote (chama de volta `onOffer` do ViewModel certo, local ou online). [stale] = `true` só na
  * carteira online quando o preço/quantidade mostrados são o padrão fixo porque o servidor não respondeu
- * ([com.gtranca.ui.online.OnlineShopUi.staleOffers]) — a compra em si sempre cobra o valor real do servidor.
+ * ([com.gtranca.ui.online.OnlineShopUi.staleOffers]) — a compra em si sempre cobra o valor real do servidor. [isOnline]
+ * rotula o campo "Suas moedas" com a carteira em vista (local ou online, docs/telas-app.md seção 4, 07/12/2026).
  */
 @Composable
 fun BuyBoosterDialog(
@@ -47,6 +48,7 @@ fun BuyBoosterDialog(
     onBuy: () -> Unit,
     onCancel: () -> Unit,
     stale: Boolean = false,
+    isOnline: Boolean = false,
 ) {
     val balance = ui.balance
     val after = balance?.let { item.balanceAfter(it) }
@@ -64,20 +66,32 @@ fun BuyBoosterDialog(
                     }
                 }
                 Text(item.def.summary, style = MaterialTheme.typography.bodyMedium)
-                // §17.10 o seletor de pacote (×1/×5/×10), começando no menor (o [item] recebido já começa em ×1).
+                // §17.10 o seletor de pacote (×1/×5/×10), começando no menor (o [item] recebido já começa em ×1);
+                // cada opção mostra, numa 2ª linha, o custo daquele pacote específico (docs/telas-app.md seção 4).
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     packs.sortedBy { it.offer.quantity }.forEach { pack ->
+                        val selected = pack.offer.quantity == item.offer.quantity
                         GChoiceChip(
-                            stringResource(R.string.shop_pack_label, pack.offer.quantity),
-                            selected = pack.offer.quantity == item.offer.quantity,
+                            selected = selected,
                             onClick = { onPack(pack) },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("shop-pack-${pack.offer.quantity}"),
-                        )
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    stringResource(R.string.shop_pack_label, pack.offer.quantity),
+                                    color = if (selected) GColors.Ivory else GColors.Steel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                                Price(pack.offer.price, color = if (selected) GColors.Ivory else GColors.Steel)
+                            }
+                        }
                     }
                 }
                 DialogLine(stringResource(R.string.shop_dialog_quantity)) { Text(item.offer.quantity.toString(), Modifier.testTag("shop-quantity")) }
                 DialogLine(stringResource(R.string.shop_dialog_total)) { Price(item.offer.price, color = GColors.Ivory) }
-                DialogLine(stringResource(R.string.shop_dialog_have)) { Text(balance?.toString().orEmpty(), Modifier.testTag("shop-balance")) }
+                DialogLine(stringResource(if (isOnline) R.string.shop_dialog_have_online else R.string.shop_dialog_have_local)) {
+                    Text(balance?.toString().orEmpty(), Modifier.testTag("shop-balance"))
+                }
                 DialogLine(stringResource(R.string.shop_dialog_after)) {
                     if (after != null && after >= 0) {
                         Text(after.toString(), Modifier.testTag("shop-after"))

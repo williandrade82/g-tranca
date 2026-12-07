@@ -336,22 +336,26 @@ fun InventoryScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             GTitle(stringResource(R.string.inventory_title), Modifier.semantics { heading() })
-            InventoryShelves(slots)
-            when {
-                online == null || onlineUi?.status == OnlineInventoryStatus.ERROR -> Text(
-                    stringResource(R.string.inventory_online_unavailable),
-                    Modifier.fillMaxWidth().widthIn(max = 520.dp).testTag("inventory-online-unavailable"),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = GColors.Champagne,
-                    textAlign = TextAlign.Center,
-                )
-                onlineUi != null && onlineUi.status == OnlineInventoryStatus.LOADING ->
-                    Box(Modifier.fillMaxWidth().padding(Spacing.xs), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = GColors.Gold, modifier = Modifier.size(28.dp).testTag("inventory-online-loading"))
-                    }
-                else -> Unit
+            // Grupo próprio (07/12/2026): espaço mínimo entre o fim da imagem do armário e a caixa de descrição
+            // (docs/telas-app.md 3.18) — menor que o espaçamento do resto da tela, que continua em Spacing.sm.
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs), horizontalAlignment = Alignment.CenterHorizontally) {
+                InventoryShelves(slots)
+                when {
+                    online == null || onlineUi?.status == OnlineInventoryStatus.ERROR -> Text(
+                        stringResource(R.string.inventory_online_unavailable),
+                        Modifier.fillMaxWidth().widthIn(max = 520.dp).testTag("inventory-online-unavailable"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = GColors.Champagne,
+                        textAlign = TextAlign.Center,
+                    )
+                    onlineUi != null && onlineUi.status == OnlineInventoryStatus.LOADING ->
+                        Box(Modifier.fillMaxWidth().padding(Spacing.xs), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = GColors.Gold, modifier = Modifier.size(28.dp).testTag("inventory-online-loading"))
+                        }
+                    else -> Unit
+                }
+                InfoBox(infoUi)
             }
-            InfoBox(infoUi)
             InventoryNoticeText(localUi.notice, "inventory-notice-local")
             onlineReady?.inventory?.notice?.let { InventoryNoticeText(it, "inventory-notice-online") }
             onlineReady?.problem?.let { problem ->
@@ -407,6 +411,7 @@ fun InventoryScreen(
             onBuy = { onlineShop?.onBuy() },
             onCancel = { onlineShop?.onCancel() },
             stale = onlineShopUi.staleOffers,
+            isOnline = true,
         )
     }
 }
@@ -544,13 +549,16 @@ private fun Niche(slot: Slot, col: Int, row: Int, w: Dp, h: Dp) {
     fun yAt(fraction: Float, size: Dp) = h * fraction - size / 2
     val nicheW = w * Shelf.NICHE_W
     val nicheH = h * Shelf.NICHE_H
+    // Canto superior esquerdo do nicho (tag do elemento inteiro: borda de seleção e checkbox usam o mesmo ponto).
+    val nicheLeft = xAt(Shelf.nicheCenterX[col], nicheW)
+    val nicheTop = yAt(Shelf.nicheCenterY[row], nicheH)
     val shape = RoundedCornerShape(10.dp)
-    // Borda amarela (local) ou verde (online) quando marcado; tocar no corpo só mostra a descrição (o checkbox, na
-    // cavidade do ícone, é quem marca/desmarca — docs/telas-app.md 3.18, 06/12/2026).
+    // Borda amarela (local) ou verde (online) quando marcado; tocar no corpo só mostra a descrição (o checkbox, no
+    // canto superior esquerdo do nicho, é quem marca/desmarca — docs/telas-app.md 3.18, 07/12/2026).
     val borderColor = if (slot.source == InventorySource.ONLINE) GColors.Emerald else GColors.Gold
     Box(
         Modifier
-            .offset(xAt(Shelf.nicheCenterX[col], nicheW), yAt(Shelf.nicheCenterY[row], nicheH))
+            .offset(nicheLeft, nicheTop)
             .size(nicheW, nicheH)
             .then(if (slot.selected) Modifier.border(3.dp, borderColor, shape).background(borderColor.copy(alpha = 0.12f), shape) else Modifier)
             .clickable(role = Role.Button, onClick = slot.onView)
@@ -574,25 +582,6 @@ private fun Niche(slot: Slot, col: Int, row: Int, w: Dp, h: Dp) {
             // mesmo booster quando os dois aparecem lado a lado (docs/telas-app.md 3.18); as moedas nunca o levam.
             if (slot.source == InventorySource.ONLINE && !slot.isCoin) {
                 com.gtranca.ui.theme.AnimatedGlobe(size = iconW * 0.4f, modifier = Modifier.align(Alignment.TopEnd))
-            }
-            // Checkbox do booster (06/12/2026): única forma de marcar — amarelo local, verde online; nunca na
-            // moeda ([onCheck] `null`). Desativado com estoque zerado ou marcação online em voo.
-            if (slot.onCheck != null) {
-                val checkDescription = stringResource(R.string.inventory_check_desc, slot.name)
-                Checkbox(
-                    checked = slot.selected,
-                    onCheckedChange = { slot.onCheck.invoke() },
-                    enabled = slot.checkEnabled,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .semantics { contentDescription = checkDescription }
-                        .testTag("booster-check-${slot.tag}"),
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = borderColor,
-                        uncheckedColor = GColors.Ivory,
-                        checkmarkColor = GColors.Midnight,
-                    ),
-                )
             }
         }
     }
@@ -618,6 +607,28 @@ private fun Niche(slot: Slot, col: Int, row: Int, w: Dp, h: Dp) {
             TextStyle(color = GColors.Gold, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, textAlign = TextAlign.Center, fontFeatureSettings = TabularNums),
             Modifier.testTag("booster-qty-${slot.tag}"),
             minFontSp = 6,
+        )
+    }
+    // Checkbox do booster (07/12/2026): no canto superior esquerdo do nicho, encostado na borda de seleção —
+    // única forma de marcar, amarelo local/verde online; nunca na moeda ([onCheck] `null`). Desativado com estoque
+    // zerado ou marcação online em voo. Desenhado por último para ficar acima do ícone e da borda de seleção.
+    if (slot.onCheck != null) {
+        val checkDescription = stringResource(R.string.inventory_check_desc, slot.name)
+        val checkSize = nicheW * 0.22f
+        Checkbox(
+            checked = slot.selected,
+            onCheckedChange = { slot.onCheck.invoke() },
+            enabled = slot.checkEnabled,
+            modifier = Modifier
+                .offset(nicheLeft, nicheTop)
+                .size(checkSize)
+                .semantics { contentDescription = checkDescription }
+                .testTag("booster-check-${slot.tag}"),
+            colors = CheckboxDefaults.colors(
+                checkedColor = borderColor,
+                uncheckedColor = GColors.Ivory,
+                checkmarkColor = GColors.Midnight,
+            ),
         )
     }
 }

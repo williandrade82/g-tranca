@@ -877,7 +877,9 @@
     <string name="shop_pack_label">×%1$d</string>
     <string name="shop_dialog_quantity">Quantidade</string>
     <string name="shop_dialog_total">Valor total</string>
-    <string name="shop_dialog_have">Suas moedas</string>
+    <!-- "Suas moedas" leva a carteira em vista (local/online, docs/telas-app.md seção 4, 07/12/2026). -->
+    <string name="shop_dialog_have_local">Suas moedas (local)</string>
+    <string name="shop_dialog_have_online">Suas moedas (online)</string>
     <string name="shop_dialog_after">Moedas depois da compra</string>
     <string name="shop_insufficient">Saldo insuficiente</string>
     <string name="shop_buy">Comprar</string>
