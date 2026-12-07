@@ -759,7 +759,7 @@ Boosters são itens do **inventário** do jogador que ele escolhe usar **no iní
 - Quem é **recrutado** (§16.2) é informado no **convite** se os boosters de skill são **permitidos ou não** na mesa, antes de aceitar; aceitar o convite é aceitar essa regra, como as demais (§14.4). A informação aparece também na *Mesa do recrutado* e no convite de partida em andamento (§16.7).
 
 ### **17.10. Loja**
-- A **loja** troca **moedas** (§14.6) por **boosters**. O acesso é pelo botão **Loja** da tela do inventário. Vale só no aparelho, como o inventário e a carteira.
+- A **loja** troca **moedas** (§14.6) por **boosters**. O acesso é pelo botão **Comprar +** da tela do inventário, sobre o booster escolhido. Vale só no aparelho, como o inventário e a carteira.
 - As ofertas são fixas por ora (a quantidade e o valor são o **total do pacote**):
 
 | Booster | Quantidade | Valor (moedas) |
