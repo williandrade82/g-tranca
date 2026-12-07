@@ -470,7 +470,7 @@ private fun Notice(text: String, tag: String) {
  * [checkEnabled] (ignorado quando [onCheck] é `null`) é se o checkbox pode ser tocado agora: `false` com estoque
  * zerado (só ocorre num booster local) ou com uma marcação online em voo. [viewed] (07/12/2026) é se este é o nicho
  * mostrado agora na caixa de descrição — não tem mais relação com [selected]; é ele quem decide a borda colorida em
- * [Niche] (nunca na moeda, ver [isCoin] ali). [blank] (08/12/2026) é um nicho de enchimento, sem desenho nem toque,
+ * [Niche] (nunca na moeda, ver [isCoin] ali). [blank] (07/12/2026) é um nicho de enchimento, sem desenho nem toque,
  * só pra empurrar o início do grupo online pra 3ª linha (docs/telas-app.md 3.18) — [Niche] não desenha nada nele.
  * `internal` para o teste de [buildInventorySlots].
  */
@@ -498,7 +498,7 @@ private fun blankSlot(index: Int) =
 /** Quantas colunas o armário tem (docs/telas-app.md 3.18): [Shelf.nicheCenterX] é a fonte da verdade. */
 private val SHELF_COLS = Shelf.nicheCenterX.size
 
-/** A partir de qual linha (0-indexada) o grupo online sempre começa (docs/telas-app.md 3.18, 08/12/2026): a 3ª
+/** A partir de qual linha (0-indexada) o grupo online sempre começa (docs/telas-app.md 3.18, 07/12/2026): a 3ª
  * linha, ou seja, índice [SHELF_COLS] * 2 na lista de nichos — as duas primeiras linhas ficam reservadas ao grupo
  * local, preenchidas com [blankSlot] se ele não as ocupar todas. */
 private val ONLINE_GROUP_START_INDEX = SHELF_COLS * 2
@@ -554,7 +554,7 @@ internal fun buildInventorySlots(
         )
     }
     if (onlineReady != null) {
-        // §17.2/docs/telas-app.md 3.18 (08/12/2026): o grupo online sempre começa na 3ª linha do armário — preenche
+        // §17.2/docs/telas-app.md 3.18 (07/12/2026): o grupo online sempre começa na 3ª linha do armário — preenche
         // o resto das duas primeiras com nichos vazios se o grupo local não as ocupa todas.
         while (size < ONLINE_GROUP_START_INDEX) add(blankSlot(size))
         onlineReady.inventory.balance?.let { balance ->

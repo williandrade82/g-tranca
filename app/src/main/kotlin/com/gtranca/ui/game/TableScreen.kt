@@ -299,7 +299,7 @@ fun TableScreen(
     hostLinkQuality: Int? = null,
     /** docs/telas.md 3.9 banner de fim de partida minimizado, junto do "Seguir" da mesa final. */
     reviewBanner: (@Composable () -> Unit)? = null,
-    /** docs/telas-app.md 3.8/3.21 (08/12/2026): a partida em curso é online (§18.3) — mostra o globo girando no
+    /** docs/telas-app.md 3.8/3.21 (07/12/2026): a partida em curso é online (§18.3) — mostra o globo girando no
      * cabeçalho, ao lado de "Partida N · alvo X"; `false` para partidas locais (robôs ou multijogador §16). */
     online: Boolean = false,
 ) {
@@ -838,7 +838,7 @@ private fun Header(
     startTour: () -> Unit,
     onMatchInfo: () -> Unit,
     onLegend: () -> Unit,
-    /** docs/telas-app.md 3.8/3.21 (08/12/2026): globo girando decorativo ao lado de "Partida N · alvo X", só na
+    /** docs/telas-app.md 3.8/3.21 (07/12/2026): globo girando decorativo ao lado de "Partida N · alvo X", só na
      * partida online (§18.3) — a mesma tela serve partidas locais, que não o mostram. */
     online: Boolean = false,
 ) {

@@ -75,7 +75,7 @@ fun GameScreen(
     multiplayer: MultiplayerScreenHooks? = null,
     /** §16, docs/telas.md 3.14 botão de Wi-Fi da mesa; `null` = sem o botão. */
     wifi: TableWifi? = null,
-    /** docs/telas-app.md 3.8/3.21 (08/12/2026): a partida em curso é online (§18.3) — mostra o globo girando no
+    /** docs/telas-app.md 3.8/3.21 (07/12/2026): a partida em curso é online (§18.3) — mostra o globo girando no
      * cabeçalho da mesa, ao lado de "Partida N · alvo X". */
     online: Boolean = false,
     onExit: () -> Unit,

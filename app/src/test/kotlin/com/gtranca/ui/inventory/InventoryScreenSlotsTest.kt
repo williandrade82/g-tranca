@@ -44,7 +44,7 @@ class InventoryScreenSlotsTest {
 
         val result = slots(local, online)
 
-        // 08/12/2026: coin + 4 boosters locais = 5 nichos; falta 1 pra completar as 2 primeiras linhas (6), que vem
+        // 07/12/2026: coin + 4 boosters locais = 5 nichos; falta 1 pra completar as 2 primeiras linhas (6), que vem
         // como nicho vazio antes do grupo online começar na 3ª linha (docs/telas-app.md 3.18).
         result.map { it.tag } shouldBe listOf(
             "local-coins", "local-b1", "local-b2", "local-b3", "local-b4", "local-blank-5",

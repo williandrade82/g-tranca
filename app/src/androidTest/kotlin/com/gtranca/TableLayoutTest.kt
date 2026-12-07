@@ -347,7 +347,7 @@ class TableLayoutTest {
         rule.onNodeWithTag("sort-by_rank").assertExists()
     }
 
-    /** docs/telas-app.md 3.8/3.21 (08/12/2026): o globo girando só aparece no cabeçalho quando a partida é online.
+    /** docs/telas-app.md 3.8/3.21 (07/12/2026): o globo girando só aparece no cabeçalho quando a partida é online.
      * `useUnmergedTree`: o globo fica dentro da Column clicável "match-info-open" (mergeDescendants do clickable),
      * que já tem a própria tag — sem a árvore não-fundida, a busca pela tag do globo não o encontra como nó próprio. */
     @Test
