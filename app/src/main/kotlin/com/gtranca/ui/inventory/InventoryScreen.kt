@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -575,8 +576,12 @@ private fun ShelfPage(slots: List<Slot>) {
         val topCrop = h * Shelf.TOP_MARGIN * CROP_FRACTION
         val bottomCrop = h * Shelf.BOTTOM_MARGIN * CROP_FRACTION
         Box(Modifier.size(w, h - topCrop - bottomCrop).clipToBounds()) {
-            Box(Modifier.size(w, h).offset(y = -topCrop)) {
-                Image(painterResource(R.drawable.booster_stock), null, Modifier.size(w, h), contentScale = ContentScale.FillBounds)
+            // requiredSize (não size): a caixa externa já mede menor (h - crops), e size() nesta caixa
+            // interna seria clampado a essa altura menor, comprimindo a arte e os nichos abaixo do topo
+            // (desalinhamento crescente nas fileiras mais baixas). requiredSize ignora a constraint do pai
+            // e preserva o sistema de coordenadas cheio (w, h) tanto aqui quanto nos filhos (Image e Niche).
+            Box(Modifier.requiredSize(w, h).offset(y = -topCrop)) {
+                Image(painterResource(R.drawable.booster_stock), null, Modifier.requiredSize(w, h), contentScale = ContentScale.FillBounds)
                 slots.forEachIndexed { index, slot -> Niche(slot, index % 3, index / 3, w, h) }
             }
         }
