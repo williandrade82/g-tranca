@@ -75,6 +75,9 @@ fun GameScreen(
     multiplayer: MultiplayerScreenHooks? = null,
     /** §16, docs/telas.md 3.14 botão de Wi-Fi da mesa; `null` = sem o botão. */
     wifi: TableWifi? = null,
+    /** docs/telas-app.md 3.8/3.21 (08/12/2026): a partida em curso é online (§18.3) — mostra o globo girando no
+     * cabeçalho da mesa, ao lado de "Partida N · alvo X". */
+    online: Boolean = false,
     onExit: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -144,6 +147,7 @@ fun GameScreen(
                         banner = if (end != null && !showing) {
                             { RoundEndBanner(end, snapshot.view.mode, compact = true, Modifier.fillMaxWidth()) }
                         } else null,
+                        online = online,
                     )
                 }
             }
@@ -170,7 +174,7 @@ fun GameScreen(
         }
     }
     else androidx.compose.runtime.CompositionLocalProvider(LocalTableWifi provides (wifi ?: multiplayer?.wifi)) {
-        TableScreen(state, viewModel, headerExtra = multiplayer?.headerExtra, hostSeat = multiplayer?.hostSeat?.invoke(), hostLinkQuality = multiplayer?.hostLinkQuality?.invoke())
+        TableScreen(state, viewModel, headerExtra = multiplayer?.headerExtra, hostSeat = multiplayer?.hostSeat?.invoke(), hostLinkQuality = multiplayer?.hostLinkQuality?.invoke(), online = online)
     }
     }
 
@@ -218,9 +222,9 @@ fun GameScreen(
 
 /** Mesa final só para olhar; "Seguir" fica no lugar da barra de ações e vai aos pontos da partida. */
 @Composable
-private fun FinalTableReview(state: GameUiState, events: TableEvents, onContinue: () -> Unit, banner: (@Composable () -> Unit)? = null) {
+private fun FinalTableReview(state: GameUiState, events: TableEvents, onContinue: () -> Unit, banner: (@Composable () -> Unit)? = null, online: Boolean = false) {
     BackHandler(onBack = onContinue)
-    TableScreen(state, events, onReviewContinue = onContinue, reviewBanner = banner)
+    TableScreen(state, events, onReviewContinue = onContinue, reviewBanner = banner, online = online)
 }
 
 /** §13.1 confirmação da desistência; cancelar volta exatamente ao estado anterior. */

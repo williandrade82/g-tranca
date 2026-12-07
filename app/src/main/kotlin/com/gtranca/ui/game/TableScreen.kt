@@ -299,9 +299,12 @@ fun TableScreen(
     hostLinkQuality: Int? = null,
     /** docs/telas.md 3.9 banner de fim de partida minimizado, junto do "Seguir" da mesa final. */
     reviewBanner: (@Composable () -> Unit)? = null,
+    /** docs/telas-app.md 3.8/3.21 (08/12/2026): a partida em curso é online (§18.3) — mostra o globo girando no
+     * cabeçalho, ao lado de "Partida N · alvo X"; `false` para partidas locais (robôs ou multijogador §16). */
+    online: Boolean = false,
 ) {
     CompositionLocalProvider(LocalHostSignal provides hostSeat?.takeIf { hostLinkQuality != null }?.let { it to hostLinkQuality!! }) {
-    TableScreenContent(state, events, modifier, onReviewContinue, headerExtra, hostSeat, reviewBanner)
+    TableScreenContent(state, events, modifier, onReviewContinue, headerExtra, hostSeat, reviewBanner, online)
     }
 }
 
@@ -323,6 +326,7 @@ private fun TableScreenContent(
     headerExtra: (@Composable (close: () -> Unit) -> Unit)?,
     hostSeat: Seat?,
     reviewBanner: (@Composable () -> Unit)? = null,
+    online: Boolean = false,
 ) {
     // Voos que já chegaram: a carta aparece no destino só então (sai da origem, voa, aparece no destino).
     val arrived = remember { mutableStateMapOf<Long, Boolean>() }
@@ -544,7 +548,7 @@ private fun TableScreenContent(
                     val headerBottom = LocalTableHeaderBottom.current
                     Box(Modifier.onGloballyPositioned { headerHeightPx = it.size.height; headerBottom?.value = it.positionInRoot().y + it.size.height }) {
                         Column {
-                            Header(state, events, headerExtra, startTour, onMatchInfo = { showMatchInfo = true }) { showLegend = true }
+                            Header(state, events, headerExtra, startTour, onMatchInfo = { showMatchInfo = true }, onLegend = { showLegend = true }, online = online)
                             // §17.11.1 barra de progressão do b4: fixa sob o cabeçalho, fora da rolagem da mesa (e, como
                             // ele, à frente dos voos e dos fogos).
                             // Com o b4, substitui a pílula "Nós × Eles" (§17.11.1) e, como ela, abre as informações do jogo.
@@ -834,6 +838,9 @@ private fun Header(
     startTour: () -> Unit,
     onMatchInfo: () -> Unit,
     onLegend: () -> Unit,
+    /** docs/telas-app.md 3.8/3.21 (08/12/2026): globo girando decorativo ao lado de "Partida N · alvo X", só na
+     * partida online (§18.3) — a mesma tela serve partidas locais, que não o mostram. */
+    online: Boolean = false,
 ) {
     val snapshot = state.snapshot
     val view = snapshot.view
@@ -854,12 +861,17 @@ private fun Header(
                 androidx.compose.ui.res.painterResource(R.drawable.home_crest), null,
                 Modifier.height(22.dp).aspectRatio(640f / 298f).testTag("header-crest"),
             )
-            com.gtranca.ui.theme.FitText(
-                stringResource(R.string.table_round, snapshot.roundNumber) + " · " + stringResource(R.string.table_target, snapshot.config.targetScore),
-                MaterialTheme.typography.labelMedium.copy(color = OnTable.copy(alpha = 0.85f)),
-                Modifier.fillMaxWidth(),
-                minFontSp = 8,
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                com.gtranca.ui.theme.FitText(
+                    stringResource(R.string.table_round, snapshot.roundNumber) + " · " + stringResource(R.string.table_target, snapshot.config.targetScore),
+                    MaterialTheme.typography.labelMedium.copy(color = OnTable.copy(alpha = 0.85f)),
+                    Modifier.weight(1f),
+                    minFontSp = 8,
+                )
+                if (online) {
+                    com.gtranca.ui.theme.AnimatedGlobe(size = 16.dp, modifier = Modifier.padding(start = 4.dp).testTag("online-title-globe"))
+                }
+            }
         }
         // §14.6, §16.13 total em jogo: a aposta de todos os assentos.
         val seats = view.mode.seatsInPlayOrder(snapshot.viewerSeat).size

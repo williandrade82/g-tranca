@@ -141,12 +141,12 @@ class TableLayoutTest {
         )
     }
 
-    private fun show(state: GameUiState, width: Dp = 360.dp, height: Dp = 760.dp, fontScale: Float = 1f) = rule.setContent {
+    private fun show(state: GameUiState, width: Dp = 360.dp, height: Dp = 760.dp, fontScale: Float = 1f, online: Boolean = false) = rule.setContent {
         val density = androidx.compose.ui.platform.LocalDensity.current
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, fontScale),
         ) {
-            GTrancaTheme { Box(Modifier.width(width).height(height)) { TableScreen(state, noEvents) } }
+            GTrancaTheme { Box(Modifier.width(width).height(height)) { TableScreen(state, noEvents, online = online) } }
         }
     }
 
@@ -345,5 +345,22 @@ class TableLayoutTest {
         }
         rule.onNodeWithTag("sort-custom").assertIsOn()
         rule.onNodeWithTag("sort-by_rank").assertExists()
+    }
+
+    /** docs/telas-app.md 3.8/3.21 (08/12/2026): o globo girando só aparece no cabeçalho quando a partida é online.
+     * `useUnmergedTree`: o globo fica dentro da Column clicável "match-info-open" (mergeDescendants do clickable),
+     * que já tem a própria tag — sem a árvore não-fundida, a busca pela tag do globo não o encontra como nó próprio. */
+    @Test
+    fun globoSoApareceNoCabecalhoQuandoAPartidaEOnline() {
+        show(state(GameMode.INDIVIDUAL, deck.take(11), emptyList(), SideTable(), SideTable()))
+        dismissTourIfShown()
+        rule.onAllNodes(androidx.compose.ui.test.hasTestTag("online-title-globe"), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun globoApareceNoCabecalhoQuandoAPartidaEOnline() {
+        show(state(GameMode.INDIVIDUAL, deck.take(11), emptyList(), SideTable(), SideTable()), online = true)
+        dismissTourIfShown()
+        rule.onNodeWithTag("online-title-globe", useUnmergedTree = true).assertIsDisplayed()
     }
 }

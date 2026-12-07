@@ -231,7 +231,7 @@ internal fun OnlineGameDestination(data: GameData, client: OnlineClient, account
         )
     }
     androidx.compose.runtime.CompositionLocalProvider(com.gtranca.ui.game.LocalTurnClock provides readyDriver.turnClock) {
-        GameScreen(viewModel, onExit = { onExit(null) })
+        GameScreen(viewModel, online = true, onExit = { onExit(null) })
     }
 }
 
