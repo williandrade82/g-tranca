@@ -33,7 +33,9 @@ class InventoryScreenSlotsTest {
         onLocalCheck: (String) -> Unit = {},
         onOnlineView: (String) -> Unit = {},
         onOnlineCheck: (String) -> Unit = {},
-    ) = buildInventorySlots(local, online, coinName, onLocalView, onLocalCheck, onOnlineView, onOnlineCheck)
+        viewedSource: InventorySource? = null,
+        viewedId: String? = null,
+    ) = buildInventorySlots(local, online, coinName, onLocalView, onLocalCheck, onOnlineView, onOnlineCheck, viewedSource, viewedId)
 
     @Test
     fun `§17_2 moeda local, depois boosters locais (mesmo com quantidade 0), depois moeda online e boosters online`() {
@@ -149,6 +151,39 @@ class InventoryScreenSlotsTest {
         val result = slots(local, null)
 
         result.first { it.tag == "local-b1" }.checkEnabled shouldBe false
+    }
+
+    // §17.2 docs/telas-app.md 3.18 (07/12/2026): a borda colorida do nicho segue o item EM VISTA na caixa de
+    // descrição (viewedSource/viewedId), não mais a marcação do checkbox (selected).
+    @Test
+    fun `§17_2 nicho em vista fica marcado (viewed), o resto nao - independente de estar selecionado`() {
+        val local = localUi(catalogItems(mapOf("b1" to 3, "b2" to 2), selected = setOf("b2")))
+        val online = onlineUi(catalogItems(mapOf("b1" to 1)))
+
+        val result = slots(local, online, viewedSource = InventorySource.LOCAL, viewedId = "b1")
+
+        result.first { it.tag == "local-b1" }.viewed shouldBe true
+        result.first { it.tag == "local-b2" }.viewed shouldBe false // selecionado, mas não em vista
+        result.first { it.tag == "online-b1" }.viewed shouldBe false // mesmo id, fonte diferente
+    }
+
+    @Test
+    fun `§17_2 nada em vista (viewedSource nulo) - nenhum nicho fica marcado`() {
+        val local = localUi(listOf(item("b1", 3)))
+
+        val result = slots(local, null)
+
+        result.all { !it.viewed } shouldBe true
+    }
+
+    @Test
+    fun `§17_2 moeda pode ficar em vista (mesmo id coins por fonte), ainda que sem borda na tela`() {
+        val local = localUi(listOf(item("b1", 3)))
+
+        val result = slots(local, null, viewedSource = InventorySource.LOCAL, viewedId = "coins")
+
+        result.first { it.tag == "local-coins" }.viewed shouldBe true
+        result.first { it.tag == "local-b1" }.viewed shouldBe false
     }
 
     // §17.10/§18.5 docs/telas-app.md 3.18: Comprar + fica desativado com uma moeda em vista, ou nada visto ainda;

@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -247,6 +248,16 @@ private object Shelf {
     const val PLATE_W = 0.178f
     const val PLATE_H = 0.045f
     const val RING_D = 0.058f
+
+    /**
+     * Margem transparente da própria arte do armário, acima e abaixo do desenho visível (medida pelo mesmo script de
+     * varredura de pixel em `docs/assets/booster_stock.png`, 07/12/2026): frações da altura total do armário
+     * (`h = w / ASPECT`). Nenhum nicho cai dentro dessas faixas (a 1ª linha começa bem abaixo de [TOP_MARGIN], a
+     * última termina bem acima de `1f - BOTTOM_MARGIN`), por isso [ShelfPage] pode cortar a maior parte delas sem
+     * tocar em conteúdo — ver `CROP_FRACTION` ali, que aproxima o armário do título e da caixa de descrição (3.18).
+     */
+    const val TOP_MARGIN = 0.104f
+    const val BOTTOM_MARGIN = 0.094f
 }
 
 /**
@@ -305,6 +316,11 @@ fun InventoryScreen(
     // Os nichos online só aparecem prontos (READY): enquanto carregam ou falham, nenhum nicho online é mostrado.
     val onlineReady = onlineUi?.takeIf { it.status == OnlineInventoryStatus.READY }
 
+    val infoUi = when (infoSource) {
+        InventorySource.LOCAL -> localUi
+        InventorySource.ONLINE -> onlineReady?.inventory ?: InventoryUi()
+        null -> InventoryUi()
+    }
     val slots = buildInventorySlots(
         localUi,
         onlineReady,
@@ -312,12 +328,11 @@ fun InventoryScreen(
         onLocalCheck = { id -> local.onToggle(id) },
         onOnlineView = { id -> infoSource = InventorySource.ONLINE; online?.onItem(id) },
         onOnlineCheck = { id -> online?.onToggle(id) },
+        // Qual nicho está "em vista" na caixa de descrição agora (07/12/2026): ganha a borda colorida em [Niche],
+        // em vez da antiga marcação por checkbox (docs/telas-app.md 3.18, glossário "Nicho de booster").
+        viewedSource = infoSource,
+        viewedId = infoUi.info,
     )
-    val infoUi = when (infoSource) {
-        InventorySource.LOCAL -> localUi
-        InventorySource.ONLINE -> onlineReady?.inventory ?: InventoryUi()
-        null -> InventoryUi()
-    }
     // Para onde **Comprar +** roteia agora; `null` = nada visto ainda, ou o que está em vista é moeda — nos dois
     // casos o botão fica desativado (docs/telas-app.md 3.18). Pura ([buyTargetFor] sem `@Composable`), testada direto.
     val buyTarget = buyTargetFor(infoSource, infoUi)
@@ -335,26 +350,32 @@ fun InventoryScreen(
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            GTitle(stringResource(R.string.inventory_title), Modifier.semantics { heading() })
-            // Grupo próprio (07/12/2026): espaço mínimo entre o fim da imagem do armário e a caixa de descrição
-            // (docs/telas-app.md 3.18) — menor que o espaçamento do resto da tela, que continua em Spacing.sm.
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs), horizontalAlignment = Alignment.CenterHorizontally) {
-                InventoryShelves(slots)
-                when {
-                    online == null || onlineUi?.status == OnlineInventoryStatus.ERROR -> Text(
-                        stringResource(R.string.inventory_online_unavailable),
-                        Modifier.fillMaxWidth().widthIn(max = 520.dp).testTag("inventory-online-unavailable"),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = GColors.Champagne,
-                        textAlign = TextAlign.Center,
-                    )
-                    onlineUi != null && onlineUi.status == OnlineInventoryStatus.LOADING ->
-                        Box(Modifier.fillMaxWidth().padding(Spacing.xs), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = GColors.Gold, modifier = Modifier.size(28.dp).testTag("inventory-online-loading"))
-                        }
-                    else -> Unit
+            // Grupo próprio (07/12/2026): espaço entre o título e o armário cortado em 80% (docs/telas-app.md 3.18)
+            // — Spacing.sm * 0.2f no código, menor que o espaçamento do resto da tela (que continua em Spacing.sm);
+            // o armário também corta 80% da própria margem transparente da arte (Shelf.TOP_MARGIN, em [ShelfPage]),
+            // já que a imagem sozinha é bem maior do que esse espaço de código.
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm * 0.2f), horizontalAlignment = Alignment.CenterHorizontally) {
+                GTitle(stringResource(R.string.inventory_title), Modifier.semantics { heading() })
+                // Mesma lógica entre o fim da imagem do armário e a caixa de descrição: Spacing.xs * 0.2f no código,
+                // mais o corte de 80% da margem transparente inferior da arte (Shelf.BOTTOM_MARGIN).
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs * 0.2f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    InventoryShelves(slots)
+                    when {
+                        online == null || onlineUi?.status == OnlineInventoryStatus.ERROR -> Text(
+                            stringResource(R.string.inventory_online_unavailable),
+                            Modifier.fillMaxWidth().widthIn(max = 520.dp).testTag("inventory-online-unavailable"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = GColors.Champagne,
+                            textAlign = TextAlign.Center,
+                        )
+                        onlineUi != null && onlineUi.status == OnlineInventoryStatus.LOADING ->
+                            Box(Modifier.fillMaxWidth().padding(Spacing.xs), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = GColors.Gold, modifier = Modifier.size(28.dp).testTag("inventory-online-loading"))
+                            }
+                        else -> Unit
+                    }
+                    InfoBox(infoUi)
                 }
-                InfoBox(infoUi)
             }
             InventoryNoticeText(localUi.notice, "inventory-notice-local")
             onlineReady?.inventory?.notice?.let { InventoryNoticeText(it, "inventory-notice-online") }
@@ -445,8 +466,9 @@ private fun Notice(text: String, tag: String) {
  * de onde vem ([InventorySource]). [onView] é o toque no CORPO (mostra a descrição); [onCheck] é o toque no
  * CHECKBOX (marca/desmarca na fonte certa — o aparelho ou a conta), `null` para a moeda (que nunca se marca).
  * [checkEnabled] (ignorado quando [onCheck] é `null`) é se o checkbox pode ser tocado agora: `false` com estoque
- * zerado (só ocorre num booster local) ou com uma marcação online em voo. `internal` para o teste de
- * [buildInventorySlots].
+ * zerado (só ocorre num booster local) ou com uma marcação online em voo. [viewed] (07/12/2026) é se este é o nicho
+ * mostrado agora na caixa de descrição — não tem mais relação com [selected]; é ele quem decide a borda colorida em
+ * [Niche] (nunca na moeda, ver [isCoin] ali). `internal` para o teste de [buildInventorySlots].
  */
 internal data class Slot(
     val source: InventorySource,
@@ -458,6 +480,7 @@ internal data class Slot(
     val checkEnabled: Boolean,
     val onView: () -> Unit,
     val onCheck: (() -> Unit)?,
+    val viewed: Boolean = false,
 ) {
     val isCoin: Boolean get() = id == "coins"
     val tag: String get() = "${if (source == InventorySource.LOCAL) "local" else "online"}-$id"
@@ -466,8 +489,10 @@ internal data class Slot(
 /**
  * A lista combinada de nichos (docs/telas-app.md 3.18, 06/12/2026): 1) a moeda local; 2) os boosters locais (na
  * ordem do catálogo, mesmo com quantidade 0); 3) — só com [onlineReady] (servidor disponível e pronto) — a moeda
- * online; 4) os boosters online com quantidade acima de 0. Só busca [coinName] via [stringResource]; o resto é puro
- * ([buildInventorySlots] sem `@Composable`, testado direto em `InventoryScreenSlotsTest`).
+ * online; 4) os boosters online com quantidade acima de 0. [viewedSource]/[viewedId] (07/12/2026) marcam, dentro da
+ * lista, qual nicho é o [Slot.viewed] (o que está na caixa de descrição agora). Só busca [coinName] via
+ * [stringResource]; o resto é puro ([buildInventorySlots] sem `@Composable`, testado direto em
+ * `InventoryScreenSlotsTest`).
  */
 @Composable
 private fun buildInventorySlots(
@@ -477,7 +502,11 @@ private fun buildInventorySlots(
     onLocalCheck: (String) -> Unit,
     onOnlineView: (String) -> Unit,
     onOnlineCheck: (String) -> Unit,
-): List<Slot> = buildInventorySlots(localUi, onlineReady, stringResource(R.string.inventory_coins), onLocalView, onLocalCheck, onOnlineView, onOnlineCheck)
+    viewedSource: InventorySource? = null,
+    viewedId: String? = null,
+): List<Slot> = buildInventorySlots(
+    localUi, onlineReady, stringResource(R.string.inventory_coins), onLocalView, onLocalCheck, onOnlineView, onOnlineCheck, viewedSource, viewedId,
+)
 
 /** Versão pura de [buildInventorySlots] (sem `@Composable`): mesma montagem de nichos, recebendo [coinName] já
  * resolvido. `internal` para o teste unitário direto (sem framework de teste de Compose no módulo). */
@@ -489,9 +518,12 @@ internal fun buildInventorySlots(
     onLocalCheck: (String) -> Unit,
     onOnlineView: (String) -> Unit,
     onOnlineCheck: (String) -> Unit,
+    viewedSource: InventorySource? = null,
+    viewedId: String? = null,
 ): List<Slot> = buildList {
+    fun viewed(source: InventorySource, id: String) = source == viewedSource && id == viewedId
     localUi.balance?.let { balance ->
-        add(Slot(InventorySource.LOCAL, "coins", coinName, R.drawable.coin_bag, balance, selected = false, checkEnabled = false, onView = { onLocalView("coins") }, onCheck = null))
+        add(Slot(InventorySource.LOCAL, "coins", coinName, R.drawable.coin_bag, balance, selected = false, checkEnabled = false, onView = { onLocalView("coins") }, onCheck = null, viewed = viewed(InventorySource.LOCAL, "coins")))
     }
     localUi.items.forEach { item ->
         add(
@@ -500,12 +532,13 @@ internal fun buildInventorySlots(
                 checkEnabled = item.quantity > 0,
                 onView = { onLocalView(item.def.id) },
                 onCheck = { onLocalCheck(item.def.id) },
+                viewed = viewed(InventorySource.LOCAL, item.def.id),
             ),
         )
     }
     if (onlineReady != null) {
         onlineReady.inventory.balance?.let { balance ->
-            add(Slot(InventorySource.ONLINE, "coins", coinName, R.drawable.coin_bag, balance, selected = false, checkEnabled = false, onView = { onOnlineView("coins") }, onCheck = null))
+            add(Slot(InventorySource.ONLINE, "coins", coinName, R.drawable.coin_bag, balance, selected = false, checkEnabled = false, onView = { onOnlineView("coins") }, onCheck = null, viewed = viewed(InventorySource.ONLINE, "coins")))
         }
         onlineReady.inventory.items.filter { it.quantity > 0 }.forEach { item ->
             add(
@@ -514,6 +547,7 @@ internal fun buildInventorySlots(
                     checkEnabled = !onlineReady.locked,
                     onView = { onOnlineView(item.def.id) },
                     onCheck = { onOnlineCheck(item.def.id) },
+                    viewed = viewed(InventorySource.ONLINE, item.def.id),
                 ),
             )
         }
@@ -534,12 +568,24 @@ private fun ShelfPage(slots: List<Slot>) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val w = maxWidth
         val h = w / Shelf.ASPECT
-        Box(Modifier.size(w, h)) {
-            Image(painterResource(R.drawable.booster_stock), null, Modifier.size(w, h), contentScale = ContentScale.FillBounds)
-            slots.forEachIndexed { index, slot -> Niche(slot, index % 3, index / 3, w, h) }
+        // Corta 80% da margem transparente de cada lado da própria arte (Shelf.TOP_MARGIN/BOTTOM_MARGIN) pra
+        // aproximar o armário do título e da caixa de descrição (docs/telas-app.md 3.18, 07/12/2026), sem tocar em
+        // nenhum nicho (nenhuma linha cai dentro dessas faixas). A imagem e os nichos continuam medidos no sistema
+        // de coordenadas cheio (w, h) — só a caixa visível é menor, com a arte deslocada pra cima dentro dela.
+        val topCrop = h * Shelf.TOP_MARGIN * CROP_FRACTION
+        val bottomCrop = h * Shelf.BOTTOM_MARGIN * CROP_FRACTION
+        Box(Modifier.size(w, h - topCrop - bottomCrop).clipToBounds()) {
+            Box(Modifier.size(w, h).offset(y = -topCrop)) {
+                Image(painterResource(R.drawable.booster_stock), null, Modifier.size(w, h), contentScale = ContentScale.FillBounds)
+                slots.forEachIndexed { index, slot -> Niche(slot, index % 3, index / 3, w, h) }
+            }
         }
     }
 }
+
+/** Fração da margem transparente da arte (Shelf.TOP_MARGIN/BOTTOM_MARGIN) que [ShelfPage] corta — os outros 20%
+ * ficam como respiro, parte da redução de 80% do espaço percebido (código + margem) pedida em 3.18 (07/12/2026). */
+private const val CROP_FRACTION = 0.8f
 
 @Composable
 private fun Niche(slot: Slot, col: Int, row: Int, w: Dp, h: Dp) {
@@ -553,14 +599,17 @@ private fun Niche(slot: Slot, col: Int, row: Int, w: Dp, h: Dp) {
     val nicheLeft = xAt(Shelf.nicheCenterX[col], nicheW)
     val nicheTop = yAt(Shelf.nicheCenterY[row], nicheH)
     val shape = RoundedCornerShape(10.dp)
-    // Borda amarela (local) ou verde (online) quando marcado; tocar no corpo só mostra a descrição (o checkbox, no
-    // canto superior esquerdo do nicho, é quem marca/desmarca — docs/telas-app.md 3.18, 07/12/2026).
+    // Cor amarela (local) ou verde (online) do checkbox, reaproveitada na borda. A borda colorida (07/12/2026) não
+    // segue mais a marcação do checkbox: ela aparece no nicho EM VISTA na caixa de descrição (slot.viewed), nunca na
+    // moeda (sem checkbox nem cor própria) — tocar no corpo só mostra a descrição; o checkbox, no canto superior
+    // esquerdo do nicho, continua sendo a única forma de marcar (docs/telas-app.md 3.18).
     val borderColor = if (slot.source == InventorySource.ONLINE) GColors.Emerald else GColors.Gold
+    val showViewedBorder = slot.viewed && !slot.isCoin
     Box(
         Modifier
             .offset(nicheLeft, nicheTop)
             .size(nicheW, nicheH)
-            .then(if (slot.selected) Modifier.border(3.dp, borderColor, shape).background(borderColor.copy(alpha = 0.12f), shape) else Modifier)
+            .then(if (showViewedBorder) Modifier.border(3.dp, borderColor, shape).background(borderColor.copy(alpha = 0.12f), shape) else Modifier)
             .clickable(role = Role.Button, onClick = slot.onView)
             .semantics(mergeDescendants = true) { contentDescription = description }
             .testTag("booster-slot-${slot.tag}"),
