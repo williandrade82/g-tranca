@@ -44,10 +44,13 @@ class InventoryScreenSlotsTest {
 
         val result = slots(local, online)
 
+        // 08/12/2026: coin + 4 boosters locais = 5 nichos; falta 1 pra completar as 2 primeiras linhas (6), que vem
+        // como nicho vazio antes do grupo online começar na 3ª linha (docs/telas-app.md 3.18).
         result.map { it.tag } shouldBe listOf(
-            "local-coins", "local-b1", "local-b2", "local-b3", "local-b4",
+            "local-coins", "local-b1", "local-b2", "local-b3", "local-b4", "local-blank-5",
             "online-coins", "online-b1", "online-b3",
         )
+        result.first { it.tag == "local-blank-5" }.blank shouldBe true
     }
 
     @Test
@@ -57,8 +60,38 @@ class InventoryScreenSlotsTest {
 
         val result = slots(local, online)
 
-        result.map { it.tag } shouldBe listOf("local-coins", "local-b1", "online-coins")
+        // Só coin + b1 local (2 nichos): faltam 4 nichos vazios pra completar as 2 primeiras linhas antes do online.
+        result.map { it.tag } shouldBe listOf(
+            "local-coins", "local-b1", "local-blank-2", "local-blank-3", "local-blank-4", "local-blank-5",
+            "online-coins",
+        )
         result.first { it.tag == "local-b1" }.quantity shouldBe 0
+    }
+
+    @Test
+    fun `§17_2 grupo online sempre comeca na 3a linha (indice 6), mesmo com poucos nichos locais`() {
+        val local = localUi(emptyList(), balance = null)
+        val online = onlineUi(listOf(item("b1", 1)))
+
+        val result = slots(local, online)
+
+        result.map { it.tag } shouldBe listOf(
+            "local-blank-0", "local-blank-1", "local-blank-2", "local-blank-3", "local-blank-4", "local-blank-5",
+            "online-coins", "online-b1",
+        )
+        result.filter { it.blank }.forEach {
+            it.onCheck shouldBe null
+            it.checkEnabled shouldBe false
+        }
+    }
+
+    @Test
+    fun `§17_2 sem online disponivel, nenhum nicho vazio de enchimento entra na lista`() {
+        val local = localUi(listOf(item("b1", 3)))
+
+        val result = slots(local, null)
+
+        result.none { it.blank } shouldBe true
     }
 
     @Test
