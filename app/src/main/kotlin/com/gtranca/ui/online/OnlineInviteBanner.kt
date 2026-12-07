@@ -50,27 +50,21 @@ private fun rememberReactiveOnlineAccount(data: GameData): OnlineAccount? {
 
 /**
  * Aviso de convite de mesa (docs/telas-app.md 3.21c, §18.9): ao contrário do modal **Convite** do §16.2 (que trava
- * a tela), este é um banner fino no alto, visível em qualquer tela do online (3.21 Jogar online, 3.20 Loja na guia
- * Online, 3.22 Conta online, 3.23 Mesa online, 3.21b Ranking) **menos** durante a partida ([OnlineGameRoute]) e
- * **menos** em Amigos ([OnlineFriendsRoute], que já lista os convites pendentes — mostrar o banner lá duplicaria o
- * aviso). Chamado de `com.gtranca.ui.AppNavHost`, como um item fixo da coluna (empurra o `NavHost` para baixo quando
- * aparece, nunca sobrepõe a barra de status/saldo).
+ * a tela), este é um banner fino no alto, visível em qualquer tela do online (3.21 Jogar online, 3.22 Conta online,
+ * 3.23 Mesa online, 3.21b Ranking) **menos** durante a partida ([OnlineGameRoute]) e **menos** em Amigos
+ * ([OnlineFriendsRoute], que já lista os convites pendentes — mostrar o banner lá duplicaria o aviso). O Inventário
+ * (docs/telas-app.md 3.18, que mistura conteúdo local e online na mesma tela, sem guia própria desde 06/12/2026)
+ * nunca mostra este banner, como as demais telas que misturam local e online. Chamado de `com.gtranca.ui.AppNavHost`,
+ * como um item fixo da coluna (empurra o `NavHost` para baixo quando aparece, nunca sobrepõe a barra de status/saldo).
  */
 @Composable
 fun OnlineInviteBanner(data: GameData, navController: NavHostController, modifier: Modifier = Modifier) {
     val account = rememberReactiveOnlineAccount(data) ?: return
     val entry by navController.currentBackStackEntryAsState()
     val destination = entry?.destination
-    // A Loja única (docs/telas-app.md 3.20, com.gtranca.ui.ShopRoute) tem as duas carteiras: o banner só é elegível
-    // enquanto a guia Online está aberta ali (com.gtranca.ui.SHOP_TAB, gravado pelo ShopScreen a cada troca de guia;
-    // getStateFlow, não get(), para recompor sozinho quando o usuário troca de guia sem navegar para outra tela).
-    val shopTab by (entry?.savedStateHandle?.getStateFlow(com.gtranca.ui.SHOP_TAB, com.gtranca.ui.shop.ShopTab.LOCAL.name)
-        ?: kotlinx.coroutines.flow.MutableStateFlow(com.gtranca.ui.shop.ShopTab.LOCAL.name)).collectAsStateWithLifecycle()
-    val onShopOnlineTab = destination?.hasRoute<com.gtranca.ui.ShopRoute>() == true && shopTab == com.gtranca.ui.shop.ShopTab.ONLINE.name
     val eligible = destination != null && (
         destination.hasRoute<OnlineHomeRoute>() ||
             destination.hasRoute<OnlineRoomRoute>() ||
-            onShopOnlineTab ||
             destination.hasRoute<OnlineAccountRoute>() ||
             destination.hasRoute<OnlineRankingRoute>()
         )

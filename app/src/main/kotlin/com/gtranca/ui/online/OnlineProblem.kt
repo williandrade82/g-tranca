@@ -129,7 +129,8 @@ fun OnlineException.toAccountProblem(signup: Boolean): OnlineAccountProblem = wh
 }
 
 /**
- * Traduz a falha da economia (§18.5/§17.10, guia Online da Loja 3.20 e o ganho diário de 3.21) para o problema que a tela
+ * Traduz a falha da economia (§18.5/§17.10, modal Comprar booster online, docs/telas-app.md 3.18/seção 4, e o ganho
+ * diário de 3.21) para o problema que a tela
  * mostra. Não reaproveita [toProblem]: o economy-service usa [EconomyErrorCode], não [ErrorCode] do lobby, e alguns
  * nomes se repetem com outro sentido — `SEM_PERMISSAO` aqui é "esta carteira não é sua" ([WALLET_NOT_YOURS]), nunca
  * "você não é mais o anfitrião" ([NOT_HOST], que é o `SEM_PERMISSAO` do lobby).

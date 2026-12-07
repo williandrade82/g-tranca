@@ -825,16 +825,14 @@
     <!-- Boosters: Inventário (docs/telas.md 3.18) -->
     <string name="home_inventory">Meu inventário</string>
     <string name="inventory_title">Inventário</string>
-    <string name="inventory_hint">Escolha até %1$d boosters para a próxima partida.</string>
-    <!-- Armário único (docs/telas-app.md 3.18, 06/12/2026): a marcação local e a online são independentes. -->
-    <string name="inventory_selected_count_local">Locais: %1$d de %2$d</string>
-    <string name="inventory_selected_count_online">Online: %1$d de %2$d</string>
     <string name="inventory_online_unavailable">O inventário online está indisponível no momento.</string>
     <string name="inventory_notice_max">Você já marcou %1$d boosters. Desmarque um para trocar.</string>
     <string name="inventory_notice_stock">Este booster acabou.</string>
     <string name="inventory_coins">Moedas</string>
     <string name="inventory_slot_desc">%1$s, quantidade %2$d</string>
     <string name="inventory_slot_desc_selected">%1$s, quantidade %2$d, marcado</string>
+    <!-- Checkbox do nicho de booster (3.18, 06/12/2026): única forma de marcar para a próxima partida. -->
+    <string name="inventory_check_desc">Marcar %1$s para a próxima partida</string>
     <!-- Boosters: Seletor antes de cada partida (docs/telas.md 3.19) -->
     <string name="boosters_prompt_before">"Selecione até "</string>
     <string name="boosters_prompt_highlight">três boosters</string>
@@ -872,26 +870,17 @@
     <string name="selector_skill_blocked">Esta mesa não permite boosters de skill</string>
     <string name="booster_kind_skill">Booster de Skill</string>
     <string name="booster_kind_interaction">Booster de Interação</string>
-    <!-- §17.10 Loja -->
-    <string name="inventory_open_shop">Loja</string>
-    <string name="shop_title">Loja</string>
-    <string name="shop_hint">Troque suas moedas por boosters.</string>
-    <!-- Loja única (3.20, 06/12/2026): guias Local/Online -->
-    <string name="shop_tab_local">Local</string>
-    <string name="shop_tab_online">Online</string>
-    <plurals name="shop_units">
-        <item quantity="one">%1$d unidade</item>
-        <item quantity="other">%1$d unidades</item>
-    </plurals>
-    <string name="shop_offer_desc">%1$s, %2$s, %3$d moedas</string>
+    <!-- §17.10 Comprar booster: aberto pelo Inventário (3.18, 06/12/2026), sem Loja/grade própria. -->
+    <string name="inventory_buy">Comprar +</string>
     <string name="shop_dialog_title">Comprar booster</string>
+    <!-- Seletor de pacote do modal Comprar booster (×1/×5/×10, mesmos pacotes de §17.10). -->
+    <string name="shop_pack_label">×%1$d</string>
     <string name="shop_dialog_quantity">Quantidade</string>
     <string name="shop_dialog_total">Valor total</string>
     <string name="shop_dialog_have">Suas moedas</string>
     <string name="shop_dialog_after">Moedas depois da compra</string>
     <string name="shop_insufficient">Saldo insuficiente</string>
     <string name="shop_buy">Comprar</string>
-    <string name="shop_bought">Compra feita: %1$s, %2$s.</string>
     <string name="shop_failed">Não foi possível concluir a compra. Tente de novo.</string>
 
     <!-- Jogar online (§18, docs/telas.md 3.21 a 3.24) -->
@@ -906,7 +895,7 @@
     <string name="online_create">Criar mesa</string>
     <string name="online_join">Entrar numa mesa</string>
     <string name="online_retry">Tentar de novo</string>
-    <!-- 3.20 Loja única, guia Online: §18.5/§17.10 -->
+    <!-- Modal Comprar booster (3.18/seção 4), aberto pelo Comprar + do Inventário, lado online: §18.5/§17.10 -->
     <string name="online_problem_wallet_not_yours">Esta carteira não é sua.</string>
     <string name="online_problem_shop_invalid">Não foi possível completar esta compra. Tente de novo.</string>
     <!-- §17.10/§18.7: aviso quando a Loja online não conseguiu confirmar o preço/quantidade atual com o servidor

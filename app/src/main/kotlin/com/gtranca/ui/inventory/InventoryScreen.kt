@@ -20,9 +20,10 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +49,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -68,7 +68,10 @@ import com.gtranca.engine.Loadout
 import com.gtranca.ui.online.OnlineInventoryStatus
 import com.gtranca.ui.online.OnlineInventoryUi
 import com.gtranca.ui.online.OnlineInventoryViewModel
+import com.gtranca.ui.online.OnlineShopViewModel
 import com.gtranca.ui.online.ProblemText
+import com.gtranca.ui.shop.BuyBoosterDialog
+import com.gtranca.ui.shop.ShopViewModel
 import com.gtranca.ui.theme.FitText
 import com.gtranca.ui.theme.GBackground
 import com.gtranca.ui.theme.GButton
@@ -132,15 +135,15 @@ class InventoryViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, InventoryUi())
 
     /**
-     * Toque num nicho do armário: a descrição do item aparece na caixa de texto e, se for um booster, ele é marcado ou
-     * desmarcado ([onToggle]). As moedas só mostram a descrição.
+     * Toque no CORPO de um nicho do armário (docs/telas-app.md 3.18, 06/12/2026): só mostra a descrição do item na
+     * caixa de texto — nunca marca mais nada (a marcação é exclusividade do checkbox, [onToggle]).
      */
     fun onItem(id: String) {
         info.value = id
-        if (repository.catalog.any { it.id == id }) onToggle(id) else notice.value = null
     }
 
-    /** Marca ou desmarca [id]; a marca que não cabe (quarta, sem estoque) só mostra o aviso. */
+    /** Toque no CHECKBOX de um nicho de booster: marca ou desmarca [id]; a marca que não cabe (quarta, sem estoque)
+     * só mostra o aviso. */
     fun onToggle(id: String) {
         viewModelScope.launch {
             try {
@@ -186,7 +189,7 @@ fun InventoryIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 22.dp)
     }
 }
 
-/** Ícone de sacola de compras para o botão **Loja** (3.18/3.20), desenhado no código. */
+/** Ícone de sacola de compras para o botão **Comprar +** (3.18), desenhado no código. */
 @Composable
 fun ShopIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
     Canvas(modifier.size(size)) {
@@ -214,51 +217,89 @@ fun ShopIcon(color: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
 
 /**
  * Posição dos nichos na imagem do armário (frações da largura e da altura; `booster_stock`, 06/12/2026: grade
- * **3 colunas × 4 linhas** — a linha extra cabe os itens locais e online juntos no armário único, docs/telas-app.md
- * 3.18). As frações horizontais (colunas) não mudaram da versão 3 × 3 anterior; só as verticais ganharam uma 4ª
- * linha, medidas direto na nova imagem (`docs/assets/booster_stock.png`).
+ * **3 colunas × 4 linhas**). Os quatro números de cada lista vertical (`nicheCenterY`/`iconCenterY`/`labelCenterY`)
+ * foram **medidos por linha diretamente em `docs/assets/booster_stock.png`** (script de varredura de pixel) — a arte
+ * não tem uma progressão aritmética entre as 4 linhas (o armário "afunila" da 1ª para a 4ª), então usar uma só
+ * diferença constante desalinha as linhas de baixo (era o defeito de 06/12/2026: a plaquinha do nome e o anel da
+ * quantidade ficavam desencontrados da arte a partir da 2ª linha).
  */
 private object Shelf {
     const val ASPECT = 1024f / 1536f
-    val nicheCenterX = listOf(0.207f, 0.496f, 0.789f)
-    val nicheCenterY = listOf(0.2379f, 0.4271f, 0.6023f, 0.7757f)
-    const val NICHE_W = 0.255f
-    const val NICHE_H = 0.14f
 
-    /** O ícone fica na cavidade de cima do nicho. */
-    val iconCenterY = listOf(0.2106f, 0.4121f, 0.5876f, 0.7604f)
+    // Centro horizontal de cada coluna (cavidade do ícone / nicho inteiro).
+    val nicheCenterX = listOf(0.206f, 0.497f, 0.792f)
+
+    // Centro vertical de cada nicho inteiro (cavidade do ícone + placa + anel), para a borda de seleção e o alvo
+    // de toque do CORPO (mostra a descrição); medido por linha.
+    val nicheCenterY = listOf(0.2399f, 0.4219f, 0.5987f, 0.7744f)
+    const val NICHE_W = 0.26f
+    const val NICHE_H = 0.176f
+
+    /** A cavidade do ícone, centro medido por linha (mais alto que [nicheCenterY], que cobre a placa também). */
+    val iconCenterY = listOf(0.2125f, 0.3952f, 0.5703f, 0.7445f)
     const val ICON_W = 0.17f
 
-    /** A plaquinha do nome (embaixo à esquerda) e o aro da quantidade (embaixo à direita). */
+    /** A plaquinha do nome (embaixo à esquerda) e o aro da quantidade (embaixo à direita); [labelCenterY] vale para
+     * os dois (mesma altura na arte). */
     val plateCenterX = listOf(0.179f, 0.468f, 0.759f)
-    val ringCenterX = listOf(0.323f, 0.615f, 0.901f)
+    val ringCenterX = listOf(0.306f, 0.598f, 0.887f)
     val labelCenterY = listOf(0.3040f, 0.4821f, 0.6573f, 0.8294f)
-    const val PLATE_W = 0.175f
-    const val PLATE_H = 0.028f
-    const val RING_D = 0.05f
+    const val PLATE_W = 0.178f
+    const val PLATE_H = 0.045f
+    const val RING_D = 0.058f
+}
+
+/**
+ * Para onde o botão **Comprar +** do Inventário roteia (docs/telas-app.md 3.18): o modal *Comprar booster* (seção 4)
+ * abre na carteira certa — [Local] chama [com.gtranca.ui.shop.ShopViewModel.openBooster], [Online] chama
+ * [com.gtranca.ui.online.OnlineShopViewModel.openBooster]. `internal` para o teste de [buyTargetFor].
+ */
+internal sealed class BuyTarget {
+    data class Local(val boosterId: String) : BuyTarget()
+    data class Online(val boosterId: String) : BuyTarget()
+}
+
+/**
+ * O destino de **Comprar +** a partir de qual lado está em vista na caixa de descrição ([infoSource]) e do próprio
+ * item em vista nela ([infoUi], já o [InventoryUi] do lado certo — a tela escolhe entre o local e o online pronto
+ * antes de chamar). `null` (botão desativado, docs/telas-app.md 3.18) em três casos: nada visto ainda
+ * ([infoSource] `null`), o que está em vista é moeda (não está em [InventoryUi.items]), ou o item em vista não está
+ * mais na lista (ex.: zerou a quantidade do lado local depois do toque). Pura, sem `@Composable`: testada direto.
+ */
+internal fun buyTargetFor(infoSource: InventorySource?, infoUi: InventoryUi): BuyTarget? {
+    val viewed = infoUi.items.firstOrNull { it.def.id == infoUi.info } ?: return null
+    return when (infoSource) {
+        InventorySource.LOCAL -> BuyTarget.Local(viewed.def.id)
+        InventorySource.ONLINE -> BuyTarget.Online(viewed.def.id)
+        null -> null
+    }
 }
 
 /** De qual estoque um nicho do armário veio (docs/telas-app.md 3.18, 06/12/2026: armário único, sem guias). Decide
- * a cor da borda quando marcado (amarela local/verde online), o selo do globo (só boosters online) e o prefixo das
+ * a cor do checkbox quando marcado (amarelo local/verde online), o selo do globo (só boosters online) e o prefixo das
  * tags `booster-slot-local-<id>`/`booster-slot-online-<id>`. `internal` para o teste de [buildInventorySlots]. */
 internal enum class InventorySource { LOCAL, ONLINE }
 
 /**
- * Inventário (docs/telas-app.md 3.18, 06/12/2026): um único armário com os itens **locais** ([local], sempre
- * presentes) seguidos dos **online** ([online], §18.5: `null` = sem servidor/conta configurados — nenhum nicho
- * online aparece, só o aviso de indisponibilidade). As duas marcações (até 3 cada) são independentes: cada nicho
- * grava na própria fonte (o aparelho ou a conta) sem afetar a outra. [onShop] abre a Loja (3.20), sempre na guia
- * Local dela.
+ * Inventário (docs/telas-app.md 3.18, 06/12/2026): um único armário com a moeda e os itens **locais** ([local],
+ * sempre presentes) seguidos da moeda e dos **online** ([online], §18.5: `null` = sem servidor/conta configurados —
+ * nenhum nicho online aparece, só o aviso de indisponibilidade). As duas marcações (até 3 cada) são independentes:
+ * cada checkbox grava na própria fonte (o aparelho ou a conta) sem afetar a outra. Tocar no CORPO de um nicho (fora
+ * do checkbox) só mostra a descrição; com um booster em vista, **Comprar +** abre o modal *Comprar booster* na
+ * carteira certa ([shop] local ou [onlineShop]) — a Loja/grade própria (3.20) foi removida.
  */
 @Composable
 fun InventoryScreen(
     local: InventoryViewModel,
     online: OnlineInventoryViewModel?,
-    onShop: () -> Unit,
+    shop: ShopViewModel,
+    onlineShop: OnlineShopViewModel?,
     onBack: () -> Unit,
 ) {
     val localUi by local.state.collectAsStateWithLifecycle()
     val onlineUi = online?.uiState?.collectAsStateWithLifecycle()?.value
+    val shopUi by shop.state.collectAsStateWithLifecycle()
+    val onlineShopUi = onlineShop?.uiState?.collectAsStateWithLifecycle()?.value
     // Qual grupo (local/online) está representado na caixa de descrição agora; `null` antes do 1º toque.
     var infoSource by rememberSaveable { mutableStateOf<InventorySource?>(null) }
     // Os nichos online só aparecem prontos (READY): enquanto carregam ou falham, nenhum nicho online é mostrado.
@@ -267,28 +308,34 @@ fun InventoryScreen(
     val slots = buildInventorySlots(
         localUi,
         onlineReady,
-        onLocalItem = { id -> infoSource = InventorySource.LOCAL; local.onItem(id) },
-        onOnlineItem = { id -> infoSource = InventorySource.ONLINE; online?.onItem(id) },
+        onLocalView = { id -> infoSource = InventorySource.LOCAL; local.onItem(id) },
+        onLocalCheck = { id -> local.onToggle(id) },
+        onOnlineView = { id -> infoSource = InventorySource.ONLINE; online?.onItem(id) },
+        onOnlineCheck = { id -> online?.onToggle(id) },
     )
     val infoUi = when (infoSource) {
         InventorySource.LOCAL -> localUi
         InventorySource.ONLINE -> onlineReady?.inventory ?: InventoryUi()
         null -> InventoryUi()
     }
+    // Para onde **Comprar +** roteia agora; `null` = nada visto ainda, ou o que está em vista é moeda — nos dois
+    // casos o botão fica desativado (docs/telas-app.md 3.18). Pura ([buyTargetFor] sem `@Composable`), testada direto.
+    val buyTarget = buyTargetFor(infoSource, infoUi)
+    val onBuyClick: () -> Unit = {
+        when (buyTarget) {
+            is BuyTarget.Local -> shop.openBooster(buyTarget.boosterId)
+            is BuyTarget.Online -> onlineShop?.openBooster(buyTarget.boosterId)
+            null -> Unit
+        }
+    }
 
     GBackground(Modifier.fillMaxSize().testTag("inventory-screen")) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             GTitle(stringResource(R.string.inventory_title), Modifier.semantics { heading() })
-            Text(
-                stringResource(R.string.inventory_hint, Loadout.MAX),
-                style = MaterialTheme.typography.bodyMedium,
-                color = GColors.OnTable,
-                textAlign = TextAlign.Center,
-            )
             InventoryShelves(slots)
             when {
                 online == null || onlineUi?.status == OnlineInventoryStatus.ERROR -> Text(
@@ -305,10 +352,6 @@ fun InventoryScreen(
                 else -> Unit
             }
             InfoBox(infoUi)
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
-                SelectedCount(localUi.selectedCount, R.string.inventory_selected_count_local, GColors.Gold, "inventory-selected-local")
-                onlineReady?.let { SelectedCount(it.inventory.selectedCount, R.string.inventory_selected_count_online, GColors.Emerald, "inventory-selected-online") }
-            }
             InventoryNoticeText(localUi.notice, "inventory-notice-local")
             onlineReady?.inventory?.notice?.let { InventoryNoticeText(it, "inventory-notice-online") }
             onlineReady?.problem?.let { problem ->
@@ -317,24 +360,55 @@ fun InventoryScreen(
                     Text(stringResource(R.string.online_retry))
                 }
             }
-            GButton(onClick = onShop, Modifier.heightIn(min = 48.dp).testTag("inventory-shop")) {
-                ShopIcon(LocalContentColor.current)
-                Spacer(Modifier.size(Spacing.sm))
-                Text(stringResource(R.string.inventory_open_shop))
+            onlineShopUi?.problem?.let { problem ->
+                ProblemText(problem, "inventory-shop-error")
+                GButton(onlineShop!!::retry, Modifier.heightIn(min = 48.dp).testTag("inventory-shop-retry"), kind = GButtonKind.Secondary) {
+                    Text(stringResource(R.string.online_retry))
+                }
             }
-            GButton(onBack, Modifier.heightIn(min = 48.dp).testTag("inventory-back"), kind = GButtonKind.Text) { Text(stringResource(R.string.back)) }
+            // §17.10 (06/12/2026): uma linha só, Voltar e Comprar + (a Loja separada, 3.20, foi removida).
+            Row(
+                Modifier.fillMaxWidth().widthIn(max = 520.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
+                GButton(onBack, Modifier.weight(1f).heightIn(min = 48.dp).testTag("inventory-back"), kind = GButtonKind.Text) {
+                    Text(stringResource(R.string.back))
+                }
+                GButton(
+                    onClick = onBuyClick,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("inventory-buy"),
+                    enabled = buyTarget != null,
+                ) {
+                    ShopIcon(LocalContentColor.current)
+                    Spacer(Modifier.size(Spacing.sm))
+                    Text(stringResource(R.string.inventory_buy))
+                }
+            }
         }
     }
-}
 
-@Composable
-private fun SelectedCount(count: Int, labelRes: Int, color: Color, tag: String) {
-    Text(
-        stringResource(labelRes, count, Loadout.MAX),
-        style = MaterialTheme.typography.titleMedium,
-        color = color,
-        modifier = Modifier.testTag(tag),
-    )
+    // Modal *Comprar booster* (docs/telas-app.md 4): só um por vez, o da carteira em vista quando Comprar + abriu.
+    shopUi.selected?.let { item ->
+        BuyBoosterDialog(
+            shopUi,
+            item,
+            packs = shopUi.items.filter { it.def.id == item.def.id },
+            onPack = shop::onOffer,
+            onBuy = shop::onBuy,
+            onCancel = shop::onCancel,
+        )
+    }
+    onlineShopUi?.shop?.selected?.let { item ->
+        BuyBoosterDialog(
+            onlineShopUi.shop,
+            item,
+            packs = onlineShopUi.shop.items.filter { it.def.id == item.def.id },
+            onPack = { onlineShop?.onOffer(it) },
+            onBuy = { onlineShop?.onBuy() },
+            onCancel = { onlineShop?.onCancel() },
+            stale = onlineShopUi.staleOffers,
+        )
+    }
 }
 
 @Composable
@@ -363,8 +437,11 @@ private fun Notice(text: String, tag: String) {
 
 /**
  * Um nicho do armário combinado (docs/telas-app.md 3.18): o catálogo (ou "coins"), a quantidade, se está marcado e
- * de onde vem ([InventorySource]). [onToggle] já é o toque certo (mostra a descrição e, se for booster, marca ou
- * desmarca na fonte certa — o aparelho ou a conta). `internal` para o teste de [buildInventorySlots].
+ * de onde vem ([InventorySource]). [onView] é o toque no CORPO (mostra a descrição); [onCheck] é o toque no
+ * CHECKBOX (marca/desmarca na fonte certa — o aparelho ou a conta), `null` para a moeda (que nunca se marca).
+ * [checkEnabled] (ignorado quando [onCheck] é `null`) é se o checkbox pode ser tocado agora: `false` com estoque
+ * zerado (só ocorre num booster local) ou com uma marcação online em voo. `internal` para o teste de
+ * [buildInventorySlots].
  */
 internal data class Slot(
     val source: InventorySource,
@@ -373,27 +450,29 @@ internal data class Slot(
     val icon: Int?,
     val quantity: Int,
     val selected: Boolean,
-    val enabled: Boolean,
-    val onToggle: () -> Unit,
+    val checkEnabled: Boolean,
+    val onView: () -> Unit,
+    val onCheck: (() -> Unit)?,
 ) {
     val isCoin: Boolean get() = id == "coins"
     val tag: String get() = "${if (source == InventorySource.LOCAL) "local" else "online"}-$id"
 }
 
 /**
- * A lista combinada de nichos (docs/telas-app.md 3.18): primeiro os boosters locais (na ordem do catálogo, mesmo
- * com quantidade 0) e a moeda local, depois — só com [onlineReady] (servidor disponível e pronto) — os boosters
- * online com quantidade acima de 0 e a moeda online (sempre, mesmo com saldo 0). Só busca [coinName] via
- * [stringResource]; o resto é puro ([buildInventorySlots] sem `@Composable`, testado direto em
- * `InventoryScreenSlotsTest`).
+ * A lista combinada de nichos (docs/telas-app.md 3.18, 06/12/2026): 1) a moeda local; 2) os boosters locais (na
+ * ordem do catálogo, mesmo com quantidade 0); 3) — só com [onlineReady] (servidor disponível e pronto) — a moeda
+ * online; 4) os boosters online com quantidade acima de 0. Só busca [coinName] via [stringResource]; o resto é puro
+ * ([buildInventorySlots] sem `@Composable`, testado direto em `InventoryScreenSlotsTest`).
  */
 @Composable
 private fun buildInventorySlots(
     localUi: InventoryUi,
     onlineReady: OnlineInventoryUi?,
-    onLocalItem: (String) -> Unit,
-    onOnlineItem: (String) -> Unit,
-): List<Slot> = buildInventorySlots(localUi, onlineReady, stringResource(R.string.inventory_coins), onLocalItem, onOnlineItem)
+    onLocalView: (String) -> Unit,
+    onLocalCheck: (String) -> Unit,
+    onOnlineView: (String) -> Unit,
+    onOnlineCheck: (String) -> Unit,
+): List<Slot> = buildInventorySlots(localUi, onlineReady, stringResource(R.string.inventory_coins), onLocalView, onLocalCheck, onOnlineView, onOnlineCheck)
 
 /** Versão pura de [buildInventorySlots] (sem `@Composable`): mesma montagem de nichos, recebendo [coinName] já
  * resolvido. `internal` para o teste unitário direto (sem framework de teste de Compose no módulo). */
@@ -401,21 +480,37 @@ internal fun buildInventorySlots(
     localUi: InventoryUi,
     onlineReady: OnlineInventoryUi?,
     coinName: String,
-    onLocalItem: (String) -> Unit,
-    onOnlineItem: (String) -> Unit,
+    onLocalView: (String) -> Unit,
+    onLocalCheck: (String) -> Unit,
+    onOnlineView: (String) -> Unit,
+    onOnlineCheck: (String) -> Unit,
 ): List<Slot> = buildList {
-    localUi.items.forEach { item ->
-        add(Slot(InventorySource.LOCAL, item.def.id, item.def.name, boosterIconRes(item.def.id), item.quantity, item.selected, enabled = true) { onLocalItem(item.def.id) })
-    }
     localUi.balance?.let { balance ->
-        add(Slot(InventorySource.LOCAL, "coins", coinName, R.drawable.coin_bag, balance, selected = false, enabled = true) { onLocalItem("coins") })
+        add(Slot(InventorySource.LOCAL, "coins", coinName, R.drawable.coin_bag, balance, selected = false, checkEnabled = false, onView = { onLocalView("coins") }, onCheck = null))
+    }
+    localUi.items.forEach { item ->
+        add(
+            Slot(
+                InventorySource.LOCAL, item.def.id, item.def.name, boosterIconRes(item.def.id), item.quantity, item.selected,
+                checkEnabled = item.quantity > 0,
+                onView = { onLocalView(item.def.id) },
+                onCheck = { onLocalCheck(item.def.id) },
+            ),
+        )
     }
     if (onlineReady != null) {
-        onlineReady.inventory.items.filter { it.quantity > 0 }.forEach { item ->
-            add(Slot(InventorySource.ONLINE, item.def.id, item.def.name, boosterIconRes(item.def.id), item.quantity, item.selected, enabled = !onlineReady.locked) { onOnlineItem(item.def.id) })
-        }
         onlineReady.inventory.balance?.let { balance ->
-            add(Slot(InventorySource.ONLINE, "coins", coinName, R.drawable.coin_bag, balance, selected = false, enabled = true) { onOnlineItem("coins") })
+            add(Slot(InventorySource.ONLINE, "coins", coinName, R.drawable.coin_bag, balance, selected = false, checkEnabled = false, onView = { onOnlineView("coins") }, onCheck = null))
+        }
+        onlineReady.inventory.items.filter { it.quantity > 0 }.forEach { item ->
+            add(
+                Slot(
+                    InventorySource.ONLINE, item.def.id, item.def.name, boosterIconRes(item.def.id), item.quantity, item.selected,
+                    checkEnabled = !onlineReady.locked,
+                    onView = { onOnlineView(item.def.id) },
+                    onCheck = { onOnlineCheck(item.def.id) },
+                ),
+            )
         }
     }
 }
@@ -443,21 +538,22 @@ private fun ShelfPage(slots: List<Slot>) {
 
 @Composable
 private fun Niche(slot: Slot, col: Int, row: Int, w: Dp, h: Dp) {
-    val empty = slot.quantity <= 0 && slot.enabled
+    val empty = slot.quantity <= 0
     val description = stringResource(if (slot.selected) R.string.inventory_slot_desc_selected else R.string.inventory_slot_desc, slot.name, slot.quantity)
     fun xAt(fraction: Float, size: Dp) = w * fraction - size / 2
     fun yAt(fraction: Float, size: Dp) = h * fraction - size / 2
     val nicheW = w * Shelf.NICHE_W
     val nicheH = h * Shelf.NICHE_H
     val shape = RoundedCornerShape(10.dp)
-    // Borda amarela (local) ou verde (online) quando marcado; o nicho todo é o alvo do toque.
+    // Borda amarela (local) ou verde (online) quando marcado; tocar no corpo só mostra a descrição (o checkbox, na
+    // cavidade do ícone, é quem marca/desmarca — docs/telas-app.md 3.18, 06/12/2026).
     val borderColor = if (slot.source == InventorySource.ONLINE) GColors.Emerald else GColors.Gold
     Box(
         Modifier
             .offset(xAt(Shelf.nicheCenterX[col], nicheW), yAt(Shelf.nicheCenterY[row], nicheH))
             .size(nicheW, nicheH)
             .then(if (slot.selected) Modifier.border(3.dp, borderColor, shape).background(borderColor.copy(alpha = 0.12f), shape) else Modifier)
-            .then(if (slot.enabled) Modifier.clickable(role = Role.Button, onClick = slot.onToggle) else Modifier)
+            .clickable(role = Role.Button, onClick = slot.onView)
             .semantics(mergeDescendants = true) { contentDescription = description }
             .testTag("booster-slot-${slot.tag}"),
     )
@@ -478,6 +574,25 @@ private fun Niche(slot: Slot, col: Int, row: Int, w: Dp, h: Dp) {
             // mesmo booster quando os dois aparecem lado a lado (docs/telas-app.md 3.18); as moedas nunca o levam.
             if (slot.source == InventorySource.ONLINE && !slot.isCoin) {
                 com.gtranca.ui.theme.AnimatedGlobe(size = iconW * 0.4f, modifier = Modifier.align(Alignment.TopEnd))
+            }
+            // Checkbox do booster (06/12/2026): única forma de marcar — amarelo local, verde online; nunca na
+            // moeda ([onCheck] `null`). Desativado com estoque zerado ou marcação online em voo.
+            if (slot.onCheck != null) {
+                val checkDescription = stringResource(R.string.inventory_check_desc, slot.name)
+                Checkbox(
+                    checked = slot.selected,
+                    onCheckedChange = { slot.onCheck.invoke() },
+                    enabled = slot.checkEnabled,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .semantics { contentDescription = checkDescription }
+                        .testTag("booster-check-${slot.tag}"),
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = borderColor,
+                        uncheckedColor = GColors.Ivory,
+                        checkmarkColor = GColors.Midnight,
+                    ),
+                )
             }
         }
     }

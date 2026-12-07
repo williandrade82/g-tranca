@@ -26,7 +26,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/** §17.10 Loja: o modal de compra, o saldo que zera mas não negativa e a atualização na tela (docs/telas.md 3.20). */
+/** §17.10 modal *Comprar booster* (docs/telas-app.md 3.18/seção 4): o saldo que zera mas não negativa e a atualização na tela. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShopViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -111,7 +111,6 @@ class ShopViewModelTest {
         wallet.state.value.balance shouldBe 70
         vm.state.value.balance shouldBe 70
         vm.state.value.selected shouldBe null
-        vm.state.value.bought shouldBe item
         shop.bought shouldBe listOf(item.offer)
     }
 
@@ -157,6 +156,16 @@ class ShopViewModelTest {
     }
 
     @Test
+    fun `§17_10 openBooster abre o modal ja no menor pacote (x1)`() = runTest(dispatcher) {
+        val (vm, _, _) = vm(100)
+        advanceUntilIdle()
+        vm.openBooster("b1")
+        advanceUntilIdle()
+        vm.state.value.selected?.offer?.quantity shouldBe 1
+        vm.state.value.selected?.def?.id shouldBe "b1"
+    }
+
+    @Test
     fun `§17_10 falha ao gravar mantem o modal e mostra o aviso`() = runTest(dispatcher) {
         val (vm, _, shop) = vm(100)
         advanceUntilIdle()
@@ -167,6 +176,5 @@ class ShopViewModelTest {
         vm.state.value.notice shouldBe ShopNotice.FAILED
         vm.state.value.buying shouldBe false
         vm.state.value.selected?.offer shouldBe Shop.OFFERS[0]
-        vm.state.value.bought shouldBe null
     }
 }

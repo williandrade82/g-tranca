@@ -96,16 +96,12 @@ object ProfileRoute
 @Serializable
 object StatsRoute
 
-/** §17.2 *Inventário*: o armário de boosters (docs/telas.md 3.18). */
-@Serializable
-object InventoryRoute
-
 /**
- * §17.10 *Loja*: compra de boosters com moedas, aberta pelo Inventário (docs/telas.md 3.20). A guia inicial é
- * sempre Local (docs/telas-app.md 3.20, 06/12/2026), não importa de onde a tela foi aberta.
+ * §17.2 *Inventário*: o armário de boosters (docs/telas.md 3.18); desde 06/12/2026 inclui também o modal **Comprar
+ * booster** (§17.10), aberto por **Comprar +** — não existe mais uma tela de Loja separada (antiga `ShopRoute`).
  */
 @Serializable
-object ShopRoute
+object InventoryRoute
 
 /** §14.4 *Iniciar novo jogo*: as opções da mesa (docs/telas.md 3.2). */
 @Serializable
@@ -149,10 +145,6 @@ data class RulesEditorRoute(val fromCreate: Boolean = false)
 
 /** Chave do resultado do editor de regras na entrada de [TablesRoute]. */
 private const val CUSTOM_RULES_SAVED = "custom_rules_saved"
-
-/** Chave, no `savedStateHandle` da entrada de [ShopRoute], da guia aberta agora (um [com.gtranca.ui.shop.ShopTab]):
- * `internal` para [com.gtranca.ui.online.OnlineInviteBanner] ler (docs/telas-app.md 3.21c, só aparece na guia Online). */
-internal const val SHOP_TAB = "shop_tab"
 
 /**
  * Jogo: novo, com a configuração escolhida no início (§14), ou retomado do jogo salvo ([resume]; aí a configuração
@@ -385,33 +377,22 @@ fun AppNavHost() {
         }
         composable<InventoryRoute> {
             // Armário único (docs/telas-app.md 3.18, 06/12/2026, sem guias): os itens locais sempre aparecem; os
-            // online só com servidor/conta configurados no Perfil (senão [onlineVm] fica `null` e a tela mostra o
-            // aviso de indisponibilidade).
+            // online só com servidor/conta configurados no Perfil (senão [onlineInventoryVm]/[onlineShopVm] ficam
+            // `null` e a tela mostra o aviso de indisponibilidade, sem nenhum nicho online). O modal **Comprar
+            // booster** (§17.10) mora na própria tela agora — não existe mais uma Loja separada (antiga ShopRoute).
             val env = com.gtranca.ui.online.rememberOnlineEnv(data)
-            val onlineVm = env?.getOrNull()?.let {
+            val onlineInventoryVm = env?.getOrNull()?.let {
                 viewModel(key = "online-inventory") { com.gtranca.ui.online.OnlineInventoryViewModel(it.account, it.client, data.inventory.catalog) }
+            }
+            val onlineShopVm = env?.getOrNull()?.let {
+                viewModel(key = "online-shop") { com.gtranca.ui.online.OnlineShopViewModel(it.account, it.client, data.inventory.catalog) }
             }
             com.gtranca.ui.inventory.InventoryScreen(
                 viewModel { com.gtranca.ui.inventory.InventoryViewModel(data.inventory, data.wallet) },
-                onlineVm,
-                onShop = { navController.navigate(ShopRoute) { launchSingleTop = true } },
-                onBack = { navController.popBackStack() },
-            )
-        }
-        composable<ShopRoute> { entry ->
-            // Loja única (docs/telas-app.md 3.20, 06/12/2026): guia Local sempre disponível (e sempre a guia
-            // inicial, não importa de onde a tela foi aberta); a Online só com servidor/conta configurados no
-            // Perfil (senão [onlineVm] fica `null` e a guia aparece desabilitada).
-            val env = com.gtranca.ui.online.rememberOnlineEnv(data)
-            val onlineVm = env?.getOrNull()?.let {
-                viewModel(key = "online-shop") { com.gtranca.ui.online.OnlineShopViewModel(it.account, it.client, data.inventory.catalog) }
-            }
-            com.gtranca.ui.shop.ShopScreen(
+                onlineInventoryVm,
                 viewModel { com.gtranca.ui.shop.ShopViewModel(data.wallet, data.shop, data.inventory.catalog, WriteQueue.app) },
-                onlineVm,
+                onlineShopVm,
                 onBack = { navController.popBackStack() },
-                // docs/telas-app.md 3.21c: o banner de convite de mesa só aparece enquanto a guia Online está aberta.
-                onTabChange = { tab -> entry.savedStateHandle[SHOP_TAB] = tab.name },
             )
         }
         composable<StatsRoute> {

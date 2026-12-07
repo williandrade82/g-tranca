@@ -81,8 +81,8 @@ internal fun accountFor(data: GameData, defaultName: String, server: String): On
 }
 
 /** Lê o servidor do Perfil uma vez; `null` enquanto carrega e `Unit`-vazio se o online está desligado.
- * `internal` (não `private`): a Loja única (docs/telas-app.md 3.20, [com.gtranca.ui.shop.ShopScreen]) também usa,
- * de fora deste pacote, para saber se a guia Online deve aparecer habilitada. */
+ * `internal` (não `private`): o Inventário (docs/telas-app.md 3.18, [com.gtranca.ui.inventory.InventoryScreen])
+ * também usa, de fora deste pacote, para saber se o grupo online do armário deve aparecer. */
 @Composable
 internal fun rememberOnlineEnv(data: GameData): Result<OnlineEnv?>? {
     val defaultName = LocalContext.current.getString(R.string.online_default_name)

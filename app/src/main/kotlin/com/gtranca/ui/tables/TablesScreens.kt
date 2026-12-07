@@ -100,7 +100,8 @@ internal fun TableFrame(
     bottom: @Composable RowScope.() -> Unit,
     titleExtra: (@Composable () -> Unit)? = null,
     /** docs/telas-app.md 3.21: globo girando decorativo (tag `online-title-globe`) ao lado do título, nas telas
-     * puramente online (3.21, 3.21a, 3.21b, 3.22, 3.23) — nunca na Loja (3.20) nem nas Estatísticas (3.7), que
+     * puramente online (3.21, 3.21a, 3.21b, 3.22, 3.23) — nunca no modal Comprar booster (3.18/seção 4) nem nas
+     * Estatísticas (3.7), que
      * misturam conteúdo local e online. Só decorativo: nunca reage a toque. */
     online: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,

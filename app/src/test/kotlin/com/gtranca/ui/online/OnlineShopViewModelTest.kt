@@ -19,7 +19,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/** §17.10/§18.5 guia Online da Loja (docs/telas-app.md 3.20): mesmo painel/modal da Loja, carteira e inventário no servidor. */
+/** §17.10/§18.5 modal *Comprar booster* online (docs/telas-app.md 3.18/seção 4), aberto pelo Comprar + do Inventário: mesmo painel/modal da compra, carteira e inventário no servidor. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnlineShopViewModelTest {
     private val dispatcher = StandardTestDispatcher()
@@ -60,7 +60,6 @@ class OnlineShopViewModelTest {
         advanceUntilIdle()
         vm.uiState.value.shop.balance shouldBe 70
         vm.uiState.value.shop.selected shouldBe null
-        vm.uiState.value.shop.bought shouldBe item
         economy.buyAttempts.size shouldBe 1
     }
 
@@ -96,7 +95,6 @@ class OnlineShopViewModelTest {
         vm.uiState.value.shop.selected shouldBe null
         vm.retry()
         advanceUntilIdle()
-        vm.uiState.value.shop.bought shouldBe item
         vm.uiState.value.shop.balance shouldBe 90
         economy.buyAttempts.size shouldBe 2
         economy.buyAttempts.toSet().size shouldBe 1 // a mesma (conta, chave) nas duas tentativas
@@ -118,7 +116,6 @@ class OnlineShopViewModelTest {
         vm.uiState.value.problem shouldBe OnlineProblem.UNEXPECTED
         vm.retry()
         advanceUntilIdle()
-        vm.uiState.value.shop.bought shouldBe item
         vm.uiState.value.shop.balance shouldBe 90
         economy.buyAttempts.size shouldBe 2
         economy.buyAttempts.toSet().size shouldBe 1
@@ -135,6 +132,15 @@ class OnlineShopViewModelTest {
         advanceUntilIdle()
         economy.buyAttempts.size shouldBe 1
         vm.uiState.value.shop.balance shouldBe 90
+    }
+
+    @Test
+    fun `openBooster abre o modal ja no menor pacote (x1) para o booster certo`() = runTest(dispatcher) {
+        val vm = newVm(FakeEconomy(initialBalance = 100))
+        advanceUntilIdle()
+        vm.openBooster("b1")
+        vm.uiState.value.shop.selected?.offer?.quantity shouldBe 1
+        vm.uiState.value.shop.selected?.def?.id shouldBe "b1"
     }
 
     @Test

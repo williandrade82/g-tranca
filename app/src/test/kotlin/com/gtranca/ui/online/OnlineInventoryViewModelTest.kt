@@ -54,8 +54,21 @@ class OnlineInventoryViewModelTest {
         val vm = newVm(economy)
         advanceUntilIdle()
         vm.onItem("b1")
+        vm.onToggle("b1")
         advanceUntilIdle()
         vm.uiState.value.inventory.notice shouldBe InventoryNotice.NO_STOCK
+        vm.uiState.value.inventory.info shouldBe "b1"
+        vm.uiState.value.inventory.selectedCount shouldBe 0
+    }
+
+    @Test
+    fun `tocar no corpo so mostra a descricao - nao marca`() = runTest(dispatcher) {
+        val economy = FakeEconomy()
+        economy.seedInventory(guestId, "b1", 5)
+        val vm = newVm(economy)
+        advanceUntilIdle()
+        vm.onItem("b1")
+        advanceUntilIdle()
         vm.uiState.value.inventory.info shouldBe "b1"
         vm.uiState.value.inventory.selectedCount shouldBe 0
     }
@@ -79,7 +92,7 @@ class OnlineInventoryViewModelTest {
         economy.seedInventory(guestId, "b1", 5)
         val vm = newVm(economy)
         advanceUntilIdle()
-        vm.onItem("b1")
+        vm.onToggle("b1")
         vm.uiState.value.locked shouldBe true
         vm.uiState.value.inventory.items.first { it.def.id == "b1" }.selected shouldBe true
         advanceUntilIdle()
@@ -97,10 +110,10 @@ class OnlineInventoryViewModelTest {
         economy.seedInventory(guestId, "b1", 5)
         val vm = newVm(economy)
         advanceUntilIdle()
-        vm.onItem("b1")
+        vm.onToggle("b1")
         advanceUntilIdle()
         vm.uiState.value.inventory.items.first { it.def.id == "b1" }.selected shouldBe true
-        vm.onItem("b1")
+        vm.onToggle("b1")
         advanceUntilIdle()
         vm.uiState.value.inventory.items.first { it.def.id == "b1" }.selected shouldBe false
         vm.retry()
@@ -115,7 +128,7 @@ class OnlineInventoryViewModelTest {
         val vm = newVm(economy)
         advanceUntilIdle()
         economy.failNext = OnlineException(OnlineErrorKind.MAINTENANCE)
-        vm.onItem("b1")
+        vm.onToggle("b1")
         vm.uiState.value.locked shouldBe true
         advanceUntilIdle()
         vm.uiState.value.locked shouldBe false
@@ -131,12 +144,12 @@ class OnlineInventoryViewModelTest {
         val vm = newVm(economy)
         advanceUntilIdle()
         BoosterCatalog.DEFAULT.take(3).forEach {
-            vm.onItem(it.id)
+            vm.onToggle(it.id)
             advanceUntilIdle()
         }
         vm.uiState.value.inventory.selectedCount shouldBe 3
         val attemptsBefore = economy.buyAttempts.size
-        vm.onItem(BoosterCatalog.DEFAULT[3].id)
+        vm.onToggle(BoosterCatalog.DEFAULT[3].id)
         advanceUntilIdle()
         vm.uiState.value.inventory.notice shouldBe InventoryNotice.MAX_SELECTED
         vm.uiState.value.inventory.selectedCount shouldBe 3

@@ -93,21 +93,21 @@ class OnlineInventoryViewModel(
     )
 
     /**
-     * Toque num nicho: mostra a descrição (como no grupo local) e, se for um booster, marca/desmarca. Ver a
-     * descrição das moedas continua valendo mesmo travado ([OnlineInventoryUi.locked] só trava a MARCAÇÃO, nunca
-     * a descrição).
+     * Toque no CORPO de um nicho (docs/telas-app.md 3.18, 06/12/2026): só mostra a descrição, nunca marca — a
+     * marcação é exclusividade do checkbox ([onToggle]). Ver a descrição das moedas continua valendo mesmo travado
+     * ([OnlineInventoryUi.locked] só trava a MARCAÇÃO, nunca a descrição).
      */
     fun onItem(id: String) {
         if (_uiState.value.status != OnlineInventoryStatus.READY) return
         _uiState.update { it.copy(inventory = it.inventory.copy(info = id)) }
-        if (catalog.any { it.id == id }) onToggle(id)
     }
 
-    /** Marca ou desmarca [id] na conta; a marca que não cabe (quarta, sem estoque) só mostra o aviso, sem chamar o
-     * servidor. Enquanto a troca está em voo ([OnlineInventoryUi.locked]), nenhuma outra chega a ser tentada. */
-    private fun onToggle(id: String) {
+    /** Toque no CHECKBOX de um nicho de booster: marca ou desmarca [id] na conta; a marca que não cabe (quarta, sem
+     * estoque) só mostra o aviso, sem chamar o servidor. Enquanto a troca está em voo ([OnlineInventoryUi.locked]),
+     * nenhuma outra chega a ser tentada. */
+    fun onToggle(id: String) {
         val ui = _uiState.value
-        if (ui.locked) return
+        if (ui.status != OnlineInventoryStatus.READY || ui.locked) return
         val inventory = Inventory(lastQuantities)
         val current = ui.inventory.items.filter { it.selected }.map { it.def.id }
         val next = Loadout.toggle(current, id, inventory, catalog)

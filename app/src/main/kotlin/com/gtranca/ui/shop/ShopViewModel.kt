@@ -40,8 +40,6 @@ data class ShopUi(
     val selected: ShopItem? = null,
     val buying: Boolean = false,
     val notice: ShopNotice? = null,
-    /** A última compra concluída, para o aviso "Compra feita". */
-    val bought: ShopItem? = null,
 ) {
     /** §17.10 a compra só vale com saldo que cobre o valor (pode zerar, nunca negativar). */
     val canBuy: Boolean get() = selected != null && balance != null && selected.balanceAfter(balance) >= 0 && !buying
@@ -59,7 +57,6 @@ class ShopViewModel(
     private val selected = MutableStateFlow<ShopItem?>(null)
     private val buying = MutableStateFlow(false)
     private val notice = MutableStateFlow<ShopNotice?>(null)
-    private val bought = MutableStateFlow<ShopItem?>(null)
     private val balance: StateFlow<Int?> = wallet.wallet.map<com.gtranca.engine.Wallet, Int?> { it.balance }.catch { emit(null) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -68,9 +65,8 @@ class ShopViewModel(
         selected,
         buying,
         notice,
-        bought,
-    ) { balance, selected, buying, notice, bought ->
-        ShopUi(balance, items, selected, buying, notice, bought)
+    ) { balance, selected, buying, notice ->
+        ShopUi(balance, items, selected, buying, notice)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, ShopUi(items = items))
 
     init {
@@ -81,8 +77,16 @@ class ShopViewModel(
     /** Toque numa oferta: abre o modal *Comprar booster*. */
     fun onOffer(item: ShopItem) {
         notice.value = null
-        bought.value = null
         selected.value = item
+    }
+
+    /**
+     * §17.10 (docs/telas-app.md 3.18, 06/12/2026): abre o modal *Comprar booster* para [boosterId], já no menor
+     * pacote (×1) — chamado pelo botão **Comprar +** do Inventário com o booster em vista, nunca mais por uma
+     * grade de ofertas própria.
+     */
+    fun openBooster(boosterId: String) {
+        items.filter { it.def.id == boosterId }.minByOrNull { it.offer.quantity }?.let { onOffer(it) }
     }
 
     fun onCancel() {
@@ -104,7 +108,6 @@ class ShopViewModel(
                 !done -> notice.value = ShopNotice.INSUFFICIENT
                 else -> {
                     notice.value = null
-                    bought.value = item
                     selected.value = null
                 }
             }

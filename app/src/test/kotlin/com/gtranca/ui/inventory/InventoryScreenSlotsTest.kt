@@ -7,8 +7,9 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
 /**
- * §17.2/§18.5 o armário único do Inventário (docs/telas-app.md 3.18): montagem pura dos nichos (locais sempre,
- * depois online só quando prontos), sem depender de Compose (`buildInventorySlots` sem `@Composable`).
+ * §17.2/§18.5 o armário único do Inventário (docs/telas-app.md 3.18, 06/12/2026): montagem pura dos nichos — moeda
+ * local, boosters locais, moeda online (quando pronta) e boosters online — sem depender de Compose
+ * (`buildInventorySlots` sem `@Composable`).
  */
 class InventoryScreenSlotsTest {
     private val coinName = "Moedas"
@@ -25,16 +26,25 @@ class InventoryScreenSlotsTest {
     private fun item(id: String, quantity: Int, selected: Boolean = false) =
         InventoryItem(BoosterCatalog.DEFAULT.first { it.id == id }, quantity, selected)
 
+    private fun slots(
+        local: InventoryUi,
+        online: OnlineInventoryUi?,
+        onLocalView: (String) -> Unit = {},
+        onLocalCheck: (String) -> Unit = {},
+        onOnlineView: (String) -> Unit = {},
+        onOnlineCheck: (String) -> Unit = {},
+    ) = buildInventorySlots(local, online, coinName, onLocalView, onLocalCheck, onOnlineView, onOnlineCheck)
+
     @Test
-    fun `§17_2 locais primeiro (mesmo com quantidade 0), depois a moeda local, depois os online e a moeda online`() {
+    fun `§17_2 moeda local, depois boosters locais (mesmo com quantidade 0), depois moeda online e boosters online`() {
         val local = localUi(catalogItems(mapOf("b1" to 3, "b2" to 0, "b3" to 7, "b4" to 0)))
         val online = onlineUi(catalogItems(mapOf("b1" to 2, "b2" to 0, "b3" to 1, "b4" to 0)))
 
-        val slots = buildInventorySlots(local, online, coinName, {}, {})
+        val result = slots(local, online)
 
-        slots.map { it.tag } shouldBe listOf(
-            "local-b1", "local-b2", "local-b3", "local-b4", "local-coins",
-            "online-b1", "online-b3", "online-coins",
+        result.map { it.tag } shouldBe listOf(
+            "local-coins", "local-b1", "local-b2", "local-b3", "local-b4",
+            "online-coins", "online-b1", "online-b3",
         )
     }
 
@@ -43,19 +53,19 @@ class InventoryScreenSlotsTest {
         val local = localUi(listOf(item("b1", 0)))
         val online = onlineUi(listOf(item("b1", 0)))
 
-        val slots = buildInventorySlots(local, online, coinName, {}, {})
+        val result = slots(local, online)
 
-        slots.map { it.tag } shouldBe listOf("local-b1", "local-coins", "online-coins")
-        slots.first { it.tag == "local-b1" }.quantity shouldBe 0
+        result.map { it.tag } shouldBe listOf("local-coins", "local-b1", "online-coins")
+        result.first { it.tag == "local-b1" }.quantity shouldBe 0
     }
 
     @Test
     fun `§17_2 sem online disponivel so os nichos locais aparecem`() {
         val local = localUi(listOf(item("b1", 3)))
 
-        val slots = buildInventorySlots(local, null, coinName, {}, {})
+        val result = slots(local, null)
 
-        slots.map { it.tag } shouldBe listOf("local-b1", "local-coins")
+        result.map { it.tag } shouldBe listOf("local-coins", "local-b1")
     }
 
     @Test
@@ -65,9 +75,9 @@ class InventoryScreenSlotsTest {
 
         // A tela só passa um OnlineInventoryUi quando READY (InventoryScreen.onlineReady); simulando o caso
         // "não pronto" como a tela faria: nenhum nicho online é montado.
-        val slots = buildInventorySlots(local, loading.takeIf { it.status == OnlineInventoryStatus.READY }, coinName, {}, {})
+        val result = slots(local, loading.takeIf { it.status == OnlineInventoryStatus.READY })
 
-        slots.map { it.tag } shouldBe listOf("local-b1", "local-coins")
+        result.map { it.tag } shouldBe listOf("local-coins", "local-b1")
     }
 
     @Test
@@ -75,41 +85,111 @@ class InventoryScreenSlotsTest {
         val local = localUi(catalogItems(mapOf("b1" to 3)))
         val online = onlineUi(catalogItems(mapOf("b1" to 2)))
 
-        val slots = buildInventorySlots(local, online, coinName, {}, {})
-        val globe = slots.filter { it.source == InventorySource.ONLINE && !it.isCoin }
+        val result = slots(local, online)
+        val globe = result.filter { it.source == InventorySource.ONLINE && !it.isCoin }
 
         globe.map { it.tag } shouldBe listOf("online-b1")
-        slots.filterNot { it.tag == "online-b1" }.forEach { (it.source == InventorySource.ONLINE && !it.isCoin) shouldBe false }
+        result.filterNot { it.tag == "online-b1" }.forEach { (it.source == InventorySource.ONLINE && !it.isCoin) shouldBe false }
     }
 
     @Test
-    fun `§17_2 cada nicho chama o callback certo (local ou online) com o id do item`() {
+    fun `§17_2 moeda nunca tem checkbox (onCheck nulo) - boosters sempre tem`() {
         val local = localUi(catalogItems(mapOf("b1" to 3)))
         val online = onlineUi(catalogItems(mapOf("b1" to 2)))
-        val localCalls = mutableListOf<String>()
-        val onlineCalls = mutableListOf<String>()
 
-        val slots = buildInventorySlots(local, online, coinName, { localCalls.add(it) }, { onlineCalls.add(it) })
+        val result = slots(local, online)
 
-        slots.first { it.tag == "local-b1" }.onToggle()
-        slots.first { it.tag == "local-coins" }.onToggle()
-        slots.first { it.tag == "online-b1" }.onToggle()
-        slots.first { it.tag == "online-coins" }.onToggle()
-
-        localCalls shouldBe listOf("b1", "coins")
-        onlineCalls shouldBe listOf("b1", "coins")
+        result.first { it.tag == "local-coins" }.onCheck shouldBe null
+        result.first { it.tag == "online-coins" }.onCheck shouldBe null
+        (result.first { it.tag == "local-b1" }.onCheck != null) shouldBe true
+        (result.first { it.tag == "online-b1" }.onCheck != null) shouldBe true
     }
 
     @Test
-    fun `§17_2 nichos online travados (marcacao em voo) vem desabilitados, boosters locais nunca travam`() {
+    fun `§17_2 tocar o corpo chama onView e tocar o checkbox chama onCheck - cada um com o id certo`() {
+        val local = localUi(catalogItems(mapOf("b1" to 3)))
+        val online = onlineUi(catalogItems(mapOf("b1" to 2)))
+        val localViews = mutableListOf<String>()
+        val localChecks = mutableListOf<String>()
+        val onlineViews = mutableListOf<String>()
+        val onlineChecks = mutableListOf<String>()
+
+        val result = slots(
+            local, online,
+            onLocalView = { localViews.add(it) }, onLocalCheck = { localChecks.add(it) },
+            onOnlineView = { onlineViews.add(it) }, onOnlineCheck = { onlineChecks.add(it) },
+        )
+
+        result.first { it.tag == "local-b1" }.let { it.onView(); it.onCheck?.invoke() }
+        result.first { it.tag == "local-coins" }.onView()
+        result.first { it.tag == "online-b1" }.let { it.onView(); it.onCheck?.invoke() }
+        result.first { it.tag == "online-coins" }.onView()
+
+        localViews shouldBe listOf("b1", "coins")
+        localChecks shouldBe listOf("b1")
+        onlineViews shouldBe listOf("b1", "coins")
+        onlineChecks shouldBe listOf("b1")
+    }
+
+    @Test
+    fun `§17_2 checkbox online travado (marcacao em voo) vem desabilitado, boosters locais com estoque nunca travam`() {
         val local = localUi(catalogItems(mapOf("b1" to 3)))
         val online = onlineUi(catalogItems(mapOf("b1" to 2)), locked = true)
 
-        val slots = buildInventorySlots(local, online, coinName, {}, {})
+        val result = slots(local, online)
 
-        slots.first { it.tag == "local-b1" }.enabled shouldBe true
-        slots.first { it.tag == "online-b1" }.enabled shouldBe false
-        // A moeda nunca trava, nem local nem online (não é marcável).
-        slots.first { it.tag == "online-coins" }.enabled shouldBe true
+        result.first { it.tag == "local-b1" }.checkEnabled shouldBe true
+        result.first { it.tag == "online-b1" }.checkEnabled shouldBe false
+    }
+
+    @Test
+    fun `§17_2 booster local sem estoque vem com o checkbox desabilitado`() {
+        val local = localUi(listOf(item("b1", 0)))
+
+        val result = slots(local, null)
+
+        result.first { it.tag == "local-b1" }.checkEnabled shouldBe false
+    }
+
+    // §17.10/§18.5 docs/telas-app.md 3.18: Comprar + fica desativado com uma moeda em vista, ou nada visto ainda;
+    // com um booster em vista, habilita e roteia pra carteira certa (local/online).
+    @Test
+    fun `§17_10 nada visto ainda - Comprar + desativado`() {
+        buyTargetFor(infoSource = null, infoUi = InventoryUi()) shouldBe null
+    }
+
+    @Test
+    fun `§17_10 moeda local em vista - Comprar + desativado`() {
+        val ui = InventoryUi(items = listOf(item("b1", 3)), balance = 100, info = "coins")
+
+        buyTargetFor(InventorySource.LOCAL, ui) shouldBe null
+    }
+
+    @Test
+    fun `§17_10 moeda online em vista - Comprar + desativado`() {
+        val ui = InventoryUi(items = listOf(item("b1", 2)), balance = 50, info = "coins")
+
+        buyTargetFor(InventorySource.ONLINE, ui) shouldBe null
+    }
+
+    @Test
+    fun `§17_10 booster local em vista - Comprar + habilitado e roteia para o local`() {
+        val ui = InventoryUi(items = listOf(item("b1", 3)), balance = 100, info = "b1")
+
+        buyTargetFor(InventorySource.LOCAL, ui) shouldBe BuyTarget.Local("b1")
+    }
+
+    @Test
+    fun `§17_10 booster online em vista - Comprar + habilitado e roteia para o online`() {
+        val ui = InventoryUi(items = listOf(item("b1", 2)), balance = 50, info = "b1")
+
+        buyTargetFor(InventorySource.ONLINE, ui) shouldBe BuyTarget.Online("b1")
+    }
+
+    @Test
+    fun `§17_10 item em vista nao esta mais na lista (zerou depois do toque, por exemplo) - Comprar + desativado`() {
+        val ui = InventoryUi(items = emptyList(), balance = 100, info = "b1")
+
+        buyTargetFor(InventorySource.LOCAL, ui) shouldBe null
     }
 }
