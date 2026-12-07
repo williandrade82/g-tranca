@@ -580,9 +580,14 @@ private fun ShelfPage(slots: List<Slot>) {
         // Compose relatar ao pai um apparentSize coagido ao teto e somar, na hora de posicionar, um deslocamento
         // automático de centralização (Placeable.apparentToRealOffset) por cima do offset manual já aplicado aqui
         // — o corte fica maior que o pretendido e torto (entra conteúdo de verdade, não só margem). Medindo e
-        // posicionando os filhos diretamente neste Layout, com Constraints.fixed(w, h) e place(0, -topCrop), o
-        // tamanho reportado ao pai via layout(...) é decidido por este mesmo escopo, então não existe divergência
-        // entre measuredSize e o tamanho relatado: apparentToRealOffset não entra em jogo.
+        // posicionando os filhos diretamente neste Layout, com constraints soltas (min 0, max w×h) e
+        // place(0, -topCrop), o tamanho reportado ao pai via layout(...) é decidido por este mesmo escopo, então não
+        // existe divergência entre measuredSize e o tamanho relatado: apparentToRealOffset não entra em jogo.
+        // A constraint precisa ser SOLTA (min 0), não fixa: Modifier.size(...) de cada elemento de Niche() usa
+        // enforceIncoming=true (SizeNode.measure chama constraints.constrain(target)), e coagir dentro de um
+        // intervalo fixo [w,w] sempre devolve w — com Constraints.fixed todo elemento media w×h (a página inteira)
+        // e cobria os outros nichos. Com max solto, cada elemento mede seu próprio tamanho pedido (nicheW/iconW/...)
+        // desde que caiba no teto w×h; a Image (que pede exatamente w×h) não é afetada, pois já pede o próprio teto.
         Layout(
             content = {
                 Image(painterResource(R.drawable.booster_stock), null, Modifier.size(w, h), contentScale = ContentScale.FillBounds)
@@ -590,8 +595,8 @@ private fun ShelfPage(slots: List<Slot>) {
             },
             modifier = Modifier.clipToBounds(),
         ) { measurables, _ ->
-            val fixed = Constraints.fixed(w.roundToPx(), h.roundToPx())
-            val placeables = measurables.map { it.measure(fixed) }
+            val loose = Constraints(minWidth = 0, maxWidth = w.roundToPx(), minHeight = 0, maxHeight = h.roundToPx())
+            val placeables = measurables.map { it.measure(loose) }
             val topCropPx = topCrop.roundToPx()
             val croppedHeightPx = (h - topCrop - bottomCrop).roundToPx()
             layout(w.roundToPx(), croppedHeightPx) {
