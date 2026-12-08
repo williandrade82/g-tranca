@@ -1996,7 +1996,26 @@ private fun HandArea(state: GameUiState, events: TableEvents, onOwnLastPlay: () 
             // mão encolhe a altura da carta (nunca a largura/toque) para a 3ª linha caber sem rolar na maioria
             // dos casos — mesma ideia do `compactMelds` dos jogos da mesa (`shouldCompactMelds`).
             val columns = (maxWidth / HandCardSlot).toInt().coerceAtLeast(1)
-            val rows = ceil(state.hand.size / columns.toFloat()).toInt()
+            // A mesma folga de 6dp do `.padding(horizontal = 3.dp)` da área que rola, logo abaixo — sem descontar,
+            // a conta de colunas da coluna "resto" (abaixo) fica um pouco otimista.
+            val contentWidth = maxWidth - 6.dp
+            val specialColumns = if (custom != null && custom.special.isNotEmpty()) {
+                HandOrder.specialColumns(custom.special.size, custom.rest.size) { c ->
+                    ((contentWidth - HandCardSlot * c - 6.dp) / HandCardSlot).toInt()
+                }
+            } else {
+                0
+            }
+            // telas-app.md 3.8 (07/12/2026, achado do rules-auditor + reproduzido pelo usuário em 08/12): com a
+            // mão separada (3 pretos e coringas numa coluna à parte), o "resto" ocupa uma coluna mais estreita que
+            // a largura cheia — contar linhas como se tudo coubesse na largura toda subestimava quando a 3ª linha
+            // era necessária de verdade, deixando a mão no tamanho normal com cartas cortadas/sobrepostas ao rolar.
+            val rows = if (custom != null && custom.special.isNotEmpty()) {
+                val restColumns = ((contentWidth - HandCardSlot * specialColumns - 6.dp) / HandCardSlot).toInt().coerceAtLeast(1)
+                ceil(custom.rest.size / restColumns.toFloat()).toInt()
+            } else {
+                ceil(state.hand.size / columns.toFloat()).toInt()
+            }
             val compact = rows > 2
             val rowStep = if (compact) HandCompactRowStep else HandRowStep
             val visibleRows = if (compact) 3 else 2
@@ -2012,21 +2031,16 @@ private fun HandArea(state: GameUiState, events: TableEvents, onOwnLastPlay: () 
                     } else {
                         // Personalizado: 3 pretos e coringas numa coluna fixa à esquerda (uma por linha; se houver
                         // mais do que linhas, a coluna ganha mais uma carta de largura); as demais fluem à direita.
-                        BoxWithConstraints(Modifier.fillMaxWidth()) {
-                            val total = maxWidth
-                            val specialColumns = HandOrder.specialColumns(custom.special.size, custom.rest.size) { c ->
-                                ((total - HandCardSlot * c - 6.dp) / HandCardSlot).toInt()
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                CardFlow(
-                                    custom.special, state, events,
-                                    Modifier.width(HandCardSlot * specialColumns).testTag("hand-special"),
-                                    maxPerRow = specialColumns,
-                                    compact = compact,
-                                    toFullHand = { it + custom.rest },
-                                )
-                                CardFlow(custom.rest, state, events, Modifier.weight(1f), compact = compact, toFullHand = { custom.special + it })
-                            }
+                        // `specialColumns` já foi calculado acima (também usado para decidir `compact`).
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CardFlow(
+                                custom.special, state, events,
+                                Modifier.width(HandCardSlot * specialColumns).testTag("hand-special"),
+                                maxPerRow = specialColumns,
+                                compact = compact,
+                                toFullHand = { it + custom.rest },
+                            )
+                            CardFlow(custom.rest, state, events, Modifier.weight(1f), compact = compact, toFullHand = { custom.special + it })
                         }
                     }
                 }

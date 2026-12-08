@@ -255,6 +255,28 @@ class TableLayoutTest {
         rule.onNodeWithTag("hand-more-indicator").assertIsDisplayed()
     }
 
+    /**
+     * telas-app.md 3.8 (08/12/2026, reportado pelo usuário com vídeo): com "separar 3 pretos e coringas" ligada, a
+     * coluna do "resto" é mais estreita que a largura cheia (a coluna fixa dos especiais toma parte do espaço). 14
+     * cartas (3 especiais + 11 de resto) cabem em 2 linhas pela conta ingênua da largura cheia (14/7), mas o
+     * "resto" sozinho, na coluna estreita, precisa de 3 linhas — a mão tinha que encolher e não encolhia, cortando
+     * a última carta ao rolar.
+     */
+    @Test
+    fun maoComSepararLigadoContaLinhasDaColunaEstreitaDoResto() {
+        val c = { text: String -> Card.parse(text) }
+        val special = listOf("3S", "3C", "3S'").map(c)
+        val rest = listOf("4H", "5H", "6H", "7H", "8H", "9H", "TH", "JH", "QH", "KH", "AH").map(c)
+        show(state(GameMode.INDIVIDUAL, special + rest, emptyList(), SideTable(), SideTable(), separateSpecial = true))
+
+        val density = rule.density
+        (special + rest).forEach {
+            val node = rule.onNodeWithTag("hand-card-$it", useUnmergedTree = true).fetchSemanticsNode()
+            val height = with(density) { node.size.height.toDp() }
+            check(height < 70.dp) { "$it não encolheu mesmo precisando da 3ª linha do resto: $height" }
+        }
+    }
+
     @Test
     fun duplasEm360dpMostraOsTresAssentosEOsJogosDaDuplaAcimaDaBarra() {
         val c = { text: String -> Card.parse(text) }
