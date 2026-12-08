@@ -79,10 +79,10 @@ enum class CardSize(val width: Dp, val height: Dp, val cornerFont: Dp, val cente
 
     /**
      * Mão do jogador quando passaria de 2 linhas (telas-app.md 3.8, 07/12/2026): mesma largura de [MEDIUM] —
-     * continua com o mínimo de 48dp de toque — mas mais baixa e sem o naipe grande central, do mesmo jeito que
-     * [COMPACT] faz com os jogos da mesa; a 3ª linha da mão cabe sem rolar na maioria dos casos.
+     * continua com o mínimo de 48dp de toque, agora nas duas dimensões — mas sem o naipe grande central, do
+     * mesmo jeito que [COMPACT] faz com os jogos da mesa; a 3ª linha da mão cabe sem rolar na maioria dos casos.
      */
-    HAND_COMPACT(48.dp, 44.dp, 13.dp, 0.dp, false),
+    HAND_COMPACT(48.dp, 48.dp, 13.dp, 0.dp, false),
 
     /** Diálogos. */
     LARGE(56.dp, 80.dp, 15.dp, 30.dp, true),

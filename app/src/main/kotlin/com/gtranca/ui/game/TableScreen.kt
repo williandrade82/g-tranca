@@ -3483,10 +3483,19 @@ private fun FlyingCard(
         }
     }
     if (phase == FlightPhase.BEFORE || overlayGone) return
-    // A carta real da própria mão é CardSize.MEDIUM (os outros destinos — mesa, lixo, mortos, 3 vermelhos — são
-    // todos SMALL); sem isso a carta voando ficava menor que a carta real no pouso, visível na sobreposição.
-    val size = if (flight.to == AnimAnchor.OwnHand) CardSize.MEDIUM else CardSize.SMALL
     val density = LocalDensity.current
+    // A carta real da própria mão é CardSize.MEDIUM ou, com a mão compactada (3+ linhas, telas-app.md 3.8,
+    // 07/12/2026), CardSize.HAND_COMPACT — os outros destinos (mesa, lixo, mortos, 3 vermelhos) são todos SMALL;
+    // sem isso a carta voando ficava de um tamanho diferente da carta real no pouso, visível na sobreposição. Lê
+    // o tamanho já medido do lugar de destino (`AnimAnchor.HandCard`, que já reflete o encolhimento) em vez de
+    // supor MEDIUM sempre: ele é o mesmo retângulo que o pouso real vai usar.
+    val size = if (flight.to == AnimAnchor.OwnHand) {
+        val targetHeight = anchors.resolve(flight.to, flight.card)?.let { with(density) { it.height.toDp() } }
+        val mid = (CardSize.MEDIUM.height + CardSize.HAND_COMPACT.height) / 2
+        if (targetHeight != null && targetHeight < mid) CardSize.HAND_COMPACT else CardSize.MEDIUM
+    } else {
+        CardSize.SMALL
+    }
     val half = with(density) { Offset(size.width.toPx() / 2, size.height.toPx() / 2) }
     val arcPx = with(density) { 36.dp.toPx() }
     // Margem generosa (ao menos o tamanho da carta) para AnimAnchor.DealEntry: a carta nasce visivelmente fora da
