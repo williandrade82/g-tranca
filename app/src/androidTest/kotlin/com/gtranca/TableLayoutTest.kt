@@ -219,6 +219,42 @@ class TableLayoutTest {
         rule.onNodeWithContentDescription("Ás de copas", useUnmergedTree = true).assertExists()
     }
 
+    /**
+     * telas-app.md 3.8 (07/12/2026, pedido do usuário): com mais cartas do que cabem em 2 linhas (18 cartas, 7 por
+     * linha em 360dp = 3 linhas), a mão encolhe a altura da carta (nunca a largura/toque) e a 3ª linha cabe sem
+     * precisar rolar — sem a sombra de "tem mais pra rolar".
+     */
+    @Test
+    fun maoCom3LinhasEncolheECabeSemPrecisarRolar() {
+        val hand = deck.take(18)
+        show(state(GameMode.INDIVIDUAL, hand, deck.drop(18).take(10), SideTable(), SideTable()))
+
+        val handCards = SemanticsMatcher("carta da mão") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("hand-card-") == true
+        }
+        val nodes = rule.onAllNodes(handCards, useUnmergedTree = true).fetchSemanticsNodes()
+        check(nodes.size == 18) { "18 cartas na árvore, obtidas ${nodes.size}" }
+        val density = rule.density
+        nodes.forEach { node ->
+            val width = with(density) { node.size.width.toDp() }
+            val height = with(density) { node.size.height.toDp() }
+            check(width >= 48.dp) { "alvo de toque estreito: $width" }
+            check(height < 70.dp) { "carta não encolheu com a 3ª linha: $height" }
+        }
+        rule.onAllNodesWithTag("hand-more-indicator").assertCountEquals(0)
+    }
+
+    /**
+     * telas-app.md 3.8 (07/12/2026): mesmo encolhida, uma mão com 4+ linhas (25 cartas, 7 por linha em 360dp = 4
+     * linhas) continua rolando — a sombra `hand-more-indicator` avisa que há mais cartas fora da área visível.
+     */
+    @Test
+    fun maoCom4LinhasAindaRolaEMostraIndicador() {
+        val hand = deck.take(25)
+        show(state(GameMode.INDIVIDUAL, hand, deck.drop(25).take(10), SideTable(), SideTable()))
+        rule.onNodeWithTag("hand-more-indicator").assertIsDisplayed()
+    }
+
     @Test
     fun duplasEm360dpMostraOsTresAssentosEOsJogosDaDuplaAcimaDaBarra() {
         val c = { text: String -> Card.parse(text) }

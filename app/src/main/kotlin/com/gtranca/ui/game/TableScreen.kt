@@ -178,6 +178,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import androidx.compose.ui.zIndex
 import kotlin.math.sin
@@ -1798,6 +1799,11 @@ private val MortoWidth = 96.dp
 /** Espaço acima e abaixo da mão para a carta marcada crescer (10%) sem ser cortada. */
 private val HandGrowMargin = 6.dp
 
+/** Altura de uma linha da mão (carta + o espaçamento vertical do `FlowRow`, 4dp) em cada tamanho de carta —
+ * telas-app.md 3.8 (07/12/2026): usada para decidir quantas linhas cabem sem rolar. */
+private val HandRowStep = CardSize.MEDIUM.height + 4.dp
+private val HandCompactRowStep = CardSize.HAND_COMPACT.height + 4.dp
+
 /** Barra da revisão da mesa final: no mesmo lugar e estilo da barra de ações, só com "Continuar". */
 @Composable
 private fun ReviewContinueBar(onContinue: () -> Unit, banner: (@Composable () -> Unit)? = null) {
@@ -1985,30 +1991,54 @@ private fun HandArea(state: GameUiState, events: TableEvents, onOwnLastPlay: () 
         } else {
             state.customHand
         }
-        Box(
-            Modifier.fillMaxWidth().heightIn(max = 74.dp * 2 + HandGrowMargin * 2).anchor(AnimAnchor.OwnHand)
-                .verticalScroll(rememberScrollState()).padding(vertical = HandGrowMargin, horizontal = 3.dp)
-                .testTag("hand").tourTarget("hand"),
-        ) {
-            if (custom == null || custom.special.isEmpty()) {
-                CardFlow(state.hand, state, events, Modifier.fillMaxWidth())
-            } else {
-                // Personalizado: 3 pretos e coringas numa coluna fixa à esquerda (uma por linha; se houver mais do
-                // que linhas, a coluna ganha mais uma carta de largura); as demais fluem à direita.
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val total = maxWidth
-                    val columns = HandOrder.specialColumns(custom.special.size, custom.rest.size) { c ->
-                        ((total - HandCardSlot * c - 6.dp) / HandCardSlot).toInt()
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // telas-app.md 3.8 (07/12/2026): com mais cartas do que cabem em 2 linhas na largura disponível, a
+            // mão encolhe a altura da carta (nunca a largura/toque) para a 3ª linha caber sem rolar na maioria
+            // dos casos — mesma ideia do `compactMelds` dos jogos da mesa (`shouldCompactMelds`).
+            val columns = (maxWidth / HandCardSlot).toInt().coerceAtLeast(1)
+            val rows = ceil(state.hand.size / columns.toFloat()).toInt()
+            val compact = rows > 2
+            val rowStep = if (compact) HandCompactRowStep else HandRowStep
+            val visibleRows = if (compact) 3 else 2
+            val handScroll = rememberScrollState()
+            Box {
+                Box(
+                    Modifier.fillMaxWidth().heightIn(max = rowStep * visibleRows + HandGrowMargin * 2).anchor(AnimAnchor.OwnHand)
+                        .verticalScroll(handScroll).padding(vertical = HandGrowMargin, horizontal = 3.dp)
+                        .testTag("hand").tourTarget("hand"),
+                ) {
+                    if (custom == null || custom.special.isEmpty()) {
+                        CardFlow(state.hand, state, events, Modifier.fillMaxWidth(), compact = compact)
+                    } else {
+                        // Personalizado: 3 pretos e coringas numa coluna fixa à esquerda (uma por linha; se houver
+                        // mais do que linhas, a coluna ganha mais uma carta de largura); as demais fluem à direita.
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val total = maxWidth
+                            val specialColumns = HandOrder.specialColumns(custom.special.size, custom.rest.size) { c ->
+                                ((total - HandCardSlot * c - 6.dp) / HandCardSlot).toInt()
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                CardFlow(
+                                    custom.special, state, events,
+                                    Modifier.width(HandCardSlot * specialColumns).testTag("hand-special"),
+                                    maxPerRow = specialColumns,
+                                    compact = compact,
+                                    toFullHand = { it + custom.rest },
+                                )
+                                CardFlow(custom.rest, state, events, Modifier.weight(1f), compact = compact, toFullHand = { custom.special + it })
+                            }
+                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CardFlow(
-                            custom.special, state, events,
-                            Modifier.width(HandCardSlot * columns).testTag("hand-special"),
-                            maxPerRow = columns,
-                            toFullHand = { it + custom.rest },
-                        )
-                        CardFlow(custom.rest, state, events, Modifier.weight(1f), toFullHand = { custom.special + it })
-                    }
+                }
+                // telas-app.md 3.8 (07/12/2026): sombra na borda de baixo enquanto ainda sobrar conteúdo fora da
+                // área visível (4ª linha ou mais, mesmo já encolhida) — único indício de que a rolagem continua
+                // valendo; some sozinha ao rolar até o fim.
+                if (handScroll.value < handScroll.maxValue) {
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(14.dp)
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, GColors.Midnight.copy(alpha = 0.55f))))
+                            .testTag("hand-more-indicator"),
+                    )
                 }
             }
         }
@@ -2060,6 +2090,8 @@ private fun CardFlow(
     events: TableEvents,
     modifier: Modifier,
     maxPerRow: Int = Int.MAX_VALUE,
+    /** telas-app.md 3.8 (07/12/2026): mostra as cartas em [CardSize.HAND_COMPACT] em vez de [CardSize.MEDIUM]. */
+    compact: Boolean = false,
     toFullHand: (List<Card>) -> List<Card> = { it },
 ) {
     val strings = rememberHandCardStrings()
@@ -2073,7 +2105,7 @@ private fun CardFlow(
     val draggable = !state.dealPending && !state.handHidden
     if (!draggable) {
         FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(1.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxItemsInEachRow = maxPerRow) {
-            shown.forEach { card -> HandCardItem(card, state, events, strings, hasSelection, greenLed, landing) }
+            shown.forEach { card -> HandCardItem(card, state, events, strings, hasSelection, greenLed, landing, compact = compact) }
         }
         return
     }
@@ -2108,7 +2140,8 @@ private fun CardFlow(
     // Tamanho (px) da carta pousada na mão, pra montar o retângulo congelado com o mesmo centro que o overlay
     // desenhava (só o centro importa pro voo — `Map<AnimAnchor, Rect>.resolve` só lê `.center`).
     val density = LocalDensity.current
-    val cardPx = with(density) { Size(CardSize.MEDIUM.width.toPx(), CardSize.MEDIUM.height.toPx()) }
+    val handCardSize = if (compact) CardSize.HAND_COMPACT else CardSize.MEDIUM
+    val cardPx = with(density) { Size(handCardSize.width.toPx(), handCardSize.height.toPx()) }
     // `toFullHand`/`LocalTableViewport.current` por `rememberUpdatedState`: a própria lambda de `toFullHand` é um
     // objeto novo a cada recomposição (não pode entrar na chave de `pointerInput`, senão o gesto reiniciaria sem
     // parar) e o viewport pode mudar depois que este cartão já tinha o gesto montado (1ª medida só chega depois).
@@ -2401,7 +2434,7 @@ private fun CardFlow(
                             },
                         )
                     }
-                HandCardItem(card, state, events, strings, hasSelection, greenLed, landing, extra)
+                HandCardItem(card, state, events, strings, hasSelection, greenLed, landing, compact = compact, extra = extra)
             }
         }
     }
@@ -2442,8 +2475,11 @@ private fun HandCardItem(
     hasSelection: Boolean,
     greenLed: Boolean,
     landing: Set<Card>,
+    /** telas-app.md 3.8 (07/12/2026): mostra a carta em [CardSize.HAND_COMPACT] em vez de [CardSize.MEDIUM]. */
+    compact: Boolean = false,
     extra: Modifier = Modifier,
 ) {
+    val handCardSize = if (compact) CardSize.HAND_COMPACT else CardSize.MEDIUM
     val selected = card in state.selected
     val isNew = card in state.newCards
     val emphasis = handEmphasis(selected, card in state.highlighted, hasSelection, state.isHumanTurn, greenLed)
@@ -2476,7 +2512,7 @@ private fun HandCardItem(
                     .semantics { contentDescription = strings.guessing }
                     .testTag("hand-card-guessing")
                     .then(extra),
-            ) { com.gtranca.ui.cards.CardBack(size = CardSize.MEDIUM) }
+            ) { com.gtranca.ui.cards.CardBack(size = handCardSize) }
             return
         }
         OwnHandCover.DEALING -> {
@@ -2490,7 +2526,7 @@ private fun HandCardItem(
                     .semantics { contentDescription = strings.dealing }
                     .testTag("hand-card-dealing")
                     .then(extra),
-            ) { com.gtranca.ui.cards.CardBack(size = CardSize.MEDIUM) }
+            ) { com.gtranca.ui.cards.CardBack(size = handCardSize) }
             return
         }
         OwnHandCover.HIDDEN -> {
@@ -2502,7 +2538,7 @@ private fun HandCardItem(
                     .semantics { contentDescription = strings.hidden }
                     .testTag("hand-card-hidden")
                     .then(extra),
-            ) { com.gtranca.ui.cards.CardBack(size = CardSize.MEDIUM) }
+            ) { com.gtranca.ui.cards.CardBack(size = handCardSize) }
             return
         }
         OwnHandCover.NONE -> Unit
@@ -2518,7 +2554,7 @@ private fun HandCardItem(
             }
             .testTag("hand-card-$card")
             .then(extra),
-        size = CardSize.MEDIUM,
+        size = handCardSize,
         emphasis = emphasis,
         badge = if (isNew) strings.new else null,
         opponentFit = fit,
