@@ -975,6 +975,7 @@
     <string name="online_account_problem_invalid_request">Confira o e-mail e a senha (mínimo de 6 caracteres).</string>
 
     <string name="online_create_title">Criar mesa online</string>
+    <string name="online_create_bet_error">Informe um número inteiro (0 ou mais)</string>
     <string name="online_bet_none">Aposta: nenhuma (por enquanto)</string>
     <string name="online_time_limit">Tempo de jogada</string>
     <string name="online_time_indefinite">Indeterminado</string>
