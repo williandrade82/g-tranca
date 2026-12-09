@@ -38,34 +38,37 @@ class InventoryScreenSlotsTest {
     ) = buildInventorySlots(local, online, coinName, onLocalView, onLocalCheck, onOnlineView, onOnlineCheck, viewedSource, viewedId)
 
     @Test
-    fun `§17_2 moeda local, depois boosters locais (mesmo com quantidade 0), depois moeda online e boosters online`() {
+    fun `§17_2 moeda local, depois boosters locais (mesmo com quantidade 0), depois moeda online e boosters online (idem)`() {
         val local = localUi(catalogItems(mapOf("b1" to 3, "b2" to 0, "b3" to 7, "b4" to 0)))
         val online = onlineUi(catalogItems(mapOf("b1" to 2, "b2" to 0, "b3" to 1, "b4" to 0)))
 
         val result = slots(local, online)
 
         // 07/12/2026: coin + 4 boosters locais = 5 nichos; falta 1 pra completar as 2 primeiras linhas (6), que vem
-        // como nicho vazio antes do grupo online começar na 3ª linha (docs/telas-app.md 3.18).
+        // como nicho vazio antes do grupo online começar na 3ª linha (docs/telas-app.md 3.18). 08/12/2026: o grupo
+        // online também lista os 4 boosters do catálogo mesmo com quantidade 0 (b2/b4), igual ao local.
         result.map { it.tag } shouldBe listOf(
             "local-coins", "local-b1", "local-b2", "local-b3", "local-b4", "local-blank-5",
-            "online-coins", "online-b1", "online-b3",
+            "online-coins", "online-b1", "online-b2", "online-b3", "online-b4",
         )
         result.first { it.tag == "local-blank-5" }.blank shouldBe true
     }
 
+    // docs/telas-app.md 3.18 (08/12/2026, reportado pelo usuário): sem a Loja separada, um booster online que some
+    // do armário ao zerar ficava sem nenhuma rota pra comprar mais dele — agora entra esmaecido, igual ao local.
     @Test
-    fun `§17_2 booster online com quantidade 0 nao entra na lista, mas o local com quantidade 0 entra esmaecido`() {
+    fun `§17_2 booster online com quantidade 0 continua na lista esmaecido, igual ao local`() {
         val local = localUi(listOf(item("b1", 0)))
         val online = onlineUi(listOf(item("b1", 0)))
 
         val result = slots(local, online)
 
-        // Só coin + b1 local (2 nichos): faltam 4 nichos vazios pra completar as 2 primeiras linhas antes do online.
         result.map { it.tag } shouldBe listOf(
             "local-coins", "local-b1", "local-blank-2", "local-blank-3", "local-blank-4", "local-blank-5",
-            "online-coins",
+            "online-coins", "online-b1",
         )
         result.first { it.tag == "local-b1" }.quantity shouldBe 0
+        result.first { it.tag == "online-b1" }.quantity shouldBe 0
     }
 
     @Test
@@ -123,8 +126,11 @@ class InventoryScreenSlotsTest {
         val result = slots(local, online)
         val globe = result.filter { it.source == InventorySource.ONLINE && !it.isCoin }
 
-        globe.map { it.tag } shouldBe listOf("online-b1")
-        result.filterNot { it.tag == "online-b1" }.forEach { (it.source == InventorySource.ONLINE && !it.isCoin) shouldBe false }
+        // 08/12/2026: os 4 boosters do catálogo entram online (b2/b3/b4 esmaecidos, quantidade 0) — o que importa
+        // aqui é que NENHUM nicho local ou de moeda tem a fonte ONLINE (globo é exclusividade do booster online).
+        val boosterTags = setOf("online-b1", "online-b2", "online-b3", "online-b4")
+        globe.map { it.tag } shouldBe listOf("online-b1", "online-b2", "online-b3", "online-b4")
+        result.filterNot { it.tag in boosterTags }.forEach { (it.source == InventorySource.ONLINE && !it.isCoin) shouldBe false }
     }
 
     @Test
@@ -184,6 +190,18 @@ class InventoryScreenSlotsTest {
         val result = slots(local, null)
 
         result.first { it.tag == "local-b1" }.checkEnabled shouldBe false
+    }
+
+    // docs/telas-app.md 3.18 (08/12/2026): o nicho online sem estoque continua na lista (acima), mas não pode ser
+    // marcado — sem isso, dava pra marcar um booster online que a conta não tem.
+    @Test
+    fun `§17_2 booster online sem estoque vem com o checkbox desabilitado, mesmo destravado`() {
+        val local = localUi(emptyList(), balance = null)
+        val online = onlineUi(listOf(item("b1", 0)), locked = false)
+
+        val result = slots(local, online)
+
+        result.first { it.tag == "online-b1" }.checkEnabled shouldBe false
     }
 
     // §17.2 docs/telas-app.md 3.18 (07/12/2026): a borda colorida do nicho segue o item EM VISTA na caixa de

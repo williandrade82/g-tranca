@@ -560,11 +560,14 @@ internal fun buildInventorySlots(
         onlineReady.inventory.balance?.let { balance ->
             add(Slot(InventorySource.ONLINE, "coins", coinName, R.drawable.coin_bag, balance, selected = false, checkEnabled = false, onView = { onOnlineView("coins") }, onCheck = null, viewed = viewed(InventorySource.ONLINE, "coins")))
         }
-        onlineReady.inventory.items.filter { it.quantity > 0 }.forEach { item ->
+        // docs/telas-app.md 3.18 (08/12/2026, reportado pelo usuário): um booster online de quantidade 0 continua
+        // listado (esmaecido), igual ao local logo acima — sem a Loja separada, um nicho que sumisse ao zerar
+        // deixava a conta sem nenhuma rota pra comprar mais dele.
+        onlineReady.inventory.items.forEach { item ->
             add(
                 Slot(
                     InventorySource.ONLINE, item.def.id, item.def.name, boosterIconRes(item.def.id), item.quantity, item.selected,
-                    checkEnabled = !onlineReady.locked,
+                    checkEnabled = !onlineReady.locked && item.quantity > 0,
                     onView = { onOnlineView(item.def.id) },
                     onCheck = { onOnlineCheck(item.def.id) },
                     viewed = viewed(InventorySource.ONLINE, item.def.id),
