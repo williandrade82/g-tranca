@@ -144,7 +144,7 @@ O jogador **não cria mesa**; o servidor mantém mesas abertas (Duplas, Clássic
 | lobby: página de convite `/m/<id>` e id digitado | **sai desta fase** | rota desligada (o código fica para a mesa criada pelo jogador) |
 | Autenticação do app | **novo** | chave do app (fora do repositório, injetada no build por `local.properties`/variável de CI) + cabeçalho com HMAC-SHA256 de método, caminho, carimbo de tempo e corpo; servidor recusa sem assinatura ou com carimbo fora de ±5 min (lobby e handshake do WebSocket); Play Integrity quando o app estiver na loja |
 | Limite de taxa | ajustado em `c9c7c39` | Docker Desktop esconde o IP real; por token continua 120/min |
-| App etapa A (3.21–3.24, `:online-client`) | **parcial** | 3.21 vira a lista; 3.23 perde criar/QR/link/robô e ganha Iniciar sempre habilitado; 3.24 sai; o cliente assina os pedidos |
+| App etapa A (3.21–3.24, `:online-client`) | ~~**parcial**~~ **retomada em 09/12/2026** | 3.21 vira a lista; 3.23 perde criar/QR/link/robô e ganha Iniciar sempre habilitado; 3.24 sai; o cliente assina os pedidos — ver "Revisão de 09/12/2026" abaixo: criar mesa volta ao backend, a tela 3.24 fica com o `android-ui-dev` |
 | Aposta 50 / carteira | fase 2 | até lá só registrada |
 
 ### Tarefas desta revisão — todas concluídas
@@ -153,6 +153,14 @@ O jogador **não cria mesa**; o servidor mantém mesas abertas (Duplas, Clássic
 3. ~~**Teste com 2–4 celulares** na sala (APK com hash).~~ **Concluída.**
 4. ~~**Etapa B:** mesa de jogo online (`OnlineTableDriver`).~~ **Concluída** (`d70d0a8`).
 5. ~~Fase 2 (conta/carteira: aposta 50 e devoluções de B1/B6/B7), fase 3 (console).~~ **Concluídas** (ver tabelas "Fases" e "Fase 2" acima).
+
+## Revisão de 09/12/2026: o jogador volta a criar a própria mesa (`definition.md` §18.2)
+Decisão do usuário (fora deste agente): além das mesas mantidas pelo servidor (continuam existindo, sem mudança), o jogador ganha a opção de **criar a própria mesa**, com as próprias opções (modo, perfil de regras, pontuação-alvo, aposta, boosters de skill, tempo de jogada, punição de abandono, nível dos robôs) — aditivo, não substitui o pool do servidor.
+
+- **Backend (`online-backend-dev`, este commit):** `LobbyService.createTable` deixou de recusar com `SEM_PERMISSAO` e passou a validar (`LobbyLimits`: pontuação-alvo, aposta, tamanho do `rulesJson`; só `Visibilidade.PRIVADA` aceita) e criar a mesa de verdade, com o anfitrião no lugar 0. Para a mesa criada pelo jogador nunca disputar o "no máximo uma mesa aberta vazia" do pool do servidor, `Table` ganhou `openedByServer: Boolean` (default `true`, compatível com toda mesa já gravada): a mesa do servidor continua voltando a ficar aberta e vazia (reciclável) quando esvazia; a mesa de um jogador se **encerra sozinha** (sem confirmação) quando o último humano sai dela antes do jogo — por isso nunca existe uma mesa de jogador aberta e vazia, e o cálculo do pool do servidor não precisou mudar.
+- **Contratos:** `CreateTableRequest`/`TableRules`/`LobbyLimits` já existiam prontos de uma etapa anterior (pensados exatamente para isto); sem mudança de schema, só o comentário do `CreateTableRequest`.
+- **App (`android-ui-dev`, em paralelo, não coordenado por este commit):** a tela 3.24 "Entrar numa mesa" (`docs/telas-app.md`) e a volta de criar/QR/link ficam a cargo dele; este commit não toca em `app/`.
+- **Sem limite implementado** de quantas mesas abertas um mesmo jogador pode manter ao mesmo tempo — registrado como achado de segurança aceito em `docs/seguranca-pendencias.md` (09/12/2026), não bloqueante.
 
 ## Fase 2 (iniciada em 30/10/2026, concluída em 02/11/2026 exceto a 2.6): contas e economia
 Decisões: o **convidado também tem carteira** (§18.5, migra para a conta no 1º login se a conta ainda não tem carteira); ordem **banco + carteira primeiro**, login depois. Em 02/11/2026 a 2.6 foi trocada de Google para e-mail/senha (ver "Identidade"); a 2.7 (migração da carteira local) foi **removida em 06/12/2026** (nunca chegou a ser usada em produção) — carteira local e online **coexistem permanentemente separadas**, sem nenhuma migração possível (ver "Carteiras separadas (sem migração)", abaixo).
