@@ -143,8 +143,12 @@ object MultiplayerGameRoute
 @Serializable
 data class RulesEditorRoute(val fromCreate: Boolean = false)
 
-/** Chave do resultado do editor de regras na entrada de [TablesRoute]. */
-private const val CUSTOM_RULES_SAVED = "custom_rules_saved"
+/**
+ * Chave do resultado do editor de regras na entrada de quem o abriu com `fromCreate = true`. `internal` (não
+ * `private`): reaproveitada também por `OnlineCreateTableRoute` (09/12/2026, docs/telas-app.md 3.21d), que abre o
+ * mesmo [RulesEditorRoute] de fora deste arquivo.
+ */
+internal const val CUSTOM_RULES_SAVED = "custom_rules_saved"
 
 /**
  * Jogo: novo, com a configuração escolhida no início (§14), ou retomado do jogo salvo ([resume]; aí a configuração

@@ -141,13 +141,22 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
             notice = notice?.let { name -> OnlineRoomEnd.entries.firstOrNull { it.name == name } },
         )
     }
-    composable<OnlineCreateTableRoute> {
+    composable<OnlineCreateTableRoute> { entry ->
         val env = rememberOnlineEnv(data)
         env?.getOrNull()?.let { online ->
-            val vm = viewModel { OnlineCreateTableViewModel(online.account) }
+            val vm = viewModel { OnlineCreateTableViewModel(online.account, data.settings) }
+            // Voltando do editor de regras (09/12/2026): relê "Minhas regras" e escolhe "Personalizada", igual a 3.2.
+            val saved by entry.savedStateHandle.getStateFlow(com.gtranca.ui.CUSTOM_RULES_SAVED, false).collectAsStateWithLifecycle()
+            LaunchedEffect(saved) {
+                if (saved) {
+                    entry.savedStateHandle[com.gtranca.ui.CUSTOM_RULES_SAVED] = false
+                    vm.reloadCustomRules(select = true)
+                }
+            }
             OnlineCreateTableScreen(
                 vm,
                 onCreated = { id -> navController.navigate(OnlineRoomRoute(id)) { launchSingleTop = true } },
+                onCustomize = { navController.navigate(com.gtranca.ui.RulesEditorRoute(fromCreate = true)) { launchSingleTop = true } },
                 onBack = { navController.popBackStack() },
             )
         } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
