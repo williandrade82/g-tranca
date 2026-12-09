@@ -47,6 +47,10 @@ object OnlineFriendsRoute
 @Serializable
 object OnlineRankingRoute
 
+/** §18.2 (09/12/2026) *Criar mesa* (docs/telas-app.md 3.21d), aberta de [OnlineHomeRoute]. */
+@Serializable
+object OnlineCreateTableRoute
+
 /** Chave, na entrada de [OnlineHomeRoute], do aviso de volta de uma sala (um [OnlineRoomEnd]). */
 private const val ONLINE_NOTICE = "online-notice"
 
@@ -133,8 +137,20 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
             onBack = { navController.popBackStack() },
             onLogin = { navController.navigate(OnlineAccountRoute) { launchSingleTop = true } },
             onFriends = { navController.navigate(OnlineFriendsRoute) { launchSingleTop = true } },
+            onCreateTable = { navController.navigate(OnlineCreateTableRoute) { launchSingleTop = true } },
             notice = notice?.let { name -> OnlineRoomEnd.entries.firstOrNull { it.name == name } },
         )
+    }
+    composable<OnlineCreateTableRoute> {
+        val env = rememberOnlineEnv(data)
+        env?.getOrNull()?.let { online ->
+            val vm = viewModel { OnlineCreateTableViewModel(online.account) }
+            OnlineCreateTableScreen(
+                vm,
+                onCreated = { id -> navController.navigate(OnlineRoomRoute(id)) { launchSingleTop = true } },
+                onBack = { navController.popBackStack() },
+            )
+        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
     }
     composable<OnlineFriendsRoute> {
         val env = rememberOnlineEnv(data)

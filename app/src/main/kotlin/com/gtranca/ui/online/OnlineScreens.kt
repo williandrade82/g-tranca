@@ -162,6 +162,8 @@ fun OnlineHomeScreen(
     onLogin: () -> Unit = {},
     /** Abre *Amigos* (3.21a, §18.9); só aparece com conta por e-mail. */
     onFriends: () -> Unit = {},
+    /** Abre *Criar mesa* (3.21d, §18.2, 09/12/2026), acima da lista. */
+    onCreateTable: () -> Unit = {},
     /** Aviso de volta de uma sala (mesa encerrada, removido...). */
     notice: OnlineRoomEnd? = null,
 ) {
@@ -261,6 +263,11 @@ fun OnlineHomeScreen(
                 Text(stringResource(R.string.online_seat_tap_hint), Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, color = GColors.Steel, textAlign = TextAlign.Center)
                 state.listProblem?.let {
                     Text(stringResource(R.string.online_list_problem), Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, color = GColors.Champagne, textAlign = TextAlign.Center)
+                }
+                // §18.2 (09/12/2026, docs/telas-app.md 3.21d): acima da lista, pra quem prefere escolher as próprias
+                // opções em vez de entrar numa mesa padrão do servidor.
+                GButton(onCreateTable, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-create"), kind = GButtonKind.Secondary) {
+                    Text(stringResource(R.string.online_create), style = MaterialTheme.typography.titleMedium)
                 }
                 Text(stringResource(R.string.online_tables_title), style = MaterialTheme.typography.titleLarge, color = GColors.Champagne)
                 val tables = state.tables
@@ -472,15 +479,16 @@ private fun OnlineRoomEnd.textRes(): Int = when (this) {
     OnlineRoomEnd.LEFT -> R.string.online_ended_left
 }
 
+// internal (não private): reaproveitado também por OnlineCreateTableScreen.kt (outro arquivo do mesmo módulo, 3.21d).
 @StringRes
-private fun BotLevel.textRes(): Int = when (this) {
+internal fun BotLevel.textRes(): Int = when (this) {
     BotLevel.FACIL -> R.string.difficulty_facil
     BotLevel.MEDIO -> R.string.difficulty_medio
     BotLevel.DIFICIL -> R.string.difficulty_dificil
 }
 
 @StringRes
-private fun TempoDeJogada.textRes(): Int = when (this) {
+internal fun TempoDeJogada.textRes(): Int = when (this) {
     TempoDeJogada.INDETERMINADO -> R.string.online_time_indefinite
     TempoDeJogada.UM_MINUTO -> R.string.online_time_1
     TempoDeJogada.CINCO_MINUTOS -> R.string.online_time_5
@@ -488,7 +496,7 @@ private fun TempoDeJogada.textRes(): Int = when (this) {
 }
 
 @StringRes
-private fun Punicao.textRes(): Int = when (this) {
+internal fun Punicao.textRes(): Int = when (this) {
     Punicao.SEM_PUNICAO -> R.string.online_penalty_none
     Punicao.PERDE_APOSTA -> R.string.online_penalty_bet
 }

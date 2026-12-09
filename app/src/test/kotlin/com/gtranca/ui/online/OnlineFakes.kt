@@ -130,10 +130,16 @@ class FakeLobby : LobbyApi {
         return AccountLogin(account.id, account.name, token, kind = AccountKind.EMAIL, walletFromGuest = guest != null)
     }
 
-    /** §18.2: o jogador nao cria mesa. */
+    /** §18.2 (09/12/2026): o jogador senta no lugar 0, como anfitrião, e os demais ficam VAGO. */
     override suspend fun createTable(token: String, rules: TableRules): TableView {
         enter("createTable", token)
-        error(ErrorCode.SEM_PERMISSAO, 403)
+        val me = who(token)
+        val id = "T${++counter}"
+        val seats = List(rules.mode.seats) { i ->
+            if (i == 0) SeatView(i, SeatKind.HUMANO, me.id, me.name) else SeatView(i, SeatKind.VAGO)
+        }
+        entryOrder.getOrPut(id) { mutableListOf() } += me.id
+        return TableView(id, me.id, me.name, TableState.ABERTA, rules, seats).also { tables[id] = it }
     }
 
     /** Uma mesa do servidor aberta e vazia (duplas, §18.2). */
