@@ -385,7 +385,12 @@ fun AppNavHost() {
                 viewModel(key = "online-inventory") { com.gtranca.ui.online.OnlineInventoryViewModel(it.account, it.client, data.inventory.catalog) }
             }
             val onlineShopVm = env?.getOrNull()?.let {
-                viewModel(key = "online-shop") { com.gtranca.ui.online.OnlineShopViewModel(it.account, it.client, data.inventory.catalog) }
+                viewModel(key = "online-shop") {
+                    // docs/telas-app.md 3.18 (08/12/2026, reportado pelo usuário): uma compra aqui só atualiza o saldo
+                    // DESTA loja — sem isto, o armário por baixo do modal (onlineInventoryVm, outro ViewModel) ficava
+                    // com o saldo/estoque de antes da compra até o jogador sair e voltar à tela.
+                    com.gtranca.ui.online.OnlineShopViewModel(it.account, it.client, data.inventory.catalog, onPurchased = { onlineInventoryVm?.retry() })
+                }
             }
             com.gtranca.ui.inventory.InventoryScreen(
                 viewModel { com.gtranca.ui.inventory.InventoryViewModel(data.inventory, data.wallet) },

@@ -35,9 +35,10 @@ class OnlineShopViewModelTest {
 
     private var keyCounter = 0
 
-    private fun newVm(economy: FakeEconomy) = OnlineShopViewModel(
+    private fun newVm(economy: FakeEconomy, onPurchased: () -> Unit = {}) = OnlineShopViewModel(
         account(), economy, BoosterCatalog.DEFAULT,
         newKey = { "k${++keyCounter}" },
+        onPurchased = onPurchased,
     )
 
     @Test
@@ -61,6 +62,34 @@ class OnlineShopViewModelTest {
         vm.uiState.value.shop.balance shouldBe 70
         vm.uiState.value.shop.selected shouldBe null
         economy.buyAttempts.size shouldBe 1
+    }
+
+    // docs/telas-app.md 3.18 (08/12/2026, reportado pelo usuário): sem isto, o armário do Inventário (outro
+    // ViewModel, que só lê a conta ao abrir) ficava com o saldo/estoque de antes da compra até o jogador sair da
+    // tela e voltar.
+    @Test
+    fun `comprar com sucesso avisa quem criou a loja, para o armario por baixo reler a conta`() = runTest(dispatcher) {
+        val economy = FakeEconomy(initialBalance = 100)
+        var purchases = 0
+        val vm = newVm(economy, onPurchased = { purchases++ })
+        advanceUntilIdle()
+        vm.onOffer(vm.uiState.value.shop.items[1])
+        vm.onBuy()
+        advanceUntilIdle()
+        purchases shouldBe 1
+    }
+
+    @Test
+    fun `compra que falha nao avisa quem criou a loja`() = runTest(dispatcher) {
+        val economy = FakeEconomy(initialBalance = 100)
+        var purchases = 0
+        val vm = newVm(economy, onPurchased = { purchases++ })
+        advanceUntilIdle()
+        vm.onOffer(vm.uiState.value.shop.items[1])
+        economy.failNext = OnlineException(OnlineErrorKind.NETWORK)
+        vm.onBuy()
+        advanceUntilIdle()
+        purchases shouldBe 0
     }
 
     @Test

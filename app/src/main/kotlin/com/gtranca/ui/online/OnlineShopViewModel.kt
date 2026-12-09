@@ -56,6 +56,10 @@ class OnlineShopViewModel(
     private val economy: EconomyApi,
     private val catalog: List<BoosterDef>,
     private val newKey: () -> String = { UUID.randomUUID().toString() },
+    /** docs/telas-app.md 3.18 (08/12/2026): avisa quem criou esta loja que uma compra foi confirmada, para o
+     * armário do Inventário (outro ViewModel, [OnlineInventoryViewModel]) reler o saldo/estoque da conta — esta
+     * loja só conhece o PRÓPRIO saldo, nunca o armário por baixo do modal. */
+    private val onPurchased: () -> Unit = {},
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(OnlineShopUi(shop = ShopUi(items = buildItems(defaultOffers()))))
     val uiState: StateFlow<OnlineShopUi> = _uiState.asStateFlow()
@@ -151,6 +155,7 @@ class OnlineShopViewModel(
                     _uiState.update {
                         it.copy(shop = it.shop.copy(buying = false, selected = null, notice = null, balance = dto.balance.toShopBalance()))
                     }
+                    onPurchased()
                 },
                 onFailure = { e -> onBuyFailed(e) },
             )
