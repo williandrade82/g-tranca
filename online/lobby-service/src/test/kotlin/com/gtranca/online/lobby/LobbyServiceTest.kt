@@ -3,6 +3,7 @@ package com.gtranca.online.lobby
 import com.gtranca.online.contracts.BotLevel
 import com.gtranca.online.contracts.BotProfile
 import com.gtranca.online.contracts.ErrorCode
+import com.gtranca.online.contracts.LobbyLimits
 import com.gtranca.online.contracts.Punicao
 import com.gtranca.online.contracts.SeatKind
 import com.gtranca.online.contracts.SeatSpec
@@ -12,6 +13,7 @@ import com.gtranca.online.contracts.TableRules
 import com.gtranca.online.contracts.TableState
 import com.gtranca.online.contracts.TableView
 import com.gtranca.online.contracts.TempoDeJogada
+import com.gtranca.online.contracts.Visibilidade
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -48,9 +50,76 @@ class LobbyServiceTest {
         )
     }
 
+    // ------------------------------------------------------------------------------------------ mesa criada pelo jogador
+
+    private val customRules = TableRules(
+        mode = TableMode.INDIVIDUAL, rulesJson = "{}", targetScore = 2000, bet = 10,
+        skillBoostersAllowed = false, tempoDeJogada = TempoDeJogada.UM_MINUTO,
+        punicao = Punicao.SEM_PUNICAO, robotLevel = BotLevel.DIFICIL,
+    )
+
     @Test
-    fun `18_2 o jogador nao cria mesa nesta fase`() {
-        codeOf { service.createTable(ana, SERVER_TABLE_RULES) } shouldBe ErrorCode.SEM_PERMISSAO
+    fun `18_2 09_12_2026 o jogador cria a propria mesa com as proprias regras`() {
+        val before = tables().map { it.id }.toSet()
+        val t = service.createTable(ana, customRules)
+        t.state shouldBe TableState.ABERTA
+        (t.id in before) shouldBe false
+        t.hostId shouldBe ana.id
+        t.hostName shouldBe ana.name
+        t.name.isNotBlank() shouldBe true
+        t.rules shouldBe customRules
+        t.seats.size shouldBe 2
+        t.seats[0].kind shouldBe SeatKind.HUMANO
+        t.seats[0].name shouldBe ana.name
+        t.seats[1].kind shouldBe SeatKind.VAGO
+        (t.id in tables().map { it.id }) shouldBe true
+    }
+
+    @Test
+    fun `18_2 09_12_2026 criar mesa recusa pontuacao-alvo ou aposta fora do limite`() {
+        codeOf { service.createTable(ana, customRules.copy(targetScore = 0)) } shouldBe ErrorCode.REQUISICAO_INVALIDA
+        codeOf { service.createTable(ana, customRules.copy(targetScore = LobbyLimits.MAX_TARGET_SCORE + 1)) } shouldBe ErrorCode.REQUISICAO_INVALIDA
+        codeOf { service.createTable(ana, customRules.copy(bet = -1)) } shouldBe ErrorCode.REQUISICAO_INVALIDA
+        codeOf { service.createTable(ana, customRules.copy(bet = LobbyLimits.MAX_BET + 1)) } shouldBe ErrorCode.REQUISICAO_INVALIDA
+        // nos limites, aceita
+        service.createTable(ana, customRules.copy(targetScore = LobbyLimits.MAX_TARGET_SCORE, bet = LobbyLimits.MAX_BET)).state shouldBe
+            TableState.ABERTA
+    }
+
+    @Test
+    fun `18_2 09_12_2026 criar mesa recusa regras grandes demais`() {
+        val grande = "x".repeat(LobbyLimits.MAX_RULES_JSON + 1)
+        codeOf { service.createTable(ana, customRules.copy(rulesJson = grande)) } shouldBe ErrorCode.REQUISICAO_INVALIDA
+        val noLimite = "x".repeat(LobbyLimits.MAX_RULES_JSON)
+        service.createTable(ana, customRules.copy(rulesJson = noLimite)).state shouldBe TableState.ABERTA
+    }
+
+    @Test
+    fun `18_2 09_12_2026 criar mesa recusa visibilidade publica`() {
+        codeOf { service.createTable(ana, customRules.copy(visibilidade = Visibilidade.PUBLICA)) } shouldBe ErrorCode.REQUISICAO_INVALIDA
+    }
+
+    @Test
+    fun `18_2 09_12_2026 o unico humano sai da mesa criada por ele e ela se encerra, sem afetar a mesa do servidor`() {
+        val serverId = firstOpen().id
+        val t = service.createTable(ana, customRules)
+        open().size shouldBe 2 // a mesa do servidor e a de Ana
+        service.leave(ana, t.id)
+        service.get(ana, t.id).state shouldBe TableState.ENCERRADA
+        open().map { it.id } shouldBe listOf(serverId) // so a do servidor sobrou aberta
+        tables().firstOrNull { it.id == t.id && it.state == TableState.ABERTA } shouldBe null
+    }
+
+    @Test
+    fun `18_2 09_12_2026 mesa de jogador so se encerra quando o ultimo humano sai`() {
+        val duplas = customRules.copy(mode = TableMode.DUPLAS)
+        val t = service.createTable(ana, duplas)
+        service.join(beto, t.id, null)
+        service.leave(ana, t.id) // Ana sai, Beto continua: a mesa nao encerra
+        service.get(beto, t.id).state shouldBe TableState.ABERTA
+        service.get(beto, t.id).hostId shouldBe beto.id
+        service.leave(beto, t.id) // ultimo humano sai: encerra
+        service.get(beto, t.id).state shouldBe TableState.ENCERRADA
     }
 
     @Test

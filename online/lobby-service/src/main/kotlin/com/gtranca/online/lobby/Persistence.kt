@@ -257,6 +257,8 @@ internal object TableCodec {
         val connected: Set<String> = emptySet(),
         val abandoned: Set<String> = emptySet(),
         val invites: List<InviteRow> = emptyList(),
+        /** [Table.openedByServer]; default `true` para linhas gravadas antes deste campo existir (09/12/2026). */
+        val openedByServer: Boolean = true,
     )
 
     fun encode(t: Table): String = json.encodeToString(
@@ -272,6 +274,7 @@ internal object TableCodec {
             },
             t.state, t.lastActivityMs, t.starting, t.createdMs, t.name, t.entryOrder, t.robotFilled, t.connected, t.abandoned,
             t.invites.map { InviteRow(it.id, it.seat, it.toAccountId, it.fromAccountId, it.fromName, it.createdMs) },
+            t.openedByServer,
         ),
     )
 
@@ -298,6 +301,7 @@ internal object TableCodec {
             connected = r.connected,
             abandoned = r.abandoned,
             invites = r.invites.map { TableInvite(it.id, it.seat, it.toAccountId, it.fromAccountId, it.fromName, it.createdMs) },
+            openedByServer = r.openedByServer,
         )
     }
 }
