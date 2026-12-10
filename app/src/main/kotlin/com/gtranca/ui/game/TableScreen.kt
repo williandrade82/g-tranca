@@ -303,9 +303,11 @@ fun TableScreen(
     /** docs/telas-app.md 3.8/3.21 (07/12/2026): a partida em curso é online (§18.3) — mostra o globo girando no
      * cabeçalho, ao lado de "Partida N · alvo X"; `false` para partidas locais (robôs ou multijogador §16). */
     online: Boolean = false,
+    /** §17.2 (09/12/2026): item **Abrir Inventário** no menu Opções, filtrado nesta modalidade; `null` esconde o item. */
+    onOpenInventory: (() -> Unit)? = null,
 ) {
     CompositionLocalProvider(LocalHostSignal provides hostSeat?.takeIf { hostLinkQuality != null }?.let { it to hostLinkQuality!! }) {
-    TableScreenContent(state, events, modifier, onReviewContinue, headerExtra, hostSeat, reviewBanner, online)
+    TableScreenContent(state, events, modifier, onReviewContinue, headerExtra, hostSeat, reviewBanner, online, onOpenInventory)
     }
 }
 
@@ -328,6 +330,7 @@ private fun TableScreenContent(
     hostSeat: Seat?,
     reviewBanner: (@Composable () -> Unit)? = null,
     online: Boolean = false,
+    onOpenInventory: (() -> Unit)? = null,
 ) {
     // Voos que já chegaram: a carta aparece no destino só então (sai da origem, voa, aparece no destino).
     val arrived = remember { mutableStateMapOf<Long, Boolean>() }
@@ -549,7 +552,7 @@ private fun TableScreenContent(
                     val headerBottom = LocalTableHeaderBottom.current
                     Box(Modifier.onGloballyPositioned { headerHeightPx = it.size.height; headerBottom?.value = it.positionInRoot().y + it.size.height }) {
                         Column {
-                            Header(state, events, headerExtra, startTour, onMatchInfo = { showMatchInfo = true }, onLegend = { showLegend = true }, online = online)
+                            Header(state, events, headerExtra, startTour, onMatchInfo = { showMatchInfo = true }, onLegend = { showLegend = true }, online = online, onOpenInventory = onOpenInventory)
                             // §17.11.1 barra de progressão do b4: fixa sob o cabeçalho, fora da rolagem da mesa (e, como
                             // ele, à frente dos voos e dos fogos).
                             // Com o b4, substitui a pílula "Nós × Eles" (§17.11.1) e, como ela, abre as informações do jogo.
@@ -790,7 +793,7 @@ private fun TableScreenContent(
 
 /** Menu de opções da mesa (docs/telas.md 3.8): velocidade, símbolos, desistir e o menu do anfitrião (multijogador). */
 @Composable
-private fun OptionsMenu(events: TableEvents, extra: (@Composable (close: () -> Unit) -> Unit)?, onLegend: () -> Unit) {
+private fun OptionsMenu(events: TableEvents, extra: (@Composable (close: () -> Unit) -> Unit)?, onLegend: () -> Unit, onOpenInventory: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     val optionsText = stringResource(R.string.table_options)
     Box {
@@ -817,6 +820,15 @@ private fun OptionsMenu(events: TableEvents, extra: (@Composable (close: () -> U
                 onClick = { open = false; onLegend() },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("action-legend"),
             )
+            // §17.2 (09/12/2026): Inventário filtrado na modalidade desta partida, sem sair do jogo.
+            if (onOpenInventory != null) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(stringResource(R.string.inventory_title)) },
+                    leadingIcon = { com.gtranca.ui.inventory.InventoryIcon(OnTable) },
+                    onClick = { open = false; onOpenInventory() },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("action-inventory"),
+                )
+            }
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(stringResource(R.string.action_resign)) },
                 leadingIcon = { com.gtranca.ui.theme.OptionGlyph(com.gtranca.ui.theme.OptionIcon.RESIGN) },
@@ -842,6 +854,8 @@ private fun Header(
     /** docs/telas-app.md 3.8/3.21 (07/12/2026): globo girando decorativo ao lado de "Partida N · alvo X", só na
      * partida online (§18.3) — a mesma tela serve partidas locais, que não o mostram. */
     online: Boolean = false,
+    /** §17.2 (09/12/2026): item **Abrir Inventário** no menu Opções; `null` esconde o item. */
+    onOpenInventory: (() -> Unit)? = null,
 ) {
     val snapshot = state.snapshot
     val view = snapshot.view
@@ -886,8 +900,8 @@ private fun Header(
         LocalTableWifi.current?.let { wifi -> TableWifiButton(wifi.on, wifi.onToggle) }
         com.gtranca.ui.tour.TourButton(startTour, OnTable)
         SoundButton(OnTable)
-        // Opções (engrenagem): velocidade, legenda, desistir e, no anfitrião, o menu dele; só o som fica fora.
-        OptionsMenu(events, extra, onLegend)
+        // Opções (engrenagem): velocidade, legenda, Inventário, desistir e, no anfitrião, o menu dele; só o som fica fora.
+        OptionsMenu(events, extra, onLegend, onOpenInventory)
     }
     // Com o b4, o placar do b4 (sob o cabeçalho) toma o lugar desta pílula (§17.11.1).
     if (com.gtranca.engine.BoosterCatalog.SCOREBOARD !in state.boosters) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

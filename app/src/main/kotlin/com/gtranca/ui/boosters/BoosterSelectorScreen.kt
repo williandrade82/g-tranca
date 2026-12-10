@@ -151,7 +151,11 @@ interface BoosterSelectionSource {
     /** Lido uma vez, ao abrir o seletor. */
     suspend fun load(): BoosterSourceState
 
-    /** §18.3 rascunho (sem travar nada): a fonte local ignora; a online manda ao servidor para o prazo nunca descartar a seleção. */
+    /**
+     * §18.3/§17.2 (09/12/2026) rascunho (sem travar nada), mandado a cada troca de nicho: a fonte local grava direto
+     * na marcação do Inventário ([LocalBoosterSource]); a online manda ao servidor para o prazo nunca descartar a
+     * seleção **e** grava na marcação online, para o Inventário (3.18) mostrar a mesma coisa que o seletor.
+     */
     suspend fun draft(boosters: List<String>) {}
 
     /** Seguir (ou tentar de novo a mesma lista depois de um [BoosterConfirmResult.Failed]): confirma [boosters]. */
@@ -165,6 +169,17 @@ class LocalBoosterSource(private val repository: InventoryRepository) : BoosterS
     override suspend fun load(): BoosterSourceState {
         val inventory = repository.inventory.first()
         return BoosterSourceState(catalog.associate { it.id to inventory.quantity(it.id) }, repository.selection.first())
+    }
+
+    /** §17.2 (09/12/2026): grava direto na marcação do Inventário, pra ele mostrar a mesma escolha do seletor. */
+    override suspend fun draft(boosters: List<String>) {
+        try {
+            repository.setSelection(boosters)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Falha de disco: a marcação continua a de antes; não afeta a seleção em tela.
+        }
     }
 
     override suspend fun confirm(boosters: List<String>): BoosterConfirmResult = try {
@@ -192,23 +207,36 @@ class BoosterSelectorViewModel(
 
     init {
         viewModelScope.launch {
-            try {
-                val loaded = source.load()
-                _state.update {
-                    it.copy(
-                        slots = List(Loadout.MAX) { index -> loaded.marked.filter { id -> it.allowed(id) }.getOrNull(index) },
-                        quantities = loaded.quantities,
-                        ready = true,
-                    )
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                // Inventário ilegível ou servidor fora: segue sem boosters (nichos vazios).
-                _state.update { it.copy(ready = true) }
-            }
+            applyLoaded()
             sendDraft()
         }
+    }
+
+    private suspend fun applyLoaded() {
+        try {
+            val loaded = source.load()
+            _state.update {
+                it.copy(
+                    slots = List(Loadout.MAX) { index -> loaded.marked.filter { id -> it.allowed(id) }.getOrNull(index) },
+                    quantities = loaded.quantities,
+                    ready = true,
+                )
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Inventário ilegível ou servidor fora: segue sem boosters (nichos vazios).
+            _state.update { it.copy(ready = true) }
+        }
+    }
+
+    /**
+     * §17.2 (09/12/2026) ao voltar do Inventário (3.18): relê a marcação, caso tenha sido trocada por lá — sem
+     * efeito se a seleção já travou (Seguir/prazo), já que os nichos não respondem mais a nada nesse ponto.
+     */
+    fun reload() {
+        if (_state.value.confirmed) return
+        viewModelScope.launch { applyLoaded() }
     }
 
     /** Último rascunho mandado (`null` = nenhum ainda): evita mandar de novo a mesma lista sem precisar (ex.: abrir e cancelar a lista de boosters sem trocar nada). */
@@ -276,7 +304,13 @@ class BoosterSelectorViewModel(
  * derivado de `BoosterPrompt.deadlineMs` recebido, para o contador bater com o relógio de quem decide de verdade.
  */
 @Composable
-fun BoosterSelectorScreen(viewModel: BoosterSelectorViewModel, deadlineAtMs: Long? = null, onConfirmed: (List<String>) -> Unit) {
+fun BoosterSelectorScreen(
+    viewModel: BoosterSelectorViewModel,
+    deadlineAtMs: Long? = null,
+    /** §17.2 (09/12/2026): abre o Inventário (3.18) filtrado nesta modalidade; `null` esconde o botão. */
+    onOpenInventory: (() -> Unit)? = null,
+    onConfirmed: (List<String>) -> Unit,
+) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
     val localDeadline = rememberSaveable { SystemClock.elapsedRealtime() + BoosterSelectorViewModel.DEADLINE_SECONDS * 1000L }
     val deadline = deadlineAtMs ?: localDeadline
@@ -378,6 +412,18 @@ fun BoosterSelectorScreen(viewModel: BoosterSelectorViewModel, deadlineAtMs: Lon
                     enabled = ui.ready && !ui.confirmed,
                     kind = GButtonKind.Primary,
                 ) { Text(stringResource(R.string.boosters_go) + "  ▶", style = MaterialTheme.typography.titleMedium) }
+                // §17.2 (09/12/2026): comprar mais ou trocar a marcação sem perder o lugar na fila nem o prazo.
+                if (onOpenInventory != null && !ui.confirmed) {
+                    GButton(
+                        onClick = onOpenInventory,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("boosters-inventory"),
+                        kind = GButtonKind.Secondary,
+                    ) {
+                        com.gtranca.ui.inventory.InventoryIcon(androidx.compose.material3.LocalContentColor.current)
+                        androidx.compose.foundation.layout.Spacer(Modifier.size(Spacing.sm))
+                        Text(stringResource(R.string.inventory_title))
+                    }
+                }
             }
             // §18.3 erro de rede ou servidor fora ao confirmar: "Tentar de novo" reenvia a mesma seleção já travada.
             ui.error?.let { message ->

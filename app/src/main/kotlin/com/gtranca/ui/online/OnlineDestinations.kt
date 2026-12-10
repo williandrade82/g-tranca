@@ -231,7 +231,7 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
             }
         }
         env?.getOrNull()?.let { online ->
-            OnlineGameDestination(data, online.client, online.account, route.tableId, onExit = { leave() })
+            OnlineGameDestination(data, online.client, online.account, route.tableId, navController, entry, onExit = { leave() })
         } ?: env?.let { LaunchedEffect(Unit) { leave() } }
     }
 }

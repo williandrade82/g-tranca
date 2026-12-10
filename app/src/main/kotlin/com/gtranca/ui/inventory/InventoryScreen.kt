@@ -94,6 +94,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 
 /** Um booster do armário: o catálogo, a quantidade que o jogador tem e se está marcado para a próxima partida (§17.2). */
 data class InventoryItem(val def: BoosterDef, val quantity: Int, val selected: Boolean)
@@ -290,8 +291,12 @@ internal fun buyTargetFor(infoSource: InventorySource?, infoUi: InventoryUi): Bu
 
 /** De qual estoque um nicho do armário veio (docs/telas-app.md 3.18, 06/12/2026: armário único, sem guias). Decide
  * a cor do checkbox quando marcado (amarelo local/verde online), o selo do globo (só boosters online) e o prefixo das
- * tags `booster-slot-local-<id>`/`booster-slot-online-<id>`. `internal` para o teste de [buildInventorySlots]. */
-internal enum class InventorySource { LOCAL, ONLINE }
+ * tags `booster-slot-local-<id>`/`booster-slot-online-<id>`. `@Serializable` e público (09/12/2026, antes `internal`
+ * só para o teste de [buildInventorySlots]): também é o tipo de [com.gtranca.ui.InventoryRoute.modalidade] e do
+ * parâmetro `modalidade` de [InventoryScreen], que filtram o armário numa modalidade só, vindo do seletor de
+ * boosters (3.19) ou da mesa (3.8) — `public` porque uma função pública não pode ter parâmetro de tipo `internal`. */
+@Serializable
+enum class InventorySource { LOCAL, ONLINE }
 
 /**
  * Inventário (docs/telas-app.md 3.18, 06/12/2026): um único armário com a moeda e os itens **locais** ([local],
@@ -308,7 +313,12 @@ fun InventoryScreen(
     shop: ShopViewModel,
     onlineShop: OnlineShopViewModel?,
     onBack: () -> Unit,
+    /** §17.2 (09/12/2026): `null` = os dois grupos (Início/Perfil, de sempre); senão, só o grupo desta modalidade
+     * (vindo do seletor de boosters 3.19 ou do menu Opções da mesa 3.8) — o outro grupo nem aparece, sem nenhum aviso. */
+    modalidade: InventorySource? = null,
 ) {
+    val includeLocal = modalidade != InventorySource.ONLINE
+    val includeOnline = modalidade != InventorySource.LOCAL
     val localUi by local.state.collectAsStateWithLifecycle()
     val onlineUi = online?.uiState?.collectAsStateWithLifecycle()?.value
     val shopUi by shop.state.collectAsStateWithLifecycle()
@@ -316,7 +326,8 @@ fun InventoryScreen(
     // Qual grupo (local/online) está representado na caixa de descrição agora; `null` antes do 1º toque.
     var infoSource by rememberSaveable { mutableStateOf<InventorySource?>(null) }
     // Os nichos online só aparecem prontos (READY): enquanto carregam ou falham, nenhum nicho online é mostrado.
-    val onlineReady = onlineUi?.takeIf { it.status == OnlineInventoryStatus.READY }
+    // Grupo escondido de propósito (modalidade local, 09/12/2026): nunca mostra nichos online, pronto ou não.
+    val onlineReady = if (includeOnline) onlineUi?.takeIf { it.status == OnlineInventoryStatus.READY } else null
 
     val infoUi = when (infoSource) {
         InventorySource.LOCAL -> localUi
@@ -334,6 +345,7 @@ fun InventoryScreen(
         // em vez da antiga marcação por checkbox (docs/telas-app.md 3.18, glossário "Nicho de booster").
         viewedSource = infoSource,
         viewedId = infoUi.info,
+        includeLocal = includeLocal,
     )
     // Para onde **Comprar +** roteia agora; `null` = nada visto ainda, ou o que está em vista é moeda — nos dois
     // casos o botão fica desativado (docs/telas-app.md 3.18). Pura ([buyTargetFor] sem `@Composable`), testada direto.
@@ -363,6 +375,7 @@ fun InventoryScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs * 0.2f), horizontalAlignment = Alignment.CenterHorizontally) {
                     InventoryShelves(slots)
                     when {
+                        !includeOnline -> Unit // §17.2 (09/12/2026): escondido de propósito (mesa local), nunca "indisponível".
                         online == null || onlineUi?.status == OnlineInventoryStatus.ERROR -> Text(
                             stringResource(R.string.inventory_online_unavailable),
                             Modifier.fillMaxWidth().widthIn(max = 520.dp).testTag("inventory-online-unavailable"),
@@ -521,8 +534,9 @@ private fun buildInventorySlots(
     onOnlineCheck: (String) -> Unit,
     viewedSource: InventorySource? = null,
     viewedId: String? = null,
+    includeLocal: Boolean = true,
 ): List<Slot> = buildInventorySlots(
-    localUi, onlineReady, stringResource(R.string.inventory_coins), onLocalView, onLocalCheck, onOnlineView, onOnlineCheck, viewedSource, viewedId,
+    localUi, onlineReady, stringResource(R.string.inventory_coins), onLocalView, onLocalCheck, onOnlineView, onOnlineCheck, viewedSource, viewedId, includeLocal,
 )
 
 /** Versão pura de [buildInventorySlots] (sem `@Composable`): mesma montagem de nichos, recebendo [coinName] já
@@ -537,21 +551,25 @@ internal fun buildInventorySlots(
     onOnlineCheck: (String) -> Unit,
     viewedSource: InventorySource? = null,
     viewedId: String? = null,
+    /** §17.2 (09/12/2026): `false` esconde o grupo local inteiro (coroa+itens) — a mesa online filtrada em 3.8/3.19. */
+    includeLocal: Boolean = true,
 ): List<Slot> = buildList {
     fun viewed(source: InventorySource, id: String) = source == viewedSource && id == viewedId
-    localUi.balance?.let { balance ->
-        add(Slot(InventorySource.LOCAL, "coins", coinName, R.drawable.coin_bag, balance, selected = false, checkEnabled = false, onView = { onLocalView("coins") }, onCheck = null, viewed = viewed(InventorySource.LOCAL, "coins")))
-    }
-    localUi.items.forEach { item ->
-        add(
-            Slot(
-                InventorySource.LOCAL, item.def.id, item.def.name, boosterIconRes(item.def.id), item.quantity, item.selected,
-                checkEnabled = item.quantity > 0,
-                onView = { onLocalView(item.def.id) },
-                onCheck = { onLocalCheck(item.def.id) },
-                viewed = viewed(InventorySource.LOCAL, item.def.id),
-            ),
-        )
+    if (includeLocal) {
+        localUi.balance?.let { balance ->
+            add(Slot(InventorySource.LOCAL, "coins", coinName, R.drawable.coin_bag, balance, selected = false, checkEnabled = false, onView = { onLocalView("coins") }, onCheck = null, viewed = viewed(InventorySource.LOCAL, "coins")))
+        }
+        localUi.items.forEach { item ->
+            add(
+                Slot(
+                    InventorySource.LOCAL, item.def.id, item.def.name, boosterIconRes(item.def.id), item.quantity, item.selected,
+                    checkEnabled = item.quantity > 0,
+                    onView = { onLocalView(item.def.id) },
+                    onCheck = { onLocalCheck(item.def.id) },
+                    viewed = viewed(InventorySource.LOCAL, item.def.id),
+                ),
+            )
+        }
     }
     if (onlineReady != null) {
         // §17.2/docs/telas-app.md 3.18 (07/12/2026): o grupo online sempre começa na 3ª linha do armário — preenche

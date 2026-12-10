@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -171,8 +172,22 @@ class OnlineGameHolder(
 
 /** A tela do jogo online (docs/telas.md 3.23, etapa B): a mesa de sempre, conduzida pelo servidor. */
 @Composable
-internal fun OnlineGameDestination(data: GameData, client: OnlineClient, account: OnlineAccount, tableId: String, onExit: (OnlineGameEnd?) -> Unit) {
+internal fun OnlineGameDestination(
+    data: GameData,
+    client: OnlineClient,
+    account: OnlineAccount,
+    tableId: String,
+    navController: androidx.navigation.NavHostController,
+    entry: androidx.navigation.NavBackStackEntry,
+    onExit: (OnlineGameEnd?) -> Unit,
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    // §17.2 (09/12/2026): Inventário filtrado em ONLINE, do menu Opções ou do seletor de boosters pendente.
+    val onOpenInventory: () -> Unit = {
+        navController.navigate(com.gtranca.ui.InventoryRoute(com.gtranca.ui.inventory.InventorySource.ONLINE)) { launchSingleTop = true }
+    }
+    val reloadInventory by entry.savedStateHandle.getStateFlow(com.gtranca.ui.INVENTORY_RELOAD, false).collectAsStateWithLifecycle()
+    LaunchedEffect(reloadInventory) { if (reloadInventory) entry.savedStateHandle[com.gtranca.ui.INVENTORY_RELOAD] = false }
     val prefs by produceState<Settings?>(null) { value = data.settings.settings.catch { emit(Settings()) }.first() }
     val loaded = prefs ?: return Loading()
     val profile = PlayerProfile.decode(loaded.profileId)
@@ -212,7 +227,8 @@ internal fun OnlineGameDestination(data: GameData, client: OnlineClient, account
             val boosterViewModel = viewModel(key = "boosters-selector-online-$tableId") {
                 BoosterSelectorViewModel(activeSource, activePrompt.skillAllowed)
             }
-            BoosterSelectorScreen(boosterViewModel, deadlineAtMs = deadlineAt) { /* nada a fazer: as vistas seguintes chegam pelo holder.driver */ }
+            LaunchedEffect(reloadInventory) { if (reloadInventory) boosterViewModel.reload() }
+            BoosterSelectorScreen(boosterViewModel, deadlineAtMs = deadlineAt, onOpenInventory = onOpenInventory) { /* nada a fazer: as vistas seguintes chegam pelo holder.driver */ }
             return
         }
         return Loading()
@@ -231,7 +247,7 @@ internal fun OnlineGameDestination(data: GameData, client: OnlineClient, account
         )
     }
     androidx.compose.runtime.CompositionLocalProvider(com.gtranca.ui.game.LocalTurnClock provides readyDriver.turnClock) {
-        GameScreen(viewModel, online = true, onExit = { onExit(null) })
+        GameScreen(viewModel, online = true, onOpenInventory = onOpenInventory, onExit = { onExit(null) })
     }
 }
 

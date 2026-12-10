@@ -63,8 +63,19 @@ class OnlineBoosterSource(
         return BoosterSourceState(quantities, marked.filter { (quantities[it] ?: 0) > 0 })
     }
 
+    /**
+     * §17.2/§18.3 (09/12/2026): manda o rascunho à sessão (prazo) **e** grava na marcação online da conta, best-effort
+     * — uma falha ao gravar na conta não atrapalha o rascunho da sessão, que é quem garante a seleção contra o prazo.
+     */
     override suspend fun draft(boosters: List<String>) {
         session.selectBoosters(boosters, final = false)
+        try {
+            account.callWith(economy) { api, guest -> api.setBoosterLoadout(guest.token, guest.id, boosters) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Falha de rede/servidor: a marcação online continua a de antes; a sessão já tem o rascunho certo.
+        }
     }
 
     /**

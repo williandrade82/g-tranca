@@ -78,6 +78,12 @@ fun GameScreen(
     /** docs/telas-app.md 3.8/3.21 (07/12/2026): a partida em curso é online (§18.3) — mostra o globo girando no
      * cabeçalho da mesa, ao lado de "Partida N · alvo X". */
     online: Boolean = false,
+    /** §17.2 (09/12/2026): abre o Inventário (3.18) filtrado na modalidade desta partida; `null` esconde o acesso
+     * (menu Opções e, se houver um seletor de boosters pendente, o botão dele). */
+    onOpenInventory: (() -> Unit)? = null,
+    /** §17.2 (09/12/2026): acabou de voltar do Inventário — o seletor de boosters pendente (se houver) relê a
+     * marcação. Quem passa `true` é responsável por voltar a `false` depois (mesmo padrão de [CUSTOM_RULES_SAVED]). */
+    reloadBoosterInventory: Boolean = false,
     onExit: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -114,8 +120,12 @@ fun GameScreen(
         // §17.3 antes de cada partida: o seletor de boosters, sem a distribuição à vista (docs/telas.md 3.19).
         viewModel.boosterInventory?.let { inventory ->
             val round = state.boosterSelectorRound.takeIf { it != 0 } ?: snapshot.roundNumber
+            val boosterVm = androidx.lifecycle.viewmodel.compose.viewModel(key = "boosters-selector-$round") { com.gtranca.ui.boosters.BoosterSelectorViewModel(inventory, snapshot.config.skillBoosters) }
+            // §17.2 (09/12/2026): voltou do Inventário aberto por este seletor — relê a marcação.
+            androidx.compose.runtime.LaunchedEffect(reloadBoosterInventory) { if (reloadBoosterInventory) boosterVm.reload() }
             com.gtranca.ui.boosters.BoosterSelectorScreen(
-                viewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "boosters-selector-$round") { com.gtranca.ui.boosters.BoosterSelectorViewModel(inventory, snapshot.config.skillBoosters) },
+                viewModel = boosterVm,
+                onOpenInventory = onOpenInventory,
                 onConfirmed = viewModel::onBoostersConfirmed,
             )
         }
@@ -174,7 +184,7 @@ fun GameScreen(
         }
     }
     else androidx.compose.runtime.CompositionLocalProvider(LocalTableWifi provides (wifi ?: multiplayer?.wifi)) {
-        TableScreen(state, viewModel, headerExtra = multiplayer?.headerExtra, hostSeat = multiplayer?.hostSeat?.invoke(), hostLinkQuality = multiplayer?.hostLinkQuality?.invoke(), online = online)
+        TableScreen(state, viewModel, headerExtra = multiplayer?.headerExtra, hostSeat = multiplayer?.hostSeat?.invoke(), hostLinkQuality = multiplayer?.hostLinkQuality?.invoke(), online = online, onOpenInventory = onOpenInventory)
     }
     }
 

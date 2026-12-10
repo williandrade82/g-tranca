@@ -35,7 +35,8 @@ class InventoryScreenSlotsTest {
         onOnlineCheck: (String) -> Unit = {},
         viewedSource: InventorySource? = null,
         viewedId: String? = null,
-    ) = buildInventorySlots(local, online, coinName, onLocalView, onLocalCheck, onOnlineView, onOnlineCheck, viewedSource, viewedId)
+        includeLocal: Boolean = true,
+    ) = buildInventorySlots(local, online, coinName, onLocalView, onLocalCheck, onOnlineView, onOnlineCheck, viewedSource, viewedId, includeLocal)
 
     @Test
     fun `§17_2 moeda local, depois boosters locais (mesmo com quantidade 0), depois moeda online e boosters online (idem)`() {
@@ -277,5 +278,29 @@ class InventoryScreenSlotsTest {
         val ui = InventoryUi(items = emptyList(), balance = 100, info = "b1")
 
         buyTargetFor(InventorySource.LOCAL, ui) shouldBe null
+    }
+
+    // §17.2 (09/12/2026): aberto do seletor de boosters online ou do menu Opções da mesa online — o grupo local
+    // nem aparece (nenhum nicho, nenhum nicho vazio de enchimento), o grupo online segue começando na 3ª linha.
+    @Test
+    fun `§17_2 includeLocal=false esconde o grupo local por completo, online continua comecando na 3a linha`() {
+        val local = localUi(catalogItems(mapOf("b1" to 3)))
+        val online = onlineUi(listOf(item("b1", 1)))
+
+        val result = slots(local, online, includeLocal = false)
+
+        result.map { it.tag } shouldBe listOf(
+            "local-blank-0", "local-blank-1", "local-blank-2", "local-blank-3", "local-blank-4", "local-blank-5",
+            "online-coins", "online-b1",
+        )
+    }
+
+    @Test
+    fun `§17_2 includeLocal=false sem online disponivel - nenhum nicho, nem vazio de enchimento`() {
+        val local = localUi(catalogItems(mapOf("b1" to 3)))
+
+        val result = slots(local, null, includeLocal = false)
+
+        result shouldBe emptyList()
     }
 }
