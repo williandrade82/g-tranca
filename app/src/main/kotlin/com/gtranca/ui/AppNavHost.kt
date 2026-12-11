@@ -499,7 +499,16 @@ private fun MultiplayerGameDestination(data: GameData, navController: NavHostCon
     val onOpenInventory: () -> Unit = { navController.navigate(InventoryRoute(com.gtranca.ui.inventory.InventorySource.LOCAL)) { launchSingleTop = true } }
     val onOpenInventoryFromSelector: () -> Unit = { navController.navigate(InventoryRoute(com.gtranca.ui.inventory.InventorySource.LOCAL, fromBoosterSelector = true)) { launchSingleTop = true } }
     val reloadInventory by entry.savedStateHandle.getStateFlow(INVENTORY_RELOAD, false).collectAsStateWithLifecycle()
-    LaunchedEffect(reloadInventory) { if (reloadInventory) entry.savedStateHandle[INVENTORY_RELOAD] = false }
+    // §17.2 (10/12/2026, corrigido): o seletor pendente só nasce depois de vários "Loading" (table/profile/driver/
+    // rules/prefs) resolverem, recomposições depois desta — zerar o sinal aqui mesmo, sem esperar, perdia o reload
+    // (bug relatado pelo usuário, 10/12/2026). O latch sobrevive a essas recomposições até o seletor de fato reler.
+    var pendingBoosterReload by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(reloadInventory) {
+        if (reloadInventory) {
+            pendingBoosterReload = true
+            entry.savedStateHandle[INVENTORY_RELOAD] = false
+        }
+    }
     val table = remember { com.gtranca.multiplayer.MultiplayerHub.table.value }
     val profile = rememberProfile(data)
     if (table == null) {
@@ -534,7 +543,12 @@ private fun MultiplayerGameDestination(data: GameData, navController: NavHostCon
     if (!gameCreated && pendingFirst != null) {
         val round = pendingFirst!!
         val boosterVm = viewModel(key = "boosters-selector-mp-$round") { com.gtranca.ui.boosters.BoosterSelectorViewModel(data.inventory, rules.skillBoosters) }
-        LaunchedEffect(reloadInventory) { if (reloadInventory) boosterVm.reload() }
+        LaunchedEffect(pendingBoosterReload) {
+            if (pendingBoosterReload) {
+                boosterVm.reload()
+                pendingBoosterReload = false
+            }
+        }
         com.gtranca.ui.boosters.BoosterSelectorScreen(
             boosterVm,
             onOpenInventory = onOpenInventoryFromSelector,
@@ -568,7 +582,15 @@ private fun MultiplayerGameDestination(data: GameData, navController: NavHostCon
         wifiOn = wifiOn,
         setWifi = { on -> WriteQueue.app.enqueue { data.settings.setWifiOn(on) } },
     )
-    GameScreen(viewModel, hooks, onOpenInventory = onOpenInventory, onOpenInventoryFromSelector = onOpenInventoryFromSelector, reloadBoosterInventory = reloadInventory, onExit = goHome)
+    GameScreen(
+        viewModel,
+        hooks,
+        onOpenInventory = onOpenInventory,
+        onOpenInventoryFromSelector = onOpenInventoryFromSelector,
+        reloadBoosterInventory = pendingBoosterReload,
+        onReloadBoosterInventoryConsumed = { pendingBoosterReload = false },
+        onExit = goHome,
+    )
 }
 
 /** Abre o jogo da mesa escolhida; voltar do jogo leva ao início (as telas de mesa saem da pilha). */
@@ -614,11 +636,29 @@ private fun GameDestination(route: GameRoute, data: GameData, navController: Nav
     val onOpenInventory: () -> Unit = { navController.navigate(InventoryRoute(com.gtranca.ui.inventory.InventorySource.LOCAL)) { launchSingleTop = true } }
     val onOpenInventoryFromSelector: () -> Unit = { navController.navigate(InventoryRoute(com.gtranca.ui.inventory.InventorySource.LOCAL, fromBoosterSelector = true)) { launchSingleTop = true } }
     val reloadInventory by entry.savedStateHandle.getStateFlow(INVENTORY_RELOAD, false).collectAsStateWithLifecycle()
-    LaunchedEffect(reloadInventory) { if (reloadInventory) entry.savedStateHandle[INVENTORY_RELOAD] = false }
+    // §17.2 (10/12/2026, corrigido): não repassa reloadInventory direto — o seletor pendente só nasce depois de
+    // "load" (produceState, mais abaixo) resolver, uma recomposição depois desta; se o sinal fosse consumido (e
+    // zerado) aqui, sem esperar o seletor existir, o reload nunca acontecia (bug relatado pelo usuário, 10/12/2026).
+    // O latch (rememberSaveable, sobrevive a essa recomposição) guarda o sinal até alguém de verdade reler a
+    // marcação e avisar de volta (onReloadBoosterInventoryConsumed / o LaunchedEffect do seletor abaixo).
+    var pendingBoosterReload by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(reloadInventory) {
+        if (reloadInventory) {
+            pendingBoosterReload = true
+            entry.savedStateHandle[INVENTORY_RELOAD] = false
+        }
+    }
     val session = viewModel { GameSession() }
     if (session.started) {
         val existing = viewModel<GameViewModel> { error("O jogo desta tela já foi criado") }
-        GameScreen(existing, wifi = rememberLocalWifi(existing, data, navController), onOpenInventory = onOpenInventory, onOpenInventoryFromSelector = onOpenInventoryFromSelector, reloadBoosterInventory = reloadInventory) { goHome() }
+        GameScreen(
+            existing,
+            wifi = rememberLocalWifi(existing, data, navController),
+            onOpenInventory = onOpenInventory,
+            onOpenInventoryFromSelector = onOpenInventoryFromSelector,
+            reloadBoosterInventory = pendingBoosterReload,
+            onReloadBoosterInventoryConsumed = { pendingBoosterReload = false },
+        ) { goHome() }
         return
     }
     /** O jogo desta tela, depois de criado; `null` antes disso. */
@@ -648,7 +688,12 @@ private fun GameDestination(route: GameRoute, data: GameData, navController: Nav
                 LaunchedEffect(Unit) { goHome() }
             } else if (saved == null && chosenCsv == null) {
                 val boosterVm = viewModel(key = "boosters-selector-1") { com.gtranca.ui.boosters.BoosterSelectorViewModel(data.inventory, route.skillBoosters) }
-                LaunchedEffect(reloadInventory) { if (reloadInventory) boosterVm.reload() }
+                LaunchedEffect(pendingBoosterReload) {
+                    if (pendingBoosterReload) {
+                        boosterVm.reload()
+                        pendingBoosterReload = false
+                    }
+                }
                 com.gtranca.ui.boosters.BoosterSelectorScreen(
                     boosterVm,
                     onOpenInventory = onOpenInventoryFromSelector,
@@ -681,7 +726,14 @@ private fun GameDestination(route: GameRoute, data: GameData, navController: Nav
                 }
                 session.started = true
                 LaunchedEffect(Unit) { gameId = saved?.gameId ?: newGameId }
-                GameScreen(viewModel, wifi = rememberLocalWifi(viewModel, data, navController), onOpenInventory = onOpenInventory, onOpenInventoryFromSelector = onOpenInventoryFromSelector, reloadBoosterInventory = reloadInventory) { goHome() }
+                GameScreen(
+                    viewModel,
+                    wifi = rememberLocalWifi(viewModel, data, navController),
+                    onOpenInventory = onOpenInventory,
+                    onOpenInventoryFromSelector = onOpenInventoryFromSelector,
+                    reloadBoosterInventory = pendingBoosterReload,
+                    onReloadBoosterInventoryConsumed = { pendingBoosterReload = false },
+                ) { goHome() }
             }
         }
     }

@@ -85,9 +85,13 @@ fun GameScreen(
      * pendente (se houver) — marca [com.gtranca.ui.InventoryRoute.fromBoosterSelector], pro "Pronto" verde lá.
      * `null` = usa [onOpenInventory] também para o seletor. */
     onOpenInventoryFromSelector: (() -> Unit)? = null,
-    /** §17.2 (09/12/2026): acabou de voltar do Inventário — o seletor de boosters pendente (se houver) relê a
-     * marcação. Quem passa `true` é responsável por voltar a `false` depois (mesmo padrão de [CUSTOM_RULES_SAVED]). */
+    /** §17.2 (09/12/2026, corrigido 10/12/2026): acabou de voltar do Inventário — o seletor de boosters pendente (se
+     * houver) relê a marcação. Como [state] (e portanto o seletor pendente) pode só existir numa recomposição
+     * POSTERIOR a esta (nunca aqui dentro: depende de quem chama), quem passa `true` só pode voltar a `false` quando
+     * [onReloadBoosterInventoryConsumed] for chamado — nunca sozinho, senão o sinal se perde antes do seletor nascer. */
     reloadBoosterInventory: Boolean = false,
+    /** Ver [reloadBoosterInventory]: chamado quando (e só quando) a releitura realmente aconteceu. */
+    onReloadBoosterInventoryConsumed: () -> Unit = {},
     onExit: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -126,7 +130,12 @@ fun GameScreen(
             val round = state.boosterSelectorRound.takeIf { it != 0 } ?: snapshot.roundNumber
             val boosterVm = androidx.lifecycle.viewmodel.compose.viewModel(key = "boosters-selector-$round") { com.gtranca.ui.boosters.BoosterSelectorViewModel(inventory, snapshot.config.skillBoosters) }
             // §17.2 (09/12/2026): voltou do Inventário aberto por este seletor — relê a marcação.
-            androidx.compose.runtime.LaunchedEffect(reloadBoosterInventory) { if (reloadBoosterInventory) boosterVm.reload() }
+            androidx.compose.runtime.LaunchedEffect(reloadBoosterInventory) {
+                if (reloadBoosterInventory) {
+                    boosterVm.reload()
+                    onReloadBoosterInventoryConsumed()
+                }
+            }
             com.gtranca.ui.boosters.BoosterSelectorScreen(
                 viewModel = boosterVm,
                 onOpenInventory = onOpenInventoryFromSelector ?: onOpenInventory,
