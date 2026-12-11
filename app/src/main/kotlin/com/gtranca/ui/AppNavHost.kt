@@ -100,10 +100,14 @@ object StatsRoute
  * §17.2 *Inventário*: o armário de boosters (docs/telas.md 3.18); desde 06/12/2026 inclui também o modal **Comprar
  * booster** (§17.10), aberto por **Comprar +** — não existe mais uma tela de Loja separada (antiga `ShopRoute`).
  * [modalidade] (09/12/2026): `null` = os dois grupos, como sempre (Início/Perfil); vindo do seletor de boosters
- * (3.19) ou do menu Opções da mesa (3.8), filtra na modalidade daquela partida.
+ * (3.19) ou do menu Opções da mesa (3.8), filtra na modalidade daquela partida. [fromBoosterSelector] (10/12/2026):
+ * `true` só vindo do seletor (nunca do menu Opções) — troca "Voltar" por "Pronto" verde na tela.
  */
 @Serializable
-internal data class InventoryRoute(val modalidade: com.gtranca.ui.inventory.InventorySource? = null)
+internal data class InventoryRoute(
+    val modalidade: com.gtranca.ui.inventory.InventorySource? = null,
+    val fromBoosterSelector: Boolean = false,
+)
 
 /**
  * Chave do aviso de "a marcação pode ter mudado" na entrada de quem abriu o Inventário (09/12/2026, docs/telas-app.md
@@ -419,6 +423,7 @@ fun AppNavHost() {
                     navController.popBackStack()
                 },
                 modalidade = route.modalidade,
+                fromBoosterSelector = route.fromBoosterSelector,
             )
         }
         composable<StatsRoute> {
@@ -490,7 +495,9 @@ private fun MultiplayerGameDestination(data: GameData, navController: NavHostCon
         navController.popBackStack(HomeRoute, inclusive = false)
     }
     // §17.2 (09/12/2026): Inventário filtrado em LOCAL, do menu Opções ou do seletor de boosters pendente.
+    // (10/12/2026) o do seletor leva fromBoosterSelector=true, pro "Pronto" verde; o do menu Opções, não.
     val onOpenInventory: () -> Unit = { navController.navigate(InventoryRoute(com.gtranca.ui.inventory.InventorySource.LOCAL)) { launchSingleTop = true } }
+    val onOpenInventoryFromSelector: () -> Unit = { navController.navigate(InventoryRoute(com.gtranca.ui.inventory.InventorySource.LOCAL, fromBoosterSelector = true)) { launchSingleTop = true } }
     val reloadInventory by entry.savedStateHandle.getStateFlow(INVENTORY_RELOAD, false).collectAsStateWithLifecycle()
     LaunchedEffect(reloadInventory) { if (reloadInventory) entry.savedStateHandle[INVENTORY_RELOAD] = false }
     val table = remember { com.gtranca.multiplayer.MultiplayerHub.table.value }
@@ -530,7 +537,7 @@ private fun MultiplayerGameDestination(data: GameData, navController: NavHostCon
         LaunchedEffect(reloadInventory) { if (reloadInventory) boosterVm.reload() }
         com.gtranca.ui.boosters.BoosterSelectorScreen(
             boosterVm,
-            onOpenInventory = onOpenInventory,
+            onOpenInventory = onOpenInventoryFromSelector,
         ) { chosen -> readyDriver.confirmBoosters(round, chosen) }
         return
     }
@@ -561,7 +568,7 @@ private fun MultiplayerGameDestination(data: GameData, navController: NavHostCon
         wifiOn = wifiOn,
         setWifi = { on -> WriteQueue.app.enqueue { data.settings.setWifiOn(on) } },
     )
-    GameScreen(viewModel, hooks, onOpenInventory = onOpenInventory, reloadBoosterInventory = reloadInventory, onExit = goHome)
+    GameScreen(viewModel, hooks, onOpenInventory = onOpenInventory, onOpenInventoryFromSelector = onOpenInventoryFromSelector, reloadBoosterInventory = reloadInventory, onExit = goHome)
 }
 
 /** Abre o jogo da mesa escolhida; voltar do jogo leva ao início (as telas de mesa saem da pilha). */
@@ -603,13 +610,15 @@ private fun GameDestination(route: GameRoute, data: GameData, navController: Nav
     // §14.1 foto do jogador no aparelho (o avatar usa se o perfil pede).
     val photoPath = com.gtranca.ui.profile.ProfilePhoto.savedPath(LocalContext.current)
     // §17.2 (09/12/2026): Inventário filtrado em LOCAL, do menu Opções ou do seletor de boosters pendente.
+    // (10/12/2026) o do seletor leva fromBoosterSelector=true, pro "Pronto" verde; o do menu Opções, não.
     val onOpenInventory: () -> Unit = { navController.navigate(InventoryRoute(com.gtranca.ui.inventory.InventorySource.LOCAL)) { launchSingleTop = true } }
+    val onOpenInventoryFromSelector: () -> Unit = { navController.navigate(InventoryRoute(com.gtranca.ui.inventory.InventorySource.LOCAL, fromBoosterSelector = true)) { launchSingleTop = true } }
     val reloadInventory by entry.savedStateHandle.getStateFlow(INVENTORY_RELOAD, false).collectAsStateWithLifecycle()
     LaunchedEffect(reloadInventory) { if (reloadInventory) entry.savedStateHandle[INVENTORY_RELOAD] = false }
     val session = viewModel { GameSession() }
     if (session.started) {
         val existing = viewModel<GameViewModel> { error("O jogo desta tela já foi criado") }
-        GameScreen(existing, wifi = rememberLocalWifi(existing, data, navController), onOpenInventory = onOpenInventory, reloadBoosterInventory = reloadInventory) { goHome() }
+        GameScreen(existing, wifi = rememberLocalWifi(existing, data, navController), onOpenInventory = onOpenInventory, onOpenInventoryFromSelector = onOpenInventoryFromSelector, reloadBoosterInventory = reloadInventory) { goHome() }
         return
     }
     /** O jogo desta tela, depois de criado; `null` antes disso. */
@@ -642,7 +651,7 @@ private fun GameDestination(route: GameRoute, data: GameData, navController: Nav
                 LaunchedEffect(reloadInventory) { if (reloadInventory) boosterVm.reload() }
                 com.gtranca.ui.boosters.BoosterSelectorScreen(
                     boosterVm,
-                    onOpenInventory = onOpenInventory,
+                    onOpenInventory = onOpenInventoryFromSelector,
                 ) { chosen -> chosenCsv = chosen.joinToString(",") }
             } else {
                 val firstBoosters = chosenCsv.orEmpty().split(',').filter { it.isNotEmpty() }
@@ -672,7 +681,7 @@ private fun GameDestination(route: GameRoute, data: GameData, navController: Nav
                 }
                 session.started = true
                 LaunchedEffect(Unit) { gameId = saved?.gameId ?: newGameId }
-                GameScreen(viewModel, wifi = rememberLocalWifi(viewModel, data, navController), onOpenInventory = onOpenInventory, reloadBoosterInventory = reloadInventory) { goHome() }
+                GameScreen(viewModel, wifi = rememberLocalWifi(viewModel, data, navController), onOpenInventory = onOpenInventory, onOpenInventoryFromSelector = onOpenInventoryFromSelector, reloadBoosterInventory = reloadInventory) { goHome() }
             }
         }
     }

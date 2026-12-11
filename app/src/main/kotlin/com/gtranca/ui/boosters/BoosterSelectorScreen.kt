@@ -376,7 +376,7 @@ fun BoosterSelectorScreen(
                     textAlign = TextAlign.Center,
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    ui.slots.forEachIndexed { index, id -> Niche(ui, index, id, motion, viewModel, Modifier.weight(1f)) }
+                    ui.slots.forEachIndexed { index, id -> Niche(ui, index, id, motion, viewModel, onOpenInventory, Modifier.weight(1f)) }
                 }
                 // Prazo: a barra dourada esvazia até o fim dos 30 s (vermelha nos últimos 5).
                 val fraction by animateFloatAsState(
@@ -405,24 +405,27 @@ fun BoosterSelectorScreen(
                         textAlign = TextAlign.End,
                     )
                 }
-                // Só antes do 1º Seguir; depois de um erro, "Tentar de novo" (abaixo do painel) reenvia a mesma seleção travada.
-                GButton(
-                    onClick = { viewModel.confirm(onConfirmed) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("boosters-go"),
-                    enabled = ui.ready && !ui.confirmed,
-                    kind = GButtonKind.Primary,
-                ) { Text(stringResource(R.string.boosters_go) + "  ▶", style = MaterialTheme.typography.titleMedium) }
-                // §17.2 (09/12/2026): comprar mais ou trocar a marcação sem perder o lugar na fila nem o prazo.
-                if (onOpenInventory != null && !ui.confirmed) {
-                    GButton(
-                        onClick = onOpenInventory,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("boosters-inventory"),
-                        kind = GButtonKind.Secondary,
-                    ) {
-                        com.gtranca.ui.inventory.InventoryIcon(androidx.compose.material3.LocalContentColor.current)
-                        androidx.compose.foundation.layout.Spacer(Modifier.size(Spacing.sm))
-                        Text(stringResource(R.string.inventory_title))
+                // Inventário e Seguir na mesma linha, nessa ordem (10/12/2026, docs/telas-app.md 3.19). Seguir: só antes
+                // do 1º toque; depois de um erro, "Tentar de novo" (abaixo do painel) reenvia a mesma seleção travada.
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    // §17.2 (09/12/2026): comprar mais ou trocar a marcação sem perder o lugar na fila nem o prazo.
+                    if (onOpenInventory != null && !ui.confirmed) {
+                        GButton(
+                            onClick = onOpenInventory,
+                            modifier = Modifier.weight(1f).heightIn(min = 56.dp).testTag("boosters-inventory"),
+                            kind = GButtonKind.Secondary,
+                        ) {
+                            com.gtranca.ui.inventory.InventoryIcon(androidx.compose.material3.LocalContentColor.current)
+                            androidx.compose.foundation.layout.Spacer(Modifier.size(Spacing.xs))
+                            Text(stringResource(R.string.inventory_title), style = MaterialTheme.typography.titleSmall)
+                        }
                     }
+                    GButton(
+                        onClick = { viewModel.confirm(onConfirmed) },
+                        modifier = Modifier.weight(1f).heightIn(min = 56.dp).testTag("boosters-go"),
+                        enabled = ui.ready && !ui.confirmed,
+                        kind = GButtonKind.Primary,
+                    ) { Text(stringResource(R.string.boosters_go) + "  ▶", style = MaterialTheme.typography.titleMedium) }
                 }
             }
             // §18.3 erro de rede ou servidor fora ao confirmar: "Tentar de novo" reenvia a mesma seleção já travada.
@@ -445,9 +448,13 @@ fun BoosterSelectorScreen(
     ui.picking?.let { PickerDialog(ui, viewModel) }
 }
 
-/** Um nicho: moldura dourada com o booster (ícone, nome, quantidade) ou, vazio, o "+" tracejado pulsando. */
+/**
+ * Um nicho: moldura dourada com o booster (ícone, nome, quantidade) ou, vazio, o "+" tracejado pulsando. Toque
+ * (10/12/2026, docs/telas-app.md 3.19): cheio continua esvaziando (como sempre); vazio abre o Inventário (3.18),
+ * já filtrado nesta modalidade, em vez da lista interna de antes — [onOpenInventory] `null` mantém a lista.
+ */
 @Composable
-private fun Niche(ui: BoosterSelectorUi, index: Int, id: String?, motion: HomeMotion, viewModel: BoosterSelectorViewModel, modifier: Modifier) {
+private fun Niche(ui: BoosterSelectorUi, index: Int, id: String?, motion: HomeMotion, viewModel: BoosterSelectorViewModel, onOpenInventory: (() -> Unit)?, modifier: Modifier) {
     val def = ui.catalog.firstOrNull { it.id == id }
     val description = if (def == null) stringResource(R.string.boosters_slot_empty, index + 1) else stringResource(R.string.boosters_slot_filled, def.name, ui.quantities[def.id] ?: 0)
     val shape = RoundedCornerShape(14.dp)
@@ -457,7 +464,9 @@ private fun Niche(ui: BoosterSelectorUi, index: Int, id: String?, motion: HomeMo
             .background(GColors.Midnight.copy(alpha = 0.7f), shape)
             .border(2.dp, Brush.verticalGradient(listOf(GColors.Champagne, GColors.Gold, GColors.GoldDeep)), shape)
             .clip(shape)
-            .clickable(enabled = ui.ready && !ui.confirmed, role = Role.Button) { viewModel.onSlot(index) }
+            .clickable(enabled = ui.ready && !ui.confirmed, role = Role.Button) {
+                if (id != null || onOpenInventory == null) viewModel.onSlot(index) else onOpenInventory()
+            }
             .semantics { contentDescription = description }
             .testTag("booster-pick-$index"),
         contentAlignment = Alignment.Center,

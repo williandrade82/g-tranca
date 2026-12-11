@@ -183,8 +183,12 @@ internal fun OnlineGameDestination(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // §17.2 (09/12/2026): Inventário filtrado em ONLINE, do menu Opções ou do seletor de boosters pendente.
+    // (10/12/2026) o do seletor leva fromBoosterSelector=true, pro "Pronto" verde; o do menu Opções, não.
     val onOpenInventory: () -> Unit = {
         navController.navigate(com.gtranca.ui.InventoryRoute(com.gtranca.ui.inventory.InventorySource.ONLINE)) { launchSingleTop = true }
+    }
+    val onOpenInventoryFromSelector: () -> Unit = {
+        navController.navigate(com.gtranca.ui.InventoryRoute(com.gtranca.ui.inventory.InventorySource.ONLINE, fromBoosterSelector = true)) { launchSingleTop = true }
     }
     val reloadInventory by entry.savedStateHandle.getStateFlow(com.gtranca.ui.INVENTORY_RELOAD, false).collectAsStateWithLifecycle()
     LaunchedEffect(reloadInventory) { if (reloadInventory) entry.savedStateHandle[com.gtranca.ui.INVENTORY_RELOAD] = false }
@@ -228,7 +232,7 @@ internal fun OnlineGameDestination(
                 BoosterSelectorViewModel(activeSource, activePrompt.skillAllowed)
             }
             LaunchedEffect(reloadInventory) { if (reloadInventory) boosterViewModel.reload() }
-            BoosterSelectorScreen(boosterViewModel, deadlineAtMs = deadlineAt, onOpenInventory = onOpenInventory) { /* nada a fazer: as vistas seguintes chegam pelo holder.driver */ }
+            BoosterSelectorScreen(boosterViewModel, deadlineAtMs = deadlineAt, onOpenInventory = onOpenInventoryFromSelector) { /* nada a fazer: as vistas seguintes chegam pelo holder.driver */ }
             return
         }
         return Loading()

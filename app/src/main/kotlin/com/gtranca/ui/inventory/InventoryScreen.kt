@@ -316,6 +316,9 @@ fun InventoryScreen(
     /** §17.2 (09/12/2026): `null` = os dois grupos (Início/Perfil, de sempre); senão, só o grupo desta modalidade
      * (vindo do seletor de boosters 3.19 ou do menu Opções da mesa 3.8) — o outro grupo nem aparece, sem nenhum aviso. */
     modalidade: InventorySource? = null,
+    /** §17.2 (10/12/2026): aberto a partir do seletor de boosters (3.19, não do menu Opções da mesa) — troca o botão
+     * "Voltar" por um "Pronto" verde; [onBack] é o mesmo em ambos (fecha e manda o seletor reler a marcação). */
+    fromBoosterSelector: Boolean = false,
 ) {
     val includeLocal = modalidade != InventorySource.ONLINE
     val includeOnline = modalidade != InventorySource.LOCAL
@@ -411,8 +414,14 @@ fun InventoryScreen(
                 Modifier.fillMaxWidth().widthIn(max = 520.dp),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                GButton(onBack, Modifier.weight(1f).heightIn(min = 48.dp).testTag("inventory-back"), kind = GButtonKind.Text) {
-                    Text(stringResource(R.string.back))
+                if (fromBoosterSelector) {
+                    GButton(onBack, Modifier.weight(1f).heightIn(min = 48.dp).testTag("inventory-back"), kind = GButtonKind.Success) {
+                        Text(stringResource(R.string.inventory_done))
+                    }
+                } else {
+                    GButton(onBack, Modifier.weight(1f).heightIn(min = 48.dp).testTag("inventory-back"), kind = GButtonKind.Text) {
+                        Text(stringResource(R.string.back))
+                    }
                 }
                 GButton(
                     onClick = onBuyClick,

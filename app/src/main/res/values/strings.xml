@@ -872,6 +872,8 @@
     <string name="booster_kind_interaction">Booster de Interação</string>
     <!-- §17.10 Comprar booster: aberto pelo Inventário (3.18, 06/12/2026), sem Loja/grade própria. -->
     <string name="inventory_buy">Comprar +</string>
+    <!-- §17.2 (10/12/2026) Inventário aberto do seletor de boosters (3.19): "Pronto" (verde) no lugar de "Voltar". -->
+    <string name="inventory_done">Pronto</string>
     <string name="shop_dialog_title">Comprar booster</string>
     <!-- Seletor de pacote do modal Comprar booster (×1/×5/×10, mesmos pacotes de §17.10). -->
     <string name="shop_pack_label">×%1$d</string>

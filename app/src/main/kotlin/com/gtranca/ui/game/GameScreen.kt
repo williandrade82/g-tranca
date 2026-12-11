@@ -78,9 +78,13 @@ fun GameScreen(
     /** docs/telas-app.md 3.8/3.21 (07/12/2026): a partida em curso é online (§18.3) — mostra o globo girando no
      * cabeçalho da mesa, ao lado de "Partida N · alvo X". */
     online: Boolean = false,
-    /** §17.2 (09/12/2026): abre o Inventário (3.18) filtrado na modalidade desta partida; `null` esconde o acesso
-     * (menu Opções e, se houver um seletor de boosters pendente, o botão dele). */
+    /** §17.2 (09/12/2026): abre o Inventário (3.18) filtrado na modalidade desta partida, do menu Opções da mesa;
+     * `null` esconde o item do menu. */
     onOpenInventory: (() -> Unit)? = null,
+    /** §17.2 (10/12/2026): mesmo destino de [onOpenInventory], mas chamado pelo botão do seletor de boosters
+     * pendente (se houver) — marca [com.gtranca.ui.InventoryRoute.fromBoosterSelector], pro "Pronto" verde lá.
+     * `null` = usa [onOpenInventory] também para o seletor. */
+    onOpenInventoryFromSelector: (() -> Unit)? = null,
     /** §17.2 (09/12/2026): acabou de voltar do Inventário — o seletor de boosters pendente (se houver) relê a
      * marcação. Quem passa `true` é responsável por voltar a `false` depois (mesmo padrão de [CUSTOM_RULES_SAVED]). */
     reloadBoosterInventory: Boolean = false,
@@ -125,7 +129,7 @@ fun GameScreen(
             androidx.compose.runtime.LaunchedEffect(reloadBoosterInventory) { if (reloadBoosterInventory) boosterVm.reload() }
             com.gtranca.ui.boosters.BoosterSelectorScreen(
                 viewModel = boosterVm,
-                onOpenInventory = onOpenInventory,
+                onOpenInventory = onOpenInventoryFromSelector ?: onOpenInventory,
                 onConfirmed = viewModel::onBoostersConfirmed,
             )
         }
