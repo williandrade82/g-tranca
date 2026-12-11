@@ -98,11 +98,13 @@ class OnlineBoosterSource(
 
 /**
  * [BoosterSelectionSource] do seletor reaberto NO MEIO DO JOGO online (§17.3/§18.3 11/12/2026, "Alterar boosters" na
- * ficha "Seus boosters"): diferente de [OnlineBoosterSource] (1ª escolha, antes da mão), aqui [load] pré-preenche com
- * o que está **equipado agora** ([currentBoosters], igual à `LocalBoosterSource(preseed=...)` do jogo contra robôs),
- * nunca a marcação online para o próximo jogo (essa é só para o início de um jogo novo). Sem rascunho/prazo ([draft]
- * fica o padrão, sem efeito): nada na mesa está esperando esta troca. [confirm] manda `UpdateBoosters` e espera a
- * resposta em [outcomes] ([OnlineTableDriver.boosterUpdateOutcomes]), mesmo padrão de [OnlineBoosterSource.confirm].
+ * ficha "Seus boosters"): igual ao [OnlineBoosterSource] por fora (mesmo botão Inventário, mesma marcação da conta
+ * compartilhada — pedido do usuário 11/12/2026) — só muda a 1ª leitura, que grava [currentBoosters] (o que está
+ * **equipado agora**, igual à `LocalBoosterSource(preseed=...)` do jogo contra robôs) na marcação da conta em vez de
+ * lê-la de lá; dali em diante a marcação e os nichos andam juntos como sempre (nicho vazio → Inventário → marcar →
+ * volta preenchido). Sem prazo ([draft] grava na marcação, mas não manda rascunho à sessão: nada na mesa espera esta
+ * troca). [confirm] manda `UpdateBoosters` e espera a resposta em [outcomes] ([OnlineTableDriver.boosterUpdateOutcomes]),
+ * mesmo padrão de [OnlineBoosterSource.confirm].
  */
 class OnlineBoosterUpdateSource(
     private val session: MatchSession,
@@ -115,7 +117,8 @@ class OnlineBoosterUpdateSource(
     override val catalog: List<BoosterDef> = BoosterCatalog.DEFAULT,
 ) : BoosterSelectionSource {
 
-    /** Só a quantidade é lida de novo (pode ter mudado); a marcação é o que está equipado agora, nunca a da conta. */
+    private var seeded = false
+
     override suspend fun load(): BoosterSourceState {
         val quantities = try {
             account.callWith(economy) { api, guest -> api.economyState(guest.token, guest.id) }.inventory
@@ -124,7 +127,35 @@ class OnlineBoosterUpdateSource(
         } catch (_: Exception) {
             emptyMap()
         }
-        return BoosterSourceState(quantities, currentBoosters)
+        if (!seeded) {
+            seeded = true
+            try {
+                account.callWith(economy) { api, guest -> api.setBoosterLoadout(guest.token, guest.id, currentBoosters) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Falha de rede/servidor: segue com a marcação que já estava na conta.
+            }
+        }
+        val marked = try {
+            account.callWith(economy) { api, guest -> api.boosterLoadout(guest.token, guest.id) }.boosterIds
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            currentBoosters
+        }
+        return BoosterSourceState(quantities, marked)
+    }
+
+    /** §17.2 (09/12/2026): grava na marcação online da conta, best-effort — sem rascunho na sessão (sem prazo aqui). */
+    override suspend fun draft(boosters: List<String>) {
+        try {
+            account.callWith(economy) { api, guest -> api.setBoosterLoadout(guest.token, guest.id, boosters) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Falha de rede/servidor: a marcação online continua a de antes.
+        }
     }
 
     override suspend fun confirm(boosters: List<String>): BoosterConfirmResult = coroutineScope {

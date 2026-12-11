@@ -269,7 +269,8 @@ internal fun OnlineGameDestination(
     }
     androidx.compose.runtime.CompositionLocalProvider(com.gtranca.ui.game.LocalTurnClock provides readyDriver.turnClock) {
         GameScreen(
-            viewModel, online = true, onOpenInventory = onOpenInventory,
+            viewModel, online = true, onOpenInventory = onOpenInventory, onOpenInventoryFromSelector = onOpenInventoryFromSelector,
+            reloadBoosterInventory = pendingBoosterReload, onReloadBoosterInventoryConsumed = { pendingBoosterReload = false },
             midGameBoosterSource = {
                 OnlineBoosterUpdateSource(
                     session = readyDriver.session,

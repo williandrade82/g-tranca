@@ -130,13 +130,21 @@ fun GameScreen(
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalTableRules provides snapshot.view.rules, LocalTableHeaderBottom provides androidx.compose.runtime.remember { mutableStateOf(0f) }, LocalScoreBar provides scoreBar) {
     if (editingBoosters && midGameBoosterSource != null) {
-        // §17.3 (11/12/2026) seletor reaberto no meio do jogo: sem prazo, pré-preenchido com o que já está equipado.
+        // §17.3 (11/12/2026) seletor reaberto no meio do jogo: sem prazo, pré-preenchido com o que já está equipado;
+        // por fora, igual ao seletor do início (mesmo botão Inventário, mesma marcação compartilhada).
         val editVm = androidx.lifecycle.viewmodel.compose.viewModel(key = "boosters-edit-$finishedRounds") {
             com.gtranca.ui.boosters.BoosterSelectorViewModel(midGameBoosterSource(), snapshot.config.skillBoosters, everUsed = state.boosterEverUsed)
+        }
+        androidx.compose.runtime.LaunchedEffect(reloadBoosterInventory) {
+            if (reloadBoosterInventory) {
+                editVm.reload()
+                onReloadBoosterInventoryConsumed()
+            }
         }
         com.gtranca.ui.boosters.BoosterSelectorScreen(
             viewModel = editVm,
             showDeadline = false,
+            onOpenInventory = onOpenInventoryFromSelector ?: onOpenInventory,
             onConfirmed = { chosen -> viewModel.onBoostersUpdated(chosen); editingBoosters = false },
         )
     }

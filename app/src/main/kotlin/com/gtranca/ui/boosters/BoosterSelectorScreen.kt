@@ -172,9 +172,11 @@ interface BoosterSelectionSource {
 /**
  * [BoosterSelectionSource] do Inventário do aparelho (§17.2): o comportamento de sempre, sem rede.
  *
- * @param preseed (11/12/2026) pré-preenche os nichos com isto em vez da marcação do Inventário — usado para
- * alterar os boosters **no meio do jogo** (o que está equipado agora, não a marcação para o próximo jogo);
- * `null` = comportamento de sempre (lê a marcação do Inventário).
+ * @param preseed (11/12/2026) na 1ª leitura, grava isto na marcação do Inventário em vez de ler a de lá — usado para
+ * abrir a edição **no meio do jogo** já com o que está equipado agora (não o que sobrou marcado para o próximo
+ * jogo); dali em diante se comporta como o seletor de sempre (nicho vazio → Inventário → marcar → volta preenchido;
+ * o Inventário e os nichos compartilham a MESMA marcação, pedido do usuário 11/12/2026). `null` = comportamento de
+ * sempre (lê a marcação do Inventário desde a 1ª vez, sem gravar nada).
  * @param everUsed (11/12/2026) ids já debitados nesta partida: repassado para [InventoryRepository.reconfirmLoadout]
  * no Seguir, para não cobrar de novo. Vazio = comportamento de sempre (equivalente a [InventoryRepository.confirmLoadout]).
  */
@@ -185,18 +187,25 @@ class LocalBoosterSource(
 ) : BoosterSelectionSource {
     override val catalog: List<BoosterDef> = repository.catalog
 
+    private var seeded = false
+
     override suspend fun load(): BoosterSourceState {
         val inventory = repository.inventory.first()
-        return BoosterSourceState(catalog.associate { it.id to inventory.quantity(it.id) }, preseed ?: repository.selection.first())
+        if (preseed != null && !seeded) {
+            seeded = true
+            try {
+                repository.setSelection(preseed)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Falha de disco: segue com a marcação que já estava lá.
+            }
+        }
+        return BoosterSourceState(catalog.associate { it.id to inventory.quantity(it.id) }, repository.selection.first())
     }
 
-    /**
-     * §17.2 (09/12/2026): grava direto na marcação do Inventário, pra ele mostrar a mesma escolha do seletor — só
-     * no seletor do início do jogo ([preseed] `null`; a edição no meio do jogo não deve sujar a marcação do
-     * próximo jogo).
-     */
+    /** §17.2 (09/12/2026): grava direto na marcação do Inventário, pra ele mostrar a mesma escolha do seletor. */
     override suspend fun draft(boosters: List<String>) {
-        if (preseed != null) return
         try {
             repository.setSelection(boosters)
         } catch (error: CancellationException) {
