@@ -95,3 +95,47 @@ class OnlineBoosterSource(
         }
     }
 }
+
+/**
+ * [BoosterSelectionSource] do seletor reaberto NO MEIO DO JOGO online (§17.3/§18.3 11/12/2026, "Alterar boosters" na
+ * ficha "Seus boosters"): diferente de [OnlineBoosterSource] (1ª escolha, antes da mão), aqui [load] pré-preenche com
+ * o que está **equipado agora** ([currentBoosters], igual à `LocalBoosterSource(preseed=...)` do jogo contra robôs),
+ * nunca a marcação online para o próximo jogo (essa é só para o início de um jogo novo). Sem rascunho/prazo ([draft]
+ * fica o padrão, sem efeito): nada na mesa está esperando esta troca. [confirm] manda `UpdateBoosters` e espera a
+ * resposta em [outcomes] ([OnlineTableDriver.boosterUpdateOutcomes]), mesmo padrão de [OnlineBoosterSource.confirm].
+ */
+class OnlineBoosterUpdateSource(
+    private val session: MatchSession,
+    private val economy: EconomyApi,
+    private val account: OnlineAccount,
+    private val outcomes: Flow<BoosterUpdateOutcome>,
+    private val currentBoosters: List<String>,
+    /** Mostrada se [session] não tiver conexão agora ao tentar confirmar (antes de qualquer resposta do servidor). */
+    private val networkErrorMessage: String,
+    override val catalog: List<BoosterDef> = BoosterCatalog.DEFAULT,
+) : BoosterSelectionSource {
+
+    /** Só a quantidade é lida de novo (pode ter mudado); a marcação é o que está equipado agora, nunca a da conta. */
+    override suspend fun load(): BoosterSourceState {
+        val quantities = try {
+            account.callWith(economy) { api, guest -> api.economyState(guest.token, guest.id) }.inventory
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyMap()
+        }
+        return BoosterSourceState(quantities, currentBoosters)
+    }
+
+    override suspend fun confirm(boosters: List<String>): BoosterConfirmResult = coroutineScope {
+        val result = CompletableDeferred<BoosterUpdateOutcome>()
+        val listening = launch(start = CoroutineStart.UNDISPATCHED) { outcomes.collect { result.complete(it) } }
+        if (!session.updateBoosters(boosters)) result.complete(BoosterUpdateOutcome.Failed(networkErrorMessage))
+        val event = result.await()
+        listening.cancel()
+        when (event) {
+            is BoosterUpdateOutcome.Ok -> BoosterConfirmResult.Ok(event.boosters)
+            is BoosterUpdateOutcome.Failed -> BoosterConfirmResult.Failed(event.message)
+        }
+    }
+}
