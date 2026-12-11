@@ -844,6 +844,8 @@
     <string name="boosters_prompt_highlight">três boosters</string>
     <string name="boosters_prompt_after">" para usar nesse jogo."</string>
     <string name="boosters_go">Iniciar o jogo</string>
+    <!-- Seletor reaberto no meio do jogo pelo "Alterar boosters" (§17.3 11/12/2026): o mesmo botão de Seguir, mas aqui não começa um jogo. -->
+    <string name="boosters_back_to_game">Voltar ao jogo</string>
     <string name="boosters_timer">%1$d s</string>
     <string name="boosters_slot_empty">Nicho %1$d vazio, toque para escolher um booster</string>
     <string name="boosters_slot_filled">%1$s, quantidade %2$d, toque para tirar</string>

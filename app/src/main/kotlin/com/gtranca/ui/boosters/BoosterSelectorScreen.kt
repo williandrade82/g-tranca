@@ -469,7 +469,10 @@ fun BoosterSelectorScreen(
                         modifier = Modifier.weight(1f).heightIn(min = 56.dp).testTag("boosters-go"),
                         enabled = ui.ready && !ui.confirmed,
                         kind = GButtonKind.Primary,
-                    ) { Text(stringResource(R.string.boosters_go) + "  ▶", style = MaterialTheme.typography.titleMedium) }
+                    ) {
+                        // §17.3 (11/12/2026): reaberto no meio do jogo (showDeadline=false) não "inicia" nada, volta à mesa.
+                        Text(stringResource(if (showDeadline) R.string.boosters_go else R.string.boosters_back_to_game) + "  ▶", style = MaterialTheme.typography.titleMedium)
+                    }
                 }
             }
             // §18.3 erro de rede ou servidor fora ao confirmar: "Tentar de novo" reenvia a mesma seleção já travada.
