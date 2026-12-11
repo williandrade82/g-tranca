@@ -305,9 +305,11 @@ fun TableScreen(
     online: Boolean = false,
     /** §17.2 (09/12/2026): item **Abrir Inventário** no menu Opções, filtrado nesta modalidade; `null` esconde o item. */
     onOpenInventory: (() -> Unit)? = null,
+    /** §17.3 (11/12/2026): botão **Alterar boosters** na ficha *Seus boosters*; `null` esconde o botão. */
+    onChangeBoosters: (() -> Unit)? = null,
 ) {
     CompositionLocalProvider(LocalHostSignal provides hostSeat?.takeIf { hostLinkQuality != null }?.let { it to hostLinkQuality!! }) {
-    TableScreenContent(state, events, modifier, onReviewContinue, headerExtra, hostSeat, reviewBanner, online, onOpenInventory)
+    TableScreenContent(state, events, modifier, onReviewContinue, headerExtra, hostSeat, reviewBanner, online, onOpenInventory, onChangeBoosters)
     }
 }
 
@@ -331,6 +333,7 @@ private fun TableScreenContent(
     reviewBanner: (@Composable () -> Unit)? = null,
     online: Boolean = false,
     onOpenInventory: (() -> Unit)? = null,
+    onChangeBoosters: (() -> Unit)? = null,
 ) {
     // Voos que já chegaram: a carta aparece no destino só então (sai da origem, voa, aparece no destino).
     val arrived = remember { mutableStateMapOf<Long, Boolean>() }
@@ -654,7 +657,7 @@ private fun TableScreenContent(
                         ) { detailSeat = it }
                     }
                     }
-                    HandArea(state, events) { detailSeat = snapshot.viewerSeat.index }
+                    HandArea(state, events, onChangeBoosters) { detailSeat = snapshot.viewerSeat.index }
                     // Comandos no ponto mais baixo da tela (o painel desce até a borda, sob a barra de navegação).
                     if (onReviewContinue != null) ReviewContinueBar(onReviewContinue, reviewBanner) else StatusAndActions(state, events)
                 }
@@ -1960,7 +1963,7 @@ internal fun handEmphasis(selected: Boolean, highlighted: Boolean, hasSelection:
     }
 
 @Composable
-private fun HandArea(state: GameUiState, events: TableEvents, onOwnLastPlay: () -> Unit) {
+private fun HandArea(state: GameUiState, events: TableEvents, onChangeBoosters: (() -> Unit)?, onOwnLastPlay: () -> Unit) {
     val handShape = RoundedCornerShape(Corner.sm)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)
@@ -1988,7 +1991,7 @@ private fun HandArea(state: GameUiState, events: TableEvents, onOwnLastPlay: () 
                 }
             }
             // §17.3 os boosters do jogo, à direita do avatar.
-            BoosterStrip(state)
+            BoosterStrip(state, onChangeBoosters)
             Spacer(Modifier.weight(1f))
             // §17.8 b3 Reações: ao lado do avatar.
             if (state.reactionsEnabled) ReactionsButton(state, events::onReaction)

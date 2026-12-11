@@ -92,6 +92,9 @@ fun GameScreen(
     reloadBoosterInventory: Boolean = false,
     /** Ver [reloadBoosterInventory]: chamado quando (e só quando) a releitura realmente aconteceu. */
     onReloadBoosterInventoryConsumed: () -> Unit = {},
+    /** §17.3 (11/12/2026): fonte do seletor reaberto no meio do jogo pelo botão "Alterar boosters" (ficha "Seus
+     * boosters"); chamado de novo a cada reabertura (lambda, não valor fixo). `null` esconde o botão. */
+    midGameBoosterSource: (() -> com.gtranca.ui.boosters.BoosterSelectionSource)? = null,
     onExit: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -101,6 +104,8 @@ fun GameScreen(
     androidx.compose.runtime.LaunchedEffect(slowAnimations) { viewModel.onSpeedChanged(slowAnimations) }
     val snapshot = state.snapshot
     var confirmExit by rememberSaveable { mutableStateOf(false) }
+    // §17.3 (11/12/2026) "Alterar boosters" reabriu o seletor no meio do jogo (ficha "Seus boosters").
+    var editingBoosters by rememberSaveable { mutableStateOf(false) }
 
     BackHandler {
         when {
@@ -124,7 +129,18 @@ fun GameScreen(
         snapshot.history.lastOrNull()?.let { record -> scoreBar.showFinal(record.scores.map { it.total }) } ?: false
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalTableRules provides snapshot.view.rules, LocalTableHeaderBottom provides androidx.compose.runtime.remember { mutableStateOf(0f) }, LocalScoreBar provides scoreBar) {
-    if (state.boosterSelectorPending) {
+    if (editingBoosters && midGameBoosterSource != null) {
+        // §17.3 (11/12/2026) seletor reaberto no meio do jogo: sem prazo, pré-preenchido com o que já está equipado.
+        val editVm = androidx.lifecycle.viewmodel.compose.viewModel(key = "boosters-edit-$finishedRounds") {
+            com.gtranca.ui.boosters.BoosterSelectorViewModel(midGameBoosterSource(), snapshot.config.skillBoosters, everUsed = state.boosterEverUsed)
+        }
+        com.gtranca.ui.boosters.BoosterSelectorScreen(
+            viewModel = editVm,
+            showDeadline = false,
+            onConfirmed = { chosen -> viewModel.onBoostersUpdated(chosen); editingBoosters = false },
+        )
+    }
+    else if (state.boosterSelectorPending) {
         // §17.3 antes de cada partida: o seletor de boosters, sem a distribuição à vista (docs/telas.md 3.19).
         viewModel.boosterInventory?.let { inventory ->
             val round = state.boosterSelectorRound.takeIf { it != 0 } ?: snapshot.roundNumber
@@ -197,7 +213,12 @@ fun GameScreen(
         }
     }
     else androidx.compose.runtime.CompositionLocalProvider(LocalTableWifi provides (wifi ?: multiplayer?.wifi)) {
-        TableScreen(state, viewModel, headerExtra = multiplayer?.headerExtra, hostSeat = multiplayer?.hostSeat?.invoke(), hostLinkQuality = multiplayer?.hostLinkQuality?.invoke(), online = online, onOpenInventory = onOpenInventory)
+        TableScreen(
+            state, viewModel,
+            headerExtra = multiplayer?.headerExtra, hostSeat = multiplayer?.hostSeat?.invoke(), hostLinkQuality = multiplayer?.hostLinkQuality?.invoke(),
+            online = online, onOpenInventory = onOpenInventory,
+            onChangeBoosters = if (midGameBoosterSource != null) { { editingBoosters = true } } else null,
+        )
     }
     }
 

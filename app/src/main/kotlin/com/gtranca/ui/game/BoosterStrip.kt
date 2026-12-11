@@ -71,12 +71,13 @@ private fun ownBoosters(ids: List<String>): List<BoosterDef> = BoosterCatalog.DE
 /**
  * §17.3 fileira de boosters na linha da mão: um ícone pequeno de cada booster do jogador (só os dele, nunca os dos
  * outros assentos); no b3, as reações que sobram. Pulsa uma vez em dourado quando a distribuição da 1ª partida termina.
- * Tocar abre *Seus boosters*.
+ * Tocar abre *Seus boosters*. Sem boosters (11/12/2026): mostra o quadro **Sem booster** no lugar, mesmo toque.
+ * [onChangeBoosters] abre o seletor de boosters para trocar a escolha no meio do jogo (botão dentro do modal);
+ * `null` esconde esse botão (recurso desligado nesta modalidade).
  */
 @Composable
-internal fun BoosterStrip(state: GameUiState) {
+internal fun BoosterStrip(state: GameUiState, onChangeBoosters: (() -> Unit)? = null) {
     val boosters = ownBoosters(state.boosters)
-    if (boosters.isEmpty()) return
     var showInfo by remember { mutableStateOf(false) }
     val pulse = remember { Animatable(0f) }
     var pulsed by rememberSaveable { mutableStateOf(false) }
@@ -87,7 +88,8 @@ internal fun BoosterStrip(state: GameUiState) {
         pulse.animateTo(1f, tween(350))
         pulse.animateTo(0f, tween(450))
     }
-    val description = stringResource(R.string.booster_strip_description, boosters.joinToString { it.name })
+    val description = if (boosters.isEmpty()) stringResource(R.string.booster_none_description)
+        else stringResource(R.string.booster_strip_description, boosters.joinToString { it.name })
     val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier
@@ -107,6 +109,14 @@ internal fun BoosterStrip(state: GameUiState) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
+        if (boosters.isEmpty()) {
+            Text(
+                stringResource(R.string.booster_none_frame),
+                Modifier.testTag("booster-strip-none"),
+                color = GColors.Champagne,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
         boosters.forEach { def ->
             Box(Modifier.testTag("booster-strip-${def.id}"), contentAlignment = Alignment.BottomEnd) {
                 BoosterIcon(def, 20.dp)
@@ -122,17 +132,28 @@ internal fun BoosterStrip(state: GameUiState) {
             }
         }
     }
-    if (showInfo) BoostersInfoDialog(boosters, state.reactionsLeft) { showInfo = false }
+    if (showInfo) BoostersInfoDialog(boosters, state.reactionsLeft, onChangeBoosters) { showInfo = false }
 }
 
-/** Modal *Seus boosters*: ícone, nome, tipo e resumo de cada booster do jogo. */
+/**
+ * Modal *Seus boosters*: ícone, nome, tipo e resumo de cada booster do jogo; sem nenhum, uma linha dummy avisando
+ * (11/12/2026). Botão **Alterar boosters** (11/12/2026) reabre o seletor no meio do jogo; `null` esconde o botão.
+ */
 @Composable
-private fun BoostersInfoDialog(boosters: List<BoosterDef>, reactionsLeft: Int, onClose: () -> Unit) {
+private fun BoostersInfoDialog(boosters: List<BoosterDef>, reactionsLeft: Int, onChangeBoosters: (() -> Unit)?, onClose: () -> Unit) {
     GDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.boosters_info_title)) },
         text = {
             Column(Modifier.testTag("boosters-info"), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                if (boosters.isEmpty()) {
+                    Text(
+                        stringResource(R.string.booster_none_summary),
+                        Modifier.testTag("boosters-info-none"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = GColors.Champagne,
+                    )
+                }
                 boosters.forEach { def ->
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                         BoosterIcon(def, 40.dp)
@@ -147,6 +168,15 @@ private fun BoostersInfoDialog(boosters: List<BoosterDef>, reactionsLeft: Int, o
                     }
                 }
                 Text(stringResource(R.string.boosters_info_whole_game), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        dismissButton = onChangeBoosters?.let { change ->
+            {
+                com.gtranca.ui.theme.GButton(
+                    onClick = { onClose(); change() },
+                    modifier = Modifier.testTag("boosters-change"),
+                    kind = com.gtranca.ui.theme.GButtonKind.Secondary,
+                ) { Text(stringResource(R.string.boosters_change)) }
             }
         },
         confirmButton = { TextButton(onClose, Modifier.testTag("boosters-info-close")) { Text(stringResource(R.string.close)) } },

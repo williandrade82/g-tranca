@@ -321,6 +321,12 @@
     <string name="boosters_info_title">Seus boosters</string>
     <string name="boosters_info_reactions_left">Reações que sobram: %1$d</string>
     <string name="boosters_info_whole_game">Valem até o fim do jogo.</string>
+    <!-- §17.3 (11/12/2026) fileira vazia e ficha "Seus boosters" sem nenhum booster na partida. -->
+    <string name="booster_none_frame">Sem booster</string>
+    <string name="booster_none_description">Sem boosters. Toque para ver ou trocar.</string>
+    <string name="booster_none_summary">Você não está usando nenhum booster nesta partida.</string>
+    <!-- §17.3 (11/12/2026) botão que reabre o seletor de boosters no meio do jogo. -->
+    <string name="boosters_change">Alterar boosters</string>
     <string name="decline_title">Recusar a compra?</string>
     <string name="decline_text">O monte acabou e não há morto disponível. Recusar a compra encerra a partida sem batida.</string>
     <string name="decline_confirm">Recusar e encerrar</string>

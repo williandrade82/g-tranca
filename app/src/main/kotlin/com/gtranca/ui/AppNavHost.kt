@@ -658,6 +658,9 @@ private fun GameDestination(route: GameRoute, data: GameData, navController: Nav
             onOpenInventoryFromSelector = onOpenInventoryFromSelector,
             reloadBoosterInventory = pendingBoosterReload,
             onReloadBoosterInventoryConsumed = { pendingBoosterReload = false },
+            midGameBoosterSource = {
+                com.gtranca.ui.boosters.LocalBoosterSource(data.inventory, preseed = existing.uiState.value.boosters, everUsed = existing.uiState.value.boosterEverUsed)
+            },
         ) { goHome() }
         return
     }
@@ -733,6 +736,9 @@ private fun GameDestination(route: GameRoute, data: GameData, navController: Nav
                     onOpenInventoryFromSelector = onOpenInventoryFromSelector,
                     reloadBoosterInventory = pendingBoosterReload,
                     onReloadBoosterInventoryConsumed = { pendingBoosterReload = false },
+                    midGameBoosterSource = {
+                        com.gtranca.ui.boosters.LocalBoosterSource(data.inventory, preseed = viewModel.uiState.value.boosters, everUsed = viewModel.uiState.value.boosterEverUsed)
+                    },
                 ) { goHome() }
             }
         }

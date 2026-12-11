@@ -120,9 +120,16 @@ data class BoosterSelectorUi(
      * botão volta a responder para **tentar de novo a mesma seleção já travada** (nunca gera uma lista diferente).
      */
     val error: String? = null,
+    /**
+     * §17.3 (11/12/2026) ids já debitados nesta partida (edição no meio do jogo, telas.md 3.19 "Reaberto no meio do
+     * jogo"): entram num nicho de graça, mesmo com quantidade 0 no inventário — já são "seus" neste jogo. Vazio
+     * fora dessa edição (seletor do início do jogo).
+     */
+    val everUsed: Set<String> = emptySet(),
 ) {
-    /** O booster pode entrar num nicho: a mesa o permite, tem quantidade e ainda não foi escolhido. */
-    fun canPick(id: String): Boolean = id !in slots && allowed(id) && (quantities[id] ?: 0) >= (catalog.firstOrNull { it.id == id }?.cost ?: Int.MAX_VALUE)
+    /** O booster pode entrar num nicho: a mesa o permite e (já é seu nesta partida ou tem quantidade). */
+    fun canPick(id: String): Boolean =
+        id !in slots && allowed(id) && (id in everUsed || (quantities[id] ?: 0) >= (catalog.firstOrNull { it.id == id }?.cost ?: Int.MAX_VALUE))
 
     /** §17.9/§18.3 a mesa permite o booster [id] (os de interação sempre; os de skill só se [allowSkill]; nunca um [blocked]). */
     fun allowed(id: String): Boolean = id !in blocked && (allowSkill || catalog.firstOrNull { it.id == id }?.kind != BoosterKind.SKILL)
@@ -162,17 +169,34 @@ interface BoosterSelectionSource {
     suspend fun confirm(boosters: List<String>): BoosterConfirmResult
 }
 
-/** [BoosterSelectionSource] do Inventário do aparelho (§17.2): o comportamento de sempre, sem rede. */
-class LocalBoosterSource(private val repository: InventoryRepository) : BoosterSelectionSource {
+/**
+ * [BoosterSelectionSource] do Inventário do aparelho (§17.2): o comportamento de sempre, sem rede.
+ *
+ * @param preseed (11/12/2026) pré-preenche os nichos com isto em vez da marcação do Inventário — usado para
+ * alterar os boosters **no meio do jogo** (o que está equipado agora, não a marcação para o próximo jogo);
+ * `null` = comportamento de sempre (lê a marcação do Inventário).
+ * @param everUsed (11/12/2026) ids já debitados nesta partida: repassado para [InventoryRepository.reconfirmLoadout]
+ * no Seguir, para não cobrar de novo. Vazio = comportamento de sempre (equivalente a [InventoryRepository.confirmLoadout]).
+ */
+class LocalBoosterSource(
+    private val repository: InventoryRepository,
+    private val preseed: List<String>? = null,
+    private val everUsed: Set<String> = emptySet(),
+) : BoosterSelectionSource {
     override val catalog: List<BoosterDef> = repository.catalog
 
     override suspend fun load(): BoosterSourceState {
         val inventory = repository.inventory.first()
-        return BoosterSourceState(catalog.associate { it.id to inventory.quantity(it.id) }, repository.selection.first())
+        return BoosterSourceState(catalog.associate { it.id to inventory.quantity(it.id) }, preseed ?: repository.selection.first())
     }
 
-    /** §17.2 (09/12/2026): grava direto na marcação do Inventário, pra ele mostrar a mesma escolha do seletor. */
+    /**
+     * §17.2 (09/12/2026): grava direto na marcação do Inventário, pra ele mostrar a mesma escolha do seletor — só
+     * no seletor do início do jogo ([preseed] `null`; a edição no meio do jogo não deve sujar a marcação do
+     * próximo jogo).
+     */
     override suspend fun draft(boosters: List<String>) {
+        if (preseed != null) return
         try {
             repository.setSelection(boosters)
         } catch (error: CancellationException) {
@@ -183,7 +207,7 @@ class LocalBoosterSource(private val repository: InventoryRepository) : BoosterS
     }
 
     override suspend fun confirm(boosters: List<String>): BoosterConfirmResult = try {
-        BoosterConfirmResult.Ok(repository.confirmLoadout(boosters).boosters)
+        BoosterConfirmResult.Ok(repository.reconfirmLoadout(boosters, everUsed).boosters)
     } catch (error: CancellationException) {
         throw error
     } catch (_: Exception) {
@@ -198,11 +222,13 @@ class BoosterSelectorViewModel(
     allowSkill: Boolean = true,
     /** §18.3 ids sempre fora (b3/Reações online); vazio fora do online. */
     blocked: Set<String> = emptySet(),
+    /** §17.3 (11/12/2026) ids já debitados nesta partida (edição no meio do jogo); vazio no seletor do início do jogo. */
+    everUsed: Set<String> = emptySet(),
 ) : ViewModel() {
     /** Compatibilidade: o Inventário do aparelho (jogo contra robôs, §17.3, e multijogador local, §16.6). */
     constructor(repository: InventoryRepository, allowSkill: Boolean = true) : this(LocalBoosterSource(repository), allowSkill)
 
-    private val _state = MutableStateFlow(BoosterSelectorUi(catalog = source.catalog, allowSkill = allowSkill, blocked = blocked))
+    private val _state = MutableStateFlow(BoosterSelectorUi(catalog = source.catalog, allowSkill = allowSkill, blocked = blocked, everUsed = everUsed))
     val state: StateFlow<BoosterSelectorUi> = _state.asStateFlow()
 
     init {
@@ -309,6 +335,12 @@ fun BoosterSelectorScreen(
     deadlineAtMs: Long? = null,
     /** §17.2 (09/12/2026): abre o Inventário (3.18) filtrado nesta modalidade; `null` esconde o botão. */
     onOpenInventory: (() -> Unit)? = null,
+    /**
+     * §17.3 (11/12/2026) `false` esconde a barra/contador e não confirma por tempo — usado ao reabrir o seletor
+     * **no meio do jogo** (telas.md 3.19 "Reaberto no meio do jogo"): nada nem ninguém está esperando, então não há
+     * prazo. `true` (padrão) é o seletor de sempre, no início do jogo.
+     */
+    showDeadline: Boolean = true,
     onConfirmed: (List<String>) -> Unit,
 ) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
@@ -317,8 +349,8 @@ fun BoosterSelectorScreen(
     var remaining by remember { mutableIntStateOf(BoosterSelectorViewModel.DEADLINE_SECONDS) }
     // Sem confirmar em 30 s, vale o que está selecionado, como se tivesse tocado em Seguir (uma vez só: um erro depois
     // não dispara Seguir de novo sozinho, só o toque em "Tentar de novo" reenvia a seleção já travada).
-    LaunchedEffect(ui.ready, deadline) {
-        if (!ui.ready) return@LaunchedEffect
+    LaunchedEffect(ui.ready, deadline, showDeadline) {
+        if (!ui.ready || !showDeadline) return@LaunchedEffect
         while (true) {
             val left = deadline - SystemClock.elapsedRealtime()
             remaining = ((left + 999) / 1000).toInt().coerceIn(0, BoosterSelectorViewModel.DEADLINE_SECONDS)
@@ -378,32 +410,35 @@ fun BoosterSelectorScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     ui.slots.forEachIndexed { index, id -> Niche(ui, index, id, motion, viewModel, onOpenInventory, Modifier.weight(1f)) }
                 }
-                // Prazo: a barra dourada esvazia até o fim dos 30 s (vermelha nos últimos 5).
-                val fraction by animateFloatAsState(
-                    remaining / BoosterSelectorViewModel.DEADLINE_SECONDS.toFloat(),
-                    tween(if (motion.enabled) 300 else 0, easing = LinearEasing),
-                    label = "boosters-deadline",
-                )
-                val urgent = remaining <= 5
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Box(
-                        Modifier.weight(1f).height(8.dp)
-                            .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
-                            .border(1.dp, GColors.Gold.copy(alpha = 0.35f), RoundedCornerShape(4.dp)),
-                    ) {
+                // Prazo: a barra dourada esvazia até o fim dos 30 s (vermelha nos últimos 5). Sem prazo (edição no
+                // meio do jogo, showDeadline=false): nem a barra, nem o contador.
+                if (showDeadline) {
+                    val fraction by animateFloatAsState(
+                        remaining / BoosterSelectorViewModel.DEADLINE_SECONDS.toFloat(),
+                        tween(if (motion.enabled) 300 else 0, easing = LinearEasing),
+                        label = "boosters-deadline",
+                    )
+                    val urgent = remaining <= 5
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Box(
-                            Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(8.dp)
-                                .background(if (urgent) Color(0xFFFF8A80) else GColors.Gold, RoundedCornerShape(4.dp)),
+                            Modifier.weight(1f).height(8.dp)
+                                .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                                .border(1.dp, GColors.Gold.copy(alpha = 0.35f), RoundedCornerShape(4.dp)),
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(8.dp)
+                                    .background(if (urgent) Color(0xFFFF8A80) else GColors.Gold, RoundedCornerShape(4.dp)),
+                            )
+                        }
+                        Text(
+                            stringResource(R.string.boosters_timer, remaining),
+                            Modifier.widthIn(min = 36.dp).testTag("boosters-timer"),
+                            color = if (urgent) Color(0xFFFF8A80) else GColors.Champagne,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.End,
                         )
                     }
-                    Text(
-                        stringResource(R.string.boosters_timer, remaining),
-                        Modifier.widthIn(min = 36.dp).testTag("boosters-timer"),
-                        color = if (urgent) Color(0xFFFF8A80) else GColors.Champagne,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.End,
-                    )
                 }
                 // Inventário e Seguir na mesma linha, nessa ordem (10/12/2026, docs/telas-app.md 3.19). Seguir: só antes
                 // do 1º toque; depois de um erro, "Tentar de novo" (abaixo do painel) reenvia a mesma seleção travada.

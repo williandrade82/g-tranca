@@ -239,6 +239,8 @@ data class GameUiState(
     val canHideHand: Boolean = false,
     /** §17.3 boosters do jogador na partida em andamento (ids do catálogo; vazio = nenhum). */
     val boosters: List<String> = emptyList(),
+    /** §17.3 (11/12/2026) ids já debitados nesta partida: a edição no meio do jogo não cobra de novo por eles. */
+    val boosterEverUsed: Set<String> = emptySet(),
     /** §17.3 o seletor de boosters da próxima partida está na tela (a partida só começa depois do Seguir). */
     val boosterSelectorPending: Boolean = false,
     /** §17.7 b2 Yellow-LED: as cartas da mão que se encaixam nos jogos do adversário (vazio sem o b2 ou fora da vez). */
@@ -1504,6 +1506,7 @@ class GameViewModel(
             canHideHand = multiplayer,
             handHidden = multiplayer && state.handHidden,
             boosters = boosters,
+            boosterEverUsed = seatState.everUsed,
             boosterSelectorPending = state.selectorPending,
             reactionsEnabled = com.gtranca.engine.BoosterCatalog.REACTIONS in boosters,
             reactionsLeft = seatState.reactionsLeft,
@@ -1789,6 +1792,29 @@ class GameViewModel(
         table = table.confirm(humanSeat.index, chosen, local.value.snapshot.roundNumber + 1)
         local.update { it.copy(selectorPending = false, ownReaction = null) }
         controller.continueToNextRound()
+    }
+
+    /**
+     * §17.3 (11/12/2026) "Alterar boosters" na ficha "Seus boosters": troca a escolha **no meio do jogo** com
+     * [chosen] (os nichos do seletor reaberto). Debita **localmente** (robôs e multijogador local: o custo de cada
+     * id que ainda não estava em [SeatBoosters.everUsed]) e registra no assento, sem reiniciar `round` nem
+     * `reactionsUsed`. Sem efeito online ([boosterInventory] é `null` ali): a fonte própria do seletor
+     * ([com.gtranca.ui.online.OnlineBoosterUpdateSource]) já debitou e confirmou no servidor antes de chamar isto, e
+     * o `seatBoosters` do condutor já chega atualizado por fora (o `boostersTick` cuida de refazer a tela).
+     */
+    fun onBoostersUpdated(chosen: List<String>) {
+        val inventory = boosterInventory ?: return
+        val everUsed = seatState.everUsed
+        val round = local.value.snapshot.roundNumber
+        viewModelScope.launch {
+            val confirmed = inventory.reconfirmLoadout(chosen, everUsed)
+            if (playsLocally) {
+                table = table.update(humanSeat.index, confirmed.boosters)
+                local.update { it.copy(boostersTick = it.boostersTick + 1) }
+            } else {
+                controller.updateBoosters(round, confirmed.boosters)
+            }
+        }
     }
 
     /** Avança entre as telas de fim de partida/jogo (anúncio → pontos → anúncio do jogo → final). */

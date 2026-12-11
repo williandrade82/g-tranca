@@ -73,6 +73,13 @@ interface TableDriver {
     /** §17.3 o seletor da partida [round] foi confirmado com [boosters] (já debitados): registra no assento. */
     fun confirmBoosters(round: Int, boosters: List<String>) {}
 
+    /**
+     * §17.3 (11/12/2026) os boosters do assento deste aparelho foram alterados **no meio do jogo** (depois da 1ª
+     * confirmação, pela ficha "Seus boosters"): [boosters] já foi debitado por este aparelho (o custo do que não
+     * estava em `everUsed`); registra a troca no assento, sem reiniciar `round` nem `reactionsUsed`.
+     */
+    fun updateBoosters(round: Int, boosters: List<String>) {}
+
     /** §17.8 envia uma reação na partida [round]. */
     fun sendReaction(round: Int, reaction: com.gtranca.engine.Reaction) {}
 
