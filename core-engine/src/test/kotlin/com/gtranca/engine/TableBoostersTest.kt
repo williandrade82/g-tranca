@@ -24,6 +24,34 @@ class TableBoostersTest {
     }
 
     @Test
+    fun `§17_3 11_12 confirmar semeia everUsed com o que foi debitado`() {
+        val table = TableBoosters().confirm(1, listOf("b1", "b2"), round = 1)
+        table.of(1).everUsed shouldBe setOf("b1", "b2")
+    }
+
+    @Test
+    fun `§17_3 11_12 update troca os boosters sem reiniciar round nem reactionsUsed`() {
+        var table = TableBoosters().confirm(0, listOf(BoosterCatalog.REACTIONS, "b1"), round = 2).useReaction(0, round = 2)!!
+        table.of(0).reactionsUsed shouldBe 1
+        table = table.update(0, listOf("b1")) // tira o b3
+        table.of(0).boosters shouldBe listOf("b1")
+        table.of(0).round shouldBe 2
+        table.of(0).reactionsUsed shouldBe 1 // nao reinicia so por trocar a lista
+        table.of(0).everUsed shouldBe setOf(BoosterCatalog.REACTIONS, "b1") // nunca esquece o que ja foi pago
+    }
+
+    @Test
+    fun `§17_3 11_12 update recoloca um id que ja estava em everUsed sem perde-lo da uniao`() {
+        var table = TableBoosters().confirm(0, listOf("b1"), round = 1)
+        table = table.update(0, emptyList()) // remove tudo
+        table.of(0).boosters shouldBe emptyList()
+        table.of(0).everUsed shouldBe setOf("b1") // continua "ja pago", mesmo sem estar equipado agora
+        table = table.update(0, listOf("b1")) // recoloca
+        table.of(0).boosters shouldBe listOf("b1")
+        table.of(0).everUsed shouldBe setOf("b1")
+    }
+
+    @Test
     fun `§17_8 as reacoes sao do assento - 3 usos e o quarto e recusado`() {
         var table = TableBoosters.single(0, listOf("b3"))
         table.of(0).reactionsLeft shouldBe 3

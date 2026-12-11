@@ -16,6 +16,11 @@ data class SeatBoosters(
      * (o seletor é só no início do jogo, ou ao ocupar um assento que ainda não escolheu).
      */
     val round: Int = 0,
+    /**
+     * §17.3 (11/12/2026) ids já debitados do inventário **nesta partida**, mesmo que não estejam mais em [boosters]
+     * agora (tirou e pode recolocar de graça). Só cresce (união); default vazio = compatível com jogo salvo antigo.
+     */
+    val everUsed: Set<String> = emptySet(),
 ) {
     val reactionsLeft: Int get() = if (BoosterCatalog.REACTIONS in boosters) Reactions.remaining(reactionsUsed) else 0
 
@@ -36,8 +41,21 @@ data class TableBoosters(val bySeat: Map<Int, SeatBoosters> = emptyMap()) {
     fun forRound(seat: Int, roundNumber: Int): SeatBoosters = of(seat).takeIf { it.confirmedFor(roundNumber) } ?: SeatBoosters()
 
     /** §17.3 o ocupante do [seat] confirmou o seletor da partida [round]: valem [boosters] (já debitados) e os usos de reação recomeçam. */
-    fun confirm(seat: Int, boosters: List<String>, round: Int): TableBoosters =
-        copy(bySeat = bySeat + (seat to SeatBoosters(boosters.distinct().take(Loadout.MAX), 0, round)))
+    fun confirm(seat: Int, boosters: List<String>, round: Int): TableBoosters {
+        val applied = boosters.distinct().take(Loadout.MAX)
+        return copy(bySeat = bySeat + (seat to SeatBoosters(applied, 0, round, everUsed = applied.toSet())))
+    }
+
+    /**
+     * §17.3 (11/12/2026) o [seat] alterou os boosters **no meio do jogo** (depois da 1ª confirmação, pela ficha
+     * "Seus boosters"): troca só [boosters]; nunca reinicia `round` nem `reactionsUsed` (tirar e repor o b3 não
+     * pode resetar as reações já usadas) e nunca esquece um id já pago (`everUsed` só cresce).
+     */
+    fun update(seat: Int, boosters: List<String>): TableBoosters {
+        val current = of(seat)
+        val applied = boosters.distinct().take(Loadout.MAX)
+        return copy(bySeat = bySeat + (seat to current.copy(boosters = applied, everUsed = current.everUsed + applied)))
+    }
 
     /** §17.8 o [seat] enviou uma reação (na partida [round], se informada); `null` se não pode (sem o b3, sem usos ou outra partida). */
     fun useReaction(seat: Int, round: Int? = null): TableBoosters? {
