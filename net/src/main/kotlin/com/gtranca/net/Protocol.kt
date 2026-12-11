@@ -28,7 +28,7 @@ import kotlinx.serialization.Serializable
  * uma mensagem de outra versão recusa com [VERSION_MISMATCH_MESSAGE]. Suba a versão a cada mudança incompatível das
  * mensagens.
  */
-const val PROTOCOL_VERSION: Int = 22
+const val PROTOCOL_VERSION: Int = 23
 
 /** §16.1 texto mostrado a quem tenta jogar com outra versão (sem saber as versões). */
 const val VERSION_MISMATCH_MESSAGE: String =
@@ -713,6 +713,17 @@ data class StakeDebit(val amount: Int) : Payload
 @Serializable
 @SerialName("chooseBoosters")
 data class ChooseBoosters(val round: Int, val boosters: List<String>) : Payload
+
+/**
+ * §17.3 (11/12/2026) convidado → anfitrião: os boosters do **próprio assento** foram alterados **no meio do jogo**,
+ * pelo botão "Alterar boosters" da ficha "Seus boosters" — depois da 1ª confirmação ([ChooseBoosters]), a qualquer
+ * momento, sem prazo. [boosters] já foi debitado pelo convidado (o custo do que não estava em `everUsed`); o
+ * anfitrião só registra ([TableBoosters.update], que preserva `reactionsUsed` e a partida da 1ª confirmação) e
+ * devolve o novo estado do assento em [SeatBoostersUpdate]. Protocolo 23: mensagem nova.
+ */
+@Serializable
+@SerialName("updateBoosters")
+data class UpdateBoosters(val round: Int, val boosters: List<String>) : Payload
 
 /**
  * §17.4 anfitrião → o jogador do assento: o estado dos boosters do **assento** (escolhidos, reações usadas e a partida a que

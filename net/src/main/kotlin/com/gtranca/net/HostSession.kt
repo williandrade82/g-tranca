@@ -50,6 +50,9 @@ interface HostGamePort {
     /** §17.3 o convidado do [seat] confirmou o seletor da partida [round] com [boosters] (já debitados por ele). */
     fun onBoosterChoice(seat: Seat, round: Int, boosters: List<String>) {}
 
+    /** §17.3 (11/12/2026) o convidado do [seat] alterou os boosters **no meio do jogo** para [boosters] (já debitados por ele). */
+    fun onBoosterUpdate(seat: Seat, round: Int, boosters: List<String>) {}
+
     /** §17.8 o convidado do [seat] pediu para enviar a reação [reaction] (código) na partida [round]. */
     fun onReaction(seat: Seat, round: Int, reaction: String) {}
 }
@@ -1050,6 +1053,7 @@ class HostSession(
             is SuccessorAck -> game?.onSuccessorAck(player.id, payload.stateSeq)
             // §17.3, §17.8 boosters e reações do assento: o anfitrião valida e registra.
             is ChooseBoosters -> player.seat?.takeIf { started && !player.resigned }?.let { game?.onBoosterChoice(it, payload.round, payload.boosters) }
+            is UpdateBoosters -> player.seat?.takeIf { started && !player.resigned }?.let { game?.onBoosterUpdate(it, payload.round, payload.boosters) }
             is SendReaction -> player.seat?.takeIf { started && !player.resigned }?.let { game?.onReaction(it, payload.round, payload.reaction) }
             else -> Unit
         }

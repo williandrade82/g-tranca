@@ -280,6 +280,18 @@ class MultiplayerTable(
         }
     }
 
+    /**
+     * §17.3 (11/12/2026) altera no anfitrião os boosters deste assento **no meio do jogo** ("Alterar boosters"; o
+     * anfitrião registra direto; o convidado envia). Diferente de [chooseBoosters]: não é a 1ª confirmação.
+     */
+    suspend fun updateBoosters(round: Int, boosters: List<String>) {
+        when (val role = _role.value) {
+            is MpRole.Hosting -> role.host?.let { it.registerBoosterUpdate(it.hostSeat, boosters) }
+            is MpRole.Guesting -> role.session.updateBoosters(round, boosters)
+            null -> Unit
+        }
+    }
+
     /** §17.8 pede para enviar uma reação (o anfitrião valida e repassa a todos). */
     suspend fun sendReaction(round: Int, reaction: com.gtranca.engine.Reaction) {
         when (val role = _role.value) {

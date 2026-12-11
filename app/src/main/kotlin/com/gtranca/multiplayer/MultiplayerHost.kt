@@ -181,6 +181,22 @@ class MultiplayerHost(
 
     override fun onBoosterChoice(seat: Seat, round: Int, boosters: List<String>) = registerBoosters(seat, round, boosters)
 
+    /**
+     * §17.3 (11/12/2026) o convidado do [seat] alterou os boosters **no meio do jogo** ("Alterar boosters"): só aceita
+     * se o assento já confirmou o seletor alguma vez (senão é [registerBoosters] que vale); sanitiza como sempre e
+     * registra com [com.gtranca.engine.TableBoosters.update] — que une `everUsed` sem tocar em `round` nem em
+     * `reactionsUsed` (tirar e repor um booster não pode resetar as reações já usadas).
+     */
+    fun registerBoosterUpdate(seat: Seat, boosters: List<String>) {
+        if (!_boosters.value.of(seat.index).confirmedFor(currentRound())) return
+        val known = boosters.take(com.gtranca.engine.Loadout.MAX * 4).filter { id -> com.gtranca.engine.BoosterCatalog.DEFAULT.any { it.id == id } }
+            .filter { id -> config.skillBoosters || !com.gtranca.engine.BoosterCatalog.isSkill(id) }
+        _boosters.update { it.update(seat.index, known) }
+        pushSeatBoosters(seat)
+    }
+
+    override fun onBoosterUpdate(seat: Seat, round: Int, boosters: List<String>) = registerBoosterUpdate(seat, boosters)
+
     override fun onReaction(seat: Seat, round: Int, reaction: String) {
         com.gtranca.engine.Reaction.ofCode(reaction)?.let { sendReaction(seat, round, it) }
     }

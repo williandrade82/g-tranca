@@ -452,6 +452,9 @@ class GuestSession(
     /** §17.3 confirmou o seletor da partida [round]: registra os [boosters] (já debitados) no assento, no anfitrião. */
     suspend fun chooseBoosters(round: Int, boosters: List<String>) = send(ChooseBoosters(round, boosters))
 
+    /** §17.3 (11/12/2026) alterou os boosters **no meio do jogo** ("Alterar boosters"): registra [boosters] (já debitados) no assento. */
+    suspend fun updateBoosters(round: Int, boosters: List<String>) = send(UpdateBoosters(round, boosters))
+
     /** §17.8 envia uma reação; o anfitrião valida e a repassa a todos. */
     suspend fun sendReaction(round: Int, reaction: String) = send(SendReaction(round, reaction))
 

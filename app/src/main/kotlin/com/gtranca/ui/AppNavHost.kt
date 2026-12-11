@@ -589,6 +589,9 @@ private fun MultiplayerGameDestination(data: GameData, navController: NavHostCon
         onOpenInventoryFromSelector = onOpenInventoryFromSelector,
         reloadBoosterInventory = pendingBoosterReload,
         onReloadBoosterInventoryConsumed = { pendingBoosterReload = false },
+        midGameBoosterSource = {
+            com.gtranca.ui.boosters.LocalBoosterSource(data.inventory, preseed = viewModel.uiState.value.boosters, everUsed = viewModel.uiState.value.boosterEverUsed)
+        },
         onExit = goHome,
     )
 }
