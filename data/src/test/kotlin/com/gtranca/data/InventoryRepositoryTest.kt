@@ -90,6 +90,15 @@ class InventoryRepositoryTest {
         repo.inventory.first() shouldBe Inventory.initial()
     }
 
+    @Test
+    fun `§17_3 11_12 reconfirmLoadout nao debita de novo um id ja em everUsed, mesmo zerado`() = runBlocking<Unit> {
+        repeat(5) { repo.confirmLoadout(listOf("b1")) } // esgota o b1 nesta "partida"
+        repo.inventory.first().quantity("b1") shouldBe 0
+        val done = repo.reconfirmLoadout(listOf("b1", "b2"), setOf("b1"))
+        done.boosters shouldBe listOf("b1", "b2")
+        repo.inventory.first().quantities shouldBe mapOf("b1" to 0, "b2" to 4, "b3" to 5, "b4" to 5) // b1 de graca, b2 debita
+    }
+
     /** Uma semente que ganha (ou perde) o sorteio sobre o inventário inicial. */
     private fun seed(wins: Boolean): Int =
         (0..1_000).first { (DailyGift.draw(Inventory.initial(), BoosterCatalog.DEFAULT, Random(it)) != null) == wins }

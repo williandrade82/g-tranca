@@ -40,9 +40,9 @@ class BoosterSelectorViewModelTest {
         override val inventory: Flow<Inventory> = stock
         override val selection: Flow<List<String>> = this.marked
         override suspend fun setSelection(ids: List<String>) { marked.value = ids }
-        override suspend fun confirmLoadout(selection: List<String>): Loadout.Confirmed {
+        override suspend fun reconfirmLoadout(selection: List<String>, everUsed: Set<String>): Loadout.Confirmed {
             confirmCalls++
-            return Loadout.confirm(selection, stock.value, catalog).also { stock.value = it.inventory }
+            return Loadout.reconfirm(selection, everUsed, stock.value, catalog).also { stock.value = it.inventory }
         }
         override suspend fun claimGift(today: Long, random: Random): Gift? = null
     }

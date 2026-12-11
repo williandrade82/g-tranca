@@ -41,7 +41,7 @@ class HomeGiftTest {
         override val inventory: Flow<Inventory> = stock
         override val selection: Flow<List<String>> = MutableStateFlow(emptyList())
         override suspend fun setSelection(ids: List<String>) = Unit
-        override suspend fun confirmLoadout(selection: List<String>) = Loadout.confirm(selection, stock.value, catalog)
+        override suspend fun reconfirmLoadout(selection: List<String>, everUsed: Set<String>) = Loadout.reconfirm(selection, everUsed, stock.value, catalog)
         override suspend fun claimGift(today: Long, random: Random): Gift? {
             if (!DailyGift.isDue(today, lastDay)) return null
             lastDay = today
