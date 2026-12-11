@@ -33,6 +33,8 @@ import com.gtranca.online.contracts.ReactionShown
 import com.gtranca.online.contracts.SeatReactions
 import com.gtranca.online.contracts.SendReaction
 import com.gtranca.online.contracts.BoostersConfirmed
+import com.gtranca.online.contracts.BoostersUpdated
+import com.gtranca.online.contracts.UpdateBoosters
 import com.gtranca.online.contracts.BotLevel
 import com.gtranca.online.contracts.BotProfile
 import com.gtranca.online.contracts.ClientMessage
@@ -252,6 +254,10 @@ class MatchSession(
         class BoosterResolved(val seat: Int, val applied: List<String>) : Cmd
         /** §17.3: o debito do [seat] falhou (rede/economia fora); nao resolve nada, o cliente pode mandar [SelectBoosters] de novo. */
         class BoosterFailed(val seat: Int) : Cmd
+        /** §17.3 (11/12/2026): a economia respondeu ao debito de uma edicao [UpdateBoosters] do [seat] com [applied]. */
+        class BoosterUpdateResolved(val seat: Int, val applied: List<String>) : Cmd
+        /** §17.3 (11/12/2026): o debito de uma edicao [UpdateBoosters] do [seat] falhou; o cliente pode tentar de novo. */
+        class BoosterUpdateFailed(val seat: Int) : Cmd
         data object Shutdown : Cmd
     }
 
@@ -328,6 +334,13 @@ class MatchSession(
      * animacoes de distribuicao e os descartes ja feitos" — antes da vista fresca de agora.
      */
     private val boosterCatchUp: Array<MutableList<SeatUpdate>> = Array(seatCount) { mutableListOf() }
+
+    /**
+     * §17.3 (11/12/2026): um debito de [UpdateBoosters] (edicao NO MEIO DO JOGO) esta em andamento para o assento;
+     * diferente de [boosterPending] (so a 1a confirmacao). Enquanto `true`, um novo [UpdateBoosters] do mesmo assento
+     * e ignorado (evita dois debitos concorrentes da mesma edicao).
+     */
+    private val boosterUpdatePending = BooleanArray(seatCount)
 
     private var version = 1L
     private var stage = TableStage.PLAYING
@@ -468,6 +481,11 @@ class MatchSession(
                     links[cmd.seat]?.let { send(cmd.seat, it, BoosterConfirmFailed("Não foi possível confirmar os boosters agora. Tente de novo.")) }
                 }
             }
+            is Cmd.BoosterUpdateResolved -> { boosterUpdatePending[cmd.seat] = false; applyBoosterUpdate(cmd.seat, cmd.applied) }
+            is Cmd.BoosterUpdateFailed -> {
+                boosterUpdatePending[cmd.seat] = false
+                links[cmd.seat]?.let { send(cmd.seat, it, BoosterConfirmFailed("Não foi possível alterar os boosters agora. Tente de novo.")) }
+            }
             Cmd.Shutdown -> finished = true
         }
     }
@@ -544,6 +562,7 @@ class MatchSession(
                 abandon(seat, AbandonReason.DESISTIU)
             }
             is SelectBoosters -> onSelectBoosters(seat, message)
+            is UpdateBoosters -> onUpdateBoosters(seat, message)
             is SendReaction -> onReaction(seat, message)
         }
     }
@@ -692,6 +711,51 @@ class MatchSession(
             send(seat, link, SeatUpdate(null, viewOf(seat, includeHistory = true)))
         }
         broadcastSeats(seat, SeatChange.BOOSTERS_CHOSEN)
+    }
+
+    /**
+     * §17.3 (11/12/2026): o assento alterou os boosters NO MEIO DO JOGO ("Alterar boosters"); so vale depois da 1a
+     * confirmacao (senão e [onSelectBoosters] que vale), sem prazo e sem travar como [boosterFrozen] (pode ser
+     * chamado quantas vezes o jogador quiser, uma de cada vez). Nunca confia no cliente: sanitiza de novo.
+     */
+    private fun onUpdateBoosters(seat: Int, msg: UpdateBoosters) {
+        if (economy == null) return
+        if (!isBoosterConfirmed(seat)) return // a 1a confirmacao ainda nao aconteceu: nada a alterar
+        if (slots[seat] !is Slot.Human || seat in forfeited) return
+        if (boosterUpdatePending[seat]) return
+        if (stage == TableStage.GAME_OVER) return // ninguem espera mais; nao inicia um debito novo para um jogo encerrado
+        val sanitized = sanitizeBoosterSelection(msg.boosters)
+        if (sanitized.isEmpty()) {
+            applyBoosterUpdate(seat, emptyList())
+            return
+        }
+        val human = slots[seat] as Slot.Human
+        val eco = economy
+        boosterUpdatePending[seat] = true
+        val tid = boosterMatchId
+        val guestId = human.guestId
+        scope.launch {
+            val applied = try {
+                eco.debitBoosters(tid, seat, guestId, sanitized)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.warn("Debito de alteracao de boosters falhou table={} seat={}: {}", tid, seat, e.toString())
+                commands.trySend(Cmd.BoosterUpdateFailed(seat))
+                return@launch
+            }
+            commands.trySend(Cmd.BoosterUpdateResolved(seat, applied.toList()))
+        }
+    }
+
+    /**
+     * §17.3 (11/12/2026): aplica a troca (ja debitada so o que era novo) no assento; diferente de [confirmBoosters]:
+     * nunca muda `round` nem `reactionsUsed` (tirar e repor um booster nao pode resetar as reacoes ja usadas) e nao
+     * reenvia a fila de vistas (nada estava esperando).
+     */
+    private fun applyBoosterUpdate(seat: Int, applied: List<String>) {
+        tableBoosters = tableBoosters.update(seat, applied)
+        links[seat]?.let { link -> send(seat, link, BoostersUpdated(applied, tableBoosters.of(seat).reactionsUsed)) }
     }
 
     /** Quanto tempo se passou desde o inicio da 1a partida (a sessao e criada ao iniciar o jogo). */
