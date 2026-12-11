@@ -104,11 +104,16 @@ fun GameScreen(
     androidx.compose.runtime.LaunchedEffect(slowAnimations) { viewModel.onSpeedChanged(slowAnimations) }
     val snapshot = state.snapshot
     var confirmExit by rememberSaveable { mutableStateOf(false) }
-    // §17.3 (11/12/2026) "Alterar boosters" reabriu o seletor no meio do jogo (ficha "Seus boosters").
+    // §17.3 (11/12/2026) "Alterar boosters" reabriu o seletor no meio do jogo (ficha "Seus boosters"); a sessão muda a
+    // cada abertura (achado do usuário, 11/12/2026: reabrir na mesma partida reaproveitava o ViewModel já confirmado
+    // da vez anterior — nichos travados, sem Inventário, botão de Voltar ao jogo sempre desabilitado).
     var editingBoosters by rememberSaveable { mutableStateOf(false) }
+    var boosterEditSession by rememberSaveable { mutableStateOf(0) }
 
     BackHandler {
         when {
+            // Sai só do seletor reaberto (nunca do jogo): sem confirmar, a seleção em tela é descartada.
+            editingBoosters -> editingBoosters = false
             snapshot.stage == Stage.GAME_OVER -> onExit()
             // §16.9 no multijogador, Voltar é a desistência (mesma confirmação da bandeira).
             multiplayer != null -> viewModel.onResign()
@@ -132,7 +137,7 @@ fun GameScreen(
     if (editingBoosters && midGameBoosterSource != null) {
         // §17.3 (11/12/2026) seletor reaberto no meio do jogo: sem prazo, pré-preenchido com o que já está equipado;
         // por fora, igual ao seletor do início (mesmo botão Inventário, mesma marcação compartilhada).
-        val editVm = androidx.lifecycle.viewmodel.compose.viewModel(key = "boosters-edit-$finishedRounds") {
+        val editVm = androidx.lifecycle.viewmodel.compose.viewModel(key = "boosters-edit-$finishedRounds-$boosterEditSession") {
             com.gtranca.ui.boosters.BoosterSelectorViewModel(midGameBoosterSource(), snapshot.config.skillBoosters, everUsed = state.boosterEverUsed)
         }
         androidx.compose.runtime.LaunchedEffect(reloadBoosterInventory) {
@@ -225,7 +230,7 @@ fun GameScreen(
             state, viewModel,
             headerExtra = multiplayer?.headerExtra, hostSeat = multiplayer?.hostSeat?.invoke(), hostLinkQuality = multiplayer?.hostLinkQuality?.invoke(),
             online = online, onOpenInventory = onOpenInventory,
-            onChangeBoosters = if (midGameBoosterSource != null) { { editingBoosters = true } } else null,
+            onChangeBoosters = if (midGameBoosterSource != null) { { boosterEditSession++; editingBoosters = true } } else null,
         )
     }
     }
