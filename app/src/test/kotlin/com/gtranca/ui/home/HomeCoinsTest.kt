@@ -55,24 +55,26 @@ class HomeCoinsTest {
     }
 
     @Test
-    fun `§14_6 o inicio mostra o saldo e o ganho diario aparece uma vez por dia`() = runTest(dispatcher) {
+    fun `§14_6 o inicio credita o ganho diario sozinho na primeira abertura, sem toque`() = runTest(dispatcher) {
         val wallet = FakeWallet()
         var today = 20_000L
         val vm = HomeViewModel(wallet = wallet, today = { today })
         advanceUntilIdle()
-        vm.uiState.value.balance shouldBe 1_000
-        vm.uiState.value.canClaimDaily shouldBe true
-        vm.onClaimDaily()
-        advanceUntilIdle()
         vm.uiState.value.balance shouldBe 1_200
-        vm.uiState.value.canClaimDaily shouldBe false
-        vm.onClaimDaily() // no mesmo dia: nada acontece
+        vm.uiState.value.dailyCoins shouldBe 200
+        vm.onDailyCoinsDismissed()
+        vm.uiState.value.dailyCoins shouldBe null
+        // reabrir no mesmo dia: já foi creditado, nada de novo
+        val again = HomeViewModel(wallet = wallet, today = { today })
         advanceUntilIdle()
-        vm.uiState.value.balance shouldBe 1_200
-        // dia seguinte, ao voltar para a tela
+        again.uiState.value.balance shouldBe 1_200
+        again.uiState.value.dailyCoins shouldBe null
+        // dia seguinte, ao abrir de novo: credita mais uma vez
         today = 20_001
-        vm.refresh()
-        vm.uiState.value.canClaimDaily shouldBe true
+        val next = HomeViewModel(wallet = wallet, today = { today })
+        advanceUntilIdle()
+        next.uiState.value.balance shouldBe 1_400
+        next.uiState.value.dailyCoins shouldBe 200
     }
 
     @Test
