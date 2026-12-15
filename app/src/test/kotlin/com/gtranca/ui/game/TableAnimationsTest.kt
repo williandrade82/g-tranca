@@ -10,6 +10,8 @@ import com.gtranca.engine.PlayerView
 import com.gtranca.engine.model.RuleResult
 import com.gtranca.engine.DiscardPlan
 import com.gtranca.engine.model.Card
+import com.gtranca.engine.model.Rank
+import com.gtranca.engine.model.Suit
 import com.gtranca.engine.model.DealGuess
 import com.gtranca.engine.model.Guess
 import com.gtranca.engine.model.MortoStatus
@@ -888,6 +890,42 @@ class TableAnimationsTest {
         liveSideTotal(0, hit, GameMode.INDIVIDUAL, Side(1), RuleSet.DEFAULT.copy(dealGuessBonusPoints = 0)) shouldBe 0
         // O total da mesa sempre passa adiante, sem bônus nenhum.
         liveSideTotal(-100, null, GameMode.INDIVIDUAL, Side(0), RuleSet.DEFAULT) shouldBe -100
+    }
+
+    // telas-app.md R13: os símbolos da última jogada da pílula só avançam depois que os voos daquela jogada pousam.
+    @Test
+    fun `R13 pendingTurnSeats acha o assento com um voo de jogada pendente, proprio e dos outros`() {
+        val viewer = Seat(0)
+        val draw = CardFlight(1, AnimAnchor.Stock, AnimAnchor.OwnHand, null)
+        val discard = CardFlight(2, AnimAnchor.SeatHand(2), AnimAnchor.DiscardPile, null)
+        pendingTurnSeats(listOf(draw), viewer, seatCount = 4) shouldBe setOf(0)
+        pendingTurnSeats(listOf(discard), viewer, seatCount = 4) shouldBe setOf(2)
+        pendingTurnSeats(listOf(draw, discard), viewer, seatCount = 4) shouldBe setOf(0, 2)
+        pendingTurnSeats(emptyList(), viewer, seatCount = 4) shouldBe emptySet()
+    }
+
+    @Test
+    fun `R13 pendingTurnSeats ignora voos da distribuicao inicial (DealEntry), so os de uma jogada de verdade`() {
+        val viewer = Seat(0)
+        val dealFlight = CardFlight(1, AnimAnchor.DealEntry(TableEdge.BOTTOM), AnimAnchor.OwnHand, null)
+        pendingTurnSeats(listOf(dealFlight), viewer, seatCount = 4) shouldBe emptySet()
+    }
+
+    @Test
+    fun `R13 latchedTurnEvents trava o assento pendente na jogada anterior e avanca os demais`() {
+        val before = listOf(listOf(PublicEvent(Seat(0), Action.DrawFromStock)), emptyList(), emptyList(), emptyList())
+        val after = listOf(
+            listOf(PublicEvent(Seat(0), Action.DrawFromStock), PublicEvent(Seat(0), Action.Discard(Card(Rank.FOUR, Suit.SPADES)))),
+            listOf(PublicEvent(Seat(1), Action.DrawFromStock)),
+            emptyList(),
+            emptyList(),
+        )
+        // assento 0 ainda tem voo no ar: continua com a jogada de antes; assento 1 já pousou: mostra a nova.
+        val result = latchedTurnEvents(4, before, after, pendingSeats = setOf(0))
+        result[0] shouldBe before[0]
+        result[1] shouldBe after[1]
+        result[2] shouldBe after[2]
+        result[3] shouldBe after[3]
     }
 }
 

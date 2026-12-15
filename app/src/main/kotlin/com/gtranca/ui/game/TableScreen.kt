@@ -150,7 +150,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.composed
@@ -340,6 +342,17 @@ private fun TableScreenContent(
     // Voos que ainda não pousaram (em voo ou na fila), usado tanto para R6 (cartas saindo do morto) quanto para
     // R12 (cartas chegando nele, na distribuição inicial — ver `mortoPending` abaixo).
     val notYetLanded = rawState.flights.filter { arrived[it.id] != true } + rawState.queuedFlights
+    // telas-app.md R13: trava, assento a assento, os eventos da última jogada mostrados na pílula até os voos dela
+    // pousarem (nunca os da distribuição inicial — ver `pendingTurnSeats`). Lembrado quadro a quadro pela tela,
+    // como `arrived`.
+    val seatCount = rawState.snapshot.view.mode.seatCount
+    val previousTurnEvents = remember { mutableStateListOf<List<com.gtranca.engine.PublicEvent>>().apply { repeat(seatCount) { add(emptyList()) } } }
+    val pendingTurnSeats = pendingTurnSeats(notYetLanded, rawState.snapshot.viewerSeat, seatCount)
+    val latestTurnEvents = (0 until seatCount).map { rawState.snapshot.shownTurnEvents(it) }
+    val resolvedTurnEvents = latchedTurnEvents(seatCount, previousTurnEvents, latestTurnEvents, pendingTurnSeats)
+    SideEffect {
+        resolvedTurnEvents.forEachIndexed { i, v -> if (previousTurnEvents.getOrNull(i) !== v) previousTurnEvents[i] = v }
+    }
     // telas.md 3.8.1 R6: a pílula de quem pegou o morto só passa a contar as cartas dele quando elas pousam.
     val state = rawState.copy(
         heldBack = notYetLanded
@@ -354,6 +367,7 @@ private fun TableScreenContent(
         stockPending = notYetLanded
             .filter { it.to == AnimAnchor.Stock && it.from is AnimAnchor.DealEntry }
             .sumOf { it.holds },
+        lastTurnEvents = resolvedTurnEvents,
     )
     var showMatchInfo by rememberSaveable { mutableStateOf(false) }
     // §17.11 b4 Placar: modal próprio da barra do booster (ver `BoosterScoreboardDialog`), pedido do usuário
@@ -1025,7 +1039,8 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
     val handText = countText(R.plurals.opponent_hand, R.string.opponent_hand_zero, handSize)
     val countText = countText(R.plurals.card_count, R.string.card_count_zero, handSize)
     val thinkingText = stringResource(R.string.seat_thinking)
-    val events = snapshot.shownTurnEvents(seat.index)
+    // telas-app.md R13: atrasado até os voos da jogada pousarem (preenchido em `TableScreenContent`).
+    val events = state.lastTurnEvents.getOrElse(seat.index) { snapshot.shownTurnEvents(seat.index) }
     val shape = RoundedCornerShape(Corner.sm)
     val detailHint = stringResource(R.string.seat_detail_hint)
     // §3.6 reação reduzida do palpite da distribuição certeira (telas-app.md 3.8.2): confete + borda dourada no acerto,

@@ -207,6 +207,12 @@ data class GameUiState(
     val mortoPending: Map<Int, Int> = emptyMap(),
     /** telas-app.md 3.8.1 R12: cartas do monte da distribuição ainda voando até ele (a tela preenche, como [mortoPending]). */
     val stockPending: Int = 0,
+    /**
+     * telas-app.md R13: eventos da última jogada de cada assento (índice) já mostrados na pílula (`LastTurnSymbols`):
+     * atrasados em relação a `snapshot.turnEvents` até os voos daquela jogada pousarem ([TableAnimations.latchedTurnEvents]).
+     * Preenchido pela tela, como [heldBack]; vazio (lista) = nada preenchido ainda, usa o do snapshot direto.
+     */
+    val lastTurnEvents: List<List<PublicEvent>> = emptyList(),
     /** §7 conjuntos que acabaram de virar canastra (destaque curto). */
     val canastaFlashes: List<CanastaFlash> = emptyList(),
     /**

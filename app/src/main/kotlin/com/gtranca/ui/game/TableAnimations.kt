@@ -616,3 +616,29 @@ internal fun shouldCompactMelds(totalMelds: Int): Boolean = totalMelds >= Compac
 internal fun mortoPendingOf(mortoSizes: List<Int>, beforeDeal: Boolean, notYetLanded: List<CardFlight>): Map<Int, Int> =
     if (beforeDeal) mortoSizes.withIndex().associate { (i, n) -> i to n }
     else notYetLanded.mapNotNull { (it.to as? AnimAnchor.Morto)?.index }.groupingBy { it }.eachCount()
+
+/**
+ * telas-app.md R13: assentos cuja mão ainda tem um voo pendente ([notYetLanded] = no ar ou na fila) de uma jogada de
+ * verdade (nunca da distribuição inicial, cuja origem é sempre [AnimAnchor.DealEntry] — senão a pílula ficaria presa
+ * nos símbolos da partida anterior durante toda a distribuição da partida nova). A pílula desses assentos continua
+ * mostrando a jogada anterior ([latchedTurnEvents]) até esses voos pousarem.
+ */
+internal fun pendingTurnSeats(notYetLanded: List<CardFlight>, viewer: Seat, seatCount: Int): Set<Int> =
+    (0 until seatCount).filterTo(mutableSetOf()) { seatIndex ->
+        val anchor: AnimAnchor = if (seatIndex == viewer.index) AnimAnchor.OwnHand else AnimAnchor.SeatHand(seatIndex)
+        notYetLanded.any { it.from !is AnimAnchor.DealEntry && (it.from == anchor || it.to == anchor) }
+    }
+
+/**
+ * telas-app.md R13: trava, assento a assento, os eventos da última jogada mostrados na pílula ([LastTurnSymbols]):
+ * quem está em [pendingSeats] continua com [previous] (a jogada anterior); quem não está avança para [latest] (já
+ * pousou). Pura e testável: a tela só precisa lembrar o [previous] de um quadro para o outro.
+ */
+internal fun latchedTurnEvents(
+    seatCount: Int,
+    previous: List<List<PublicEvent>>,
+    latest: List<List<PublicEvent>>,
+    pendingSeats: Set<Int>,
+): List<List<PublicEvent>> = (0 until seatCount).map { seat ->
+    if (seat in pendingSeats) previous.getOrElse(seat) { emptyList() } else latest.getOrElse(seat) { emptyList() }
+}
