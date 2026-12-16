@@ -88,6 +88,14 @@ data class CardFlight(
     val finale: Boolean = false,
     /** Cartas que a contagem da mão do destino só deve incluir quando este voo pousar (o morto inteiro, no último voo). */
     val holds: Int = 0,
+    /**
+     * telas-app.md R13 (achado do usuário, 16/12/2026): posição absoluta (0-based) da jogada da vez
+     * ([GameSnapshot.turnEvents]) a que este voo pertence, para o registro da pílula/diálogo revelar jogada a jogada
+     * — não a vez inteira de uma vez só, que era o problema (`turnRevealCursor`). `null` para voos fora dessa
+     * contagem: distribuição inicial ([TableAnimations.deal]) e qualquer outro que não venha de [derive] nem de
+     * [redThreeSwap].
+     */
+    val turnEventIndex: Int? = null,
 ) {
     /** Quantas vezes o voo dura o normal. */
     val durationFactor: Float get() = if (finale) GoOutDrama.SLOWDOWN else 1f
@@ -359,10 +367,24 @@ object TableAnimations {
         val laidNow = new.view.redThreeLog.drop(old.view.redThreeLog.size).filter { !it.atTurnStart }
 
         val eventStarts = mutableListOf<Int>()
-        for (event in events) {
+        // R13 (achado do usuário, 16/12/2026): posição absoluta de cada jogada em `new.turnEvents[seat]` (mesma
+        // conta de `newEvents`: continua a vez de `old` se `new` só acrescentou no fim; senão a vez recomeçou do 0).
+        // Guardada por posição em `events` ([turnIndexByEventPos]) para marcar também o voo do morto que a segue.
+        val turnIndexCursor = mutableMapOf<Int, Int>()
+        val turnIndexByEventPos = IntArray(events.size)
+        events.forEachIndexed { e, event ->
             eventStarts += flights.size
             val from = holder(event.seat, viewer)
             val side = mode.sideOf(event.seat).index
+            val seatIdx = event.seat.index
+            val turnIdx = turnIndexCursor.getOrPut(seatIdx) {
+                val beforeList = old.turnEvents.getOrElse(seatIdx) { emptyList() }
+                val afterList = new.turnEvents.getOrElse(seatIdx) { emptyList() }
+                if (afterList.size >= beforeList.size && afterList.take(beforeList.size) == beforeList) beforeList.size else 0
+            }
+            turnIndexCursor[seatIdx] = turnIdx + 1
+            turnIndexByEventPos[e] = turnIdx
+            val flightsBefore = flights.size
             when (val action = event.action) {
                 Action.DrawFromStock -> {
                     // §10.1 se um morto virou monte agora, a carta sai dele.
@@ -410,6 +432,7 @@ object TableAnimations {
                 // §3.6 o palpite nunca aparece em `turnEvents` (GameController.recordEvent o descarta): sem voo.
                 is Action.GuessDealRange -> Unit
             }
+            for (i in flightsBefore until flights.size) flights[i] = flights[i].copy(turnEventIndex = turnIdx)
         }
         // Batida: as cartas que saem da mão na última ação voam em câmera lenta e crescendo (docs/telas.md 3.9).
         val goOutSeat = (new.view.result as? RoundResult.GoOut)?.seat
@@ -441,6 +464,8 @@ object TableAnimations {
                     nextId(), AnimAnchor.Morto(i), holder(seat, viewer), own.getOrNull(k), STAGGER_MILLIS * k,
                     also = if (k == count - 1) own.drop(count) else emptyList(),
                     holds = if (k == count - 1) old.view.mortoSizes.getOrElse(i) { 0 } else 0,
+                    // Mesma jogada que esvaziou a mão (R13): o registro espera o morto pousar junto, não só a jogada.
+                    turnEventIndex = turnIndexByEventPos.getOrNull(emptiedAt),
                 )
             }
         }
@@ -547,6 +572,9 @@ object TableAnimations {
     /**
      * §6.5 troca de 3 vermelho encenada: o 3 vermelho vai de [fromMorto] (se veio no morto, §9.4) ou da mão de quem
      * trocou até a área de 3 vermelhos do lado, e a reposição chega do monte conforme [replacement].
+     * [turnEventIndex] (R13, achado do usuário, 16/12/2026): a mesma posição de [RedThreeNotice.after] menos 1 —
+     * o registro da vez só revela este 3 vermelho quando ele (e tudo antes dele) já pousou, do mesmo jeito que uma
+     * jogada qualquer ([CardFlight.turnEventIndex], `derive`).
      */
     fun redThreeSwap(
         notice: RedThreeNotice,
@@ -554,21 +582,22 @@ object TableAnimations {
         replacement: Replacement,
         nextId: () -> Long,
         fromMorto: Int? = null,
+        turnEventIndex: Int? = null,
     ): List<CardFlight> {
         val holder = holder(notice.seat, viewer)
         val origin = fromMorto?.let { AnimAnchor.Morto(it) } ?: holder
         // Em lote (§3.5): cada carta sai um pouco depois da anterior, e as reposições começam depois da última que saiu.
         val flights = notice.cards.mapIndexed { i, card ->
-            CardFlight(nextId(), origin, AnimAnchor.RedThrees(notice.side.index), card, STAGGER_MILLIS * i)
+            CardFlight(nextId(), origin, AnimAnchor.RedThrees(notice.side.index), card, STAGGER_MILLIS * i, turnEventIndex = turnEventIndex)
         }.toMutableList()
         val base = notice.cards.size + 1
         when (replacement) {
             Replacement.None -> Unit
             is Replacement.FaceDown -> repeat(replacement.count.coerceAtMost(MAX_CARDS_PER_MOVE)) { i ->
-                flights += CardFlight(nextId(), AnimAnchor.Stock, holder, null, STAGGER_MILLIS * (base + i))
+                flights += CardFlight(nextId(), AnimAnchor.Stock, holder, null, STAGGER_MILLIS * (base + i), turnEventIndex = turnEventIndex)
             }
             is Replacement.Revealed -> replacement.cards.take(MAX_CARDS_PER_MOVE).forEachIndexed { i, card ->
-                flights += CardFlight(nextId(), AnimAnchor.Stock, holder, card, STAGGER_MILLIS * (base + i))
+                flights += CardFlight(nextId(), AnimAnchor.Stock, holder, card, STAGGER_MILLIS * (base + i), turnEventIndex = turnEventIndex)
             }
         }
         return flights
@@ -618,24 +647,12 @@ internal fun mortoPendingOf(mortoSizes: List<Int>, beforeDeal: Boolean, notYetLa
     else notYetLanded.mapNotNull { (it.to as? AnimAnchor.Morto)?.index }.groupingBy { it }.eachCount()
 
 /**
- * telas-app.md R13: assentos cuja mão ainda tem um voo pendente ([notYetLanded] = no ar ou na fila) de uma jogada de
- * verdade (nunca da distribuição inicial, cuja origem é sempre [AnimAnchor.DealEntry] — senão a pílula ficaria presa
- * nos símbolos da partida anterior durante toda a distribuição da partida nova). A pílula desses assentos continua
- * mostrando a jogada anterior ([latchedTurnEvents]) até esses voos pousarem.
- */
-internal fun pendingTurnSeats(notYetLanded: List<CardFlight>, viewer: Seat, seatCount: Int): Set<Int> =
-    (0 until seatCount).filterTo(mutableSetOf()) { seatIndex ->
-        val anchor: AnimAnchor = if (seatIndex == viewer.index) AnimAnchor.OwnHand else AnimAnchor.SeatHand(seatIndex)
-        notYetLanded.any { it.from !is AnimAnchor.DealEntry && (it.from == anchor || it.to == anchor) }
-    }
-
-/**
- * §3.5/§6.5 (achado do usuário, 16/12/2026): o oposto de [pendingTurnSeats] só para a distribuição inicial — assentos
- * com uma carta da distribuição ([AnimAnchor.DealEntry]) ainda a caminho da própria mão. [pendingTurnSeats] ignora
- * esses voos de propósito (R13, senão a pílula ficaria presa na partida anterior durante toda a distribuição nova);
- * mas a troca de 3 vermelho do início da 1ª vez (`turnRedThrees`, já resolvida pelo motor antes de qualquer voo
- * começar) precisa esperar a mão daquele assento terminar de chegar, senão o naipe do 3 vermelho aparece no registro
- * antes mesmo da distribuição acabar na tela — a "previsão" que o usuário percebeu.
+ * §3.5/§6.5 (achado do usuário, 16/12/2026): assentos com uma carta da distribuição ([AnimAnchor.DealEntry]) ainda a
+ * caminho da própria mão — a troca de 3 vermelho do início da 1ª vez (`turnRedThrees`, já resolvida pelo motor antes
+ * de qualquer voo começar) precisa esperar a mão daquele assento terminar de chegar, senão o naipe do 3 vermelho
+ * aparece no registro antes mesmo da distribuição acabar na tela — a "previsão" que o usuário percebeu. Ao contrário
+ * de [turnRevealCursor] (que ignora a distribuição de propósito: senão a pílula ficaria presa na partida anterior
+ * durante toda a distribuição nova), este só vale para ela.
  */
 internal fun pendingDealSeats(notYetLanded: List<CardFlight>, viewer: Seat, seatCount: Int): Set<Int> =
     (0 until seatCount).filterTo(mutableSetOf()) { seatIndex ->
@@ -644,25 +661,21 @@ internal fun pendingDealSeats(notYetLanded: List<CardFlight>, viewer: Seat, seat
     }
 
 /**
- * telas-app.md R13: trava, assento a assento, o que foi mostrado por último ([LastTurnSymbols], diálogo de detalhe):
- * quem está em [pendingSeats] continua com [previous] (o que já estava na tela); quem não está avança para [latest]
- * (já pousou). Pura e testável: a tela só precisa lembrar o [previous] de um quadro para o outro. Reaproveitada tanto
- * para os eventos da vez ([PublicEvent]) quanto para os 3 vermelhos baixados nela (achado do usuário, 16/12/2026:
- * sem isto, os 3 vermelhos apareciam no registro assim que o motor resolvia a troca, antes da própria animação).
+ * telas-app.md R13 (redesenhado, achado do usuário, 16/12/2026: "em alguns momentos" o registro só aparecia por
+ * inteiro no final da vez, não acompanhando cada jogada — a trava anterior, por assento, só liberava a vez inteira
+ * quando TODO voo pendente dela (inclusive os já enfileirados de jogadas seguintes) pousava). Por assento: a menor
+ * [CardFlight.turnEventIndex] entre os voos ainda pendentes ([notYetLanded] = no ar ou na fila) que tocam a mão dele
+ * (nunca os da distribuição inicial, de origem sempre [AnimAnchor.DealEntry] — senão a pílula ficaria presa na
+ * partida anterior durante toda a distribuição nova); [Int.MAX_VALUE] sem nenhum (nada prende mais nada). O registro
+ * da vez (pílula, diálogo) mostra só as jogadas com índice menor que o cursor do assento (`List.take`) — revela uma a
+ * uma, assim que o voo dela pousa, mesmo com outra já enfileirada atrás.
  */
-internal fun <T> latchedPerSeat(
-    seatCount: Int,
-    previous: List<List<T>>,
-    latest: List<List<T>>,
-    pendingSeats: Set<Int>,
-): List<List<T>> = (0 until seatCount).map { seat ->
-    if (seat in pendingSeats) previous.getOrElse(seat) { emptyList() } else latest.getOrElse(seat) { emptyList() }
-}
-
-/** Ver [latchedPerSeat]: mantido com o nome e o tipo de antes (já testado) para os eventos públicos da vez. */
-internal fun latchedTurnEvents(
-    seatCount: Int,
-    previous: List<List<PublicEvent>>,
-    latest: List<List<PublicEvent>>,
-    pendingSeats: Set<Int>,
-): List<List<PublicEvent>> = latchedPerSeat(seatCount, previous, latest, pendingSeats)
+internal fun turnRevealCursor(notYetLanded: List<CardFlight>, viewer: Seat, seatCount: Int): List<Int> =
+    (0 until seatCount).map { seatIndex ->
+        val anchor: AnimAnchor = if (seatIndex == viewer.index) AnimAnchor.OwnHand else AnimAnchor.SeatHand(seatIndex)
+        notYetLanded
+            .asSequence()
+            .filter { it.from !is AnimAnchor.DealEntry && (it.from == anchor || it.to == anchor) }
+            .mapNotNull { it.turnEventIndex }
+            .minOrNull() ?: Int.MAX_VALUE
+    }

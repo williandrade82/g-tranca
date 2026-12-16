@@ -1926,7 +1926,7 @@ class GameViewModel(
                 }
             }
         }
-        return TableAnimations.redThreeSwap(notice, viewer, replacement, animationIds::incrementAndGet, fromMorto)
+        return TableAnimations.redThreeSwap(notice, viewer, replacement, animationIds::incrementAndGet, fromMorto, turnEventIndex = notice.after - 1)
             .map { it.scaled(state.animationScale) }
     }
 

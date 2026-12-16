@@ -150,9 +150,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.composed
@@ -346,34 +344,30 @@ private fun TableScreenContent(
     // Voos que já chegaram: a carta aparece no destino só então (sai da origem, voa, aparece no destino).
     val arrived = remember { mutableStateMapOf<Long, Boolean>() }
     // Voos que ainda não pousaram (em voo ou na fila), usado tanto para R6 (cartas saindo do morto) quanto para
-    // R12 (cartas chegando nele, na distribuição inicial — ver `mortoPending` abaixo).
+    // R12 (cartas chegando nele, na distribuição inicial — ver `mortoPending` abaixo) e R13 (ver `revealCursor`).
     val notYetLanded = rawState.flights.filter { arrived[it.id] != true } + rawState.queuedFlights
-    // telas-app.md R13: trava, assento a assento, os eventos da última jogada mostrados na pílula até os voos dela
-    // pousarem (nunca os da distribuição inicial — ver `pendingTurnSeats`). Lembrado quadro a quadro pela tela,
-    // como `arrived`.
     val seatCount = rawState.snapshot.view.mode.seatCount
-    val previousTurnEvents = remember { mutableStateListOf<List<com.gtranca.engine.PublicEvent>>().apply { repeat(seatCount) { add(emptyList()) } } }
-    val pendingTurnSeats = pendingTurnSeats(notYetLanded, rawState.snapshot.viewerSeat, seatCount)
-    val latestTurnEvents = (0 until seatCount).map { rawState.snapshot.shownTurnEvents(it) }
-    val resolvedTurnEvents = latchedTurnEvents(seatCount, previousTurnEvents, latestTurnEvents, pendingTurnSeats)
-    SideEffect {
-        resolvedTurnEvents.forEachIndexed { i, v -> if (previousTurnEvents.getOrNull(i) !== v) previousTurnEvents[i] = v }
+    val viewerSeat = rawState.snapshot.viewerSeat
+    // telas-app.md R13 (redesenhado, achado do usuário, 16/12/2026: o registro só aparecia por inteiro no final da
+    // vez em vez de acompanhar cada jogada — a trava antiga liberava a vez inteira só quando TUDO que estava
+    // pendente para o assento, inclusive jogadas já enfileiradas atrás, tinha pousado). Cursor por assento: calculado
+    // puro a cada quadro a partir de `notYetLanded` (sem precisar lembrar nada de um quadro para o outro).
+    val revealCursor = turnRevealCursor(notYetLanded, viewerSeat, seatCount)
+    val resolvedTurnEvents = (0 until seatCount).map { rawState.snapshot.shownTurnEvents(it).take(revealCursor[it]) }
+    // Achado do usuário (16/12/2026): os 3 vermelhos baixados na vez usam o mesmo cursor (via
+    // `RedThreeNotice.after`/`CardFlight.turnEventIndex`, ver `TableAnimations.redThreeSwap`), mais a distribuição
+    // ([pendingDealSeats], que `turnRevealCursor` ignora de propósito) e o "Prepare-se!"/palpite do §3.6
+    // ([GameUiState.beforeDeal], antes de qualquer voo existir): nenhum 3 vermelho desses assentos aparece ainda.
+    val dealBlockedSeats = if (rawState.beforeDeal) (0 until seatCount).toSet() else pendingDealSeats(notYetLanded, viewerSeat, seatCount)
+    val resolvedTurnRedThrees = (0 until seatCount).map { seat ->
+        if (seat in dealBlockedSeats) emptyList()
+        else rawState.snapshot.turnRedThrees.getOrNull(seat).orEmpty().filterIndexed { i, _ ->
+            (rawState.snapshot.turnRedThreeAfter.getOrNull(seat)?.getOrNull(i) ?: 0) - 1 < revealCursor[seat]
+        }
     }
-    // Achado do usuário (16/12/2026): os 3 vermelhos baixados na vez não esperavam voo nenhum (nem o da própria
-    // troca, nem o da distribuição inicial) — travados aqui do mesmo jeito que `resolvedTurnEvents` acima, mais a
-    // distribuição ([pendingDealSeats], que `pendingTurnSeats` ignora de propósito) e o "Prepare-se!"/palpite do §3.6
-    // ([GameUiState.beforeDeal], antes de qualquer voo existir).
-    val previousTurnRedThrees = remember { mutableStateListOf<List<Card>>().apply { repeat(seatCount) { add(emptyList()) } } }
-    val previousTurnRedThreeAfter = remember { mutableStateListOf<List<Int>>().apply { repeat(seatCount) { add(emptyList()) } } }
-    val redThreePendingSeats = if (rawState.beforeDeal) (0 until seatCount).toSet()
-        else pendingTurnSeats + pendingDealSeats(notYetLanded, rawState.snapshot.viewerSeat, seatCount)
-    val latestTurnRedThrees = (0 until seatCount).map { rawState.snapshot.turnRedThrees.getOrNull(it).orEmpty() }
-    val latestTurnRedThreeAfter = (0 until seatCount).map { rawState.snapshot.turnRedThreeAfter.getOrNull(it).orEmpty() }
-    val resolvedTurnRedThrees = latchedPerSeat(seatCount, previousTurnRedThrees, latestTurnRedThrees, redThreePendingSeats)
-    val resolvedTurnRedThreeAfter = latchedPerSeat(seatCount, previousTurnRedThreeAfter, latestTurnRedThreeAfter, redThreePendingSeats)
-    SideEffect {
-        resolvedTurnRedThrees.forEachIndexed { i, v -> if (previousTurnRedThrees.getOrNull(i) !== v) previousTurnRedThrees[i] = v }
-        resolvedTurnRedThreeAfter.forEachIndexed { i, v -> if (previousTurnRedThreeAfter.getOrNull(i) !== v) previousTurnRedThreeAfter[i] = v }
+    val resolvedTurnRedThreeAfter = (0 until seatCount).map { seat ->
+        if (seat in dealBlockedSeats) emptyList()
+        else rawState.snapshot.turnRedThreeAfter.getOrNull(seat).orEmpty().filterIndexed { i, after -> after - 1 < revealCursor[seat] }
     }
     // telas.md 3.8.1 R6: a pílula de quem pegou o morto só passa a contar as cartas dele quando elas pousam.
     val state = rawState.copy(
