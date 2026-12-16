@@ -1926,7 +1926,9 @@ class GameViewModel(
                 }
             }
         }
-        return TableAnimations.redThreeSwap(notice, viewer, replacement, animationIds::incrementAndGet, fromMorto, turnEventIndex = notice.after - 1)
+        // notice.after == 0 (início da vez, TurnRedThrees.kt) não tem ação anterior: a posição não pode ficar negativa,
+        // senão envenena turnRevealCursor/.take() em TableScreen.kt com um cursor inválido.
+        return TableAnimations.redThreeSwap(notice, viewer, replacement, animationIds::incrementAndGet, fromMorto, turnEventIndex = (notice.after - 1).coerceAtLeast(0))
             .map { it.scaled(state.animationScale) }
     }
 

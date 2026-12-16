@@ -527,6 +527,9 @@ class GameViewModelTest {
                 if (hadReplacement) {
                     vm.uiState.value.flights.any { it.from == AnimAnchor.Stock && it.to == AnimAnchor.OwnHand } shouldBe true
                 }
+                // R13 (achado do usuário, 16/12/2026): 3 vermelho do início da vez tem notice.after == 0; a posição não
+                // pode ficar negativa, senão turnRevealCursor/.take() trava em TableScreen.kt com um cursor inválido.
+                vm.uiState.value.flights.none { (it.turnEventIndex ?: 0) < 0 } shouldBe true
                 advanceUntilIdle()
             }
             confirmed shouldBe own.size
