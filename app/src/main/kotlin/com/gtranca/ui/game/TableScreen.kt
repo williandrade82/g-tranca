@@ -1009,15 +1009,14 @@ private fun TableWifiButton(on: Boolean, onToggle: () -> Unit) {
 private fun SeatsPanel(state: GameUiState, onSeatClick: (Int) -> Unit) {
     val snapshot = state.snapshot
     val mode = snapshot.view.mode
-    val others = mode.seatsInPlayOrder(snapshot.viewerSeat).drop(1)
+    val others = otherSeatsLeftToRight(mode, snapshot.viewerSeat)
     if (mode != GameMode.DUPLAS) {
         others.forEach { SeatPill(state, it, Modifier.fillMaxWidth(), onSeatClick, minHeight = 64.dp) }
         return
     }
-    val byRole = others.associateBy { SeatRole.of(mode, it, snapshot.viewerSeat) }
-    val left = byRole.getValue(SeatRole.LEFT_OPPONENT)
-    val partner = byRole.getValue(SeatRole.PARTNER)
-    val right = byRole.getValue(SeatRole.RIGHT_OPPONENT)
+    val left = others[0]
+    val partner = others[1]
+    val right = others[2]
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= 340.dp) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -1165,13 +1164,25 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
 }
 
 /**
+ * Os outros assentos (sem o jogador) na mesma ordem visual esquerda → direita das pílulas (acima): em duplas,
+ * adversário esquerdo, parceiro, adversário direito — a ordem de turno (`seatsInPlayOrder`) começa pelo adversário
+ * direito (quem joga logo depois de você, §4.2), então não dá pra usá-la direto sem inverter esquerda e direita.
+ */
+private fun otherSeatsLeftToRight(mode: GameMode, viewerSeat: Seat): List<Seat> {
+    val raw = mode.seatsInPlayOrder(viewerSeat).drop(1)
+    if (mode != GameMode.DUPLAS) return raw
+    val byRole = raw.associateBy { SeatRole.of(mode, it, viewerSeat) }
+    return listOf(byRole.getValue(SeatRole.LEFT_OPPONENT), byRole.getValue(SeatRole.PARTNER), byRole.getValue(SeatRole.RIGHT_OPPONENT))
+}
+
+/**
  * Barra fixa e compacta (telas-app.md 3.8, pedido do usuário, 27/11/2026) com os mesmos outros assentos das
  * pílulas reais, resumidos: aparece sobre a mesa quando ela rola e as pílulas de verdade saem da área visível.
  */
 @Composable
 private fun MinimizedSeatsBar(state: GameUiState, modifier: Modifier = Modifier, onSeatClick: (Int) -> Unit) {
     val snapshot = state.snapshot
-    val others = snapshot.view.mode.seatsInPlayOrder(snapshot.viewerSeat).drop(1)
+    val others = otherSeatsLeftToRight(snapshot.view.mode, snapshot.viewerSeat)
     Row(
         modifier
             .background(GColors.Indigo.copy(alpha = 0.95f))
