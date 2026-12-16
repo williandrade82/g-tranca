@@ -263,6 +263,8 @@ fun AppNavHost() {
         .collectAsStateWithLifecycle(null)
     // Na mesa de jogo o saldo vai na linha do cabeçalho (não ganha faixa).
     val onGame = entry?.destination?.let { it.hasRoute<GameRoute>() || it.hasRoute<MultiplayerGameRoute>() || it.hasRoute<com.gtranca.ui.online.OnlineGameRoute>() } == true
+    // Botões de navegação do Android escondidos durante a partida; volta ao normal fora dela (pedido 15/12/2026).
+    GameImmersiveMode(onGame)
     // §18.5: dentro do online (3.21, docs/telas-app.md) o saldo do topo é o ONLINE, mostrado na própria tela — a
     // faixa global aqui é a carteira LOCAL e mostraria o número errado.
     val onOnlineWallet = entry?.destination?.let { it.hasRoute<com.gtranca.ui.online.OnlineHomeRoute>() } == true
@@ -744,6 +746,31 @@ private fun GameDestination(route: GameRoute, data: GameData, navController: Nav
                     },
                 ) { goHome() }
             }
+        }
+    }
+}
+
+/**
+ * Esconde os botões de navegação do Android (home/voltar/recentes) durante a partida (local, multijogador ou online)
+ * e devolve as barras do sistema fora dela. Também avisa o sistema (`GameManager`, Android 12+) que uma partida
+ * está em andamento, para priorizar desempenho — pedido 15/12/2026.
+ */
+@Composable
+private fun GameImmersiveMode(onGame: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(onGame) {
+        val activity = view.context as? android.app.Activity ?: return@LaunchedEffect
+        val controller = androidx.core.view.WindowCompat.getInsetsController(activity.window, view)
+        controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (onGame) {
+            controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val gameManager = activity.getSystemService(android.app.GameManager::class.java)
+            val mode = if (onGame) android.app.GameState.MODE_GAMEPLAY_INTERRUPTIBLE else android.app.GameState.MODE_NONE
+            gameManager?.setGameState(android.app.GameState(false, mode))
         }
     }
 }
