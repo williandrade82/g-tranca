@@ -177,6 +177,15 @@ fun GameScreen(
         // minimizado junto do "Seguir", que vai direto aos pontos da partida. Numa caixa só, com a animação por cima.
         val end = roundEnd(snapshot)
         val showing = end != null && goOutSeen < finishedRounds
+        // §11 (15/12/2026) o retrato de quem bateu, crescendo até o centro durante os fogos: só enquanto a mesa
+        // final está mostrando a batida de verdade (nunca a mesa final já vista nem a tela de pontos) e com um
+        // vencedor de verdade (sem ele em NO_WINNER, §10.2).
+        val winnerSeat = goOutSeat(snapshot)
+        val winnerPersona = winnerSeat?.let { state.personas.getOrNull(it.index) }
+        val winnerOverlay: (@Composable ((AnimAnchor) -> androidx.compose.ui.geometry.Rect?) -> Unit)? =
+            if (showing && state.endScreen == EndScreen.FINAL_TABLE && state.animationMillis > 0 && end != RoundEnd.NO_WINNER && winnerSeat != null && winnerPersona != null) {
+                { resolveAnchor -> GoOutWinnerPortrait(winnerSeat, snapshot.viewerSeat, winnerPersona, state.animationMillis > 0, resolveAnchor) }
+            } else null
         // Tremor da mesa quando a última carta chega (junto com os fogos); só a mesa treme, não o banner. Sem animação, sem tremor.
         val shake = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
         val shakes = showing && state.animationMillis > 0 && end != RoundEnd.NO_WINNER
@@ -200,6 +209,7 @@ fun GameScreen(
                             { RoundEndBanner(end, snapshot.view.mode, compact = true, Modifier.fillMaxWidth()) }
                         } else null,
                         online = online,
+                        goOutWinnerOverlay = winnerOverlay,
                     )
                 }
             }
@@ -279,9 +289,17 @@ fun GameScreen(
 
 /** Mesa final só para olhar; "Seguir" fica no lugar da barra de ações e vai aos pontos da partida. */
 @Composable
-private fun FinalTableReview(state: GameUiState, events: TableEvents, onContinue: () -> Unit, banner: (@Composable () -> Unit)? = null, online: Boolean = false) {
+private fun FinalTableReview(
+    state: GameUiState,
+    events: TableEvents,
+    onContinue: () -> Unit,
+    banner: (@Composable () -> Unit)? = null,
+    online: Boolean = false,
+    /** §11 (15/12/2026) ver `TableScreen.goOutWinnerOverlay`. */
+    goOutWinnerOverlay: (@Composable ((AnimAnchor) -> androidx.compose.ui.geometry.Rect?) -> Unit)? = null,
+) {
     BackHandler(onBack = onContinue)
-    TableScreen(state, events, onReviewContinue = onContinue, reviewBanner = banner, online = online)
+    TableScreen(state, events, onReviewContinue = onContinue, reviewBanner = banner, online = online, goOutWinnerOverlay = goOutWinnerOverlay)
 }
 
 /** §13.1 confirmação da desistência; cancelar volta exatamente ao estado anterior. */

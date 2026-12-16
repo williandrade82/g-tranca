@@ -309,9 +309,14 @@ fun TableScreen(
     onOpenInventory: (() -> Unit)? = null,
     /** §17.3 (11/12/2026): botão **Alterar boosters** na ficha *Seus boosters*; `null` esconde o botão. */
     onChangeBoosters: (() -> Unit)? = null,
+    /** §11 (15/12/2026): camada do retrato de quem bateu crescendo até o centro, atrás dos fogos da batida
+     * (`RoundEndOverlay`, composto como irmão desta mesa em `GameScreen`) — desenhada **dentro** da mesa para
+     * poder resolver [AnimAnchor] (a pílula do assento ou a própria mão) em coordenadas da raiz; `null` fora da
+     * dramatização da batida. */
+    goOutWinnerOverlay: (@Composable ((AnimAnchor) -> Rect?) -> Unit)? = null,
 ) {
     CompositionLocalProvider(LocalHostSignal provides hostSeat?.takeIf { hostLinkQuality != null }?.let { it to hostLinkQuality!! }) {
-    TableScreenContent(state, events, modifier, onReviewContinue, headerExtra, hostSeat, reviewBanner, online, onOpenInventory, onChangeBoosters)
+    TableScreenContent(state, events, modifier, onReviewContinue, headerExtra, hostSeat, reviewBanner, online, onOpenInventory, onChangeBoosters, goOutWinnerOverlay)
     }
 }
 
@@ -336,6 +341,7 @@ private fun TableScreenContent(
     online: Boolean = false,
     onOpenInventory: (() -> Unit)? = null,
     onChangeBoosters: (() -> Unit)? = null,
+    goOutWinnerOverlay: (@Composable ((AnimAnchor) -> Rect?) -> Unit)? = null,
 ) {
     // Voos que já chegaram: a carta aparece no destino só então (sai da origem, voa, aparece no destino).
     val arrived = remember { mutableStateMapOf<Long, Boolean>() }
@@ -696,6 +702,10 @@ private fun TableScreenContent(
                 }
                 TableDragOverlay(tableDrag)
                 }
+                // §11 (15/12/2026) o retrato de quem bateu, crescendo da pílula dele até o centro: por baixo dos fogos
+                // (que são uma camada irmã desta mesa, em `GameScreen`, por cima de tudo) — aqui dentro porque é a
+                // única camada que enxerga `anchors` (a posição da pílula na tela) para calcular a origem do voo.
+                goOutWinnerOverlay?.invoke { key -> anchors[key] }
                 // §17.8 a reação de qualquer assento, no meio da tela, saindo da pílula de quem a enviou (a própria, da mão).
                 state.lastReaction?.let { reaction ->
                     val own = reaction.seat == snapshot.viewerSeat
