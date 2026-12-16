@@ -927,6 +927,43 @@ class TableAnimationsTest {
         result[2] shouldBe after[2]
         result[3] shouldBe after[3]
     }
+
+    /**
+     * §3.5/§6.5 (achado do usuário, 16/12/2026): ao contrário de [pendingTurnSeats] (que ignora voos da
+     * distribuição de propósito), [pendingDealSeats] só acha os assentos com uma carta da distribuição ainda a
+     * caminho da própria mão — usado para travar o naipe do 3 vermelho do início da 1ª vez até a mão terminar de
+     * chegar na tela.
+     */
+    @Test
+    fun `R13 pendingDealSeats acha o assento com uma carta da distribuicao ainda a caminho da mao, proprio e dos outros`() {
+        val viewer = Seat(0)
+        val dealToOwn = CardFlight(1, AnimAnchor.DealEntry(TableEdge.BOTTOM), AnimAnchor.OwnHand, null)
+        val dealToOther = CardFlight(2, AnimAnchor.DealEntry(TableEdge.TOP), AnimAnchor.SeatHand(2), null)
+        val dealToMorto = CardFlight(3, AnimAnchor.DealEntry(TableEdge.LEFT), AnimAnchor.Morto(0), null)
+        val realDraw = CardFlight(4, AnimAnchor.Stock, AnimAnchor.OwnHand, null)
+        pendingDealSeats(listOf(dealToOwn), viewer, seatCount = 4) shouldBe setOf(0)
+        pendingDealSeats(listOf(dealToOther), viewer, seatCount = 4) shouldBe setOf(2)
+        pendingDealSeats(listOf(dealToOwn, dealToOther), viewer, seatCount = 4) shouldBe setOf(0, 2)
+        // Nem a distribuição que vai para o morto, nem uma compra de verdade (fora da distribuição): nenhum assento.
+        pendingDealSeats(listOf(dealToMorto), viewer, seatCount = 4) shouldBe emptySet()
+        pendingDealSeats(listOf(realDraw), viewer, seatCount = 4) shouldBe emptySet()
+        pendingDealSeats(emptyList(), viewer, seatCount = 4) shouldBe emptySet()
+    }
+
+    /**
+     * [latchedPerSeat] é a mesma lógica de [latchedTurnEvents], mas genérica — reaproveitada para os 3 vermelhos
+     * baixados na vez ([Card], não [PublicEvent]).
+     */
+    @Test
+    fun `latchedPerSeat trava o assento pendente no valor anterior e avanca os demais, para qualquer tipo`() {
+        val before = listOf(listOf(c("3H")), emptyList(), emptyList(), emptyList())
+        val after = listOf(listOf(c("3H")), listOf(c("3D")), emptyList(), emptyList())
+        val result = latchedPerSeat(4, before, after, pendingSeats = setOf(0))
+        result[0] shouldBe before[0]
+        result[1] shouldBe after[1]
+        result[2] shouldBe after[2]
+        result[3] shouldBe after[3]
+    }
 }
 
 class StockDealSharesTest {

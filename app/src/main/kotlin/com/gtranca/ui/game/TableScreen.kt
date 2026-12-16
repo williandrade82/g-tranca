@@ -359,6 +359,22 @@ private fun TableScreenContent(
     SideEffect {
         resolvedTurnEvents.forEachIndexed { i, v -> if (previousTurnEvents.getOrNull(i) !== v) previousTurnEvents[i] = v }
     }
+    // Achado do usuário (16/12/2026): os 3 vermelhos baixados na vez não esperavam voo nenhum (nem o da própria
+    // troca, nem o da distribuição inicial) — travados aqui do mesmo jeito que `resolvedTurnEvents` acima, mais a
+    // distribuição ([pendingDealSeats], que `pendingTurnSeats` ignora de propósito) e o "Prepare-se!"/palpite do §3.6
+    // ([GameUiState.beforeDeal], antes de qualquer voo existir).
+    val previousTurnRedThrees = remember { mutableStateListOf<List<Card>>().apply { repeat(seatCount) { add(emptyList()) } } }
+    val previousTurnRedThreeAfter = remember { mutableStateListOf<List<Int>>().apply { repeat(seatCount) { add(emptyList()) } } }
+    val redThreePendingSeats = if (rawState.beforeDeal) (0 until seatCount).toSet()
+        else pendingTurnSeats + pendingDealSeats(notYetLanded, rawState.snapshot.viewerSeat, seatCount)
+    val latestTurnRedThrees = (0 until seatCount).map { rawState.snapshot.turnRedThrees.getOrNull(it).orEmpty() }
+    val latestTurnRedThreeAfter = (0 until seatCount).map { rawState.snapshot.turnRedThreeAfter.getOrNull(it).orEmpty() }
+    val resolvedTurnRedThrees = latchedPerSeat(seatCount, previousTurnRedThrees, latestTurnRedThrees, redThreePendingSeats)
+    val resolvedTurnRedThreeAfter = latchedPerSeat(seatCount, previousTurnRedThreeAfter, latestTurnRedThreeAfter, redThreePendingSeats)
+    SideEffect {
+        resolvedTurnRedThrees.forEachIndexed { i, v -> if (previousTurnRedThrees.getOrNull(i) !== v) previousTurnRedThrees[i] = v }
+        resolvedTurnRedThreeAfter.forEachIndexed { i, v -> if (previousTurnRedThreeAfter.getOrNull(i) !== v) previousTurnRedThreeAfter[i] = v }
+    }
     // telas.md 3.8.1 R6: a pílula de quem pegou o morto só passa a contar as cartas dele quando elas pousam.
     val state = rawState.copy(
         heldBack = notYetLanded
@@ -374,6 +390,8 @@ private fun TableScreenContent(
             .filter { it.to == AnimAnchor.Stock && it.from is AnimAnchor.DealEntry }
             .sumOf { it.holds },
         lastTurnEvents = resolvedTurnEvents,
+        lastTurnRedThrees = resolvedTurnRedThrees,
+        lastTurnRedThreeAfter = resolvedTurnRedThreeAfter,
     )
     var showMatchInfo by rememberSaveable { mutableStateOf(false) }
     // §17.11 b4 Placar: modal próprio da barra do booster (ver `BoosterScoreboardDialog`), pedido do usuário
@@ -760,9 +778,12 @@ private fun TableScreenContent(
 
     if (showLegend) LegendDialog(view.rules, snapshot.config.targetScore) { showLegend = false }
     detailSeat?.let { index ->
-        val shown = snapshot.shownTurnEvents(index)
-        var reds = snapshot.turnRedThrees.getOrNull(index).orEmpty()
-        var after = snapshot.turnRedThreeAfter.getOrNull(index).orEmpty()
+        // Achado do usuário (16/12/2026): o diálogo de detalhe (aberto pela pílula ou, para a própria mão, por
+        // `HandArea`) lia a vez direto do snapshot, sem o mesmo atraso da pílula até os voos pousarem — mostrava
+        // jogadas (e o naipe de 3 vermelhos) ainda não animadas. Usa a mesma fonte travada da pílula.
+        val shown = state.lastTurnEvents.getOrElse(index) { snapshot.shownTurnEvents(index) }
+        var reds = state.lastTurnRedThrees.getOrElse(index) { snapshot.turnRedThrees.getOrNull(index).orEmpty() }
+        var after = state.lastTurnRedThreeAfter.getOrElse(index) { snapshot.turnRedThreeAfter.getOrNull(index).orEmpty() }
         // A própria vez que acabou de começar (sem jogada nem troca): mostra a vez anterior do jogador.
         val events = if (shown.isEmpty() && reds.isEmpty() && index == snapshot.viewerSeat.index) snapshot.turnEvents.getOrNull(index).orEmpty() else shown
         if (shown.isEmpty() && events.isNotEmpty()) { reds = emptyList(); after = emptyList() }
@@ -1050,6 +1071,8 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
     val thinkingText = stringResource(R.string.seat_thinking)
     // telas-app.md R13: atrasado até os voos da jogada pousarem (preenchido em `TableScreenContent`).
     val events = state.lastTurnEvents.getOrElse(seat.index) { snapshot.shownTurnEvents(seat.index) }
+    // Achado do usuário (16/12/2026): mesmo atraso para os 3 vermelhos baixados na vez (ver `redThreePendingSeats`).
+    val turnReds = state.lastTurnRedThrees.getOrElse(seat.index) { snapshot.turnRedThrees.getOrNull(seat.index).orEmpty() }
     val shape = RoundedCornerShape(Corner.sm)
     val detailHint = stringResource(R.string.seat_detail_hint)
     // §3.6 reação reduzida do palpite da distribuição certeira (telas-app.md 3.8.2): confete + borda dourada no acerto,
@@ -1061,7 +1084,7 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
         Modifier
             .heightIn(min = minHeight)
             .clip(shape)
-            .clickable(enabled = events.isNotEmpty() || showsTurnRedThreeBadge(handSize, snapshot.turnRedThrees.getOrNull(seat.index).orEmpty()), onClickLabel = detailHint, role = Role.Button) { onSeatClick(seat.index) }
+            .clickable(enabled = events.isNotEmpty() || showsTurnRedThreeBadge(handSize, turnReds), onClickLabel = detailHint, role = Role.Button) { onSeatClick(seat.index) }
             .background(GColors.Indigo.copy(alpha = if (thinking) 0.95f else 0.75f), shape)
             .border(
                 if (thinking || dealGuessReaction?.correct == true) 2.dp else 1.dp,
@@ -1138,12 +1161,12 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
                 icon = { CardsGlyph(TableAccent) },
             )
         }
-        val turnReds = snapshot.turnRedThrees.getOrNull(seat.index).orEmpty()
+        val turnRedsAfter = state.lastTurnRedThreeAfter.getOrElse(seat.index) { snapshot.turnRedThreeAfter.getOrNull(seat.index).orEmpty() }
         // §3.5/3.8.1 R8 a troca de 3 vermelho do início da vez já aparece antes da compra — exceto na abertura da
         // rodada (achado do usuário, 26/11/2026): ali espera o mesmo gate de R12 (a mão daquele assento já saiu de
         // zero na tela), senão a troca automática do motor aparece antes mesmo da distribuição acontecer.
         if (events.isNotEmpty() || showsTurnRedThreeBadge(handSize, turnReds)) {
-            LastTurnSymbols(events, Modifier.testTag("seat-last-turn-${seat.index}"), turnReds, snapshot.turnRedThreeAfter.getOrNull(seat.index).orEmpty())
+            LastTurnSymbols(events, Modifier.testTag("seat-last-turn-${seat.index}"), turnReds, turnRedsAfter)
         }
     }
     // §3.6 confete reduzido sobre a pílula, só no acerto (telas-app.md 3.8.2): reaproveita o padrão pequeno de CharacterPortrait.kt.

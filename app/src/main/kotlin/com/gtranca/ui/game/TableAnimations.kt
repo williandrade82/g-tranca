@@ -630,15 +630,39 @@ internal fun pendingTurnSeats(notYetLanded: List<CardFlight>, viewer: Seat, seat
     }
 
 /**
- * telas-app.md R13: trava, assento a assento, os eventos da última jogada mostrados na pílula ([LastTurnSymbols]):
- * quem está em [pendingSeats] continua com [previous] (a jogada anterior); quem não está avança para [latest] (já
- * pousou). Pura e testável: a tela só precisa lembrar o [previous] de um quadro para o outro.
+ * §3.5/§6.5 (achado do usuário, 16/12/2026): o oposto de [pendingTurnSeats] só para a distribuição inicial — assentos
+ * com uma carta da distribuição ([AnimAnchor.DealEntry]) ainda a caminho da própria mão. [pendingTurnSeats] ignora
+ * esses voos de propósito (R13, senão a pílula ficaria presa na partida anterior durante toda a distribuição nova);
+ * mas a troca de 3 vermelho do início da 1ª vez (`turnRedThrees`, já resolvida pelo motor antes de qualquer voo
+ * começar) precisa esperar a mão daquele assento terminar de chegar, senão o naipe do 3 vermelho aparece no registro
+ * antes mesmo da distribuição acabar na tela — a "previsão" que o usuário percebeu.
  */
+internal fun pendingDealSeats(notYetLanded: List<CardFlight>, viewer: Seat, seatCount: Int): Set<Int> =
+    (0 until seatCount).filterTo(mutableSetOf()) { seatIndex ->
+        val anchor: AnimAnchor = if (seatIndex == viewer.index) AnimAnchor.OwnHand else AnimAnchor.SeatHand(seatIndex)
+        notYetLanded.any { it.from is AnimAnchor.DealEntry && it.to == anchor }
+    }
+
+/**
+ * telas-app.md R13: trava, assento a assento, o que foi mostrado por último ([LastTurnSymbols], diálogo de detalhe):
+ * quem está em [pendingSeats] continua com [previous] (o que já estava na tela); quem não está avança para [latest]
+ * (já pousou). Pura e testável: a tela só precisa lembrar o [previous] de um quadro para o outro. Reaproveitada tanto
+ * para os eventos da vez ([PublicEvent]) quanto para os 3 vermelhos baixados nela (achado do usuário, 16/12/2026:
+ * sem isto, os 3 vermelhos apareciam no registro assim que o motor resolvia a troca, antes da própria animação).
+ */
+internal fun <T> latchedPerSeat(
+    seatCount: Int,
+    previous: List<List<T>>,
+    latest: List<List<T>>,
+    pendingSeats: Set<Int>,
+): List<List<T>> = (0 until seatCount).map { seat ->
+    if (seat in pendingSeats) previous.getOrElse(seat) { emptyList() } else latest.getOrElse(seat) { emptyList() }
+}
+
+/** Ver [latchedPerSeat]: mantido com o nome e o tipo de antes (já testado) para os eventos públicos da vez. */
 internal fun latchedTurnEvents(
     seatCount: Int,
     previous: List<List<PublicEvent>>,
     latest: List<List<PublicEvent>>,
     pendingSeats: Set<Int>,
-): List<List<PublicEvent>> = (0 until seatCount).map { seat ->
-    if (seat in pendingSeats) previous.getOrElse(seat) { emptyList() } else latest.getOrElse(seat) { emptyList() }
-}
+): List<List<PublicEvent>> = latchedPerSeat(seatCount, previous, latest, pendingSeats)

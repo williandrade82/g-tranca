@@ -213,6 +213,15 @@ data class GameUiState(
      * Preenchido pela tela, como [heldBack]; vazio (lista) = nada preenchido ainda, usa o do snapshot direto.
      */
     val lastTurnEvents: List<List<PublicEvent>> = emptyList(),
+    /**
+     * §3.5/§6.5 (achado do usuário, 16/12/2026): como [lastTurnEvents], mas para os 3 vermelhos baixados na vez de
+     * cada assento ([GameSnapshot.turnRedThrees]) — sem isto, o naipe do 3 vermelho aparecia no registro de jogadas
+     * assim que o motor resolvia a troca, antes da própria animação dela (ou antes da distribuição terminar, se foi
+     * baixado no início da 1ª vez). Preenchido pela tela, como [lastTurnEvents].
+     */
+    val lastTurnRedThrees: List<List<Card>> = emptyList(),
+    /** Ver [lastTurnRedThrees]: "depois de quantas ações" de cada 3 vermelho ([GameSnapshot.turnRedThreeAfter]), travado junto. */
+    val lastTurnRedThreeAfter: List<List<Int>> = emptyList(),
     /** §7 conjuntos que acabaram de virar canastra (destaque curto). */
     val canastaFlashes: List<CanastaFlash> = emptyList(),
     /**
