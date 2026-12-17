@@ -354,11 +354,10 @@ private fun TableScreenContent(
     // puro a cada quadro a partir de `notYetLanded` (sem precisar lembrar nada de um quadro para o outro).
     val revealCursor = turnRevealCursor(notYetLanded, viewerSeat, seatCount)
     val resolvedTurnEvents = (0 until seatCount).map { rawState.snapshot.shownTurnEvents(it).take(revealCursor[it]) }
-    // Achado do usuário (16/12/2026): os 3 vermelhos baixados na vez usam o mesmo cursor (via
+    // Achado do usuário (16 e 17/12/2026): os 3 vermelhos baixados na vez usam o mesmo cursor (via
     // `RedThreeNotice.after`/`CardFlight.turnEventIndex`, ver `TableAnimations.redThreeSwap`), mais a distribuição
-    // ([pendingDealSeats], que `turnRevealCursor` ignora de propósito) e o "Prepare-se!"/palpite do §3.6
-    // ([GameUiState.beforeDeal], antes de qualquer voo existir): nenhum 3 vermelho desses assentos aparece ainda.
-    val dealBlockedSeats = if (rawState.beforeDeal) (0 until seatCount).toSet() else pendingDealSeats(notYetLanded, viewerSeat, seatCount)
+    // inteira (`dealBlockedSeats`, não só a própria mão).
+    val dealBlockedSeats = dealBlockedSeats(!rawState.dealPending, notYetLanded, viewerSeat, seatCount)
     val resolvedTurnRedThrees = (0 until seatCount).map { seat ->
         if (seat in dealBlockedSeats) emptyList()
         else rawState.snapshot.turnRedThrees.getOrNull(seat).orEmpty().filterIndexed { i, _ ->

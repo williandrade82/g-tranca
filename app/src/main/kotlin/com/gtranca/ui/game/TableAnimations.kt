@@ -652,13 +652,25 @@ internal fun mortoPendingOf(mortoSizes: List<Int>, beforeDeal: Boolean, notYetLa
  * de qualquer voo começar) precisa esperar a mão daquele assento terminar de chegar, senão o naipe do 3 vermelho
  * aparece no registro antes mesmo da distribuição acabar na tela — a "previsão" que o usuário percebeu. Ao contrário
  * de [turnRevealCursor] (que ignora a distribuição de propósito: senão a pílula ficaria presa na partida anterior
- * durante toda a distribuição nova), este só vale para ela.
+ * durante toda a distribuição nova), este só vale para ela. Sozinha não basta — ver [dealBlockedSeats], quem chama.
  */
 internal fun pendingDealSeats(notYetLanded: List<CardFlight>, viewer: Seat, seatCount: Int): Set<Int> =
     (0 until seatCount).filterTo(mutableSetOf()) { seatIndex ->
         val anchor: AnimAnchor = if (seatIndex == viewer.index) AnimAnchor.OwnHand else AnimAnchor.SeatHand(seatIndex)
         notYetLanded.any { it.from is AnimAnchor.DealEntry && it.to == anchor }
     }
+
+/**
+ * §3.5/§6.5 (achado do usuário, 17/12/2026): assentos cujo 3 vermelho do início da 1ª vez ainda não pode aparecer no
+ * registro. Enquanto [dealDone] não vira (a distribuição inteira: mãos, monte e mortos dos dois lados, R12), TODOS os
+ * assentos ficam bloqueados, mesmo os cuja própria mão já chegou por inteiro — esperar só a própria mão (via
+ * [pendingDealSeats] sozinho) deixava o naipe vazar assim que a última carta dela pousasse, ainda com o monte/morto
+ * de outro assento no ar e a encenação da troca (que só começa depois de [dealDone]) nem começada. Depois que
+ * [dealDone] vira, [pendingDealSeats] continua de reforço (nenhum voo de distribuição deveria sobrar em
+ * [notYetLanded] nesse ponto, mas garante mesmo numa borda de tempo onde um ainda não foi contabilizado como chegado).
+ */
+internal fun dealBlockedSeats(dealDone: Boolean, notYetLanded: List<CardFlight>, viewer: Seat, seatCount: Int): Set<Int> =
+    if (!dealDone) (0 until seatCount).toSet() else pendingDealSeats(notYetLanded, viewer, seatCount)
 
 /**
  * telas-app.md R13 (redesenhado, achado do usuário, 16/12/2026: "em alguns momentos" o registro só aparecia por

@@ -942,6 +942,25 @@ class TableAnimationsTest {
     }
 
     /**
+     * §3.5/§6.5 (achado do usuário, 17/12/2026, vídeo): a própria mão terminando de chegar não bastava — se o
+     * monte/morto de outro assento ainda estiver no ar, [pendingDealSeats] sozinho já libera o 3 vermelho do início
+     * da vez, mesmo com a distribuição (e a própria encenação da troca) ainda em andamento. [dealBlockedSeats] trava
+     * todos os assentos enquanto `dealDone` for `false`, mesmo sem nenhum voo pendente para a própria mão.
+     */
+    @Test
+    fun `R13 dealBlockedSeats trava todos os assentos ate a distribuicao inteira terminar, mesmo com a propria mao ja completa`() {
+        val viewer = Seat(0)
+        // A própria mão já chegou por inteiro (nada pendente), mas o morto de outro assento ainda está no ar.
+        val mortoStillFlying = CardFlight(1, AnimAnchor.DealEntry(TableEdge.LEFT), AnimAnchor.Morto(0), null)
+        dealBlockedSeats(dealDone = false, notYetLanded = listOf(mortoStillFlying), viewer, seatCount = 4) shouldBe (0 until 4).toSet()
+        dealBlockedSeats(dealDone = false, notYetLanded = emptyList(), viewer, seatCount = 4) shouldBe (0 until 4).toSet()
+        // Distribuição inteira terminada: volta a valer só pendingDealSeats (aqui, nada pendente -> ninguém travado).
+        dealBlockedSeats(dealDone = true, notYetLanded = emptyList(), viewer, seatCount = 4) shouldBe emptySet()
+        val dealToOwn = CardFlight(2, AnimAnchor.DealEntry(TableEdge.BOTTOM), AnimAnchor.OwnHand, null)
+        dealBlockedSeats(dealDone = true, notYetLanded = listOf(dealToOwn), viewer, seatCount = 4) shouldBe setOf(0)
+    }
+
+    /**
      * telas-app.md R13 (achado do usuário, 16/12/2026): cada jogada da vez ganha a posição absoluta dela em
      * `new.turnEvents[seat]` ([CardFlight.turnEventIndex]) — a 2ª ação da MESMA vez (ex.: baixar depois de comprar)
      * não herda o índice da 1ª, para o registro revelar cada uma assim que o voo dela pousa, sem esperar a vez inteira.
