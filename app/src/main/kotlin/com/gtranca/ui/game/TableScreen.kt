@@ -358,16 +358,12 @@ private fun TableScreenContent(
     // `RedThreeNotice.after`/`CardFlight.turnEventIndex`, ver `TableAnimations.redThreeSwap`), mais a distribuição
     // inteira (`dealBlockedSeats`, não só a própria mão).
     val dealBlockedSeats = dealBlockedSeats(!rawState.dealPending, notYetLanded, viewerSeat, seatCount)
-    val resolvedTurnRedThrees = (0 until seatCount).map { seat ->
-        if (seat in dealBlockedSeats) emptyList()
-        else rawState.snapshot.turnRedThrees.getOrNull(seat).orEmpty().filterIndexed { i, _ ->
-            (rawState.snapshot.turnRedThreeAfter.getOrNull(seat)?.getOrNull(i) ?: 0) - 1 < revealCursor[seat]
-        }
-    }
-    val resolvedTurnRedThreeAfter = (0 until seatCount).map { seat ->
-        if (seat in dealBlockedSeats) emptyList()
-        else rawState.snapshot.turnRedThreeAfter.getOrNull(seat).orEmpty().filterIndexed { i, after -> after - 1 < revealCursor[seat] }
-    }
+    val resolvedRedThrees = resolvedTurnRedThrees(
+        seatCount, rawState.snapshot.turnRedThrees, rawState.snapshot.turnRedThreeAfter,
+        dealBlockedSeats, rawState.stagedRedThrees, revealCursor,
+    )
+    val resolvedTurnRedThrees = resolvedRedThrees.map { pairs -> pairs.map { it.first } }
+    val resolvedTurnRedThreeAfter = resolvedRedThrees.map { pairs -> pairs.map { it.second } }
     // telas.md 3.8.1 R6: a pílula de quem pegou o morto só passa a contar as cartas dele quando elas pousam.
     val state = rawState.copy(
         heldBack = notYetLanded

@@ -222,6 +222,15 @@ data class GameUiState(
     val lastTurnRedThrees: List<List<Card>> = emptyList(),
     /** Ver [lastTurnRedThrees]: "depois de quantas ações" de cada 3 vermelho ([GameSnapshot.turnRedThreeAfter]), travado junto. */
     val lastTurnRedThreeAfter: List<List<Int>> = emptyList(),
+    /**
+     * §3.5/§6.5 (achado do usuário, vídeo, 17/12/2026): os 3 vermelhos cuja encenação (`redThreeSwap`) ainda não foi
+     * sequer criada — ainda esperando na fila (`Local.swaps`: o próprio aguardando confirmação, "Baixar 3 vermelho",
+     * ou o de outro assento aguardando o aviso e o ritmo "um de cada vez") — mesma carta-a-carta que já tira essas
+     * cartas de [redThrees] (a mesa). Sem isto, o cursor da tela (`turnRevealCursor`) não tinha como saber que a
+     * troca ainda nem começou a animar (nenhum voo pendente dela ainda existe pra travar o cursor) e revelava o
+     * naipe no registro assim que a vez do assento chegasse — antes até do aviso/modal da troca aparecer.
+     */
+    val stagedRedThrees: Set<Card> = emptySet(),
     /** §7 conjuntos que acabaram de virar canastra (destaque curto). */
     val canastaFlashes: List<CanastaFlash> = emptyList(),
     /**
@@ -1498,6 +1507,7 @@ class GameViewModel(
             sort = state.sort,
             manualOverride = state.manualOverride,
             redThrees = snapshot.view.redThrees.map { side -> side.filter { it !in staged } },
+            stagedRedThrees = staged,
             reveal = reveal,
             ownSwapPending = ownSwapPending,
             banner = head?.takeIf { state.dealDone && reveal == null && !isOwn(it, snapshot) && state.flights.none { f -> f.id !in state.dealIds } && state.settling <= 0 },

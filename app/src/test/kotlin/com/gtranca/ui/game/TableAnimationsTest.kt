@@ -961,6 +961,30 @@ class TableAnimationsTest {
     }
 
     /**
+     * §3.5/§6.5 (achado do usuário, vídeo, 17/12/2026): o 2º a jogar recebeu um 3 vermelho do início da vez na
+     * distribuição (`after = 0`); assim que a vez dele chega (distribuição já terminou, `dealBlockedSeats` vazio),
+     * a encenação da troca ainda nem foi criada (sem confirmação/aviso ainda) — nenhum voo pendente, então
+     * [turnRevealCursor] sozinho dá [Int.MAX_VALUE] e deixaria passar (`-1 < MAX_VALUE`). [resolvedTurnRedThrees]
+     * tem que travar mesmo assim enquanto a carta estiver em [stagedRedThrees] (`GameViewModel.build`, `Local.swaps`).
+     */
+    @Test
+    fun `R13 resolvedTurnRedThrees trava o 3 vermelho ainda em fila (staged), mesmo sem voo pendente travando o cursor`() {
+        val redThree = c("3H")
+        val turnRedThrees = listOf(listOf(redThree), emptyList(), emptyList(), emptyList())
+        val turnRedThreeAfter = listOf(listOf(0), emptyList<Int>(), emptyList(), emptyList())
+        val noCursor = List(4) { Int.MAX_VALUE } // nenhum voo pendente: a troca ainda nem foi encenada
+        // Ainda na fila (staged): trava, mesmo com o cursor liberando (MAX_VALUE).
+        resolvedTurnRedThrees(4, turnRedThrees, turnRedThreeAfter, emptySet(), setOf(redThree), noCursor) shouldBe
+            listOf(emptyList(), emptyList(), emptyList(), emptyList())
+        // Já saiu da fila (a encenação começou): aparece.
+        resolvedTurnRedThrees(4, turnRedThrees, turnRedThreeAfter, emptySet(), emptySet(), noCursor) shouldBe
+            listOf(listOf(redThree to 0), emptyList(), emptyList(), emptyList())
+        // Bloqueio da distribuição continua por cima, mesmo sem nada staged.
+        resolvedTurnRedThrees(4, turnRedThrees, turnRedThreeAfter, setOf(0), emptySet(), noCursor) shouldBe
+            listOf(emptyList(), emptyList(), emptyList(), emptyList())
+    }
+
+    /**
      * telas-app.md R13 (achado do usuário, 16/12/2026): cada jogada da vez ganha a posição absoluta dela em
      * `new.turnEvents[seat]` ([CardFlight.turnEventIndex]) — a 2ª ação da MESMA vez (ex.: baixar depois de comprar)
      * não herda o índice da 1ª, para o registro revelar cada uma assim que o voo dela pousa, sem esperar a vez inteira.

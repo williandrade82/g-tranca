@@ -691,3 +691,26 @@ internal fun turnRevealCursor(notYetLanded: List<CardFlight>, viewer: Seat, seat
             .mapNotNull { it.turnEventIndex }
             .minOrNull() ?: Int.MAX_VALUE
     }
+
+/**
+ * §3.5/§6.5 (achado do usuário, vídeo, 17/12/2026): por assento, os 3 vermelhos da vez (carta + "depois de quantas
+ * ações") que já podem aparecer no registro — [turnRedThrees]/[turnRedThreeAfter] (`GameSnapshot`) filtrados por
+ * [turnRevealCursor] (igual às outras jogadas) **e** por [stagedRedThrees]: mesmo com `after - 1 < cursor` (nenhum
+ * voo pendente, porque a encenação ainda nem foi criada — ainda na fila, `Local.swaps`, esperando confirmação ou o
+ * ritmo "um de cada vez"), uma carta "staged" não aparece. Sem isto, assim que a vez do assento começasse, o naipe
+ * aparecia no registro antes até do aviso/modal da troca, porque não havia voo nenhum pra travar o cursor ainda.
+ * [dealBlockedSeats] continua por cima, bloqueando a vez inteira enquanto a distribuição não termina.
+ */
+internal fun resolvedTurnRedThrees(
+    seatCount: Int,
+    turnRedThrees: List<List<Card>>,
+    turnRedThreeAfter: List<List<Int>>,
+    dealBlockedSeats: Set<Int>,
+    stagedRedThrees: Set<Card>,
+    revealCursor: List<Int>,
+): List<List<Pair<Card, Int>>> =
+    (0 until seatCount).map { seat ->
+        if (seat in dealBlockedSeats) emptyList()
+        else turnRedThrees.getOrNull(seat).orEmpty().zip(turnRedThreeAfter.getOrNull(seat).orEmpty())
+            .filter { (card, after) -> card !in stagedRedThrees && after - 1 < revealCursor[seat] }
+    }
