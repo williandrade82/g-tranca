@@ -122,7 +122,11 @@ class HomeViewModel(
             // §14.6 primeira abertura do dia, só no Início: credita o ganho diário sozinho (sem toque) e avisa no modal.
             viewModelScope.launch {
                 val claim = suspend { repo.claimDaily(today()) }
-                val claimed = if (writes != null) writes.run { claim() } else safely { claim() } ?: false
+                // Achado do usuário (19/12/2026): writes.run() só devolve se o bloco rodou sem lançar, não o
+                // resultado de claim() (o parâmetro dele é "-> Unit", então o Boolean era descartado e o modal
+                // aparecia sempre, mesmo já tendo creditado hoje) — por isso o resultado é capturado à parte.
+                var claimed = false
+                if (writes != null) writes.run { claimed = claim() } else claimed = safely { claim() } ?: false
                 if (claimed) _uiState.update { it.copy(dailyCoins = Coins.DAILY_GAIN) }
             }
         }
