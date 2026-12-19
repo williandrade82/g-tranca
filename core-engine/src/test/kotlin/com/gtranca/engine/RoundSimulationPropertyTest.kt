@@ -124,11 +124,11 @@ class RoundSimulationPropertyTest {
                     else -> "limit"
                 }
                 stats.merge("$mode/$key", 1, Int::plus)
-                // a cada ação, checkInvariants() já confirmou apply sem excecao e as 104 cartas; aqui só
-                // confere que a simulação nunca empacou sem nenhuma ação legal (BurnOpeningAttempt sempre
-                // sobra como opção enquanto o lado não abriu, mesmo sem melds nem takes disponíveis).
+                // a cada ação, checkInvariants() já confirmou apply sem excecao e as 104 cartas; aqui confere
+                // também que a partida termina (goOut/noWinner) dentro do limite de ações, igual ao teste-base
+                // sem essas regras — nas sementes 300..339, com as duas regras ligadas, sempre terminou assim.
                 withClue("$mode semente $seed: $key em ${outcome.state.phase}") {
-                    (key != "deadEnd") shouldBe true
+                    (key == "goOut" || key == "noWinner") shouldBe true
                 }
             }
         }
