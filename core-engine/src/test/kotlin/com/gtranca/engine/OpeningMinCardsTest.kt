@@ -196,6 +196,53 @@ class OpeningMinCardsTest {
     }
 
     @Test
+    fun `em duplas a regra e por lado - um parceiro queima e o outro abre depois, passando a vez de verdade`() {
+        // §6.7 "os dois parceiros voltam a baixar... normalmente"; a exigência (e o acréscimo por queimada)
+        // é do LADO, não do assento, e sobrevive à passagem de vez (inclusive pela vez de um lado diferente)
+        val s = round(GameMode.DUPLAS) {
+            hand(0, "4H 5H 6H KS") // assento 0, lado 0
+            hand(1, "KD QD") // assento 1, lado 1 (nao precisa abrir: openingPending[1] = false)
+            hand(2, "7D 7S 7C 8D 8S 8C 9D 9S 9C KH") // assento 2, lado 0 (parceiro de 0)
+            stock("9S 5C 6C")
+            openingPending = listOf(true, false)
+        }
+
+        // assento 0: compra, baixa 3 (nao fecha 7), queima (vira 9) e descarta - liberado pela queimada
+        val drawn0 = s.actR(0, Action.DrawFromStock)
+        val melded0 = drawn0.actR(0, create("4H 5H 6H"))
+        val burned0 = melded0.actR(0, Action.BurnOpeningAttempt)
+        burned0.table(0).melds.shouldBeEmpty()
+        burned0.openingMinCards[0] shouldBe 9
+        val afterSeat0 = burned0.actR(0, discardCard("KS")) // passTurn -> beginTurn do assento 1
+        afterSeat0.currentSeat shouldBe Seat(1)
+        afterSeat0.phase shouldBe Phase.AWAITING_DRAW
+        // o reset por jogada (beginTurn) não mexe no que é do lado
+        afterSeat0.openingPending shouldBe listOf(true, false)
+        afterSeat0.openingMinCards shouldBe listOf(9, 7)
+        afterSeat0.openingBurnedThisTurn shouldBe false
+
+        // assento 1 (lado 1, já "aberto"): joga a vez dele normalmente, sem nenhuma restrição
+        val drawn1 = afterSeat0.actR(1, Action.DrawFromStock)
+        drawn1.hand(1) shouldContainExactlyInAnyOrder cards("KD QD 5C")
+        val beforeSeat2 = drawn1.actR(1, discardCard("5C"))
+        beforeSeat2.currentSeat shouldBe Seat(2)
+        // depois da vez (inteira) do OUTRO lado, o valor exigido do lado 0 continua elevado e pendente
+        beforeSeat2.openingPending shouldBe listOf(true, false)
+        beforeSeat2.openingMinCards shouldBe listOf(9, 7)
+
+        // assento 2 (parceiro de 0, mesmo lado): precisa do novo valor (9), não do valor-base (7)
+        val drawn2 = beforeSeat2.actR(2, Action.DrawFromStock)
+        val m1 = drawn2.actR(2, create("7D 7S 7C"))
+        val m2 = m1.actR(2, create("8D 8S 8C"))
+        m2.openingPending[0] shouldBe true // 6 < 9, ainda nao abriu
+        m2.checkR(2, discardCard("KH")) shouldFailWith ActionError.MUST_OPEN_OR_BURN_BEFORE_DISCARD
+        val m3 = m2.actR(2, create("9D 9S 9C"))
+        m3.openingPending[0] shouldBe false // 9 >= 9: o parceiro termina de abrir o lado
+        // dali em diante, descarta normal (nenhum dos dois precisa abrir de novo nesta partida)
+        m3.checkR(2, discardCard("KH")).shouldBeOk()
+    }
+
+    @Test
     fun `burn so e legal com a regra ligada, depois de comprar, e com o lado ainda sem abrir`() {
         val s = round {
             hand(0, "4H 5H 6H KS")
