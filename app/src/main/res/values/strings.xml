@@ -268,8 +268,8 @@
     <string name="morto_taken_other_team">pego pela dupla adversária</string>
     <string name="morto_taken_by">pego por %1$s</string>
     <string name="morto_became_stock">virou monte</string>
-    <string name="red_threes">3 vermelhos: %1$d</string>
-    <string name="opening_pending_badge">Precisa abrir: %1$d cartas</string>
+    <string name="red_threes">3❤️/3♦️:\n%1$d</string>
+    <string name="opening_pending_badge">Precisa abrir:\n%1$d cartas</string>
     <string name="no_melds">Nenhum conjunto na mesa</string>
     <string name="your_melds">Seus jogos</string>
     <string name="opponent_melds">Jogos do adversário</string>

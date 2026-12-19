@@ -1384,6 +1384,7 @@ private fun SideArea(
                     color = GColors.Ruby,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
                 )
             }
             // Alvo dos 3 vermelhos que chegam (§6.5), mesmo antes do primeiro.
@@ -1393,6 +1394,7 @@ private fun SideArea(
                     stringResource(R.string.red_threes, redThrees.size),
                     color = OnTable,
                     style = MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.padding(end = 4.dp),
                 )
                 Row(Modifier.testTag("red-threes-$sideTag")) {
