@@ -230,6 +230,17 @@ class RuleProfilesTest {
     }
 
     @Test
+    fun `discardPileVisible e so informativo, preservado por copy e duplicate`() {
+        // §5.7 / §14.2 `:core-engine` só guarda o valor; sem lógica de legalActions/apply para ele
+        RuleSet.DEFAULT.discardPileVisible shouldBe true
+        RuleSet.CLASSICA.discardPileVisible shouldBe true
+        RuleSet.PAULISTA.discardPileVisible shouldBe true
+        val hidden = RuleSet.CLASSICA.copy(discardPileVisible = false)
+        hidden.discardPileVisible shouldBe false
+        hidden.duplicate("oculto", "Lixo oculto").discardPileVisible shouldBe false
+    }
+
+    @Test
     fun `a vista do jogador traz o perfil da mesa`() {
         // §14.4 todos conhecem as regras da mesa
         round { hand(0, "KS") }.viewFor(Seat(0), paulista).rules shouldBe paulista
