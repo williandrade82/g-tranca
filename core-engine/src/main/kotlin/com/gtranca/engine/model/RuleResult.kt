@@ -60,6 +60,11 @@ enum class ActionError : RuleError {
      * escolhido (`end - start`) fora da faixa fixa do papel/modo (`dealGuessHandRange`/`dealGuessMortoRange`).
      */
     GUESS_RANGE_OUT_OF_BOUNDS,
+    /**
+     * §5.1 / §5.4 / §14.2 `discardPickupRequiresSingleOrigin` ligado: o acréscimo do topo do lixo a um
+     * conjunto do lado não pode vir combinado com cartas da própria mão na mesma jogada de pegar o lixo.
+     */
+    DISCARD_ADD_MUST_NOT_MIX_HAND,
 }
 
 /** Motivos pelos quais um conjunto não pode ser criado ou receber cartas (§6, §7). */

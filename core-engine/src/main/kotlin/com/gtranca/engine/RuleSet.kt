@@ -89,6 +89,9 @@ data class RuleSet(
     val dealGuessBonusEnabled: Boolean = true,
     /** §3.6 / §12.1 bônus por palpite certo (mão ou morto); fixo, não exposto ao jogador (ver [dealGuessBonusEnabled]). */
     val dealGuessBonusPoints: Int = 100,
+    /** §5.1 / §5.4 / §14.2 `discardPickupRequiresSingleOrigin`: acréscimo do topo do lixo só pode ser feito sozinho,
+     * nunca combinado com cartas da própria mão na mesma jogada de pegar o lixo. */
+    val discardPickupRequiresSingleOrigin: Boolean = false,
 ) {
     init {
         // O posicionamento do coringa na sequência (§6.3) só é definido para no máximo 1 coringa.

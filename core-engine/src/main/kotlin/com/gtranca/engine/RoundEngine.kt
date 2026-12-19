@@ -129,7 +129,13 @@ object RoundEngine {
                 if (handCards.size < 2) return fail(ActionError.DISCARD_TOP_NEEDS_TWO_HAND_CARDS)
                 table.createMeld(handCards + top, rules)
             }
-            is DiscardPlan.AddToMeld -> table.addToMeld(plan.meldId, handCards + top, rules)
+            is DiscardPlan.AddToMeld -> {
+                // §5.1 / §5.4 / §14.2 `discardPickupRequiresSingleOrigin`: acréscimo só sozinho, sem misturar com a mão.
+                if (rules.discardPickupRequiresSingleOrigin && handCards.isNotEmpty()) {
+                    return fail(ActionError.DISCARD_ADD_MUST_NOT_MIX_HAND)
+                }
+                table.addToMeld(plan.meldId, handCards + top, rules)
+            }
         }
         val updatedTable = when (newTable) {
             is RuleResult.Failure -> return newTable

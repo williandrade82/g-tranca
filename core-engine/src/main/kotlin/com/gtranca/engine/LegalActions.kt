@@ -93,7 +93,11 @@ internal object LegalActions {
                     val rest = state.discardPile.size - 1
                     when (val plan = action.plan) {
                         is DiscardPlan.NewMeld -> table.createMeld(plan.handCards + top, rules) to handSize - plan.handCards.size + rest
-                        is DiscardPlan.AddToMeld -> table.addToMeld(plan.meldId, plan.handCards + top, rules) to handSize - plan.handCards.size + rest
+                        is DiscardPlan.AddToMeld -> {
+                            // §5.1 / §5.4 / §14.2 `discardPickupRequiresSingleOrigin`: mesma checagem de RoundEngine.takeDiscardPile.
+                            if (rules.discardPickupRequiresSingleOrigin && plan.handCards.isNotEmpty()) return false
+                            table.addToMeld(plan.meldId, plan.handCards + top, rules) to handSize - plan.handCards.size + rest
+                        }
                     }
                 }
                 else -> return isValid(state, seat, action, rules)

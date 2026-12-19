@@ -4,13 +4,16 @@ import com.gtranca.engine.model.ActionError
 import com.gtranca.engine.model.MeldError
 import com.gtranca.engine.model.MeldId
 import com.gtranca.engine.model.Phase
+import com.gtranca.engine.model.Seat
 import com.gtranca.engine.model.WildState
 import com.gtranca.engine.model.cards
 import com.gtranca.engine.model.shouldBeOk
 import com.gtranca.engine.model.shouldFailWith
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -257,6 +260,42 @@ class DiscardPileTest {
         separate.table(0).melds.size shouldBe 2
         separate.table(0).meld(MeldId(0))!!.isCleanCanasta() shouldBe true
         s.act(0, takeAdd(0, "JH QH")).table(0).meld(MeldId(0))!!.isDirtyCanasta() shouldBe true
+    }
+
+    @Test
+    fun `discardPickupRequiresSingleOrigin proibe misturar topo com cartas da mao no acrescimo`() {
+        // §5.1 / §5.4 / §14.2 com o parâmetro em sim, o acréscimo do topo só pode ser sozinho
+        val single = RuleSet.DEFAULT.copy(discardPickupRequiresSingleOrigin = true)
+        val s = round {
+            hand(0, "7H KS QD")
+            meld(0, "4H 5H 6H")
+            discard("8H")
+        }
+        s.check(0, takeAdd(0, "7H")).shouldBeOk() // base: continua permitido
+        RoundEngine.validate(s, Seat(0), takeAdd(0, "7H"), single) shouldFailWith ActionError.DISCARD_ADD_MUST_NOT_MIX_HAND
+        // sozinho (sem carta da mão) continua proibido pela própria regra de sequência (buraco sem coringa)
+        RoundEngine.validate(s, Seat(0), takeAdd(0), single) shouldFailWith MeldError.NOT_CONSECUTIVE
+        // não aparece em legalActions com a regra ligada
+        LegalActions.generate(s, Seat(0), single).takeAddPlans() shouldNotContain (0 to cards("7H").toSet())
+        LegalActions.generate(s, Seat(0), RuleSet.DEFAULT).takeAddPlans() shouldContain (0 to cards("7H").toSet())
+    }
+
+    @Test
+    fun `discardPickupRequiresSingleOrigin nao afeta conjunto novo nem coringa no topo sozinho`() {
+        // §5.4 com coringa no topo, o acréscimo sozinho continua permitido
+        val single = RuleSet.DEFAULT.copy(discardPickupRequiresSingleOrigin = true)
+        val s = round {
+            hand(0, "KS QD")
+            meld(0, "4H 5H 6H")
+            discard("9C 2C")
+        }
+        RoundEngine.validate(s, Seat(0), takeAdd(0), single).shouldBeOk()
+        // conjunto novo com o topo + cartas da mão continua permitido (não é acréscimo)
+        val fresh = round {
+            hand(0, "7S 7D KS")
+            discard("4C 9H 7H")
+        }
+        RoundEngine.validate(fresh, Seat(0), takeNew("7S 7D"), single).shouldBeOk()
     }
 
     @Test
