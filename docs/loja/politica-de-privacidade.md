@@ -2,12 +2,6 @@
 
 Última atualização: 18 de dezembro de 2026
 
-<!-- Nota interna (apagar ao publicar no link público): esta versão vale para o primeiro lançamento, com os modos
-contra robôs e multijogador local, sem anúncios e sem compras. Quando o modo online (§18) ou a monetização
-(anúncios, compras de moedas) forem lançados, esta política precisa ganhar as seções de dados no servidor,
-anúncios (AdMob) e pagamentos ANTES da atualização ir para a loja. Trocar <E-MAIL DE CONTATO> pelo e-mail de
-contato da Funny 'n Play, o mesmo da ficha da loja. -->
-
 O **Tranca-Bot** é um jogo de cartas para Android publicado por **Funny 'n Play Entertainment**. Contra os robôs
 e no **multijogador local** (até 4 celulares próximos, sem internet) ele funciona **totalmente offline**: não
 temos servidor recebendo seus dados, não exibimos anúncios, não usamos ferramentas de análise de uso
@@ -73,4 +67,4 @@ política será atualizada **antes** do recurso chegar ao app, neste mesmo ender
 
 ## Contato
 
-Funny 'n Play Entertainment — <E-MAIL DE CONTATO>
+Funny 'n Play Entertainment — funnyandplay.br@gmail.com
