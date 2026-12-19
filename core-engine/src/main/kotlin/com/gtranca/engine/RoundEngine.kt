@@ -175,17 +175,24 @@ object RoundEngine {
         return resolveEmptyHand(melded, seat, rules, direct = true)
     }
 
-    /** §8 descarte; §9.3 morto indireto; §11 batida descartando a última carta; §6.7 exige abrir ou queimar antes. */
+    /**
+     * §8 descarte; §9.3 morto indireto; §11 batida descartando a última carta; §6.7 trava só depois que o
+     * lado já tentou baixar algo nesta jogada (achado de 19/12/2026): sem nenhum conjunto novo na mesa do
+     * lado, descartar é sempre livre, mesmo com [RoundState.openingPending]. Enquanto [RoundState.openingPending]
+     * for `true`, a mesa do lado é 0 (nada tentado ainda) ou está estruturalmente abaixo do valor exigido (tentativa
+     * em andamento) — nunca igual ou acima, porque [resolveOpening] já teria zerado [RoundState.openingPending] —
+     * então basta checar "tentou baixar algo" (`melded > 0`).
+     */
     private fun discard(state: RoundState, seat: Seat, card: Card, rules: RuleSet): RuleResult<RoundState> {
         if (state.phase != Phase.PLAYING) return fail(ActionError.MUST_DRAW_FIRST)
         val hand = state.handOf(seat)
         if (card !in hand) return fail(ActionError.CARD_NOT_IN_HAND)
         if (card.isRedThree) return fail(ActionError.CANNOT_DISCARD_RED_THREE)
-        if (rules.openWithMinCardsPastHalfScore && !state.openingBurnedThisTurn) {
+        if (rules.openWithMinCardsPastHalfScore) {
             val side = state.mode.sideOf(seat)
             if (state.openingPending[side.index]) {
                 val melded = state.tableOf(side).melds.sumOf { it.meld.cards.size }
-                if (melded < state.openingMinCards[side.index]) return fail(ActionError.MUST_OPEN_OR_BURN_BEFORE_DISCARD)
+                if (melded > 0) return fail(ActionError.MUST_OPEN_OR_BURN_BEFORE_DISCARD)
             }
         }
         val discarded = state.withHand(seat, hand - card).copy(discardPile = state.discardPile + card)
@@ -253,7 +260,9 @@ object RoundEngine {
      * lixo ([RoundState.openingDiscardPickup] não nulo), devolve a pilha exatamente como estava antes (a jogada
      * volta a [Phase.AWAITING_DRAW]); se foi comprar do monte, só desfaz os conjuntos (a jogada continua em
      * [Phase.PLAYING], a compra já feita não volta). Soma [RuleSet.openingMinCardsBurnStep] ao valor exigido do
-     * lado nesta partida e libera o descarte pelo resto da jogada ([RoundState.openingBurnedThisTurn]).
+     * lado nesta partida e marca [RoundState.openingBurnedThisTurn] (informativo; a partir de 19/12/2026 o gate do
+     * descarte não depende mais dele, só de a mesa do lado estar vazia). Só é legal havendo algo pra desfazer: sem
+     * nenhum conjunto novo baixado nesta jogada, "queimar" não se aplica (ver [discard]).
      */
     private fun burnOpeningAttempt(state: RoundState, seat: Seat, rules: RuleSet): RuleResult<RoundState> {
         if (!rules.openWithMinCardsPastHalfScore) return fail(ActionError.BURN_NOT_ALLOWED)
@@ -262,6 +271,7 @@ object RoundEngine {
         if (!state.openingPending[side.index]) return fail(ActionError.BURN_NOT_ALLOWED)
         val table = state.tableOf(side)
         val meldedThisTurn = table.allCards()
+        if (meldedThisTurn.isEmpty()) return fail(ActionError.BURN_NOT_ALLOWED)
         val pickup = state.openingDiscardPickup
         val restoredHand = state.handOf(seat) + meldedThisTurn
         val newHand = if (pickup != null) restoredHand - pickup else restoredHand

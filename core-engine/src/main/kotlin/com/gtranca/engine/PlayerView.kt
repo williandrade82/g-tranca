@@ -50,7 +50,8 @@ import kotlinx.serialization.Serializable
  *   enquanto [openingPending] do lado). **Público.** Padrão 7 por lado (JSON antigo).
  * @property openingBurnedThisTurn §6.7 igual a [RoundState.openingBurnedThisTurn]: a jogada em andamento (de
  *   [currentSeat]) já queimou a tentativa de abertura. É sobre **a jogada atual**, não sobre um lado nem sobre o
- *   histórico da partida. Padrão `false` (JSON antigo).
+ *   histórico da partida. Desde 19/12/2026 é só informativo, não condiciona mais se o descarte é legal (ver
+ *   [RoundState.openingBurnedThisTurn]). Padrão `false` (JSON antigo).
  */
 @Serializable
 data class PlayerView(

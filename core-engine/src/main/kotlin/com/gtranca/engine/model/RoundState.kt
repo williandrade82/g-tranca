@@ -58,9 +58,11 @@ import kotlinx.serialization.Serializable
  *   **nesta jogada** (`null` se a etapa 1 desta jogada foi [com.gtranca.engine.Action.DrawFromStock] ou se ainda não
  *   houve etapa 1 nesta jogada); usada para desfazer a jogada ao "queimar" ([com.gtranca.engine.Action.BurnOpeningAttempt]).
  *   Resetado para `null` a cada início de jogada. Padrão `null` para o JSON salvo antes do campo existir.
- * @property openingBurnedThisTurn §6.7 o jogador já apertou "queimar a jogada" nesta jogada: libera o descarte mesmo
- *   sem o lado ter aberto a partida. Resetado para `false` a cada início de jogada. Padrão `false` para o JSON salvo
- *   antes do campo existir.
+ * @property openingBurnedThisTurn §6.7 o jogador já apertou "queimar a jogada" nesta jogada. Desde o achado de
+ *   19/12/2026 é só informativo (ex.: UI mostrar que acabou de queimar): o descarte não depende mais dele, só de a
+ *   mesa do lado estar vazia (ver `RoundEngine.discard`) — mas o campo continua existindo porque, ao contrário de
+ *   "mesa vazia", ele distingue "acabou de queimar" de "nunca tentou nesta jogada". Resetado para `false` a cada
+ *   início de jogada. Padrão `false` para o JSON salvo antes do campo existir.
  */
 @Serializable
 data class RoundState(

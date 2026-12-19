@@ -66,13 +66,17 @@ enum class ActionError : RuleError {
      */
     DISCARD_ADD_MUST_NOT_MIX_HAND,
     /**
-     * §6.7 / §14.2 `openWithMinCardsPastHalfScore` ligado: o lado ainda não abriu a partida e não baixou
-     * o valor exigido nesta tentativa; descartar exige antes abrir ou "queimar a jogada" ([Action.BurnOpeningAttempt]).
+     * §6.7 / §14.2 `openWithMinCardsPastHalfScore` ligado: o lado ainda não abriu a partida e **já baixou algum
+     * conjunto novo nesta jogada** (tentativa em andamento, abaixo do valor exigido); descartar exige antes
+     * completar o valor ou "queimar a jogada" ([Action.BurnOpeningAttempt]). Achado de 19/12/2026: sem nenhum
+     * conjunto novo baixado nesta jogada (mesa do lado vazia), descartar é sempre livre, mesmo pendente.
      */
     MUST_OPEN_OR_BURN_BEFORE_DISCARD,
     /**
      * §6.7 "queimar a jogada" só é legal com `openWithMinCardsPastHalfScore` ligado, depois de comprar (ou
-     * pegar o lixo) nesta jogada ([com.gtranca.engine.model.Phase.PLAYING]), e com o lado ainda sem ter aberto a partida.
+     * pegar o lixo) nesta jogada ([com.gtranca.engine.model.Phase.PLAYING]), com o lado ainda sem ter aberto a
+     * partida, e **com algum conjunto novo já baixado nesta jogada** (achado de 19/12/2026: sem nada baixado,
+     * não há o que desfazer).
      */
     BURN_NOT_ALLOWED,
 }

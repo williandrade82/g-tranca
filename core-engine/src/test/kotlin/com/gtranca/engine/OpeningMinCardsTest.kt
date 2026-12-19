@@ -56,7 +56,8 @@ class OpeningMinCardsTest {
             phase = Phase.PLAYING
             openingPending = listOf(true, false)
         }
-        s.checkR(0, discardCard("KS")) shouldFailWith ActionError.MUST_OPEN_OR_BURN_BEFORE_DISCARD
+        // §6.7 achado de 19/12/2026: antes de baixar qualquer coisa, descartar já é livre (mesa do lado vazia)
+        s.checkR(0, discardCard("KS")).shouldBeOk()
         val opened = s.actR(0, create("4H 5H 6H 7H 8H 9H TH"))
         opened.openingPending[0] shouldBe false
         opened.checkR(0, discardCard("KS")).shouldBeOk()
@@ -98,22 +99,72 @@ class OpeningMinCardsTest {
     }
 
     @Test
-    fun `descartar sem abrir nem queimar e proibido`() {
-        // §6.7 "queimar a jogada": o jogador da vez não pode descartar sem antes abrir ou queimar
+    fun `baixar parcial e nao completar prende o descarte ate completar ou queimar`() {
+        // §6.7 "queimar a jogada": uma vez que o lado já tentou baixar (tentativa em andamento, abaixo do
+        // valor exigido), o jogador da vez não pode descartar sem antes completar ou queimar
         val s = round {
             hand(0, "4H 5H 6H KS")
             phase = Phase.PLAYING
             openingPending = listOf(true, false)
         }
-        s.checkR(0, discardCard("KS")) shouldFailWith ActionError.MUST_OPEN_OR_BURN_BEFORE_DISCARD
-        s.checkR(0, Action.BurnOpeningAttempt).shouldBeOk()
-        // legalActions concorda: com a regra ligada, Discard some e BurnOpeningAttempt aparece; desligada, o oposto
-        val withRule = LegalActions.generate(s, Seat(0), rules)
+        val melded = s.actR(0, create("4H 5H 6H")) // 3 < 7: tentativa em andamento
+        melded.checkR(0, discardCard("KS")) shouldFailWith ActionError.MUST_OPEN_OR_BURN_BEFORE_DISCARD
+        melded.checkR(0, Action.BurnOpeningAttempt).shouldBeOk()
+        // legalActions concorda: com a regra ligada, Discard some e BurnOpeningAttempt aparece
+        val withRule = LegalActions.generate(melded, Seat(0), rules)
         withRule shouldContain Action.BurnOpeningAttempt
         withRule.filterIsInstance<Action.Discard>().shouldBeEmpty()
-        val withoutRule = LegalActions.generate(s, Seat(0), RuleSet.DEFAULT)
-        withoutRule.shouldNotContain(Action.BurnOpeningAttempt)
-        withoutRule shouldContain discardCard("KS")
+    }
+
+    @Test
+    fun `comprar e descartar sem tentar baixar nada eh livre e sem custo`() {
+        // §6.7 achado de 19/12/2026: enquanto o lado não tentar baixar nada nesta jogada (mesa do lado vazia),
+        // descartar é sempre legal, mesmo pendente — sem precisar abrir nem queimar, e sem nenhum custo
+        val s = round {
+            hand(0, "4H 5H 6H KS")
+            stock("9D 5C 6C")
+            openingPending = listOf(true, false)
+        }
+        val drawn = s.actR(0, Action.DrawFromStock)
+        drawn.checkR(0, discardCard("KS")).shouldBeOk()
+        // nada para desfazer: BurnOpeningAttempt não se aplica
+        drawn.checkR(0, Action.BurnOpeningAttempt) shouldFailWith ActionError.BURN_NOT_ALLOWED
+        val withRule = LegalActions.generate(drawn, Seat(0), rules)
+        withRule.shouldNotContain(Action.BurnOpeningAttempt)
+        withRule shouldContain discardCard("KS")
+        // a exigência (valor e partida) continua exatamente igual, passando para a próxima vez
+        val afterDiscard = drawn.actR(0, discardCard("KS"))
+        afterDiscard.openingPending[0] shouldBe true
+        afterDiscard.openingMinCards[0] shouldBe 7
+    }
+
+    @Test
+    fun `em duplas comprar e descartar sem tentar nada passa a exigencia intacta para o parceiro`() {
+        // §6.7 achado de 19/12/2026: "passa para a próxima vez: a do parceiro, em duplas, ou a dele mesmo"
+        val s = round(GameMode.DUPLAS) {
+            hand(0, "4H 5H 6H KS") // assento 0, lado 0, pendente
+            hand(1, "KD QD") // assento 1, lado 1 (já aberto)
+            hand(2, "7D 7S 7C") // assento 2, lado 0 (parceiro de 0)
+            stock("9S 5C 6C")
+            openingPending = listOf(true, false)
+        }
+        val drawn0 = s.actR(0, Action.DrawFromStock)
+        drawn0.checkR(0, Action.BurnOpeningAttempt) shouldFailWith ActionError.BURN_NOT_ALLOWED
+        val afterSeat0 = drawn0.actR(0, discardCard("KS"))
+        afterSeat0.currentSeat shouldBe Seat(1)
+        // a exigência do lado 0 continua intacta
+        afterSeat0.openingPending shouldBe listOf(true, false)
+        afterSeat0.openingMinCards shouldBe listOf(7, 7)
+
+        val drawn1 = afterSeat0.actR(1, Action.DrawFromStock)
+        val afterSeat1 = drawn1.actR(1, discardCard("KD"))
+        afterSeat1.currentSeat shouldBe Seat(2)
+
+        // chega a vez do parceiro (assento 2, mesmo lado 0): exigência ainda em 7, intacta
+        afterSeat1.openingPending shouldBe listOf(true, false)
+        afterSeat1.openingMinCards shouldBe listOf(7, 7)
+        val drawn2 = afterSeat1.actR(2, Action.DrawFromStock) // compra "6C" (3º topo do monte)
+        drawn2.checkR(2, discardCard("6C")).shouldBeOk() // livre também para o parceiro, sem ter tentado nada
     }
 
     @Test
@@ -243,7 +294,7 @@ class OpeningMinCardsTest {
     }
 
     @Test
-    fun `burn so e legal com a regra ligada, depois de comprar, e com o lado ainda sem abrir`() {
+    fun `burn so e legal com a regra ligada, depois de comprar, com algo baixado, e com o lado ainda sem abrir`() {
         val s = round {
             hand(0, "4H 5H 6H KS")
             stock("9D 5C 6C")
@@ -253,6 +304,9 @@ class OpeningMinCardsTest {
         s.check(0, Action.BurnOpeningAttempt) shouldFailWith ActionError.BURN_NOT_ALLOWED
         // fase ainda AWAITING_DRAW (não comprou)
         s.checkR(0, Action.BurnOpeningAttempt) shouldFailWith ActionError.BURN_NOT_ALLOWED
+        // comprou, mas não baixou nada nesta jogada ainda: nada para desfazer (achado de 19/12/2026)
+        val drawnNothingMelded = s.actR(0, Action.DrawFromStock)
+        drawnNothingMelded.checkR(0, Action.BurnOpeningAttempt) shouldFailWith ActionError.BURN_NOT_ALLOWED
         // lado já aberto
         val opened = round {
             hand(0, "4H 5H 6H KS")
