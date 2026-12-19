@@ -6,10 +6,8 @@ local. A monetização (combos de moedas e vídeo premiado, só no online) entra
 da empresa; quando isso acontecer, revisar as seções "Anúncios", "Compras no app", "Segurança dos dados" e a
 [política de privacidade](politica-de-privacidade.md).
 
-> **Pendente de decisão:** o botão **Jogar online** (§18) aparece no Início também no build de release. Se o
-> servidor não estiver no ar e público até o lançamento, o revisor do Google e os jogadores vão encontrar um modo
-> que não funciona. Este texto assume que o **online fica fora do primeiro lançamento** (escondido no release ou
-> com o servidor fora). Se ele for junto, a descrição ganha uma seção "Online", e a privacidade e a Segurança dos
+> **Online fora do primeiro lançamento (decidido em 19/12/2026):** o botão **Jogar online** (§18) fica escondido
+> no build de release. Quando ele voltar, a descrição ganha uma seção "Online", e a privacidade e a Segurança dos
 > dados mudam (conta por e-mail, foto, amigos e carteira ficam no servidor).
 
 ## Nome do app (até 30 caracteres)
