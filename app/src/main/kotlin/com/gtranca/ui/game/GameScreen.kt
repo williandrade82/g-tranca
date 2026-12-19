@@ -75,6 +75,26 @@ fun GameScreen(
     multiplayer: MultiplayerScreenHooks? = null,
     /** §16, docs/telas.md 3.14 botão de Wi-Fi da mesa; `null` = sem o botão. */
     wifi: TableWifi? = null,
+    /** docs/telas-app.md 3.8/3.21 (07/12/2026): a partida em curso é online (§18.3) — mostra o globo girando no
+     * cabeçalho da mesa, ao lado de "Partida N · alvo X". */
+    online: Boolean = false,
+    /** §17.2 (09/12/2026): abre o Inventário (3.18) filtrado na modalidade desta partida, do menu Opções da mesa;
+     * `null` esconde o item do menu. */
+    onOpenInventory: (() -> Unit)? = null,
+    /** §17.2 (10/12/2026): mesmo destino de [onOpenInventory], mas chamado pelo botão do seletor de boosters
+     * pendente (se houver) — marca [com.gtranca.ui.InventoryRoute.fromBoosterSelector], pro "Pronto" verde lá.
+     * `null` = usa [onOpenInventory] também para o seletor. */
+    onOpenInventoryFromSelector: (() -> Unit)? = null,
+    /** §17.2 (09/12/2026, corrigido 10/12/2026): acabou de voltar do Inventário — o seletor de boosters pendente (se
+     * houver) relê a marcação. Como [state] (e portanto o seletor pendente) pode só existir numa recomposição
+     * POSTERIOR a esta (nunca aqui dentro: depende de quem chama), quem passa `true` só pode voltar a `false` quando
+     * [onReloadBoosterInventoryConsumed] for chamado — nunca sozinho, senão o sinal se perde antes do seletor nascer. */
+    reloadBoosterInventory: Boolean = false,
+    /** Ver [reloadBoosterInventory]: chamado quando (e só quando) a releitura realmente aconteceu. */
+    onReloadBoosterInventoryConsumed: () -> Unit = {},
+    /** §17.3 (11/12/2026): fonte do seletor reaberto no meio do jogo pelo botão "Alterar boosters" (ficha "Seus
+     * boosters"); chamado de novo a cada reabertura (lambda, não valor fixo). `null` esconde o botão. */
+    midGameBoosterSource: (() -> com.gtranca.ui.boosters.BoosterSelectionSource)? = null,
     onExit: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -84,9 +104,16 @@ fun GameScreen(
     androidx.compose.runtime.LaunchedEffect(slowAnimations) { viewModel.onSpeedChanged(slowAnimations) }
     val snapshot = state.snapshot
     var confirmExit by rememberSaveable { mutableStateOf(false) }
+    // §17.3 (11/12/2026) "Alterar boosters" reabriu o seletor no meio do jogo (ficha "Seus boosters"); a sessão muda a
+    // cada abertura (achado do usuário, 11/12/2026: reabrir na mesma partida reaproveitava o ViewModel já confirmado
+    // da vez anterior — nichos travados, sem Inventário, botão de Voltar ao jogo sempre desabilitado).
+    var editingBoosters by rememberSaveable { mutableStateOf(false) }
+    var boosterEditSession by rememberSaveable { mutableStateOf(0) }
 
     BackHandler {
         when {
+            // Sai só do seletor reaberto (nunca do jogo): sem confirmar, a seleção em tela é descartada.
+            editingBoosters -> editingBoosters = false
             snapshot.stage == Stage.GAME_OVER -> onExit()
             // §16.9 no multijogador, Voltar é a desistência (mesma confirmação da bandeira).
             multiplayer != null -> viewModel.onResign()
@@ -107,12 +134,40 @@ fun GameScreen(
         snapshot.history.lastOrNull()?.let { record -> scoreBar.showFinal(record.scores.map { it.total }) } ?: false
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalTableRules provides snapshot.view.rules, LocalTableHeaderBottom provides androidx.compose.runtime.remember { mutableStateOf(0f) }, LocalScoreBar provides scoreBar) {
-    if (state.boosterSelectorPending) {
+    if (editingBoosters && midGameBoosterSource != null) {
+        // §17.3 (11/12/2026) seletor reaberto no meio do jogo: sem prazo, pré-preenchido com o que já está equipado;
+        // por fora, igual ao seletor do início (mesmo botão Inventário, mesma marcação compartilhada).
+        val editVm = androidx.lifecycle.viewmodel.compose.viewModel(key = "boosters-edit-$finishedRounds-$boosterEditSession") {
+            com.gtranca.ui.boosters.BoosterSelectorViewModel(midGameBoosterSource(), snapshot.config.skillBoosters, everUsed = state.boosterEverUsed)
+        }
+        androidx.compose.runtime.LaunchedEffect(reloadBoosterInventory) {
+            if (reloadBoosterInventory) {
+                editVm.reload()
+                onReloadBoosterInventoryConsumed()
+            }
+        }
+        com.gtranca.ui.boosters.BoosterSelectorScreen(
+            viewModel = editVm,
+            showDeadline = false,
+            onOpenInventory = onOpenInventoryFromSelector ?: onOpenInventory,
+            onConfirmed = { chosen -> viewModel.onBoostersUpdated(chosen); editingBoosters = false },
+        )
+    }
+    else if (state.boosterSelectorPending) {
         // §17.3 antes de cada partida: o seletor de boosters, sem a distribuição à vista (docs/telas.md 3.19).
         viewModel.boosterInventory?.let { inventory ->
             val round = state.boosterSelectorRound.takeIf { it != 0 } ?: snapshot.roundNumber
+            val boosterVm = androidx.lifecycle.viewmodel.compose.viewModel(key = "boosters-selector-$round") { com.gtranca.ui.boosters.BoosterSelectorViewModel(inventory, snapshot.config.skillBoosters) }
+            // §17.2 (09/12/2026): voltou do Inventário aberto por este seletor — relê a marcação.
+            androidx.compose.runtime.LaunchedEffect(reloadBoosterInventory) {
+                if (reloadBoosterInventory) {
+                    boosterVm.reload()
+                    onReloadBoosterInventoryConsumed()
+                }
+            }
             com.gtranca.ui.boosters.BoosterSelectorScreen(
-                viewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "boosters-selector-$round") { com.gtranca.ui.boosters.BoosterSelectorViewModel(inventory, snapshot.config.skillBoosters) },
+                viewModel = boosterVm,
+                onOpenInventory = onOpenInventoryFromSelector ?: onOpenInventory,
                 onConfirmed = viewModel::onBoostersConfirmed,
             )
         }
@@ -122,6 +177,15 @@ fun GameScreen(
         // minimizado junto do "Seguir", que vai direto aos pontos da partida. Numa caixa só, com a animação por cima.
         val end = roundEnd(snapshot)
         val showing = end != null && goOutSeen < finishedRounds
+        // §11 (15/12/2026) o retrato de quem bateu, crescendo até o centro durante os fogos: só enquanto a mesa
+        // final está mostrando a batida de verdade (nunca a mesa final já vista nem a tela de pontos) e com um
+        // vencedor de verdade (sem ele em NO_WINNER, §10.2).
+        val winnerSeat = goOutSeat(snapshot)
+        val winnerPersona = winnerSeat?.let { state.personas.getOrNull(it.index) }
+        val winnerOverlay: (@Composable ((AnimAnchor) -> androidx.compose.ui.geometry.Rect?) -> Unit)? =
+            if (showing && state.endScreen == EndScreen.FINAL_TABLE && state.animationMillis > 0 && end != RoundEnd.NO_WINNER && winnerSeat != null && winnerPersona != null) {
+                { resolveAnchor -> GoOutWinnerPortrait(winnerSeat, snapshot.viewerSeat, winnerPersona, state.animationMillis > 0, resolveAnchor) }
+            } else null
         // Tremor da mesa quando a última carta chega (junto com os fogos); só a mesa treme, não o banner. Sem animação, sem tremor.
         val shake = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
         val shakes = showing && state.animationMillis > 0 && end != RoundEnd.NO_WINNER
@@ -144,6 +208,8 @@ fun GameScreen(
                         banner = if (end != null && !showing) {
                             { RoundEndBanner(end, snapshot.view.mode, compact = true, Modifier.fillMaxWidth()) }
                         } else null,
+                        online = online,
+                        goOutWinnerOverlay = winnerOverlay,
                     )
                 }
             }
@@ -170,7 +236,12 @@ fun GameScreen(
         }
     }
     else androidx.compose.runtime.CompositionLocalProvider(LocalTableWifi provides (wifi ?: multiplayer?.wifi)) {
-        TableScreen(state, viewModel, headerExtra = multiplayer?.headerExtra, hostSeat = multiplayer?.hostSeat?.invoke(), hostLinkQuality = multiplayer?.hostLinkQuality?.invoke())
+        TableScreen(
+            state, viewModel,
+            headerExtra = multiplayer?.headerExtra, hostSeat = multiplayer?.hostSeat?.invoke(), hostLinkQuality = multiplayer?.hostLinkQuality?.invoke(),
+            online = online, onOpenInventory = onOpenInventory,
+            onChangeBoosters = if (midGameBoosterSource != null) { { boosterEditSession++; editingBoosters = true } } else null,
+        )
     }
     }
 
@@ -218,9 +289,17 @@ fun GameScreen(
 
 /** Mesa final só para olhar; "Seguir" fica no lugar da barra de ações e vai aos pontos da partida. */
 @Composable
-private fun FinalTableReview(state: GameUiState, events: TableEvents, onContinue: () -> Unit, banner: (@Composable () -> Unit)? = null) {
+private fun FinalTableReview(
+    state: GameUiState,
+    events: TableEvents,
+    onContinue: () -> Unit,
+    banner: (@Composable () -> Unit)? = null,
+    online: Boolean = false,
+    /** §11 (15/12/2026) ver `TableScreen.goOutWinnerOverlay`. */
+    goOutWinnerOverlay: (@Composable ((AnimAnchor) -> androidx.compose.ui.geometry.Rect?) -> Unit)? = null,
+) {
     BackHandler(onBack = onContinue)
-    TableScreen(state, events, onReviewContinue = onContinue, reviewBanner = banner)
+    TableScreen(state, events, onReviewContinue = onContinue, reviewBanner = banner, online = online, goOutWinnerOverlay = goOutWinnerOverlay)
 }
 
 /** §13.1 confirmação da desistência; cancelar volta exatamente ao estado anterior. */

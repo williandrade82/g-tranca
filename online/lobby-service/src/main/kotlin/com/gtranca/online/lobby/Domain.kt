@@ -61,6 +61,13 @@ data class Table(
     val abandoned: Set<String> = emptySet(),
     /** Convites de mesa pendentes (§18.9), filtrados dinamicamente ao listar (ver [TableInvite]). */
     val invites: List<TableInvite> = emptyList(),
+    /**
+     * `true` = mesa do pool mantido pelo servidor (ver [LobbyService.openServerTable]); `false` = mesa criada por um
+     * jogador (§18.2, 09/12/2026, [LobbyService.createTable]). Default `true` para toda mesa gravada antes deste
+     * campo existir (so havia mesa do servidor). So uma mesa `openedByServer` fica ABERTA e vazia (reciclavel pelo
+     * pool, ver [LobbyService.sweep]/[Table.vacate]); a mesa de um jogador se ENCERRA sozinha quando esvazia.
+     */
+    val openedByServer: Boolean = true,
 ) {
     fun seatOf(guestId: String): Int = seats.indexOfFirst { it is Seat.Humano && it.guestId == guestId }
     fun touched(now: Long) = copy(lastActivityMs = now)

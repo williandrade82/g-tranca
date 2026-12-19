@@ -29,7 +29,7 @@ class LegalActionsCompletenessTest {
     private fun List<Card>.cls() = map { it.cls() }.sorted()
 
     private fun key(action: Action): Any = when (action) {
-        Action.DrawFromStock, Action.DeclineDraw -> action
+        Action.DrawFromStock, Action.DeclineDraw, Action.BurnOpeningAttempt -> action
         is Action.Discard -> "discard" to action.card.cls()
         is Action.CreateMeld -> "create" to action.cards.cls()
         is Action.AddToMeld -> Triple("add", action.meldId, action.cards.cls())

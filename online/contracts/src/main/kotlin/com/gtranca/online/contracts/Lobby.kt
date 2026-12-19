@@ -97,7 +97,7 @@ data class TableView(
     val name: String = "",
 )
 
-/** Mantido para a futura mesa criada pelo jogador; o servidor recusa nesta fase (§18.2). */
+/** §18.2 (09/12/2026): o jogador cria a própria mesa com as próprias [TableRules]; valida contra [LobbyLimits]. */
 @Serializable
 data class CreateTableRequest(val rules: TableRules)
 

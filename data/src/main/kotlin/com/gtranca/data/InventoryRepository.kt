@@ -72,7 +72,13 @@ interface InventoryRepository {
      * §17.3 Seguir: debita o custo de cada booster de [selection] e grava; devolve o que foi escolhido e o inventário
      * novo. A marcação do Inventário continua como estava (vale para a próxima partida).
      */
-    suspend fun confirmLoadout(selection: List<String>): Loadout.Confirmed
+    suspend fun confirmLoadout(selection: List<String>): Loadout.Confirmed = reconfirmLoadout(selection, emptySet())
+
+    /**
+     * §17.3 (11/12/2026) como [confirmLoadout], mas um id em [everUsed] (já debitado nesta partida, antes) entra na
+     * escolha sem debitar de novo — usado para alterar os boosters no meio do jogo pela ficha "Seus boosters".
+     */
+    suspend fun reconfirmLoadout(selection: List<String>, everUsed: Set<String>): Loadout.Confirmed
 
     /**
      * §17.5 o presente do dia [today] (dias desde 1970): nulo se o dia já foi sorteado (ou o relógio está atrasado) ou
@@ -98,10 +104,10 @@ class DataStoreInventoryRepository(
         store.edit { prefs -> prefs[SELECTION] = encodeIds(Loadout.normalize(ids, inventoryOf(prefs), catalog)) }
     }
 
-    override suspend fun confirmLoadout(selection: List<String>): Loadout.Confirmed {
+    override suspend fun reconfirmLoadout(selection: List<String>, everUsed: Set<String>): Loadout.Confirmed {
         var result: Loadout.Confirmed? = null
         store.edit { prefs ->
-            val confirmed = Loadout.confirm(selection, inventoryOf(prefs), catalog)
+            val confirmed = Loadout.reconfirm(selection, everUsed, inventoryOf(prefs), catalog)
             prefs[INVENTORY] = Json.encodeToString(Inventory.serializer(), confirmed.inventory)
             result = confirmed
         }

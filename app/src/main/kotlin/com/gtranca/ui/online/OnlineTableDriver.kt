@@ -15,6 +15,7 @@ import com.gtranca.online.client.MatchSession
 import com.gtranca.online.contracts.BoosterConfirmFailed
 import com.gtranca.online.contracts.BoosterPrompt
 import com.gtranca.online.contracts.BoostersConfirmed
+import com.gtranca.online.contracts.BoostersUpdated
 import com.gtranca.online.contracts.BotLevel
 import com.gtranca.online.contracts.GameError
 import com.gtranca.online.contracts.OnlineSeatView
@@ -41,6 +42,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/**
+ * §17.3/§18.3 (11/12/2026): resposta a um [TableDriver.updateBoosters] ("Alterar boosters" no meio do jogo), vinda
+ * de [BoostersUpdated] ou [BoosterConfirmFailed] (depois da 1ª confirmação, qualquer [BoosterConfirmFailed] que
+ * chega ao condutor já construído é sempre de uma edição: a 1ª confirmação, se falhasse, nunca teria chegado a
+ * construir o condutor).
+ */
+sealed interface BoosterUpdateOutcome {
+    data class Ok(val boosters: List<String>) : BoosterUpdateOutcome
+    data class Failed(val message: String) : BoosterUpdateOutcome
+}
+
 /** Por que a partida online acabou para este aparelho sem passar pelo fim de jogo normal (a tela avisa e volta). */
 sealed interface OnlineGameEnd {
     /** A mesa foi encerrada ou destruída (§18.4). */
@@ -62,7 +74,8 @@ sealed interface OnlineGameEnd {
  * é a versão da vista (o servidor não numera pedidos): uma jogada por versão.
  */
 class OnlineTableDriver private constructor(
-    private val session: MatchSession,
+    /** §17.3 (11/12/2026): exposta para [OnlineBoosterUpdateSource] montar o "Alterar boosters" no meio do jogo. */
+    val session: MatchSession,
     private val scope: CoroutineScope,
     val welcome: Welcome,
     first: OnlineSeatView,
@@ -98,6 +111,17 @@ class OnlineTableDriver private constructor(
     override fun sendReaction(round: Int, reaction: com.gtranca.engine.Reaction) {
         if (resigned) return
         scope.launch { session.react(round, reaction.code) }
+    }
+
+    private val _boosterUpdateOutcomes = MutableSharedFlow<BoosterUpdateOutcome>(extraBufferCapacity = 16)
+
+    /** §17.3 (11/12/2026) resultado de cada [updateBoosters] (sucesso ou falha, "Tentar de novo"). */
+    val boosterUpdateOutcomes: Flow<BoosterUpdateOutcome> = _boosterUpdateOutcomes
+
+    /** §17.3 (11/12/2026) "Alterar boosters" no meio do jogo; [round] não importa aqui (o servidor não usa). */
+    override fun updateBoosters(round: Int, boosters: List<String>) {
+        if (resigned) return
+        scope.launch { session.updateBoosters(boosters) }
     }
 
     private val _ended = MutableStateFlow<OnlineGameEnd?>(null)
@@ -222,6 +246,12 @@ class OnlineTableDriver private constructor(
                     is SeatsChanged -> { _seats.value = m.seats; _choosingBoosters.value = choosingSeatsOf(m.seats) }
                     // §17.3/§18.3 reconexão de um assento já confirmado: o servidor reenvia os boosters (nunca um prompt de novo).
                     is BoostersConfirmed -> _seatBoosters.value = com.gtranca.engine.SeatBoosters(m.boosters, m.reactionsUsed, round = 1)
+                    // §17.3 (11/12/2026): resposta a um updateBoosters ("Alterar boosters" no meio do jogo).
+                    is BoostersUpdated -> {
+                        _seatBoosters.value = _seatBoosters.value.copy(boosters = m.boosters, reactionsUsed = m.reactionsUsed)
+                        _boosterUpdateOutcomes.emit(BoosterUpdateOutcome.Ok(m.boosters))
+                    }
+                    is BoosterConfirmFailed -> _boosterUpdateOutcomes.emit(BoosterUpdateOutcome.Failed(m.message))
                     is SeatReactions -> _seatBoosters.value = _seatBoosters.value.copy(reactionsUsed = m.reactionsUsed)
                     is ReactionShown -> com.gtranca.engine.Reaction.ofCode(m.reaction)?.let { _reactions.emit(com.gtranca.game.SeatReaction(m.seat, it)) }
                     is Rejected -> {

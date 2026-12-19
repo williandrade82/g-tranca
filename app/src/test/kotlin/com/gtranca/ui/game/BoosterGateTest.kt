@@ -45,7 +45,7 @@ class BoosterGateTest {
         override val inventory: Flow<Inventory> = MutableStateFlow(Inventory.initial())
         override val selection: Flow<List<String>> = MutableStateFlow(emptyList())
         override suspend fun setSelection(ids: List<String>) = Unit
-        override suspend fun confirmLoadout(selection: List<String>) = Loadout.confirm(selection, Inventory.initial(), catalog)
+        override suspend fun reconfirmLoadout(selection: List<String>, everUsed: Set<String>) = Loadout.reconfirm(selection, everUsed, Inventory.initial(), catalog)
         override suspend fun claimGift(today: Long, random: Random): Gift? = null
     }
 

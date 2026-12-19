@@ -1,12 +1,14 @@
 package com.gtranca.ui.home
 
 import com.gtranca.data.InventoryRepository
+import com.gtranca.data.WalletRepository
 import com.gtranca.engine.BoosterCatalog
 import com.gtranca.engine.BoosterDef
 import com.gtranca.engine.DailyGift
 import com.gtranca.engine.Gift
 import com.gtranca.engine.Inventory
 import com.gtranca.engine.Loadout
+import com.gtranca.engine.Wallet
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -41,7 +43,7 @@ class HomeGiftTest {
         override val inventory: Flow<Inventory> = stock
         override val selection: Flow<List<String>> = MutableStateFlow(emptyList())
         override suspend fun setSelection(ids: List<String>) = Unit
-        override suspend fun confirmLoadout(selection: List<String>) = Loadout.confirm(selection, stock.value, catalog)
+        override suspend fun reconfirmLoadout(selection: List<String>, everUsed: Set<String>) = Loadout.reconfirm(selection, everUsed, stock.value, catalog)
         override suspend fun claimGift(today: Long, random: Random): Gift? {
             if (!DailyGift.isDue(today, lastDay)) return null
             lastDay = today
@@ -100,5 +102,25 @@ class HomeGiftTest {
         val vm = HomeViewModel()
         advanceUntilIdle()
         vm.uiState.value.gift shouldBe null
+    }
+
+    private class FakeWallet(initial: Wallet = Wallet()) : WalletRepository {
+        val state = MutableStateFlow(initial)
+        override val wallet: Flow<Wallet> = state
+        override val lifetimeNet: Flow<Int> = kotlinx.coroutines.flow.emptyFlow()
+        override suspend fun debit(stake: Int): Boolean = false
+        override suspend fun claimDaily(today: Long): Boolean {
+            val claimed = state.value.claimDaily(today) ?: return false
+            state.value = claimed
+            return true
+        }
+    }
+
+    @Test
+    fun `§14_6§17_5 os dois sorteios do dia disponiveis na mesma abertura ficam os dois no estado, a tela decide a ordem`() = runTest(dispatcher) {
+        val vm = HomeViewModel(wallet = FakeWallet(), boosters = FakeInventory(), today = { 20_000 }, giftRandom = { Random(seed(true)) })
+        advanceUntilIdle()
+        vm.uiState.value.dailyCoins shouldBe 200
+        (vm.uiState.value.gift != null) shouldBe true
     }
 }

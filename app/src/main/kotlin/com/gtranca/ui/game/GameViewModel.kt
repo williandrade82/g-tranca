@@ -207,6 +207,30 @@ data class GameUiState(
     val mortoPending: Map<Int, Int> = emptyMap(),
     /** telas-app.md 3.8.1 R12: cartas do monte da distribuição ainda voando até ele (a tela preenche, como [mortoPending]). */
     val stockPending: Int = 0,
+    /**
+     * telas-app.md R13: eventos da última jogada de cada assento (índice) já mostrados na pílula (`LastTurnSymbols`):
+     * atrasados em relação a `snapshot.turnEvents` até os voos daquela jogada pousarem ([TableAnimations.latchedTurnEvents]).
+     * Preenchido pela tela, como [heldBack]; vazio (lista) = nada preenchido ainda, usa o do snapshot direto.
+     */
+    val lastTurnEvents: List<List<PublicEvent>> = emptyList(),
+    /**
+     * §3.5/§6.5 (achado do usuário, 16/12/2026): como [lastTurnEvents], mas para os 3 vermelhos baixados na vez de
+     * cada assento ([GameSnapshot.turnRedThrees]) — sem isto, o naipe do 3 vermelho aparecia no registro de jogadas
+     * assim que o motor resolvia a troca, antes da própria animação dela (ou antes da distribuição terminar, se foi
+     * baixado no início da 1ª vez). Preenchido pela tela, como [lastTurnEvents].
+     */
+    val lastTurnRedThrees: List<List<Card>> = emptyList(),
+    /** Ver [lastTurnRedThrees]: "depois de quantas ações" de cada 3 vermelho ([GameSnapshot.turnRedThreeAfter]), travado junto. */
+    val lastTurnRedThreeAfter: List<List<Int>> = emptyList(),
+    /**
+     * §3.5/§6.5 (achado do usuário, vídeo, 17/12/2026): os 3 vermelhos cuja encenação (`redThreeSwap`) ainda não foi
+     * sequer criada — ainda esperando na fila (`Local.swaps`: o próprio aguardando confirmação, "Baixar 3 vermelho",
+     * ou o de outro assento aguardando o aviso e o ritmo "um de cada vez") — mesma carta-a-carta que já tira essas
+     * cartas de [redThrees] (a mesa). Sem isto, o cursor da tela (`turnRevealCursor`) não tinha como saber que a
+     * troca ainda nem começou a animar (nenhum voo pendente dela ainda existe pra travar o cursor) e revelava o
+     * naipe no registro assim que a vez do assento chegasse — antes até do aviso/modal da troca aparecer.
+     */
+    val stagedRedThrees: Set<Card> = emptySet(),
     /** §7 conjuntos que acabaram de virar canastra (destaque curto). */
     val canastaFlashes: List<CanastaFlash> = emptyList(),
     /**
@@ -239,6 +263,8 @@ data class GameUiState(
     val canHideHand: Boolean = false,
     /** §17.3 boosters do jogador na partida em andamento (ids do catálogo; vazio = nenhum). */
     val boosters: List<String> = emptyList(),
+    /** §17.3 (11/12/2026) ids já debitados nesta partida: a edição no meio do jogo não cobra de novo por eles. */
+    val boosterEverUsed: Set<String> = emptySet(),
     /** §17.3 o seletor de boosters da próxima partida está na tela (a partida só começa depois do Seguir). */
     val boosterSelectorPending: Boolean = false,
     /** §17.7 b2 Yellow-LED: as cartas da mão que se encaixam nos jogos do adversário (vazio sem o b2 ou fora da vez). */
@@ -475,6 +501,22 @@ data class GameUiState(
     /** A carta selecionada pode ser descartada agora (há um `Discard` dela em `legalActions`). */
     val canDiscardSelected: Boolean
         get() = canDiscard && legal.any { it is Action.Discard && it.card.cardClass == selected.single().cardClass }
+
+    /**
+     * §6.7 / §14.2 `openWithMinCardsPastHalfScore`: botão "Queimar jogada" (`Action.BurnOpeningAttempt`), só
+     * quando o motor o lista em `legalActions` — na prática, na própria vez, depois de comprar ou pegar o lixo
+     * (fase `PLAYING`), enquanto o próprio lado ainda não abriu esta partida.
+     */
+    val canBurnOpeningAttempt: Boolean get() = playing && Action.BurnOpeningAttempt in legal
+
+    /**
+     * §6.7 o próprio lado ainda não abriu esta partida e `Action.Discard` não está em `legalActions` por causa
+     * disso: o texto da vez troca para explicar o bloqueio em vez de "Jogue uma carta" (telas-app.md 3.8.3).
+     * Só vale durante a própria jogada (depois de comprar/pegar o lixo); fora dela a pílula da mesa já avisa.
+     */
+    val mustOpenOrBurnBeforeDiscard: Boolean
+        get() = playing && snapshot.view.openingPending.getOrElse(snapshot.view.side.index) { false } &&
+            legal.none { it is Action.Discard }
 }
 
 /**
@@ -1481,6 +1523,7 @@ class GameViewModel(
             sort = state.sort,
             manualOverride = state.manualOverride,
             redThrees = snapshot.view.redThrees.map { side -> side.filter { it !in staged } },
+            stagedRedThrees = staged,
             reveal = reveal,
             ownSwapPending = ownSwapPending,
             banner = head?.takeIf { state.dealDone && reveal == null && !isOwn(it, snapshot) && state.flights.none { f -> f.id !in state.dealIds } && state.settling <= 0 },
@@ -1504,6 +1547,7 @@ class GameViewModel(
             canHideHand = multiplayer,
             handHidden = multiplayer && state.handHidden,
             boosters = boosters,
+            boosterEverUsed = seatState.everUsed,
             boosterSelectorPending = state.selectorPending,
             reactionsEnabled = com.gtranca.engine.BoosterCatalog.REACTIONS in boosters,
             reactionsLeft = seatState.reactionsLeft,
@@ -1632,6 +1676,9 @@ class GameViewModel(
     override fun onAddToMeld(meldId: MeldId) = play(PlayIntent.AddToMeld(meldId))
 
     override fun onDiscard() = play(PlayIntent.Discard)
+
+    /** §6.7 "Queimar jogada": dispara na hora, sem confirmação (a jogada continua, não fecha nem avança a vez). */
+    override fun onBurnOpeningAttempt() = play(PlayIntent.BurnOpeningAttempt)
 
     /** §10.2 recusar a compra encerra a partida sem vencedor: pede confirmação. */
     override fun onDeclineDraw() {
@@ -1791,6 +1838,29 @@ class GameViewModel(
         controller.continueToNextRound()
     }
 
+    /**
+     * §17.3 (11/12/2026) "Alterar boosters" na ficha "Seus boosters": troca a escolha **no meio do jogo** com
+     * [chosen] (os nichos do seletor reaberto). Debita **localmente** (robôs e multijogador local: o custo de cada
+     * id que ainda não estava em [SeatBoosters.everUsed]) e registra no assento, sem reiniciar `round` nem
+     * `reactionsUsed`. Sem efeito online ([boosterInventory] é `null` ali): a fonte própria do seletor
+     * ([com.gtranca.ui.online.OnlineBoosterUpdateSource]) já debitou e confirmou no servidor antes de chamar isto, e
+     * o `seatBoosters` do condutor já chega atualizado por fora (o `boostersTick` cuida de refazer a tela).
+     */
+    fun onBoostersUpdated(chosen: List<String>) {
+        val inventory = boosterInventory ?: return
+        val everUsed = seatState.everUsed
+        val round = local.value.snapshot.roundNumber
+        viewModelScope.launch {
+            val confirmed = inventory.reconfirmLoadout(chosen, everUsed)
+            if (playsLocally) {
+                table = table.update(humanSeat.index, confirmed.boosters)
+                local.update { it.copy(boostersTick = it.boostersTick + 1) }
+            } else {
+                controller.updateBoosters(round, confirmed.boosters)
+            }
+        }
+    }
+
     /** Avança entre as telas de fim de partida/jogo (anúncio → pontos → anúncio do jogo → final). */
     fun onEndNext() = local.update { it.copy(endStep = it.endStep + 1) }
 
@@ -1885,7 +1955,9 @@ class GameViewModel(
                 }
             }
         }
-        return TableAnimations.redThreeSwap(notice, viewer, replacement, animationIds::incrementAndGet, fromMorto)
+        // notice.after == 0 (início da vez, TurnRedThrees.kt) não tem ação anterior: a posição não pode ficar negativa,
+        // senão envenena turnRevealCursor/.take() em TableScreen.kt com um cursor inválido.
+        return TableAnimations.redThreeSwap(notice, viewer, replacement, animationIds::incrementAndGet, fromMorto, turnEventIndex = (notice.after - 1).coerceAtLeast(0))
             .map { it.scaled(state.animationScale) }
     }
 

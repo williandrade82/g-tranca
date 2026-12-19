@@ -85,6 +85,19 @@ class GoOutDramaTest {
     }
 
     @Test
+    fun `§11 o retrato de quem bateu cresce rapido e fica grande ate o fim dos fogos (nao volta ao normal)`() {
+        GoOutDrama.winnerGrowth(0f) shouldBe (0f plusOrMinus 1e-6f)
+        GoOutDrama.winnerGrowth(GoOutDrama.WINNER_GROW_END) shouldBe (1f plusOrMinus 1e-6f)
+        // Diferente de flightScale: depois de crescer, fica grande (não volta a 1) até o fim da janela dos fogos.
+        GoOutDrama.winnerGrowth(0.7f) shouldBe (1f plusOrMinus 1e-6f)
+        GoOutDrama.winnerGrowth(1f) shouldBe (1f plusOrMinus 1e-6f)
+        // Crescimento monotônico (nunca encolhe) até o pico.
+        val up = (0..10).map { GoOutDrama.winnerGrowth(it * (GoOutDrama.WINNER_GROW_END / 10)) }
+        up.zipWithNext().all { (a, b) -> b >= a - 1e-6f } shouldBe true
+        GoOutDrama.WINNER_START_SCALE.shouldBeBetween(0.05f, 0.5f, 0f)
+    }
+
+    @Test
     fun `fogos verdes na vitoria (voce ou o parceiro) e vermelhos na derrota`() {
         GoOutDrama.fireworksWin(RoundEnd.YOU) shouldBe true
         GoOutDrama.fireworksWin(RoundEnd.PARTNER) shouldBe true

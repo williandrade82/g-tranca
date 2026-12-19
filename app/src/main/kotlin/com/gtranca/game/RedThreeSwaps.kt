@@ -8,8 +8,19 @@ import com.gtranca.engine.model.Side
  * Troca pública de 3 vermelho (§3.5, §6.5) a encenar: o 3 vermelho [cards] foi à mesa do [side], baixado por [seat]
  * no início da vez ([atTurnStart], §3.5) ou durante a jogada (compra, morto, reposição em cadeia). A carta de reposição nunca é
  * conhecida aqui. [chained]: chegou como reposição em cadeia de outra troca (§3.5, §6.5). [id] identifica a troca na partida (estável entre snapshots), e cresce com o tempo.
+ * [after] (telas-app.md R13, achado do usuário, 16/12/2026): mesmo valor de [GameSnapshot.turnRedThreeAfter] para
+ * este 3 vermelho (quantas ações da vez já tinham acontecido quando ele foi baixado) — a tela usa `after - 1` como o
+ * [com.gtranca.ui.game.CardFlight.turnEventIndex] da encenação, para revelar no registro junto da jogada certa.
  */
-data class RedThreeNotice(val id: Long, val side: Side, val seat: Seat, val cards: List<Card>, val atTurnStart: Boolean, val chained: Boolean = false)
+data class RedThreeNotice(
+    val id: Long,
+    val side: Side,
+    val seat: Seat,
+    val cards: List<Card>,
+    val atTurnStart: Boolean,
+    val chained: Boolean = false,
+    val after: Int = 0,
+)
 
 /**
  * Origem das trocas públicas de 3 vermelho mostradas pela interface: dado o snapshot anterior já mostrado
@@ -32,7 +43,11 @@ object LogRedThreeSource : RedThreeSwapSource {
         val log = current.view.redThreeLog
         val seen = if (previous != null && previous.roundNumber == current.roundNumber) previous.view.redThreeLog.size else 0
         val mode = current.view.mode
-        return groupRedThreeLog(current.roundNumber, mode, log.withIndex().drop(seen))
+        // R13 (16/12/2026): todas as trocas deste trecho vieram da mesma ação do motor (groupRedThreeLog só agrupa
+        // dentro de um único trecho novo), então compartilham o mesmo `turnRedThreeAfter` — o último do assento.
+        return groupRedThreeLog(current.roundNumber, mode, log.withIndex().drop(seen)).map { notice ->
+            notice.copy(after = current.turnRedThreeAfter.getOrNull(notice.seat.index)?.lastOrNull() ?: 0)
+        }
     }
 }
 

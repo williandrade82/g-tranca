@@ -72,6 +72,19 @@ object GoOutDrama {
 
     /** Fogos verdes se o lado do jogador venceu a partida, vermelhos se perdeu. */
     fun fireworksWin(end: RoundEnd): Boolean = end == RoundEnd.YOU || end == RoundEnd.PARTNER
+
+    /** Escala do retrato de quem bateu (§11, 15/12/2026) na origem (pílula do assento), antes de crescer. */
+    const val WINNER_START_SCALE: Float = 0.2f
+
+    /** Fração do voo (0 a 1, dentro da janela dos fogos) em que o retrato de quem bateu termina de crescer. */
+    const val WINNER_GROW_END: Float = 0.4f
+
+    /**
+     * Crescimento (0 a 1) do retrato de quem bateu no instante [t] (0 a 1 dos fogos): ao contrário de [flightScale]
+     * (que volta ao tamanho normal ao pousar), aqui ele cresce rápido no começo e **fica grande** pelo resto da
+     * janela — 1 (totalmente crescido) de [WINNER_GROW_END] em diante.
+     */
+    fun winnerGrowth(t: Float): Float = smooth((t / WINNER_GROW_END).coerceIn(0f, 1f))
 }
 
 /** Uma faísca de um estouro: direção, alcance e tom (0 a 2, escolhe a cor na paleta verde ou vermelha). */

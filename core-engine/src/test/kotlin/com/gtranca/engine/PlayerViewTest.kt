@@ -140,6 +140,28 @@ class PlayerViewTest {
     }
 
     @Test
+    fun `abertura minima e publica por lado, e a queimada da jogada atual tambem`() {
+        // §6.7 / §14.2 openingPending/openingMinCards são informação de lado; openingBurnedThisTurn é da jogada atual
+        val s = round {
+            hand(0, "KS")
+            openingPending = listOf(true, false)
+            openingMinCards = listOf(9, 7)
+            openingBurnedThisTurn = true
+        }
+        s.mode.seats.forEach { seat ->
+            val view = s.viewFor(seat)
+            view.openingPending shouldBe listOf(true, false)
+            view.openingMinCards shouldBe listOf(9, 7)
+            view.openingBurnedThisTurn shouldBe true
+        }
+        // padrão (regra desligada / JSON antigo): todos já abriram, valor-base e sem queimada
+        val defaults = round { hand(0, "KS") }.viewFor(Seat(0))
+        defaults.openingPending shouldBe listOf(false, false)
+        defaults.openingMinCards shouldBe listOf(7, 7)
+        defaults.openingBurnedThisTurn shouldBe false
+    }
+
+    @Test
     fun `vista copia modo, vez, primeiro jogador, fase e resultado`() {
         // §4.1 primeiro jogador; §4.3 fase da jogada; §11 resultado
         val view = individual.viewFor(Seat(0))

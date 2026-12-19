@@ -6,6 +6,7 @@ import com.gtranca.online.contracts.BotLevel
 import com.gtranca.online.contracts.BotProfile
 import com.gtranca.online.contracts.CreateMatchRequest
 import com.gtranca.online.contracts.ErrorCode
+import com.gtranca.online.contracts.LobbyLimits
 import com.gtranca.online.contracts.Punicao
 import com.gtranca.online.contracts.SeatKind
 import com.gtranca.online.contracts.SeatSpec
@@ -45,9 +46,10 @@ data class LobbyConfig(
 )
 
 /**
- * Mesas mantidas pelo servidor (§18.2, §18.4). O jogador nao cria mesa: o servidor mantem sempre uma aberta, abre a
- * proxima 5 min depois que o 1o jogador entra (antecipado quando nao sobra mesa com lugar) e nunca guarda mais de uma
- * aberta vazia. O anfitriao e o 1o a entrar; Entregar a mesa e a sucessao seguem a ordem de entrada (§16.10).
+ * Mesas do pool do servidor (§18.2, §18.4) e mesas criadas por jogadores (§18.2, 09/12/2026, [createTable]). O
+ * servidor mantem sempre uma mesa do pool aberta, abre a proxima 5 min depois que o 1o jogador entra nela (antecipado
+ * quando nao sobra mesa com lugar) e nunca guarda mais de uma aberta vazia; o anfitriao e o 1o a entrar. Entregar a
+ * mesa e a sucessao seguem a ordem de entrada (§16.10), nas duas origens de mesa.
  *
  * As decisoes do conjunto de mesas usam uma trava unica (`lock`): o lobby roda com uma replica so. SALDO: sem
  * economy-service, a aposta NAO e verificada ao entrar; [ErrorCode.SALDO_INSUFICIENTE] nunca e devolvido.
@@ -75,10 +77,46 @@ class LobbyService(
      */
     private val matchEndedTimestamps = ConcurrentLinkedDeque<Long>()
 
-    /** §18.2: nesta fase o jogador nao cria mesa. */
-    @Suppress("UNUSED_PARAMETER")
-    fun createTable(host: Guest, rules: TableRules): TableView =
-        lobbyError(ErrorCode.SEM_PERMISSAO, "Nesta versão as mesas são do servidor: escolha uma na lista.", 403)
+    /**
+     * §18.2 (09/12/2026): o jogador cria a propria mesa, com as proprias [TableRules]. O anfitriao (quem chama)
+     * senta no lugar 0; os demais ficam [Seat.Vago]. Mesa aditiva ao pool do servidor (ver [openServerTable]):
+     * nasce [Table.openedByServer] = false, entao nunca fica ABERTA e vazia (ver [vacate]/[sweep]) e nao entra
+     * no calculo de "mais de uma mesa aberta vazia" nem precisa disso, ja que isso nunca acontece com ela.
+     *
+     * Sem limite de quantas mesas abertas um mesmo jogador pode criar ao mesmo tempo (achado registrado em
+     * `docs/seguranca-pendencias.md`, 09/12/2026): nao pedido nesta etapa.
+     */
+    fun createTable(host: Guest, rules: TableRules): TableView = synchronized(lock) {
+        validateRules(rules)
+        maintainLocked()
+        val now = clock()
+        val seats = List(rules.mode.seats) { i -> if (i == 0) Seat.Humano(host.id, host.name) else Seat.Vago }
+        val name = friendlyName()
+        repeat(MAX_ID_ATTEMPTS) {
+            val table = Table(
+                TableId.generate(random), host, rules, seats, TableState.ABERTA, now,
+                createdMs = now, name = name, entryOrder = listOf(host.id), openedByServer = false,
+            )
+            if (store.insert(table)) return@synchronized table.toView()
+        }
+        error("nao foi possivel gerar o id da mesa")
+    }
+
+    /** §18.2: limites compartilhados com o app ([LobbyLimits]); so visibilidade PRIVADA e aceita nesta fase. */
+    private fun validateRules(rules: TableRules) {
+        if (rules.targetScore < 1 || rules.targetScore > LobbyLimits.MAX_TARGET_SCORE) {
+            lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Pontuação-alvo inválida.", 400)
+        }
+        if (rules.bet < 0 || rules.bet > LobbyLimits.MAX_BET) {
+            lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Aposta inválida.", 400)
+        }
+        if (rules.rulesJson.length > LobbyLimits.MAX_RULES_JSON) {
+            lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Regras grandes demais.", 400)
+        }
+        if (rules.visibilidade != Visibilidade.PRIVADA) {
+            lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Nesta versão só mesas privadas são aceitas.", 400)
+        }
+    }
 
     /** Lista (§18.2): abertas primeiro, depois em jogo; encerradas nao aparecem. */
     fun list(onlinePlayers: Int): TableListView = synchronized(lock) {
@@ -451,7 +489,10 @@ class LobbyService(
         val seats = List(config.serverRules.mode.seats) { Seat.Vago }
         val name = friendlyName()
         repeat(MAX_ID_ATTEMPTS) {
-            val table = Table(TableId.generate(random), null, config.serverRules, seats, TableState.ABERTA, now, createdMs = now, name = name)
+            val table = Table(
+                TableId.generate(random), null, config.serverRules, seats, TableState.ABERTA, now,
+                createdMs = now, name = name, openedByServer = true,
+            )
             if (store.insert(table)) return
         }
         error("nao foi possivel gerar o id da mesa")
@@ -480,9 +521,19 @@ class LobbyService(
                 TableState.EM_JOGO -> idle > config.playingTtlMs
             }
         }
-        // Sala abandonada (ninguem consulta ha muito tempo) volta a ser mesa aberta vazia; sobra no maximo uma vazia.
+        // Sala abandonada (ninguem consulta ha muito tempo): mesa do servidor volta a ser aberta vazia (reciclavel);
+        // mesa de jogador (§18.2, 09/12/2026) se encerra, pois nunca reciclamos a mesa de um jogador especifico.
         store.all().filter { it.state == TableState.ABERTA && !it.starting && it.humans() > 0 && now - it.lastActivityMs > config.openTtlMs }
-            .forEach { stale -> store.update(stale.id) { it.copy(seats = it.seats.map { Seat.Vago }, host = null, entryOrder = emptyList()) } }
+            .forEach { stale ->
+                store.update(stale.id) {
+                    if (it.openedByServer) {
+                        it.copy(seats = it.seats.map { Seat.Vago }, host = null, entryOrder = emptyList())
+                    } else {
+                        it.copy(state = TableState.ENCERRADA, starting = false)
+                    }
+                }
+            }
+        // So mesa do servidor fica ABERTA e vazia (ver [Table.vacate]); sobra no maximo uma.
         val empties = store.all().filter { it.state == TableState.ABERTA && it.humans() == 0 }.sortedBy { it.createdMs }
         if (empties.size > 1) {
             val extra = empties.drop(1).map { it.id }.toSet()
@@ -509,16 +560,21 @@ class LobbyService(
     /** Antes do jogo todo sentado conta como conectado (a sala consulta o lobby); em jogo vale o que o game-service diz. */
     private fun Table.isConnected(guestId: String) = state != TableState.EM_JOGO || guestId in connected
 
-    /** Libera o lugar antes do jogo; se era o anfitriao, o cargo passa ao proximo pela ordem de entrada. */
+    /**
+     * Libera o lugar antes do jogo; se era o anfitriao, o cargo passa ao proximo pela ordem de entrada. Ficando sem
+     * nenhum humano: mesa do servidor volta vazia (reciclavel pelo pool, 3.23: os robos sorteados antes do jogo
+     * saem junto); mesa de jogador (§18.2, 09/12/2026) se ENCERRA sozinha, sem ninguem precisar confirmar nada -
+     * nunca existe uma mesa de jogador ABERTA e vazia. Convites pendentes caem nos dois casos (§18.9): nao faz
+     * sentido um convite antigo apontar pra uma mesa esvaziada/encerrada.
+     */
     private fun Table.vacate(idx: Int): Table {
         val gone = (seats[idx] as Seat.Humano).guestId
         val left = withSeat(idx, Seat.Vago)
-        // 3.23: sem humanos, os robos sorteados antes do jogo saem junto (a mesa volta vazia); os convites
-        // pendentes tambem caem (§18.9): nao faz sentido um convite antigo apontar pra uma mesa esvaziada.
-        val cleared = if (left.state == TableState.ABERTA && left.seats.none { it is Seat.Humano }) {
-            left.copy(seats = left.seats.map { Seat.Vago }, invites = emptyList())
-        } else {
-            left
+        val emptied = left.state == TableState.ABERTA && left.seats.none { it is Seat.Humano }
+        val cleared = when {
+            !emptied -> left
+            openedByServer -> left.copy(seats = left.seats.map { Seat.Vago }, invites = emptyList())
+            else -> left.copy(state = TableState.ENCERRADA, invites = emptyList())
         }
         return cleared.copy(entryOrder = entryOrder - gone).reelectHost()
     }

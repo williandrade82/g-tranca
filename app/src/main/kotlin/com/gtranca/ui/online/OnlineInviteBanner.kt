@@ -50,11 +50,12 @@ private fun rememberReactiveOnlineAccount(data: GameData): OnlineAccount? {
 
 /**
  * Aviso de convite de mesa (docs/telas-app.md 3.21c, §18.9): ao contrário do modal **Convite** do §16.2 (que trava
- * a tela), este é um banner fino no alto, visível em qualquer tela do online (3.21 Jogar online, 3.20a Loja online,
- * 3.22 Conta online, 3.23 Mesa online, 3.21b Ranking) **menos** durante a partida ([OnlineGameRoute]) e **menos**
- * em Amigos ([OnlineFriendsRoute], que já lista os convites pendentes — mostrar o banner lá duplicaria o aviso).
- * Chamado de `com.gtranca.ui.AppNavHost`, como um item fixo da coluna (empurra o `NavHost` para baixo quando
- * aparece, nunca sobrepõe a barra de status/saldo).
+ * a tela), este é um banner fino no alto, visível em qualquer tela do online (3.21 Jogar online, 3.22 Conta online,
+ * 3.23 Mesa online, 3.21b Ranking) **menos** durante a partida ([OnlineGameRoute]) e **menos** em Amigos
+ * ([OnlineFriendsRoute], que já lista os convites pendentes — mostrar o banner lá duplicaria o aviso). O Inventário
+ * (docs/telas-app.md 3.18, que mistura conteúdo local e online na mesma tela, sem guia própria desde 06/12/2026)
+ * nunca mostra este banner, como as demais telas que misturam local e online. Chamado de `com.gtranca.ui.AppNavHost`,
+ * como um item fixo da coluna (empurra o `NavHost` para baixo quando aparece, nunca sobrepõe a barra de status/saldo).
  */
 @Composable
 fun OnlineInviteBanner(data: GameData, navController: NavHostController, modifier: Modifier = Modifier) {
@@ -64,7 +65,6 @@ fun OnlineInviteBanner(data: GameData, navController: NavHostController, modifie
     val eligible = destination != null && (
         destination.hasRoute<OnlineHomeRoute>() ||
             destination.hasRoute<OnlineRoomRoute>() ||
-            destination.hasRoute<OnlineShopRoute>() ||
             destination.hasRoute<OnlineAccountRoute>() ||
             destination.hasRoute<OnlineRankingRoute>()
         )

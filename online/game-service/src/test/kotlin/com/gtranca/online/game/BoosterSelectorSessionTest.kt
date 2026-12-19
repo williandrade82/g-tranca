@@ -459,6 +459,100 @@ class BoosterSelectorSessionTest {
     }
 
     @Test
+    fun `17_3 11_12 alterar boosters antes de confirmar a 1a vez e ignorado`() = runBlocking {
+        val eco = FakeBoosterEconomy()
+        val run = startSession(TableMode.INDIVIDUAL, humans2(), economy = eco)
+        val a = TestPlayer(run.session, "ga")
+        a.attach()
+        a.drain().filterIsInstance<BoosterPrompt>().single() // ainda nao confirmou
+        a.updateBoosters(listOf("b1"))
+        run.session.inspect() // sincroniza
+        a.drain().shouldBeEmpty()
+        eco.calls.shouldBeEmpty()
+        run.stop()
+    }
+
+    @Test
+    fun `17_3 11_12 alterar boosters depois de confirmar troca a lista e debita de novo so o que mudou`() = runBlocking {
+        val eco = FakeBoosterEconomy()
+        val run = startSession(TableMode.INDIVIDUAL, humans2(), economy = eco)
+        val a = TestPlayer(run.session, "ga")
+        a.attach()
+        a.drain()
+        a.selectBoosters(listOf("b1", "b3"))
+        a.drainUntil { it.any { m -> m is BoostersConfirmed } }
+        eco.calls.single() shouldBe listOf("b1", "b3")
+
+        a.updateBoosters(listOf("b2", "b3"))
+        val after = a.drainUntil { it.any { m -> m is com.gtranca.online.contracts.BoostersUpdated } }
+        after.filterIsInstance<com.gtranca.online.contracts.BoostersUpdated>().single().boosters shouldBe listOf("b2", "b3")
+        // a sessao sempre manda a lista inteira pra economia conferir de novo; quem ja foi pago (b3) nao conta
+        // duas vezes no inventario real (idempotente por chave, EconomyStoreTest) - aqui so garantimos que a
+        // sessao chamou com a lista nova, nao que ela mesma deduplica.
+        eco.calls[1] shouldBe listOf("b2", "b3")
+        run.stop()
+    }
+
+    @Test
+    fun `17_3 11_12 alterar boosters so aceita ids do catalogo e da mesa, igual ao seletor inicial`() = runBlocking {
+        val eco = FakeBoosterEconomy()
+        val rules = rulesOf(TableMode.INDIVIDUAL).copy(skillBoostersAllowed = false)
+        val session = MatchSession("ABC234", rules, humans2(), 42, FAST, economy = eco)
+        val job = CoroutineScope(Dispatchers.Default).launch { session.run() }
+        val a = TestPlayer(session, "ga")
+        a.attach()
+        a.drain()
+        a.selectBoosters(listOf("b3"))
+        a.drainUntil { it.any { m -> m is BoostersConfirmed } }
+
+        a.updateBoosters(listOf("zzz", "b1", "b2", "b3")) // b1/b2 sao de skill: a mesa nao permite
+        val after = a.drainUntil { it.any { m -> m is com.gtranca.online.contracts.BoostersUpdated } }
+        after.filterIsInstance<com.gtranca.online.contracts.BoostersUpdated>().single().boosters shouldBe listOf("b3")
+        session.shutdown()
+        job.cancel()
+    }
+
+    @Test
+    fun `17_3 11_12 alterar boosters para lista vazia tira tudo sem chamar a economia`() = runBlocking {
+        val eco = FakeBoosterEconomy()
+        val run = startSession(TableMode.INDIVIDUAL, humans2(), economy = eco)
+        val a = TestPlayer(run.session, "ga")
+        a.attach()
+        a.drain()
+        a.selectBoosters(listOf("b1"))
+        a.drainUntil { it.any { m -> m is BoostersConfirmed } }
+        eco.calls.size shouldBe 1
+
+        a.updateBoosters(emptyList())
+        val after = a.drainUntil { it.any { m -> m is com.gtranca.online.contracts.BoostersUpdated } }
+        after.filterIsInstance<com.gtranca.online.contracts.BoostersUpdated>().single().boosters shouldBe emptyList()
+        eco.calls.size shouldBe 1 // nao chamou a economia so para tirar tudo
+        run.stop()
+    }
+
+    @Test
+    fun `17_3 11_12 erro de rede ao alterar nao fecha a conexao, o cliente pode tentar de novo`() = runBlocking {
+        val eco = FakeBoosterEconomy()
+        val run = startSession(TableMode.INDIVIDUAL, humans2(), economy = eco)
+        val a = TestPlayer(run.session, "ga")
+        a.attach()
+        a.drain()
+        a.selectBoosters(listOf("b1"))
+        a.drainUntil { it.any { m -> m is BoostersConfirmed } }
+
+        eco.down = true
+        a.updateBoosters(listOf("b2"))
+        val failed = a.drainUntil { it.any { m -> m is BoosterConfirmFailed } }
+        failed.filterIsInstance<com.gtranca.online.contracts.BoostersUpdated>().shouldBeEmpty()
+
+        eco.down = false
+        a.updateBoosters(listOf("b2"))
+        val after = a.drainUntil { it.any { m -> m is com.gtranca.online.contracts.BoostersUpdated } }
+        after.filterIsInstance<com.gtranca.online.contracts.BoostersUpdated>().single().boosters shouldBe listOf("b2")
+        run.stop()
+    }
+
+    @Test
     fun `18_4 assento que nunca conectou nao trava a mesa (o relogio normal da vez conta mesmo sem o seletor aparecer)`() = runBlocking {
         val eco = FakeBoosterEconomy()
         val clock = FakeClock()

@@ -105,6 +105,15 @@ class MatchSession internal constructor(
      */
     suspend fun selectBoosters(boosters: List<String>, final: Boolean = true): Boolean = send { SelectBoosters(boosters, final) }
 
+    /**
+     * §17.3/§18.3 (11/12/2026): altera os boosters do PRÓPRIO assento NO MEIO DO JOGO ("Alterar boosters" da ficha
+     * "Seus boosters"), depois da 1ª confirmação ([selectBoosters] com `final = true`), a qualquer momento, sem
+     * prazo (o servidor não espera nada). A resposta chega em [MatchEvent] como
+     * [com.gtranca.online.contracts.BoostersUpdated] (ou [com.gtranca.online.contracts.BoosterConfirmFailed] em caso
+     * de erro, sem fechar a conexão: pode tentar de novo).
+     */
+    suspend fun updateBoosters(boosters: List<String>): Boolean = send { com.gtranca.online.contracts.UpdateBoosters(boosters) }
+
     /** §17.8 envia a reação [reaction] (código de `Reaction`) na partida [round]; o servidor valida e repassa a todos. */
     suspend fun react(round: Int, reaction: String): Boolean = send { com.gtranca.online.contracts.SendReaction(nextSeq(), round, reaction) }
 

@@ -18,7 +18,7 @@ Tudo o que existe para **jogadores próximos** (multijogador local por Nearby, �
 | 1 | **Servidor dedicado** para o online; o **celular anfitrião** (Nearby) continua para amigos próximos. |
 | 2 | Mesa **só por convite** no começo: a **chave da mesa** é distribuída pelo anfitrião por **QR Code** na tela dele ou por **link** para enviar por mensagem. O radar público fica para depois (ver "Mesas públicas"). |
 | 3 | **Login só com Google** no começo; e-mail e senha entram depois, **se a arquitetura permitir sem retrabalho** (ver "Identidade"). *(Revisto em 02/11/2026: trocado por e-mail/senha como método principal; Google foi para o backlog — ver "Identidade (revisão de 02/11/2026)".)* |
-| 4 | A **carteira local migra** para o online (ver dúvida sobre as regras da migração). |
+| 4 | A **carteira local migra** para o online (ver dúvida sobre as regras da migração). *(Revertida em 06/12/2026 — ver "Carteiras separadas (sem migração)", abaixo: a migração foi removida; carteira local é para jogo contra robôs/amigos próximos, carteira online é para jogo contra amigos ou desconhecidos pela internet, permanentemente separadas.)* |
 | 5 | **Critérios da mesa:** tempo de jogada **indeterminado, 1 min ou 5 min**; punição de abandono: **perde a aposta**, com **devolução se sair nos primeiros 60 s**. |
 | 6 | Por ora roda numa **rede local, em Kubernetes**; depois migra para uma **nuvem a definir**. O Perfil ganha um **campo temporário** (gravado só no aparelho) com o **IP ou hostname** do serviço online. Preferência por **software que se possa rodar localmente** (auto-hospedável), para depois contratar o serviço profissional equivalente no data center. |
 | 7 | Quer **explicação** das opções de mesas públicas (abaixo). |
@@ -52,7 +52,7 @@ Cada serviço tem **um dono de dados** (banco/esquema próprio), fala com os out
 |---|---|---|
 | **ingress** (Traefik ou NGINX, pronto) | entrada única, TLS, roteamento, WebSocket, limite de taxa | — |
 | **identity-service** *(não construído como serviço separado — ver "Identidade (revisão de 02/11/2026)")* | login (hoje e-mail/senha; Google validado no servidor mas sem tela no app, backlog), contas, perfil público (nome, foto), emissão e renovação de tokens | contas, credenciais — hoje dentro do `lobby-service` |
-| **economy-service** | **carteira, inventário, loja, ganho diário, presente diário** e a **migração** da carteira local; livro-razão idempotente (a mesma ideia do `ShopRepository`, agora no servidor) | saldo, boosters, lançamentos |
+| **economy-service** | **carteira, inventário, loja, ganho diário, presente diário**; livro-razão idempotente (a mesma ideia do `ShopRepository`, agora no servidor) | saldo, boosters, lançamentos |
 | **lobby-service** | mesas: criar, **chave/QR/link**, regras e critérios da mesa, assentos, chamada de amigos, estado "aberta/em jogo/encerrada" | mesas, convites |
 | **game-service** | **a partida autoritativa**: roda o `:core-engine`, bots do `:ai`, WebSocket com os celulares, relógio de jogada, abandono, reconexão; ao fim publica o resultado | só memória (e o resultado ao terminar) |
 | **admin-api** + **admin-web** | gerenciamento (agente `admin-console-dev`) | auditoria, configurações |
@@ -84,8 +84,8 @@ Cada serviço tem **um dono de dados** (banco/esquema próprio), fala com os out
 - **Tempo de jogada:** `INDETERMINADO`, `1 MINUTO` ou `5 MINUTOS`, escolhido pelo anfitrião ao criar a mesa; imutável depois (como as regras, §14.4); aparece no convite, como a aposta.
 - **Punição de abandono:** quem **sai** perde a aposta; se sai **nos primeiros 60 s** do jogo, a aposta é **devolvida**. Um robô assume o assento (§16.9). *Pontos em aberto abaixo.*
 
-### Moedas e migração (decisão 4)
-A carteira local é adulterável e "aceita". Para o online isso é um risco real (moedas viram vantagem sobre outros). Proposta de proteção, **sem tirar nada do jogo offline**: migrar **uma vez por conta** (cópia, não mudança do local), com **teto** definido pelo usuário e marca no servidor de que já migrou. Detalhes nas dúvidas.
+### Carteiras separadas (sem migração) (decisão 4, revertida em 06/12/2026)
+A carteira local é adulterável e "aceita". A proteção original era migrar **uma vez por conta** (cópia do saldo local para o online). Na prática essa migração abriu uma brecha pior do que resolveu (contas-fantasma repetindo a mesma carteira local adulterada, `docs/seguranca-pendencias.md` 2026-11-02) e nunca foi ativada em uso real (decisão de 09/11/2026, carteiras coexistindo sem migrar). **Decisão de 06/12/2026: a migração foi removida** (código, botão, rota do servidor) em vez de endurecida — carteira local (jogo contra robôs e multijogador local entre amigos próximos) e carteira online (jogo contra amigos ou desconhecidos pela internet) são **permanentemente separadas**, sem nenhuma operação que some uma na outra. O saldo das contas que já migraram antes da remoção **não é desfeito** (fica como está); o operador continua consultando esse histórico pelo console (§18.7). Ver `definition.md` §18.6.
 
 ### Mesas públicas (decisão 7, ver explicação)
 Desenhar já o campo `visibilidade` da mesa (`PRIVADA` | `PUBLICA`) mas **implementar só `PRIVADA`**; o radar público entra depois sem refazer nada.
@@ -144,7 +144,7 @@ O jogador **não cria mesa**; o servidor mantém mesas abertas (Duplas, Clássic
 | lobby: página de convite `/m/<id>` e id digitado | **sai desta fase** | rota desligada (o código fica para a mesa criada pelo jogador) |
 | Autenticação do app | **novo** | chave do app (fora do repositório, injetada no build por `local.properties`/variável de CI) + cabeçalho com HMAC-SHA256 de método, caminho, carimbo de tempo e corpo; servidor recusa sem assinatura ou com carimbo fora de ±5 min (lobby e handshake do WebSocket); Play Integrity quando o app estiver na loja |
 | Limite de taxa | ajustado em `c9c7c39` | Docker Desktop esconde o IP real; por token continua 120/min |
-| App etapa A (3.21–3.24, `:online-client`) | **parcial** | 3.21 vira a lista; 3.23 perde criar/QR/link/robô e ganha Iniciar sempre habilitado; 3.24 sai; o cliente assina os pedidos |
+| App etapa A (3.21–3.24, `:online-client`) | ~~**parcial**~~ **retomada em 09/12/2026** | 3.21 vira a lista; 3.23 perde criar/QR/link/robô e ganha Iniciar sempre habilitado; 3.24 sai; o cliente assina os pedidos — ver "Revisão de 09/12/2026" abaixo: criar mesa volta ao backend, a tela 3.24 fica com o `android-ui-dev` |
 | Aposta 50 / carteira | fase 2 | até lá só registrada |
 
 ### Tarefas desta revisão — todas concluídas
@@ -154,8 +154,16 @@ O jogador **não cria mesa**; o servidor mantém mesas abertas (Duplas, Clássic
 4. ~~**Etapa B:** mesa de jogo online (`OnlineTableDriver`).~~ **Concluída** (`d70d0a8`).
 5. ~~Fase 2 (conta/carteira: aposta 50 e devoluções de B1/B6/B7), fase 3 (console).~~ **Concluídas** (ver tabelas "Fases" e "Fase 2" acima).
 
+## Revisão de 09/12/2026: o jogador volta a criar a própria mesa (`definition.md` §18.2)
+Decisão do usuário (fora deste agente): além das mesas mantidas pelo servidor (continuam existindo, sem mudança), o jogador ganha a opção de **criar a própria mesa**, com as próprias opções (modo, perfil de regras, pontuação-alvo, aposta, boosters de skill, tempo de jogada, punição de abandono, nível dos robôs) — aditivo, não substitui o pool do servidor.
+
+- **Backend (`online-backend-dev`, este commit):** `LobbyService.createTable` deixou de recusar com `SEM_PERMISSAO` e passou a validar (`LobbyLimits`: pontuação-alvo, aposta, tamanho do `rulesJson`; só `Visibilidade.PRIVADA` aceita) e criar a mesa de verdade, com o anfitrião no lugar 0. Para a mesa criada pelo jogador nunca disputar o "no máximo uma mesa aberta vazia" do pool do servidor, `Table` ganhou `openedByServer: Boolean` (default `true`, compatível com toda mesa já gravada): a mesa do servidor continua voltando a ficar aberta e vazia (reciclável) quando esvazia; a mesa de um jogador se **encerra sozinha** (sem confirmação) quando o último humano sai dela antes do jogo — por isso nunca existe uma mesa de jogador aberta e vazia, e o cálculo do pool do servidor não precisou mudar.
+- **Contratos:** `CreateTableRequest`/`TableRules`/`LobbyLimits` já existiam prontos de uma etapa anterior (pensados exatamente para isto); sem mudança de schema, só o comentário do `CreateTableRequest`.
+- **App (`android-ui-dev`, em paralelo, não coordenado por este commit):** a tela 3.24 "Entrar numa mesa" (`docs/telas-app.md`) e a volta de criar/QR/link ficam a cargo dele; este commit não toca em `app/`.
+- **Sem limite implementado** de quantas mesas abertas um mesmo jogador pode manter ao mesmo tempo — registrado como achado de segurança aceito em `docs/seguranca-pendencias.md` (09/12/2026), não bloqueante.
+
 ## Fase 2 (iniciada em 30/10/2026, concluída em 02/11/2026 exceto a 2.6): contas e economia
-Decisões: o **convidado também tem carteira** (§18.5, migra para a conta no 1º login se a conta ainda não tem carteira); ordem **banco + carteira primeiro**, login depois. Em 02/11/2026 a 2.6 foi trocada de Google para e-mail/senha (ver "Identidade"); a 2.7 foi concluída mas, por decisão do usuário em 09/11/2026, **não está em uso**: carteira local e online coexistem sem migrar (a migração é opt-in, por um botão, e nada a dispara automaticamente).
+Decisões: o **convidado também tem carteira** (§18.5, migra para a conta no 1º login se a conta ainda não tem carteira); ordem **banco + carteira primeiro**, login depois. Em 02/11/2026 a 2.6 foi trocada de Google para e-mail/senha (ver "Identidade"); a 2.7 (migração da carteira local) foi **removida em 06/12/2026** (nunca chegou a ser usada em produção) — carteira local e online **coexistem permanentemente separadas**, sem nenhuma migração possível (ver "Carteiras separadas (sem migração)", abaixo).
 
 | Etapa | Entrega | Verificação | Status |
 |---|---|---|---|
@@ -165,4 +173,4 @@ Decisões: o **convidado também tem carteira** (§18.5, migra para a conta no 1
 | **2.4 Persistência do lobby** | convidados, fotos e mesas no banco (reiniciar o servidor não apaga ninguém) | reiniciar o pod e seguir jogando | **Concluída** |
 | **2.5 App** | saldo online na tela Jogar online, seletor de boosters online no início do jogo (§18.3), loja online, ganho diário online | APK + teste com celulares | **Concluída** |
 | **2.6 Login** | ~~identity: verificação do ID token no servidor~~ → e-mail/senha no `lobby-service`; convidado → conta; foto da conta | login por e-mail/senha testado ponta a ponta pelo ingress | **Concluída para e-mail/senha** (02/11/2026); **Google no backlog** — servidor já valida o ID token, falta a tela (Credential Manager) e um client OAuth Android novo no Google Cloud |
-| **2.7 Migração da carteira local** | uma vez por conta (§18.6) | teste | **Concluída** (02/11/2026), mas **não usada por decisão do usuário** (09/11/2026): é opt-in, carteira local e online seguem separadas enquanto o jogador não apertar "Trazer minha carteira". Pendência de produto em aberto (`docs/seguranca-pendencias.md`, 2026-11-02): migração "por conta" permite contas-fantasma repetindo a mesma carteira local adulterada — falta decidir travar por aparelho/`guestToken` ou impor um teto. |
+| **2.7 Migração da carteira local** | uma vez por conta (§18.6) | teste | **Removida em 06/12/2026** (decisão do usuário): o recurso nunca chegou a ser usado em produção (ficou opt-in e sem gatilho desde 09/11/2026) e a pendência de segurança registrada em 2026-11-02 (`docs/seguranca-pendencias.md`, contas-fantasma repetindo a mesma carteira local adulterada) foi resolvida removendo o recurso em vez de endurecê-lo. Carteira local e online agora são **permanentemente separadas**, sem nenhuma migração possível; o saldo já migrado antes da remoção não é desfeito. |

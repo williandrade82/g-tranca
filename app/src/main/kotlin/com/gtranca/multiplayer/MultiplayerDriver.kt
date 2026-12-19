@@ -106,6 +106,10 @@ class MultiplayerDriver private constructor(
         scope.launch { table.chooseBoosters(round, boosters) }
     }
 
+    override fun updateBoosters(round: Int, boosters: List<String>) {
+        scope.launch { table.updateBoosters(round, boosters) }
+    }
+
     override fun sendReaction(round: Int, reaction: com.gtranca.engine.Reaction) {
         scope.launch { table.sendReaction(round, reaction) }
     }

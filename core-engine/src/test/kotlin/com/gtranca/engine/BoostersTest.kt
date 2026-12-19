@@ -106,6 +106,29 @@ class BoostersTest {
     }
 
     @Test
+    fun `§17_3 11_12 reconfirm nao debita de novo um id ja em everUsed`() {
+        val inv = Inventory(mapOf("b1" to 0, "b2" to 5))
+        val done = Loadout.reconfirm(listOf("b1", "b2"), setOf("b1"), inv, catalog)
+        done.boosters shouldContainExactly listOf("b1", "b2")
+        done.inventory.quantities shouldBe mapOf("b1" to 0, "b2" to 4) // b1 nao debita (ja era seu); b2 debita
+    }
+
+    @Test
+    fun `§17_3 11_12 reconfirm debita o que e novo, igual ao confirm de sempre`() {
+        val inv = Inventory(mapOf("b1" to 5, "b2" to 5))
+        Loadout.reconfirm(listOf("b1", "b2"), emptySet(), inv, catalog) shouldBe Loadout.confirm(listOf("b1", "b2"), inv, catalog)
+    }
+
+    @Test
+    fun `§17_3 11_12 reconfirm respeita MAX e catalogo para ids que nao estao em everUsed`() {
+        val inv = Inventory(mapOf("b1" to 5, "b2" to 0, "b3" to 5, "b4" to 5))
+        // b2 sem quantidade e nao esta em everUsed: fica de fora mesmo pedido
+        Loadout.reconfirm(listOf("b1", "b2", "b3", "b4"), emptySet(), inv, catalog).boosters shouldContainExactly listOf("b1", "b3", "b4")
+        // moeda fora do catalogo nunca entra, mesmo em everUsed
+        Loadout.reconfirm(listOf("coins"), setOf("coins"), inv, catalog).boosters shouldBe emptyList()
+    }
+
+    @Test
     fun `§17_5 so ha sorteio num dia depois do ultimo, relogio atrasado nao sorteia de novo`() {
         DailyGift.isDue(100, null) shouldBe true
         DailyGift.isDue(101, 100) shouldBe true

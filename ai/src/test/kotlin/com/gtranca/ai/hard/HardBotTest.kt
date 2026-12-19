@@ -11,6 +11,7 @@ import com.gtranca.ai.playRound
 import com.gtranca.engine.Action
 import com.gtranca.engine.DiscardPlan
 import com.gtranca.engine.RoundEngine
+import com.gtranca.engine.RuleSet
 import com.gtranca.engine.dealRound
 import com.gtranca.engine.determinize
 import com.gtranca.engine.model.GameMode
@@ -305,6 +306,21 @@ class HardBotTest {
     }
 
     // ---------- fábrica ----------
+
+    // ---------- §6.7 baixada mínima após metade da pontuação ----------
+
+    @Test
+    fun `§6_7 com a regra ligada o Dificil tambem termina a jogada sem travar`() {
+        // achado de 19/12/2026 (ver MediumBotTest): a mesma proteção contra o ciclo baixar+queimar precisa
+        // valer quando a busca do Difícil está por trás ([MediumBot.rankedCandidates] alimenta a árvore e os
+        // rollouts). Poucas sementes bastam aqui (a busca é cara); a cobertura ampla já está no Médio.
+        val rules = RuleSet.DEFAULT.copy(openWithMinCardsPastHalfScore = true)
+        for (mode in GameMode.entries) {
+            for (seed in 1L..12L) {
+                playRound(mode, seed, bots(mode, seed), maxActions = 800, rules = rules)
+            }
+        }
+    }
 
     @Test
     fun `createBot cria o Dificil com o orcamento padrao`() {

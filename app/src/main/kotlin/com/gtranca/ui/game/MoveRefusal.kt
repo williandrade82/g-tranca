@@ -125,6 +125,27 @@ object MoveRefusal {
             ActionError.NO_CANASTA_TO_GO_OUT -> goOutRefusal(view, name, emptyHand = true, noMorto = false)
             ActionError.MUST_KEEP_CARD_TO_DISCARD -> goOutRefusal(view, name, emptyHand = false, noMorto = false)
 
+            // §5.1 / §5.4 / §14.2 discardPickupRequiresSingleOrigin
+            ActionError.DISCARD_ADD_MUST_NOT_MIX_HAND -> RefusalContent(
+                t(R.string.refusal_title_pile_mixes_hand), happened,
+                rule = listOf(t(R.string.refusal_rule_pile_single_origin, name)),
+                tip = listOf(t(R.string.refusal_tip_pile_single_origin)),
+            )
+            // §6.7 / §14.2 openWithMinCardsPastHalfScore
+            ActionError.MUST_OPEN_OR_BURN_BEFORE_DISCARD -> {
+                val minCards = view.openingMinCards.getOrElse(view.side.index) { 7 }
+                RefusalContent(
+                    t(R.string.refusal_title_must_open_or_burn), happened,
+                    rule = listOf(t(R.string.refusal_rule_must_open, name, minCards)),
+                    tip = listOf(t(R.string.refusal_tip_must_open, minCards)),
+                )
+            }
+            ActionError.BURN_NOT_ALLOWED -> RefusalContent(
+                t(R.string.refusal_title_burn_not_allowed), happened,
+                rule = listOf(t(R.string.refusal_rule_burn_not_allowed)),
+                tip = listOf(t(R.string.refusal_tip_burn_not_allowed)),
+            )
+
             // §6.2
             MeldError.TOO_FEW_CARDS -> RefusalContent(
                 t(R.string.refusal_title_too_few), happened,

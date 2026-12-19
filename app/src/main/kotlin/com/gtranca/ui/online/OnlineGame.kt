@@ -4,8 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -58,7 +62,7 @@ class OnlineGameHolder(
     private val account: OnlineAccount,
     tableId: String,
     private val self: Persona,
-    /** §17.2/§17.3 Inventário do aparelho: só para o catálogo e a marcação que pré-preenche o seletor online. */
+    /** §17.1 só para o catálogo (os boosters e a marcação do seletor online vêm da CONTA, §17.2/§18.5, nunca do aparelho). */
     private val inventory: InventoryRepository,
     /** Mostrada no seletor se não houver conexão agora ao tentar confirmar (antes de qualquer resposta do servidor). */
     private val boosterNetworkErrorMessage: String,
@@ -126,7 +130,6 @@ class OnlineGameHolder(
                 session = session,
                 economy = client,
                 account = account,
-                deviceSelection = { inventory.selection.first() },
                 outcomes = _boosterOutcomes,
                 networkErrorMessage = boosterNetworkErrorMessage,
                 catalog = inventory.catalog,
@@ -172,8 +175,35 @@ class OnlineGameHolder(
 
 /** A tela do jogo online (docs/telas.md 3.23, etapa B): a mesa de sempre, conduzida pelo servidor. */
 @Composable
-internal fun OnlineGameDestination(data: GameData, client: OnlineClient, account: OnlineAccount, tableId: String, onExit: (OnlineGameEnd?) -> Unit) {
+internal fun OnlineGameDestination(
+    data: GameData,
+    client: OnlineClient,
+    account: OnlineAccount,
+    tableId: String,
+    navController: androidx.navigation.NavHostController,
+    entry: androidx.navigation.NavBackStackEntry,
+    onExit: (OnlineGameEnd?) -> Unit,
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    // §17.2 (09/12/2026): Inventário filtrado em ONLINE, do menu Opções ou do seletor de boosters pendente.
+    // (10/12/2026) o do seletor leva fromBoosterSelector=true, pro "Pronto" verde; o do menu Opções, não.
+    val onOpenInventory: () -> Unit = {
+        navController.navigate(com.gtranca.ui.InventoryRoute(com.gtranca.ui.inventory.InventorySource.ONLINE)) { launchSingleTop = true }
+    }
+    val onOpenInventoryFromSelector: () -> Unit = {
+        navController.navigate(com.gtranca.ui.InventoryRoute(com.gtranca.ui.inventory.InventorySource.ONLINE, fromBoosterSelector = true)) { launchSingleTop = true }
+    }
+    val reloadInventory by entry.savedStateHandle.getStateFlow(com.gtranca.ui.INVENTORY_RELOAD, false).collectAsStateWithLifecycle()
+    // §17.2 (10/12/2026, corrigido): o seletor pendente só nasce depois de "prefs"/"driver" (abaixo) resolverem,
+    // recomposições depois desta — zerar o sinal aqui mesmo, sem esperar, perdia o reload (bug relatado pelo
+    // usuário, 10/12/2026). O latch sobrevive a essas recomposições até o seletor de fato reler a marcação.
+    var pendingBoosterReload by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(reloadInventory) {
+        if (reloadInventory) {
+            pendingBoosterReload = true
+            entry.savedStateHandle[com.gtranca.ui.INVENTORY_RELOAD] = false
+        }
+    }
     val prefs by produceState<Settings?>(null) { value = data.settings.settings.catch { emit(Settings()) }.first() }
     val loaded = prefs ?: return Loading()
     val profile = PlayerProfile.decode(loaded.profileId)
@@ -213,7 +243,13 @@ internal fun OnlineGameDestination(data: GameData, client: OnlineClient, account
             val boosterViewModel = viewModel(key = "boosters-selector-online-$tableId") {
                 BoosterSelectorViewModel(activeSource, activePrompt.skillAllowed)
             }
-            BoosterSelectorScreen(boosterViewModel, deadlineAtMs = deadlineAt) { /* nada a fazer: as vistas seguintes chegam pelo holder.driver */ }
+            LaunchedEffect(pendingBoosterReload) {
+                if (pendingBoosterReload) {
+                    boosterViewModel.reload()
+                    pendingBoosterReload = false
+                }
+            }
+            BoosterSelectorScreen(boosterViewModel, deadlineAtMs = deadlineAt, onOpenInventory = onOpenInventoryFromSelector) { /* nada a fazer: as vistas seguintes chegam pelo holder.driver */ }
             return
         }
         return Loading()
@@ -232,7 +268,22 @@ internal fun OnlineGameDestination(data: GameData, client: OnlineClient, account
         )
     }
     androidx.compose.runtime.CompositionLocalProvider(com.gtranca.ui.game.LocalTurnClock provides readyDriver.turnClock) {
-        GameScreen(viewModel, onExit = { onExit(null) })
+        GameScreen(
+            viewModel, online = true, onOpenInventory = onOpenInventory, onOpenInventoryFromSelector = onOpenInventoryFromSelector,
+            reloadBoosterInventory = pendingBoosterReload, onReloadBoosterInventoryConsumed = { pendingBoosterReload = false },
+            midGameBoosterSource = {
+                OnlineBoosterUpdateSource(
+                    session = readyDriver.session,
+                    economy = client,
+                    account = account,
+                    outcomes = readyDriver.boosterUpdateOutcomes,
+                    currentBoosters = viewModel.uiState.value.boosters,
+                    networkErrorMessage = networkErrorMessage,
+                    catalog = data.inventory.catalog,
+                )
+            },
+            onExit = { onExit(null) },
+        )
     }
 }
 

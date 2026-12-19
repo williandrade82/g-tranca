@@ -17,6 +17,7 @@ import com.gtranca.online.contracts.Resign
 import com.gtranca.online.contracts.SeatSpec
 import com.gtranca.online.contracts.SeatUpdate
 import com.gtranca.online.contracts.SelectBoosters
+import com.gtranca.online.contracts.UpdateBoosters
 import com.gtranca.online.contracts.ServerMessage
 import com.gtranca.online.contracts.TableMode
 import com.gtranca.online.contracts.TableRules
@@ -137,6 +138,9 @@ class TestPlayer(val session: MatchSession, guestId: String, seed: Long = guestI
 
     /** §17.3: confirma (Seguir) ou so grava o rascunho (`final = false`) do seletor com [ids] (vazio = sem boosters). */
     suspend fun selectBoosters(ids: List<String> = emptyList(), final: Boolean = true) = session.submit(seat, link, SelectBoosters(ids, final))
+
+    /** §17.3 (11/12/2026): "Alterar boosters" no meio do jogo (depois da 1a confirmacao), com [ids] (vazio = tira todos). */
+    suspend fun updateBoosters(ids: List<String>) = session.submit(seat, link, UpdateBoosters(ids))
 
     /** Le o que ja chegou (sem esperar). */
     fun drain(): List<ServerMessage> {

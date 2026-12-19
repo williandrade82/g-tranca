@@ -41,6 +41,9 @@ sealed interface PlayIntent {
 
     /** Descartar a carta selecionada. */
     data object Discard : PlayIntent
+
+    /** §6.7 "Queimar jogada" (`Action.BurnOpeningAttempt`): desiste da tentativa de abertura em andamento. */
+    data object BurnOpeningAttempt : PlayIntent
 }
 
 /** Resultado de casar a intenção e a seleção do humano com as ações legais. */
@@ -90,6 +93,8 @@ object HumanTurnResolver {
         Action.DrawFromStock, Action.DeclineDraw -> emptyList()
         // §3.6 o palpite da distribuição certeira não usa cartas da mão (não é seleção de cartas).
         is Action.GuessDealRange -> emptyList()
+        // §6.7 "queimar a jogada" não usa cartas da mão (desfaz jogadas já feitas, devolve cartas do lixo).
+        Action.BurnOpeningAttempt -> emptyList()
     }
 
     /** "Baixar" tem efeito: a [selection] forma um conjunto novo ou completa algum conjunto do lado em [legal]. */
@@ -179,6 +184,9 @@ object HumanTurnResolver {
                     ?.let(Resolution::Play)
                     ?: reject(Action.Discard(card))
             }
+            // §6.7 sem cartas envolvidas: só confere se está em `legal` (igual a `DeclineDraw`/`DrawFromStock`).
+            PlayIntent.BurnOpeningAttempt ->
+                if (Action.BurnOpeningAttempt in legal) Resolution.Play(Action.BurnOpeningAttempt) else reject(Action.BurnOpeningAttempt)
         }
     }
 

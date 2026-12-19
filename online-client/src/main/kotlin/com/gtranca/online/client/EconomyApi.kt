@@ -1,5 +1,6 @@
 package com.gtranca.online.client
 
+import com.gtranca.online.contracts.BoosterLoadoutDto
 import com.gtranca.online.contracts.EconomyStateDto
 import com.gtranca.online.contracts.ShopConfigDto
 
@@ -35,17 +36,25 @@ interface EconomyApi {
     suspend fun buyOffer(token: String, accountId: String, offerIndex: Int, key: String): EconomyStateDto
 
     /**
-     * Migra a carteira local do aparelho para a conta online (§18.6): soma [coins] e cada booster de [inventory]
-     * (só com quantidade > 0) à carteira online, **uma única vez por conta**. Só vale para conta (e-mail ou Google;
-     * o servidor recusa convidado com [OnlineException.economyCode] `CONTA_NAO_ELEGIVEL`). Repetir a chamada (retry
-     * de rede) ou chamar de novo depois de já ter migrado nunca soma de novo: devolve o estado atual sem erro.
-     */
-    suspend fun migrateLocalWallet(token: String, accountId: String, coins: Long, inventory: Map<String, Int>): EconomyStateDto
-
-    /**
      * Preço/quantidade atual de cada oferta da loja (§17.10) e o ganho diário atual (§14.6) — a MESMA fonte que
      * `EconomyStore.buy`/`claimDaily` usam de verdade no servidor (nunca `Shop.OFFERS`/`Coins.DAILY_GAIN`, isolados
      * do app, ver `docs/seguranca-pendencias.md`, 2026-11-08). Rota pública: sem `accountId`/token de jogador.
      */
     suspend fun shopConfig(): ShopConfigDto
+
+    /**
+     * §17.2/§18.5 (06/12/2026): a marcação ATUAL de boosters para o próximo jogo online, guardada na CONTA (nunca no
+     * aparelho) — a guia Online do Inventário (3.18) lê por aqui; lista vazia = nenhum marcado, nunca erro.
+     * Implementação padrão com [UnsupportedOperationException] (como [LobbyApi.loginGoogle]): um fake de teste mais
+     * antigo que ainda não conhece a marcação não precisa ser mudado para continuar compilando.
+     */
+    suspend fun boosterLoadout(token: String, accountId: String): BoosterLoadoutDto =
+        throw UnsupportedOperationException("boosterLoadout")
+
+    /**
+     * §17.2/§18.5: substitui a marcação online de [accountId] pelos [boosterIds] (nunca soma com a anterior; lista
+     * vazia desmarca tudo). O servidor recusa mais de 3 ids distintos ou um id fora do catálogo.
+     */
+    suspend fun setBoosterLoadout(token: String, accountId: String, boosterIds: List<String>): BoosterLoadoutDto =
+        throw UnsupportedOperationException("setBoosterLoadout")
 }

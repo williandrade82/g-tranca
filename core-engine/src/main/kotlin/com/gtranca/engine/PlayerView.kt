@@ -43,6 +43,15 @@ import kotlinx.serialization.Serializable
  *   partida. Público. Padrão 1 (JSON antigo, ou vista sem baralho sorteado de verdade).
  * @property dealStyle §3.1 / §3.2 igual a [RoundState.dealStyle]: estilo de distribuição sorteado nesta partida.
  *   Público. Padrão [com.gtranca.engine.model.DealStyle.ONE_BY_ONE] (JSON antigo).
+ * @property openingPending §6.7 / §14.2 `openWithMinCardsPastHalfScore`, igual a [RoundState.openingPending]: por
+ *   lado, se ele ainda não abriu esta partida. **Público** (informação do lado, não de um assento). Padrão: todos já
+ *   abriram (JSON antigo ou regra desligada).
+ * @property openingMinCards §6.7 igual a [RoundState.openingMinCards]: valor exigido para abrir, por lado (só relevante
+ *   enquanto [openingPending] do lado). **Público.** Padrão 7 por lado (JSON antigo).
+ * @property openingBurnedThisTurn §6.7 igual a [RoundState.openingBurnedThisTurn]: a jogada em andamento (de
+ *   [currentSeat]) já queimou a tentativa de abertura. É sobre **a jogada atual**, não sobre um lado nem sobre o
+ *   histórico da partida. Desde 19/12/2026 é só informativo, não condiciona mais se o descarte é legal (ver
+ *   [RoundState.openingBurnedThisTurn]). Padrão `false` (JSON antigo).
  */
 @Serializable
 data class PlayerView(
@@ -69,6 +78,9 @@ data class PlayerView(
     val dealGuess: DealGuess? = null,
     val shuffleCount: Int = 1,
     val dealStyle: DealStyle = DealStyle.ONE_BY_ONE,
+    val openingPending: List<Boolean> = List(mode.sideCount) { false },
+    val openingMinCards: List<Int> = List(mode.sideCount) { 7 },
+    val openingBurnedThisTurn: Boolean = false,
 ) {
     /** §3.5 o [seat] já teve o início da sua primeira vez nesta partida. */
     fun hasBegunFirstTurn(seat: Seat): Boolean = hasBegunFirstTurn(mode, firstSeat, turnsBegun, seat)
@@ -109,6 +121,9 @@ fun RoundState.viewFor(seat: Seat, rules: RuleSet = RuleSet.DEFAULT): PlayerView
     dealGuess = dealGuess,
     shuffleCount = shuffleCount,
     dealStyle = dealStyle,
+    openingPending = openingPending.toList(),
+    openingMinCards = openingMinCards.toList(),
+    openingBurnedThisTurn = openingBurnedThisTurn,
 )
 
 /** Cópia de [SideTable] sem compartilhar nenhuma lista com o original. */

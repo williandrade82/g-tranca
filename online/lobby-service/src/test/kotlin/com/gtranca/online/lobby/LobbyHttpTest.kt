@@ -98,11 +98,21 @@ class LobbyHttpTest {
     }
 
     @Test
-    fun `18_2 o jogador nao cria mesa e o anfitriao entrega a mesa`() = withApp {
+    fun `18_2 09_12_2026 o jogador cria a propria mesa pela rota HTTP`() = withApp {
+        val ana = client.guest("Ana")
+        val created = client.call(HttpMethod.Post, "/api/lobby/tables", ana.token, json.encodeToString(CreateTableRequest(rules)))
+        created.status shouldBe HttpStatusCode.Created
+        val t = json.decodeFromString<TableView>(created.bodyAsText())
+        t.state shouldBe TableState.ABERTA
+        t.hostId shouldBe ana.id
+        t.rules shouldBe rules
+        t.seats.first().kind shouldBe SeatKind.HUMANO
+    }
+
+    @Test
+    fun `18_2 o anfitriao entrega a mesa do servidor`() = withApp {
         val ana = client.guest("Ana")
         val beto = client.guest("Beto")
-        client.call(HttpMethod.Post, "/api/lobby/tables", ana.token, json.encodeToString(CreateTableRequest(rules))).error() shouldBe
-            ErrorCode.SEM_PERMISSAO
         val t = client.serverTable(ana.token)
         val b = json.decodeFromString<TableView>(client.call(HttpMethod.Post, "/api/lobby/tables/${t.id}/join", beto.token, "{}").bodyAsText())
             .seats.first { it.name == "Beto" }.index

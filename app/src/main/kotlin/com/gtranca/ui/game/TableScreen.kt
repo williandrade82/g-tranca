@@ -178,6 +178,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import androidx.compose.ui.zIndex
 import kotlin.math.sin
@@ -240,6 +241,9 @@ interface TableEvents {
     fun onNewMeld() = onCreateMeld()
     fun onAddToMeld(meldId: MeldId)
     fun onDiscard()
+
+    /** §6.7 "Queimar jogada" (`Action.BurnOpeningAttempt`): desiste da tentativa de abertura em andamento. */
+    fun onBurnOpeningAttempt() = Unit
     fun onDeclineDraw()
     fun onConfirmDecline()
     fun onDismissDecline()
@@ -299,9 +303,21 @@ fun TableScreen(
     hostLinkQuality: Int? = null,
     /** docs/telas.md 3.9 banner de fim de partida minimizado, junto do "Seguir" da mesa final. */
     reviewBanner: (@Composable () -> Unit)? = null,
+    /** docs/telas-app.md 3.8/3.21 (07/12/2026): a partida em curso é online (§18.3) — mostra o globo girando no
+     * cabeçalho, ao lado de "Partida N · alvo X"; `false` para partidas locais (robôs ou multijogador §16). */
+    online: Boolean = false,
+    /** §17.2 (09/12/2026): item **Abrir Inventário** no menu Opções, filtrado nesta modalidade; `null` esconde o item. */
+    onOpenInventory: (() -> Unit)? = null,
+    /** §17.3 (11/12/2026): botão **Alterar boosters** na ficha *Seus boosters*; `null` esconde o botão. */
+    onChangeBoosters: (() -> Unit)? = null,
+    /** §11 (15/12/2026): camada do retrato de quem bateu crescendo até o centro, atrás dos fogos da batida
+     * (`RoundEndOverlay`, composto como irmão desta mesa em `GameScreen`) — desenhada **dentro** da mesa para
+     * poder resolver [AnimAnchor] (a pílula do assento ou a própria mão) em coordenadas da raiz; `null` fora da
+     * dramatização da batida. */
+    goOutWinnerOverlay: (@Composable ((AnimAnchor) -> Rect?) -> Unit)? = null,
 ) {
     CompositionLocalProvider(LocalHostSignal provides hostSeat?.takeIf { hostLinkQuality != null }?.let { it to hostLinkQuality!! }) {
-    TableScreenContent(state, events, modifier, onReviewContinue, headerExtra, hostSeat, reviewBanner)
+    TableScreenContent(state, events, modifier, onReviewContinue, headerExtra, hostSeat, reviewBanner, online, onOpenInventory, onChangeBoosters, goOutWinnerOverlay)
     }
 }
 
@@ -323,12 +339,34 @@ private fun TableScreenContent(
     headerExtra: (@Composable (close: () -> Unit) -> Unit)?,
     hostSeat: Seat?,
     reviewBanner: (@Composable () -> Unit)? = null,
+    online: Boolean = false,
+    onOpenInventory: (() -> Unit)? = null,
+    onChangeBoosters: (() -> Unit)? = null,
+    goOutWinnerOverlay: (@Composable ((AnimAnchor) -> Rect?) -> Unit)? = null,
 ) {
     // Voos que já chegaram: a carta aparece no destino só então (sai da origem, voa, aparece no destino).
     val arrived = remember { mutableStateMapOf<Long, Boolean>() }
     // Voos que ainda não pousaram (em voo ou na fila), usado tanto para R6 (cartas saindo do morto) quanto para
-    // R12 (cartas chegando nele, na distribuição inicial — ver `mortoPending` abaixo).
+    // R12 (cartas chegando nele, na distribuição inicial — ver `mortoPending` abaixo) e R13 (ver `revealCursor`).
     val notYetLanded = rawState.flights.filter { arrived[it.id] != true } + rawState.queuedFlights
+    val seatCount = rawState.snapshot.view.mode.seatCount
+    val viewerSeat = rawState.snapshot.viewerSeat
+    // telas-app.md R13 (redesenhado, achado do usuário, 16/12/2026: o registro só aparecia por inteiro no final da
+    // vez em vez de acompanhar cada jogada — a trava antiga liberava a vez inteira só quando TUDO que estava
+    // pendente para o assento, inclusive jogadas já enfileiradas atrás, tinha pousado). Cursor por assento: calculado
+    // puro a cada quadro a partir de `notYetLanded` (sem precisar lembrar nada de um quadro para o outro).
+    val revealCursor = turnRevealCursor(notYetLanded, viewerSeat, seatCount)
+    val resolvedTurnEvents = (0 until seatCount).map { rawState.snapshot.shownTurnEvents(it).take(revealCursor[it]) }
+    // Achado do usuário (16 e 17/12/2026): os 3 vermelhos baixados na vez usam o mesmo cursor (via
+    // `RedThreeNotice.after`/`CardFlight.turnEventIndex`, ver `TableAnimations.redThreeSwap`), mais a distribuição
+    // inteira (`dealBlockedSeats`, não só a própria mão).
+    val dealBlockedSeats = dealBlockedSeats(!rawState.dealPending, notYetLanded, viewerSeat, seatCount)
+    val resolvedRedThrees = resolvedTurnRedThrees(
+        seatCount, rawState.snapshot.turnRedThrees, rawState.snapshot.turnRedThreeAfter,
+        dealBlockedSeats, rawState.stagedRedThrees, revealCursor,
+    )
+    val resolvedTurnRedThrees = resolvedRedThrees.map { pairs -> pairs.map { it.first } }
+    val resolvedTurnRedThreeAfter = resolvedRedThrees.map { pairs -> pairs.map { it.second } }
     // telas.md 3.8.1 R6: a pílula de quem pegou o morto só passa a contar as cartas dele quando elas pousam.
     val state = rawState.copy(
         heldBack = notYetLanded
@@ -343,6 +381,9 @@ private fun TableScreenContent(
         stockPending = notYetLanded
             .filter { it.to == AnimAnchor.Stock && it.from is AnimAnchor.DealEntry }
             .sumOf { it.holds },
+        lastTurnEvents = resolvedTurnEvents,
+        lastTurnRedThrees = resolvedTurnRedThrees,
+        lastTurnRedThreeAfter = resolvedTurnRedThreeAfter,
     )
     var showMatchInfo by rememberSaveable { mutableStateOf(false) }
     // §17.11 b4 Placar: modal próprio da barra do booster (ver `BoosterScoreboardDialog`), pedido do usuário
@@ -544,7 +585,7 @@ private fun TableScreenContent(
                     val headerBottom = LocalTableHeaderBottom.current
                     Box(Modifier.onGloballyPositioned { headerHeightPx = it.size.height; headerBottom?.value = it.positionInRoot().y + it.size.height }) {
                         Column {
-                            Header(state, events, headerExtra, startTour, onMatchInfo = { showMatchInfo = true }) { showLegend = true }
+                            Header(state, events, headerExtra, startTour, onMatchInfo = { showMatchInfo = true }, onLegend = { showLegend = true }, online = online, onOpenInventory = onOpenInventory)
                             // §17.11.1 barra de progressão do b4: fixa sob o cabeçalho, fora da rolagem da mesa (e, como
                             // ele, à frente dos voos e dos fogos).
                             // Com o b4, substitui a pílula "Nós × Eles" (§17.11.1) e, como ela, abre as informações do jogo.
@@ -599,6 +640,7 @@ private fun TableScreenContent(
                             mode = view.mode,
                             ownSide = view.side.index,
                             compact = compactMelds,
+                            needsOpening = openingMinCardsFor(view, view.mode.sides.first { it != view.side }.index),
                         )
                         CenterArea(state, events, onShowDiscardPile = { showDiscardPile = true })
                         SideArea(
@@ -624,6 +666,7 @@ private fun TableScreenContent(
                             mode = view.mode,
                             ownSide = view.side.index,
                             compact = compactMelds,
+                            needsOpening = openingMinCardsFor(view, view.side.index),
                         )
                         Spacer(Modifier.height(4.dp))
                     }
@@ -646,7 +689,7 @@ private fun TableScreenContent(
                         ) { detailSeat = it }
                     }
                     }
-                    HandArea(state, events) { detailSeat = snapshot.viewerSeat.index }
+                    HandArea(state, events, onChangeBoosters) { detailSeat = snapshot.viewerSeat.index }
                     // Comandos no ponto mais baixo da tela (o painel desce até a borda, sob a barra de navegação).
                     if (onReviewContinue != null) ReviewContinueBar(onReviewContinue, reviewBanner) else StatusAndActions(state, events)
                 }
@@ -671,6 +714,10 @@ private fun TableScreenContent(
                 }
                 TableDragOverlay(tableDrag)
                 }
+                // §11 (15/12/2026) o retrato de quem bateu, crescendo da pílula dele até o centro: por baixo dos fogos
+                // (que são uma camada irmã desta mesa, em `GameScreen`, por cima de tudo) — aqui dentro porque é a
+                // única camada que enxerga `anchors` (a posição da pílula na tela) para calcular a origem do voo.
+                goOutWinnerOverlay?.invoke { key -> anchors[key] }
                 // §17.8 a reação de qualquer assento, no meio da tela, saindo da pílula de quem a enviou (a própria, da mão).
                 state.lastReaction?.let { reaction ->
                     val own = reaction.seat == snapshot.viewerSeat
@@ -725,9 +772,12 @@ private fun TableScreenContent(
 
     if (showLegend) LegendDialog(view.rules, snapshot.config.targetScore) { showLegend = false }
     detailSeat?.let { index ->
-        val shown = snapshot.shownTurnEvents(index)
-        var reds = snapshot.turnRedThrees.getOrNull(index).orEmpty()
-        var after = snapshot.turnRedThreeAfter.getOrNull(index).orEmpty()
+        // Achado do usuário (16/12/2026): o diálogo de detalhe (aberto pela pílula ou, para a própria mão, por
+        // `HandArea`) lia a vez direto do snapshot, sem o mesmo atraso da pílula até os voos pousarem — mostrava
+        // jogadas (e o naipe de 3 vermelhos) ainda não animadas. Usa a mesma fonte travada da pílula.
+        val shown = state.lastTurnEvents.getOrElse(index) { snapshot.shownTurnEvents(index) }
+        var reds = state.lastTurnRedThrees.getOrElse(index) { snapshot.turnRedThrees.getOrNull(index).orEmpty() }
+        var after = state.lastTurnRedThreeAfter.getOrElse(index) { snapshot.turnRedThreeAfter.getOrNull(index).orEmpty() }
         // A própria vez que acabou de começar (sem jogada nem troca): mostra a vez anterior do jogador.
         val events = if (shown.isEmpty() && reds.isEmpty() && index == snapshot.viewerSeat.index) snapshot.turnEvents.getOrNull(index).orEmpty() else shown
         if (shown.isEmpty() && events.isNotEmpty()) { reds = emptyList(); after = emptyList() }
@@ -785,7 +835,7 @@ private fun TableScreenContent(
 
 /** Menu de opções da mesa (docs/telas.md 3.8): velocidade, símbolos, desistir e o menu do anfitrião (multijogador). */
 @Composable
-private fun OptionsMenu(events: TableEvents, extra: (@Composable (close: () -> Unit) -> Unit)?, onLegend: () -> Unit) {
+private fun OptionsMenu(events: TableEvents, extra: (@Composable (close: () -> Unit) -> Unit)?, onLegend: () -> Unit, onOpenInventory: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     val optionsText = stringResource(R.string.table_options)
     Box {
@@ -812,6 +862,15 @@ private fun OptionsMenu(events: TableEvents, extra: (@Composable (close: () -> U
                 onClick = { open = false; onLegend() },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("action-legend"),
             )
+            // §17.2 (09/12/2026): Inventário filtrado na modalidade desta partida, sem sair do jogo.
+            if (onOpenInventory != null) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(stringResource(R.string.inventory_title)) },
+                    leadingIcon = { com.gtranca.ui.inventory.InventoryIcon(OnTable) },
+                    onClick = { open = false; onOpenInventory() },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("action-inventory"),
+                )
+            }
             androidx.compose.material3.DropdownMenuItem(
                 text = { Text(stringResource(R.string.action_resign)) },
                 leadingIcon = { com.gtranca.ui.theme.OptionGlyph(com.gtranca.ui.theme.OptionIcon.RESIGN) },
@@ -834,6 +893,11 @@ private fun Header(
     startTour: () -> Unit,
     onMatchInfo: () -> Unit,
     onLegend: () -> Unit,
+    /** docs/telas-app.md 3.8/3.21 (07/12/2026): globo girando decorativo ao lado de "Partida N · alvo X", só na
+     * partida online (§18.3) — a mesma tela serve partidas locais, que não o mostram. */
+    online: Boolean = false,
+    /** §17.2 (09/12/2026): item **Abrir Inventário** no menu Opções; `null` esconde o item. */
+    onOpenInventory: (() -> Unit)? = null,
 ) {
     val snapshot = state.snapshot
     val view = snapshot.view
@@ -854,12 +918,17 @@ private fun Header(
                 androidx.compose.ui.res.painterResource(R.drawable.home_crest), null,
                 Modifier.height(22.dp).aspectRatio(640f / 298f).testTag("header-crest"),
             )
-            com.gtranca.ui.theme.FitText(
-                stringResource(R.string.table_round, snapshot.roundNumber) + " · " + stringResource(R.string.table_target, snapshot.config.targetScore),
-                MaterialTheme.typography.labelMedium.copy(color = OnTable.copy(alpha = 0.85f)),
-                Modifier.fillMaxWidth(),
-                minFontSp = 8,
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                com.gtranca.ui.theme.FitText(
+                    stringResource(R.string.table_round, snapshot.roundNumber) + " · " + stringResource(R.string.table_target, snapshot.config.targetScore),
+                    MaterialTheme.typography.labelMedium.copy(color = OnTable.copy(alpha = 0.85f)),
+                    Modifier.weight(1f),
+                    minFontSp = 8,
+                )
+                if (online) {
+                    com.gtranca.ui.theme.AnimatedGlobe(size = 16.dp, modifier = Modifier.padding(start = 4.dp).testTag("online-title-globe"))
+                }
+            }
         }
         // §14.6, §16.13 total em jogo: a aposta de todos os assentos.
         val seats = view.mode.seatsInPlayOrder(snapshot.viewerSeat).size
@@ -873,8 +942,8 @@ private fun Header(
         LocalTableWifi.current?.let { wifi -> TableWifiButton(wifi.on, wifi.onToggle) }
         com.gtranca.ui.tour.TourButton(startTour, OnTable)
         SoundButton(OnTable)
-        // Opções (engrenagem): velocidade, legenda, desistir e, no anfitrião, o menu dele; só o som fica fora.
-        OptionsMenu(events, extra, onLegend)
+        // Opções (engrenagem): velocidade, legenda, Inventário, desistir e, no anfitrião, o menu dele; só o som fica fora.
+        OptionsMenu(events, extra, onLegend, onOpenInventory)
     }
     // Com o b4, o placar do b4 (sob o cabeçalho) toma o lugar desta pílula (§17.11.1).
     if (com.gtranca.engine.BoosterCatalog.SCOREBOARD !in state.boosters) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -955,15 +1024,14 @@ private fun TableWifiButton(on: Boolean, onToggle: () -> Unit) {
 private fun SeatsPanel(state: GameUiState, onSeatClick: (Int) -> Unit) {
     val snapshot = state.snapshot
     val mode = snapshot.view.mode
-    val others = mode.seatsInPlayOrder(snapshot.viewerSeat).drop(1)
+    val others = otherSeatsLeftToRight(mode, snapshot.viewerSeat)
     if (mode != GameMode.DUPLAS) {
         others.forEach { SeatPill(state, it, Modifier.fillMaxWidth(), onSeatClick, minHeight = 64.dp) }
         return
     }
-    val byRole = others.associateBy { SeatRole.of(mode, it, snapshot.viewerSeat) }
-    val left = byRole.getValue(SeatRole.LEFT_OPPONENT)
-    val partner = byRole.getValue(SeatRole.PARTNER)
-    val right = byRole.getValue(SeatRole.RIGHT_OPPONENT)
+    val left = others[0]
+    val partner = others[1]
+    val right = others[2]
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= 340.dp) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -995,7 +1063,10 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
     val handText = countText(R.plurals.opponent_hand, R.string.opponent_hand_zero, handSize)
     val countText = countText(R.plurals.card_count, R.string.card_count_zero, handSize)
     val thinkingText = stringResource(R.string.seat_thinking)
-    val events = snapshot.shownTurnEvents(seat.index)
+    // telas-app.md R13: atrasado até os voos da jogada pousarem (preenchido em `TableScreenContent`).
+    val events = state.lastTurnEvents.getOrElse(seat.index) { snapshot.shownTurnEvents(seat.index) }
+    // Achado do usuário (16/12/2026): mesmo atraso para os 3 vermelhos baixados na vez (ver `redThreePendingSeats`).
+    val turnReds = state.lastTurnRedThrees.getOrElse(seat.index) { snapshot.turnRedThrees.getOrNull(seat.index).orEmpty() }
     val shape = RoundedCornerShape(Corner.sm)
     val detailHint = stringResource(R.string.seat_detail_hint)
     // §3.6 reação reduzida do palpite da distribuição certeira (telas-app.md 3.8.2): confete + borda dourada no acerto,
@@ -1007,7 +1078,7 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
         Modifier
             .heightIn(min = minHeight)
             .clip(shape)
-            .clickable(enabled = events.isNotEmpty() || showsTurnRedThreeBadge(handSize, snapshot.turnRedThrees.getOrNull(seat.index).orEmpty()), onClickLabel = detailHint, role = Role.Button) { onSeatClick(seat.index) }
+            .clickable(enabled = events.isNotEmpty() || showsTurnRedThreeBadge(handSize, turnReds), onClickLabel = detailHint, role = Role.Button) { onSeatClick(seat.index) }
             .background(GColors.Indigo.copy(alpha = if (thinking) 0.95f else 0.75f), shape)
             .border(
                 if (thinking || dealGuessReaction?.correct == true) 2.dp else 1.dp,
@@ -1084,12 +1155,12 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
                 icon = { CardsGlyph(TableAccent) },
             )
         }
-        val turnReds = snapshot.turnRedThrees.getOrNull(seat.index).orEmpty()
+        val turnRedsAfter = state.lastTurnRedThreeAfter.getOrElse(seat.index) { snapshot.turnRedThreeAfter.getOrNull(seat.index).orEmpty() }
         // §3.5/3.8.1 R8 a troca de 3 vermelho do início da vez já aparece antes da compra — exceto na abertura da
         // rodada (achado do usuário, 26/11/2026): ali espera o mesmo gate de R12 (a mão daquele assento já saiu de
         // zero na tela), senão a troca automática do motor aparece antes mesmo da distribuição acontecer.
         if (events.isNotEmpty() || showsTurnRedThreeBadge(handSize, turnReds)) {
-            LastTurnSymbols(events, Modifier.testTag("seat-last-turn-${seat.index}"), turnReds, snapshot.turnRedThreeAfter.getOrNull(seat.index).orEmpty())
+            LastTurnSymbols(events, Modifier.testTag("seat-last-turn-${seat.index}"), turnReds, turnRedsAfter)
         }
     }
     // §3.6 confete reduzido sobre a pílula, só no acerto (telas-app.md 3.8.2): reaproveita o padrão pequeno de CharacterPortrait.kt.
@@ -1110,13 +1181,25 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
 }
 
 /**
+ * Os outros assentos (sem o jogador) na mesma ordem visual esquerda → direita das pílulas (acima): em duplas,
+ * adversário esquerdo, parceiro, adversário direito — a ordem de turno (`seatsInPlayOrder`) começa pelo adversário
+ * direito (quem joga logo depois de você, §4.2), então não dá pra usá-la direto sem inverter esquerda e direita.
+ */
+private fun otherSeatsLeftToRight(mode: GameMode, viewerSeat: Seat): List<Seat> {
+    val raw = mode.seatsInPlayOrder(viewerSeat).drop(1)
+    if (mode != GameMode.DUPLAS) return raw
+    val byRole = raw.associateBy { SeatRole.of(mode, it, viewerSeat) }
+    return listOf(byRole.getValue(SeatRole.LEFT_OPPONENT), byRole.getValue(SeatRole.PARTNER), byRole.getValue(SeatRole.RIGHT_OPPONENT))
+}
+
+/**
  * Barra fixa e compacta (telas-app.md 3.8, pedido do usuário, 27/11/2026) com os mesmos outros assentos das
  * pílulas reais, resumidos: aparece sobre a mesa quando ela rola e as pílulas de verdade saem da área visível.
  */
 @Composable
 private fun MinimizedSeatsBar(state: GameUiState, modifier: Modifier = Modifier, onSeatClick: (Int) -> Unit) {
     val snapshot = state.snapshot
-    val others = snapshot.view.mode.seatsInPlayOrder(snapshot.viewerSeat).drop(1)
+    val others = otherSeatsLeftToRight(snapshot.view.mode, snapshot.viewerSeat)
     Row(
         modifier
             .background(GColors.Indigo.copy(alpha = 0.95f))
@@ -1226,6 +1309,13 @@ private fun HiddenHand(count: Int, seat: Int, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * §6.7 / §14.2 `openWithMinCardsPastHalfScore`: valor exigido para o lado [side] abrir esta partida, só
+ * enquanto ele ainda não abriu (`view.openingPending`); `null` sem a regra ligada ou já aberto.
+ */
+private fun openingMinCardsFor(view: PlayerView, side: Int): Int? =
+    view.openingMinCards.getOrNull(side).takeIf { view.openingPending.getOrElse(side) { false } }
+
 @Composable
 private fun SideArea(
     side: Int,
@@ -1253,6 +1343,9 @@ private fun SideArea(
     ownSide: Int,
     /** telas-app.md 3.8 (27/11/2026): mesa com muitos jogos — encolhe os conjuntos na vertical (`shouldCompactMelds`). */
     compact: Boolean = false,
+    /** §6.7 / §14.2 `openWithMinCardsPastHalfScore`: valor exigido para abrir, só enquanto este lado ainda não
+     * abriu esta partida (`view.openingPending`); `null` sem a regra ou já aberto (telas-app.md 3.8.3). */
+    needsOpening: Int? = null,
 ) {
     // Destaque pulsante dos jogos que recebem a seleção (e do conjunto vazio).
     val glow = if (addable.isEmpty() && onNewMeld == null) 0f else {
@@ -1279,6 +1372,21 @@ private fun SideArea(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = TableAccent, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
+            // §6.7 lado que ainda não abriu esta partida (telas-app.md 3.8.3): pílula vermelha com o valor exigido.
+            needsOpening?.let { minCards ->
+                Text(
+                    stringResource(R.string.opening_pending_badge, minCards),
+                    Modifier.padding(end = 4.dp)
+                        .background(GColors.Ruby.copy(alpha = 0.22f), RoundedCornerShape(50))
+                        .border(1.dp, GColors.Ruby, RoundedCornerShape(50))
+                        .padding(horizontal = 8.dp, vertical = 1.dp)
+                        .testTag("opening-pending-$sideTag"),
+                    color = GColors.Ruby,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                )
+            }
             // Alvo dos 3 vermelhos que chegam (§6.5), mesmo antes do primeiro.
             Spacer(Modifier.size(1.dp).anchor(AnimAnchor.RedThrees(side)))
             if (redThrees.isNotEmpty()) {
@@ -1286,6 +1394,7 @@ private fun SideArea(
                     stringResource(R.string.red_threes, redThrees.size),
                     color = OnTable,
                     style = MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.padding(end = 4.dp),
                 )
                 Row(Modifier.testTag("red-threes-$sideTag")) {
@@ -1677,10 +1786,15 @@ private fun CenterArea(state: GameUiState, events: TableEvents, onShowDiscardPil
             }
         }
         // Lixo: aberto, todas as cartas visíveis (§5.6); topo à direita. Antes de comprar, tocar pega o lixo;
-        // depois, tocar descarta a carta selecionada (§8).
+        // depois, tocar descarta a carta selecionada (§8). §5.7 com `discardPileVisible` = não, só o topo
+        // fica visível (empilhado) e a descrição falada também cita só ele, nunca a pilha inteira.
         val pile = view.discardPile
-        val pileLabel = stringResource(R.string.discard_pile) + ": " +
-            if (pile.isEmpty()) stringResource(R.string.discard_pile_empty) else pile.map { cardDescription(it) }.joinToString(", ")
+        val pileVisible = view.rules.discardPileVisible
+        val pileLabel = stringResource(R.string.discard_pile) + ": " + when {
+            pile.isEmpty() -> stringResource(R.string.discard_pile_empty)
+            pileVisible -> pile.map { cardDescription(it) }.joinToString(", ")
+            else -> cardDescription(pile.last())
+        }
         // Aceso só se tocar faz algo agora: pegar o lixo, ou descartar a carta selecionada (Discard em legal).
         val pileActive = state.canTakeDiscardPile || state.canDiscardSelected
         // 16/11/2026: o arrasto até a mesa está em cima do lixo agora, pronto para soltar (destaque no máximo).
@@ -1705,11 +1819,16 @@ private fun CenterArea(state: GameUiState, events: TableEvents, onShowDiscardPil
                 if (pile.isEmpty()) {
                     // Lixo vazio: o lugar de uma carta com o ícone de lixeira (a descrição falada diz "vazio").
                     EmptyDiscardSlot(Modifier.align(Alignment.CenterStart).testTag("discard-empty"))
-                } else {
+                } else if (pileVisible) {
                     SqueezedCards(pile, step = 18.dp, anchorFor = { AnimAnchor.DiscardCard(it) })
+                } else {
+                    // §5.7 lixo oculto: só o topo, sobre uma pilha decorativa que não conta as cartas de verdade.
+                    HiddenDiscardStack(pile.last(), AnimAnchor.DiscardCard(pile.last()))
                 }
             }
-            run {
+            // §5.7 com `discardPileVisible` = não, o contador e "ver todo o lixo" ficam escondidos (não só
+            // desabilitados): nenhuma pista do tamanho real da pilha.
+            if (pileVisible) run {
                 // Ver todo o lixo, com a quantidade de cartas (sempre à vista; vazio mostra 0 e não abre nada).
                 val showAll = stringResource(R.string.discard_pile_show_all)
                 Column(
@@ -1729,6 +1848,34 @@ private fun CenterArea(state: GameUiState, events: TableEvents, onShowDiscardPil
                 }
             }
         }
+    }
+}
+
+/**
+ * §5.7 lixo oculto (`discardPileVisible` = não): só a carta do topo, sobre algumas lâminas decorativas (sempre
+ * o mesmo número, independente da quantidade real de cartas — não é uma pista) que dão a impressão de pilha,
+ * no mesmo estilo de [DeckStack].
+ */
+@Composable
+private fun HiddenDiscardStack(top: Card, anchor: AnimAnchor) {
+    val landing = LocalLanding.current
+    val size = CardSize.SMALL
+    val layers = 3
+    val step = 2.dp
+    val depth = step * (layers - 1)
+    Box(Modifier.size(size.width + depth, size.height + depth)) {
+        Canvas(Modifier.matchParentSize()) {
+            val cw = size.width.toPx()
+            val ch = size.height.toPx()
+            val s = step.toPx()
+            val r = CornerRadius(cw * 0.12f)
+            for (i in layers - 1 downTo 1) {
+                val o = i * s
+                drawRoundRect(GColors.CardFace, Offset(o, o), Size(cw, ch), r)
+                drawRoundRect(GColors.CardBorder, Offset(o, o), Size(cw, ch), r, style = Stroke(0.6.dp.toPx()))
+            }
+        }
+        PlayingCard(top, Modifier.anchor(anchor).shadow(2.dp, RoundedCornerShape(4.dp)).alpha(if (top in landing) 0f else 1f), size = size, describe = false)
     }
 }
 
@@ -1786,6 +1933,11 @@ private val MortoWidth = 96.dp
 /** Espaço acima e abaixo da mão para a carta marcada crescer (10%) sem ser cortada. */
 private val HandGrowMargin = 6.dp
 
+/** Altura de uma linha da mão (carta + o espaçamento vertical do `FlowRow`, 4dp) em cada tamanho de carta —
+ * telas-app.md 3.8 (07/12/2026): usada para decidir quantas linhas cabem sem rolar. */
+private val HandRowStep = CardSize.MEDIUM.height + 4.dp
+private val HandCompactRowStep = CardSize.HAND_COMPACT.height + 4.dp
+
 /** Barra da revisão da mesa final: no mesmo lugar e estilo da barra de ações, só com "Continuar". */
 @Composable
 private fun ReviewContinueBar(onContinue: () -> Unit, banner: (@Composable () -> Unit)? = null) {
@@ -1822,6 +1974,12 @@ private fun StatusAndActions(state: GameUiState, events: TableEvents) {
             stringResource(R.string.turn_awaiting_boosters, name)
         }
         state.awaitingDraw -> stringResource(R.string.turn_draw)
+        // §6.7 enquanto o próprio lado não abriu esta partida, "Descartar" fica bloqueado: o texto da vez explica
+        // o motivo em vez do genérico "baixe, acrescente ou descarte" (telas-app.md 3.8.3).
+        state.mustOpenOrBurnBeforeDiscard -> {
+            val minCards = snapshot.view.openingMinCards.getOrElse(snapshot.view.side.index) { 7 }
+            stringResource(R.string.turn_must_open_or_burn, minCards)
+        }
         state.playing -> stringResource(R.string.turn_play)
         thinking != null -> {
             val role = SeatRole.of(snapshot.view.mode, thinking, snapshot.viewerSeat)
@@ -1881,6 +2039,11 @@ private fun StatusAndActions(state: GameUiState, events: TableEvents) {
             } else {
                 ActionButton(stringResource(R.string.action_meld), state.canMeld, events::onCreateMeld, "action-meld", ActionKind.MELD)
                 ActionButton(stringResource(R.string.action_discard), state.canDiscard, events::onDiscard, "action-discard", ActionKind.DISCARD)
+                // §6.7 só aparece quando `Action.BurnOpeningAttempt` está em `legalActions` (telas-app.md 3.8.3):
+                // própria vez, depois de comprar/pegar o lixo, enquanto o próprio lado ainda não abriu a partida.
+                if (state.canBurnOpeningAttempt) {
+                    ActionButton(stringResource(R.string.action_burn), true, events::onBurnOpeningAttempt, "action-burn", ActionKind.BURN)
+                }
             }
             val clearText = stringResource(R.string.action_clear)
             GButton(
@@ -1928,7 +2091,7 @@ internal fun handEmphasis(selected: Boolean, highlighted: Boolean, hasSelection:
     }
 
 @Composable
-private fun HandArea(state: GameUiState, events: TableEvents, onOwnLastPlay: () -> Unit) {
+private fun HandArea(state: GameUiState, events: TableEvents, onChangeBoosters: (() -> Unit)?, onOwnLastPlay: () -> Unit) {
     val handShape = RoundedCornerShape(Corner.sm)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)
@@ -1956,7 +2119,7 @@ private fun HandArea(state: GameUiState, events: TableEvents, onOwnLastPlay: () 
                 }
             }
             // §17.3 os boosters do jogo, à direita do avatar.
-            BoosterStrip(state)
+            BoosterStrip(state, onChangeBoosters)
             Spacer(Modifier.weight(1f))
             // §17.8 b3 Reações: ao lado do avatar.
             if (state.reactionsEnabled) ReactionsButton(state, events::onReaction)
@@ -1973,30 +2136,68 @@ private fun HandArea(state: GameUiState, events: TableEvents, onOwnLastPlay: () 
         } else {
             state.customHand
         }
-        Box(
-            Modifier.fillMaxWidth().heightIn(max = 74.dp * 2 + HandGrowMargin * 2).anchor(AnimAnchor.OwnHand)
-                .verticalScroll(rememberScrollState()).padding(vertical = HandGrowMargin, horizontal = 3.dp)
-                .testTag("hand").tourTarget("hand"),
-        ) {
-            if (custom == null || custom.special.isEmpty()) {
-                CardFlow(state.hand, state, events, Modifier.fillMaxWidth())
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // telas-app.md 3.8 (07/12/2026): com mais cartas do que cabem em 2 linhas na largura disponível, a
+            // mão encolhe a altura da carta (nunca a largura/toque) para a 3ª linha caber sem rolar na maioria
+            // dos casos — mesma ideia do `compactMelds` dos jogos da mesa (`shouldCompactMelds`).
+            val columns = (maxWidth / HandCardSlot).toInt().coerceAtLeast(1)
+            // A mesma folga de 6dp do `.padding(horizontal = 3.dp)` da área que rola, logo abaixo — sem descontar,
+            // a conta de colunas da coluna "resto" (abaixo) fica um pouco otimista.
+            val contentWidth = maxWidth - 6.dp
+            val specialColumns = if (custom != null && custom.special.isNotEmpty()) {
+                HandOrder.specialColumns(custom.special.size, custom.rest.size) { c ->
+                    ((contentWidth - HandCardSlot * c - 6.dp) / HandCardSlot).toInt()
+                }
             } else {
-                // Personalizado: 3 pretos e coringas numa coluna fixa à esquerda (uma por linha; se houver mais do
-                // que linhas, a coluna ganha mais uma carta de largura); as demais fluem à direita.
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val total = maxWidth
-                    val columns = HandOrder.specialColumns(custom.special.size, custom.rest.size) { c ->
-                        ((total - HandCardSlot * c - 6.dp) / HandCardSlot).toInt()
+                0
+            }
+            // telas-app.md 3.8 (07/12/2026, achado do rules-auditor + reproduzido pelo usuário em 08/12): com a
+            // mão separada (3 pretos e coringas numa coluna à parte), o "resto" ocupa uma coluna mais estreita que
+            // a largura cheia — contar linhas como se tudo coubesse na largura toda subestimava quando a 3ª linha
+            // era necessária de verdade, deixando a mão no tamanho normal com cartas cortadas/sobrepostas ao rolar.
+            val rows = if (custom != null && custom.special.isNotEmpty()) {
+                val restColumns = ((contentWidth - HandCardSlot * specialColumns - 6.dp) / HandCardSlot).toInt().coerceAtLeast(1)
+                ceil(custom.rest.size / restColumns.toFloat()).toInt()
+            } else {
+                ceil(state.hand.size / columns.toFloat()).toInt()
+            }
+            val compact = rows > 2
+            val rowStep = if (compact) HandCompactRowStep else HandRowStep
+            val visibleRows = if (compact) 3 else 2
+            val handScroll = rememberScrollState()
+            Box {
+                Box(
+                    Modifier.fillMaxWidth().heightIn(max = rowStep * visibleRows + HandGrowMargin * 2).anchor(AnimAnchor.OwnHand)
+                        .verticalScroll(handScroll).padding(vertical = HandGrowMargin, horizontal = 3.dp)
+                        .testTag("hand").tourTarget("hand"),
+                ) {
+                    if (custom == null || custom.special.isEmpty()) {
+                        CardFlow(state.hand, state, events, Modifier.fillMaxWidth(), compact = compact)
+                    } else {
+                        // Personalizado: 3 pretos e coringas numa coluna fixa à esquerda (uma por linha; se houver
+                        // mais do que linhas, a coluna ganha mais uma carta de largura); as demais fluem à direita.
+                        // `specialColumns` já foi calculado acima (também usado para decidir `compact`).
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CardFlow(
+                                custom.special, state, events,
+                                Modifier.width(HandCardSlot * specialColumns).testTag("hand-special"),
+                                maxPerRow = specialColumns,
+                                compact = compact,
+                                toFullHand = { it + custom.rest },
+                            )
+                            CardFlow(custom.rest, state, events, Modifier.weight(1f), compact = compact, toFullHand = { custom.special + it })
+                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CardFlow(
-                            custom.special, state, events,
-                            Modifier.width(HandCardSlot * columns).testTag("hand-special"),
-                            maxPerRow = columns,
-                            toFullHand = { it + custom.rest },
-                        )
-                        CardFlow(custom.rest, state, events, Modifier.weight(1f), toFullHand = { custom.special + it })
-                    }
+                }
+                // telas-app.md 3.8 (07/12/2026): sombra na borda de baixo enquanto ainda sobrar conteúdo fora da
+                // área visível (4ª linha ou mais, mesmo já encolhida) — único indício de que a rolagem continua
+                // valendo; some sozinha ao rolar até o fim.
+                if (handScroll.value < handScroll.maxValue) {
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(14.dp)
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, GColors.Midnight.copy(alpha = 0.55f))))
+                            .testTag("hand-more-indicator"),
+                    )
                 }
             }
         }
@@ -2048,6 +2249,8 @@ private fun CardFlow(
     events: TableEvents,
     modifier: Modifier,
     maxPerRow: Int = Int.MAX_VALUE,
+    /** telas-app.md 3.8 (07/12/2026): mostra as cartas em [CardSize.HAND_COMPACT] em vez de [CardSize.MEDIUM]. */
+    compact: Boolean = false,
     toFullHand: (List<Card>) -> List<Card> = { it },
 ) {
     val strings = rememberHandCardStrings()
@@ -2061,7 +2264,7 @@ private fun CardFlow(
     val draggable = !state.dealPending && !state.handHidden
     if (!draggable) {
         FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(1.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxItemsInEachRow = maxPerRow) {
-            shown.forEach { card -> HandCardItem(card, state, events, strings, hasSelection, greenLed, landing) }
+            shown.forEach { card -> HandCardItem(card, state, events, strings, hasSelection, greenLed, landing, compact = compact) }
         }
         return
     }
@@ -2096,7 +2299,8 @@ private fun CardFlow(
     // Tamanho (px) da carta pousada na mão, pra montar o retângulo congelado com o mesmo centro que o overlay
     // desenhava (só o centro importa pro voo — `Map<AnimAnchor, Rect>.resolve` só lê `.center`).
     val density = LocalDensity.current
-    val cardPx = with(density) { Size(CardSize.MEDIUM.width.toPx(), CardSize.MEDIUM.height.toPx()) }
+    val handCardSize = if (compact) CardSize.HAND_COMPACT else CardSize.MEDIUM
+    val cardPx = with(density) { Size(handCardSize.width.toPx(), handCardSize.height.toPx()) }
     // `toFullHand`/`LocalTableViewport.current` por `rememberUpdatedState`: a própria lambda de `toFullHand` é um
     // objeto novo a cada recomposição (não pode entrar na chave de `pointerInput`, senão o gesto reiniciaria sem
     // parar) e o viewport pode mudar depois que este cartão já tinha o gesto montado (1ª medida só chega depois).
@@ -2389,7 +2593,7 @@ private fun CardFlow(
                             },
                         )
                     }
-                HandCardItem(card, state, events, strings, hasSelection, greenLed, landing, extra)
+                HandCardItem(card, state, events, strings, hasSelection, greenLed, landing, compact = compact, extra = extra)
             }
         }
     }
@@ -2430,8 +2634,11 @@ private fun HandCardItem(
     hasSelection: Boolean,
     greenLed: Boolean,
     landing: Set<Card>,
+    /** telas-app.md 3.8 (07/12/2026): mostra a carta em [CardSize.HAND_COMPACT] em vez de [CardSize.MEDIUM]. */
+    compact: Boolean = false,
     extra: Modifier = Modifier,
 ) {
+    val handCardSize = if (compact) CardSize.HAND_COMPACT else CardSize.MEDIUM
     val selected = card in state.selected
     val isNew = card in state.newCards
     val emphasis = handEmphasis(selected, card in state.highlighted, hasSelection, state.isHumanTurn, greenLed)
@@ -2464,7 +2671,7 @@ private fun HandCardItem(
                     .semantics { contentDescription = strings.guessing }
                     .testTag("hand-card-guessing")
                     .then(extra),
-            ) { com.gtranca.ui.cards.CardBack(size = CardSize.MEDIUM) }
+            ) { com.gtranca.ui.cards.CardBack(size = handCardSize) }
             return
         }
         OwnHandCover.DEALING -> {
@@ -2478,7 +2685,7 @@ private fun HandCardItem(
                     .semantics { contentDescription = strings.dealing }
                     .testTag("hand-card-dealing")
                     .then(extra),
-            ) { com.gtranca.ui.cards.CardBack(size = CardSize.MEDIUM) }
+            ) { com.gtranca.ui.cards.CardBack(size = handCardSize) }
             return
         }
         OwnHandCover.HIDDEN -> {
@@ -2490,7 +2697,7 @@ private fun HandCardItem(
                     .semantics { contentDescription = strings.hidden }
                     .testTag("hand-card-hidden")
                     .then(extra),
-            ) { com.gtranca.ui.cards.CardBack(size = CardSize.MEDIUM) }
+            ) { com.gtranca.ui.cards.CardBack(size = handCardSize) }
             return
         }
         OwnHandCover.NONE -> Unit
@@ -2506,7 +2713,7 @@ private fun HandCardItem(
             }
             .testTag("hand-card-$card")
             .then(extra),
-        size = CardSize.MEDIUM,
+        size = handCardSize,
         emphasis = emphasis,
         badge = if (isNew) strings.new else null,
         opponentFit = fit,
@@ -3435,10 +3642,19 @@ private fun FlyingCard(
         }
     }
     if (phase == FlightPhase.BEFORE || overlayGone) return
-    // A carta real da própria mão é CardSize.MEDIUM (os outros destinos — mesa, lixo, mortos, 3 vermelhos — são
-    // todos SMALL); sem isso a carta voando ficava menor que a carta real no pouso, visível na sobreposição.
-    val size = if (flight.to == AnimAnchor.OwnHand) CardSize.MEDIUM else CardSize.SMALL
     val density = LocalDensity.current
+    // A carta real da própria mão é CardSize.MEDIUM ou, com a mão compactada (3+ linhas, telas-app.md 3.8,
+    // 07/12/2026), CardSize.HAND_COMPACT — os outros destinos (mesa, lixo, mortos, 3 vermelhos) são todos SMALL;
+    // sem isso a carta voando ficava de um tamanho diferente da carta real no pouso, visível na sobreposição. Lê
+    // o tamanho já medido do lugar de destino (`AnimAnchor.HandCard`, que já reflete o encolhimento) em vez de
+    // supor MEDIUM sempre: ele é o mesmo retângulo que o pouso real vai usar.
+    val size = if (flight.to == AnimAnchor.OwnHand) {
+        val targetHeight = anchors.resolve(flight.to, flight.card)?.let { with(density) { it.height.toDp() } }
+        val mid = (CardSize.MEDIUM.height + CardSize.HAND_COMPACT.height) / 2
+        if (targetHeight != null && targetHeight < mid) CardSize.HAND_COMPACT else CardSize.MEDIUM
+    } else {
+        CardSize.SMALL
+    }
     val half = with(density) { Offset(size.width.toPx() / 2, size.height.toPx() / 2) }
     val arcPx = with(density) { 36.dp.toPx() }
     // Margem generosa (ao menos o tamanho da carta) para AnimAnchor.DealEntry: a carta nasce visivelmente fora da

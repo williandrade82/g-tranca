@@ -205,6 +205,19 @@ data class Resign(val seq: Long) : ClientMessage
 data class SelectBoosters(val boosters: List<String>, val final: Boolean = true) : ClientMessage
 
 /**
+ * §17.3/§18.3 (11/12/2026): os boosters do PROPRIO assento, alterados NO MEIO DO JOGO (botao "Alterar boosters" da
+ * ficha "Seus boosters"), depois da 1a confirmacao ([SelectBoosters] com `final = true`), a qualquer momento, sem
+ * prazo. O servidor so aceita se o assento ja confirmou alguma vez; sanitiza contra o catalogo e `skillBoostersAllowed`
+ * (igual a [SelectBoosters]) e tenta debitar do inventario online so o que ainda nao foi cobrado neste `matchId`
+ * ([EconomyStore.debitBoosters] e idempotente por id: reequipar algo ja pago nesta partida nao cobra de novo).
+ * Responde com [BoostersUpdated] (sucesso) ou [BoosterConfirmFailed] (reusado: falha de rede/economia, "Tentar de
+ * novo"); nunca muda `reactionsUsed` nem a partida da 1a confirmacao.
+ */
+@Serializable
+@SerialName("updateBoosters")
+data class UpdateBoosters(val boosters: List<String>) : ClientMessage
+
+/**
  * §17.8: o assento envia uma reacao (codigo de `com.gtranca.engine.Reaction`, ex. `clap`) na partida [round]. O servidor
  * so aceita com o b3 confirmado no assento, usos restantes e [round] = partida atual; aceita, gasta 1 uso e repassa
  * [ReactionShown] a todos (inclusive a quem enviou) e [SeatReactions] a quem enviou. Recusada, nada acontece (sem
@@ -439,6 +452,15 @@ data class BoosterPrompt(val skillAllowed: Boolean, val deadlineMs: Long) : Serv
 @Serializable
 @SerialName("boostersConfirmed")
 data class BoostersConfirmed(val boosters: List<String>, val reactionsUsed: Int = 0) : ServerMessage
+
+/**
+ * §17.3/§18.3 (11/12/2026): resposta a um [UpdateBoosters] aceito — os boosters do assento mudaram para [boosters]
+ * (ja debitado so o que era novo). Diferente de [BoostersConfirmed]: nao e a 1a confirmacao (nunca muda `reactionsUsed`
+ * nem reenvia a fila de vistas — o jogo nao estava esperando nada).
+ */
+@Serializable
+@SerialName("boostersUpdated")
+data class BoostersUpdated(val boosters: List<String>, val reactionsUsed: Int = 0) : ServerMessage
 
 /** §17.8: a reacao [reaction] (codigo de `Reaction`) enviada pelo assento [seat], para toda a mesa. */
 @Serializable

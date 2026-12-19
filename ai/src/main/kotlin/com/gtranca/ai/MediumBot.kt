@@ -82,11 +82,43 @@ class MediumBot(
             Phase.DEAL_GUESS_HAND, Phase.DEAL_GUESS_MORTO ->
                 chooseDealGuess(view, legal, random, MEDIUM_DEAL_GUESS_ACCURACY)
             Phase.AWAITING_DRAW -> chooseDraw(view, legal)
-            Phase.PLAYING -> chooseMeld(view, legal) ?: chooseDiscard(view, legal) ?: chooseMeld(view, legal, force = true)
+            Phase.PLAYING -> choosePlaying(view, legal)
             Phase.FINISHED -> null
         }
         return chosen ?: legal.first()
     }
+
+    /**
+     * §4.3 etapas 2/3 numa jogada em [Phase.PLAYING]: baixar e descartar, com cuidado extra quando a regra
+     * §6.7 trava o lado na abertura (achado de 19/12/2026: sem essa checagem, o bot ficava preso num ciclo
+     * de baixar um conjunto que nunca fecha o valor exigido e queimar a tentativa, pra sempre — a mão não
+     * muda, [chooseMeld] é determinístico e escolhe de novo o mesmo conjunto). Com [openingLock] ([lock]):
+     * - sem nenhuma combinação de [Action.CreateMeld] capaz de fechar o valor que falta: nunca tenta
+     *   baixar — descarta de graça se o lado ainda não tentou nada nesta jogada (§6.7, livre nesse caso),
+     *   ou queima a tentativa (em vez de continuar insistindo) se já tinha começado;
+     * - com alguma combinação possível: a escolha normal do Médio ([chooseMeld]), mas restrita só às
+     *   baixas que fazem parte dela, pra nunca gastar cartas fora do plano que fecha a abertura.
+     * Fora da trava (regra desligada, lado já abriu, ou sem exigência pendente), o fluxo é o de sempre.
+     */
+    private fun choosePlaying(view: PlayerView, legal: List<Action>): Action? {
+        val lock = openingLock(view, legal)
+        if (lock != null) {
+            if (lock.feasibleMelds.isEmpty()) {
+                return if (lock.alreadyMelded == 0) {
+                    chooseDiscard(view, legal)
+                } else {
+                    legal.firstOrNull { it == Action.BurnOpeningAttempt } ?: chooseDiscard(view, legal)
+                }
+            }
+            val ctx = Context(view)
+            return lock.feasibleMelds.maxBy { meldScore(ctx, it.cards, target = null) }
+        }
+        return chooseMeld(view, legal) ?: chooseDiscard(view, legal) ?: chooseMeld(view, legal, force = true)
+    }
+
+    // §6.7 OpeningLock/openingLock/findDisjointPlan/feasibleOpeningPlan/candidateNewMelds: extraídos para
+    // OpeningGate.kt (compartilhados com o EasyBot, achado do rules-auditor de 19/12/2026 — o Fácil tinha
+    // a mesma falha estrutural, só mascarada pela válvula de escape probabilística do mistakeRate).
 
     /**
      * Qualidade (0..100) de [chosen] entre as [legal] ações de [view], na mesma régua interna que o Médio usa para
@@ -107,7 +139,7 @@ class MediumBot(
         }
         if (legal.size <= 1) return null
         val ctx = Context(view)
-        val scored = legal.map { it to actionScore(view, ctx, it) }
+        val scored = legal.map { it to actionScore(view, ctx, legal, it) }
         val best = scored.maxOf { it.second }
         val worst = scored.minOf { it.second }
         if (best == worst) return null
@@ -116,8 +148,8 @@ class MediumBot(
         return MoveQuality(quality = quality, chosenScore = chosenScore, bestScore = best, worstScore = worst)
     }
 
-    /** Pontuação de [action], na escala de [MediumWeights], para [evaluate]. */
-    private fun actionScore(view: PlayerView, ctx: Context, action: Action): Double = when (action) {
+    /** Pontuação de [action] entre as [legal] da [view], na escala de [MediumWeights], para [evaluate]. */
+    private fun actionScore(view: PlayerView, ctx: Context, legal: List<Action>, action: Action): Double = when (action) {
         Action.DrawFromStock -> weights.drawValue
         Action.DeclineDraw -> 0.0
         is Action.TakeDiscardPile -> takeScore(view, action.plan)
@@ -126,6 +158,21 @@ class MediumBot(
         is Action.Discard -> -discardCost(ctx, action.card)
         // §3.6 fora da V1: evaluate já devolve null antes de pontuar nas fases de palpite.
         is Action.GuessDealRange -> 0.0
+        // §6.7 "queimar a jogada": achado de 19/12/2026 — antes um placeholder neutro (0.0), que deixava o
+        // bot "escolher" queimar só por sobrar como única opção no fallback de chooseAction, sem nenhuma
+        // decisão própria (e, combinado com chooseMeld sem noção de §6.7, causava um ciclo infinito de
+        // baixar-e-queimar). Agora: tão ruim quanto o melhor descarte quando é a única saída legal (não
+        // dava mais pra completar a abertura com a mão atual), e pior que qualquer baixa de verdade
+        // quando ainda dava (nesse caso [choosePlaying] nem deveria ter deixado chegar aqui).
+        Action.BurnOpeningAttempt -> burnScore(view, ctx, legal)
+    }
+
+    /** Pontuação de [Action.BurnOpeningAttempt] para [actionScore] (ver o comentário ali). */
+    private fun burnScore(view: PlayerView, ctx: Context, legal: List<Action>): Double {
+        val lock = openingLock(view, legal) ?: return Double.NEGATIVE_INFINITY
+        if (lock.feasibleMelds.isNotEmpty()) return weights.burnWhileFeasiblePenalty
+        val discards = legal.filterIsInstance<Action.Discard>()
+        return if (discards.isNotEmpty()) discards.maxOf { -discardCost(ctx, it.card) } else 0.0
     }
 
     /**
@@ -149,7 +196,13 @@ class MediumBot(
             Phase.AWAITING_DRAW -> {
                 chooseDraw(view, legal)?.let(result::add)
                 legal.filter { it == Action.DrawFromStock || it == Action.DeclineDraw }.forEach(result::add)
+                // §6.7 achado de 19/12/2026: mesma trava de [chooseDraw] — uma candidata de pegar o lixo que
+                // não permite completar a abertura nunca entra aqui, nem como desafiante para a busca do
+                // Difícil (senão ela poderia vencer a preferida do Médio por "vantagem" na árvore e virar a
+                // escolha de verdade, reabrindo o mesmo ciclo de baixar-e-queimar que [chooseDraw] evita).
+                val openingRequired = openingRequiredAtDraw(view)
                 legal.filterIsInstance<Action.TakeDiscardPile>()
+                    .filter { openingRequired == null || canOpenAfterTake(view, it.plan, openingRequired) }
                     .map { it to takeScore(view, it.plan) }
                     .sortedByDescending { it.second }
                     .take(perKind)
@@ -157,7 +210,20 @@ class MediumBot(
             }
             Phase.PLAYING -> {
                 val ctx = Context(view)
-                val melds = legal.mapNotNull { action ->
+                // §6.7 com o lado travado na abertura, as candidatas de baixa ficam restritas à combinação
+                // que fecha o valor exigido (ver [choosePlaying]/[openingLock]); sem nenhuma, a busca do
+                // Difícil nem deveria considerar baixar — e, se já tinha começado, a queimada entra na
+                // frente de tudo, igual à escolha do Médio.
+                val lock = openingLock(view, legal)
+                val meldCandidates: List<Action> = when {
+                    lock == null -> legal.filter { it is Action.CreateMeld || it is Action.AddToMeld }
+                    lock.feasibleMelds.isNotEmpty() -> lock.feasibleMelds.toList()
+                    else -> {
+                        if (lock.alreadyMelded > 0) legal.firstOrNull { it == Action.BurnOpeningAttempt }?.let(result::add)
+                        emptyList()
+                    }
+                }
+                val melds = meldCandidates.mapNotNull { action ->
                     when (action) {
                         is Action.CreateMeld -> action to meldScore(ctx, action.cards, target = null)
                         is Action.AddToMeld -> ctx.ownMeld(action.meldId.value)?.let { action to meldScore(ctx, action.cards, it) }
@@ -191,8 +257,15 @@ class MediumBot(
         val takes = legal.filterIsInstance<Action.TakeDiscardPile>()
         val draw = legal.firstOrNull { it == Action.DrawFromStock }
         val decline = legal.firstOrNull { it == Action.DeclineDraw }
-        if (takes.isEmpty()) return draw ?: decline
-        val best = takes.map { it to takeScore(view, it.plan) }.maxBy { it.second }
+        // §6.7 achado de 19/12/2026: pegar o lixo também "baixa algo" — o topo (e as cartas da mão do plano)
+        // viram um conjunto novo na hora (§5.1) —, então sofre da mesma trava que baixar da mão: só vale a
+        // pena quando dá pra completar a exigência (este conjunto mais o que sobra alcançável na mão
+        // resultante, [canOpenAfterTake]); senão, a mesma mão/lixo seria escolhida de novo a cada queimada,
+        // e um ciclo de pegar-o-lixo + queimar nunca andaria (ver `OpeningLock`/[choosePlaying] acima).
+        val openingRequired = openingRequiredAtDraw(view)
+        val viableTakes = if (openingRequired == null) takes else takes.filter { canOpenAfterTake(view, it.plan, openingRequired) }
+        if (viableTakes.isEmpty()) return draw ?: decline
+        val best = viableTakes.map { it to takeScore(view, it.plan) }.maxBy { it.second }
         return when {
             draw != null -> if (best.second > weights.drawValue) best.first else draw
             // §10.2 sem monte nem morto: pegar o lixo mantém a partida viva; recusar a encerra sem vencedor.
@@ -200,6 +273,8 @@ class MediumBot(
             else -> best.first
         }
     }
+
+    // §6.7 openingRequiredAtDraw/canOpenAfterTake: ver OpeningGate.kt (compartilhados com o EasyBot).
 
     /** Valor de pegar o lixo com o [plan] (§5.1, §5.2), na escala de [MediumWeights]. */
     internal fun takeScore(view: PlayerView, plan: DiscardPlan): Double {
@@ -524,6 +599,7 @@ class MediumBot(
     companion object {
         private val CANASTA_SIZE = RuleSet.DEFAULT.minCanastaSize
         private const val COPIES = 2 // §1 dois baralhos
+        // §6.7 OPENING_MIN_CARDS_FALLBACK/MAX_OPENING_CANDIDATES/SEQUENCE_RANKS: ver OpeningGate.kt.
 
         private fun binomial(n: Int, k: Int, p: Double): Double {
             var c = 1.0

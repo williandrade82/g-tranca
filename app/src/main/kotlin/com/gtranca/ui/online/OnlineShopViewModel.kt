@@ -24,7 +24,8 @@ import java.util.UUID
 enum class OnlineShopStatus { LOADING, READY, ERROR }
 
 /**
- * Estado da Loja online (docs/telas.md 3.20a). [shop] é o mesmo painel/modal da Loja (3.20, [com.gtranca.ui.shop.ShopUi]);
+ * Estado do lado online do modal *Comprar booster* (docs/telas-app.md 3.18/seção 4), aberto pelo Comprar + do
+ * Inventário. [shop] é o mesmo painel/modal da compra ([com.gtranca.ui.shop.ShopUi]);
  * [problem] é o aviso de rede/servidor fora na própria tela — nunca fecha a loja (§17.10/§18.5). [staleOffers] avisa
  * que o preço/quantidade mostrados são o padrão do `:core-engine` porque a configuração do servidor ([EconomyApi.shopConfig])
  * não pôde ser lida agora: a COMPRA em si nunca cobra esse valor desatualizado (o servidor sempre decide pelo preço
@@ -38,7 +39,8 @@ data class OnlineShopUi(
 )
 
 /**
- * §17.10/§18.5/§18.7 Loja online (docs/telas.md 3.20a): as nove ofertas com o preço/quantidade ATUAL do servidor
+ * §17.10/§18.5/§18.7 modal *Comprar booster* online (docs/telas-app.md 3.18/seção 4), aberto pelo Comprar + do
+ * Inventário: as nove ofertas com o preço/quantidade ATUAL do servidor
  * ([EconomyApi.shopConfig], nunca `Shop.OFFERS` isolado do app — ver `docs/seguranca-pendencias.md`, 2026-11-08),
  * lendo e gravando a carteira e o inventário ONLINE pela [economy] (nunca os do aparelho). Falha ao buscar a
  * configuração não derruba a tela: mostra o padrão do `:core-engine` com [OnlineShopUi.staleOffers] — a compra
@@ -54,6 +56,10 @@ class OnlineShopViewModel(
     private val economy: EconomyApi,
     private val catalog: List<BoosterDef>,
     private val newKey: () -> String = { UUID.randomUUID().toString() },
+    /** docs/telas-app.md 3.18 (08/12/2026): avisa quem criou esta loja que uma compra foi confirmada, para o
+     * armário do Inventário (outro ViewModel, [OnlineInventoryViewModel]) reler o saldo/estoque da conta — esta
+     * loja só conhece o PRÓPRIO saldo, nunca o armário por baixo do modal. */
+    private val onPurchased: () -> Unit = {},
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(OnlineShopUi(shop = ShopUi(items = buildItems(defaultOffers()))))
     val uiState: StateFlow<OnlineShopUi> = _uiState.asStateFlow()
@@ -113,7 +119,15 @@ class OnlineShopViewModel(
     /** Toque numa oferta: abre o modal. Ignorado enquanto uma compra anterior está sem resposta definitiva. */
     fun onOffer(item: ShopItem) {
         if (pendingBuy != null) return
-        _uiState.update { it.copy(problem = null, shop = it.shop.copy(selected = item, notice = null, bought = null)) }
+        _uiState.update { it.copy(problem = null, shop = it.shop.copy(selected = item, notice = null)) }
+    }
+
+    /**
+     * §17.10/§18.5 (docs/telas-app.md 3.18, 06/12/2026): abre o modal *Comprar booster* para [boosterId], já no
+     * menor pacote (×1) — chamado pelo botão **Comprar +** do Inventário com um booster ONLINE em vista.
+     */
+    fun openBooster(boosterId: String) {
+        _uiState.value.shop.items.filter { it.def.id == boosterId }.minByOrNull { it.offer.quantity }?.let { onOffer(it) }
     }
 
     fun onCancel() {
@@ -139,8 +153,9 @@ class OnlineShopViewModel(
                 onSuccess = { dto ->
                     pendingBuy = null
                     _uiState.update {
-                        it.copy(shop = it.shop.copy(buying = false, selected = null, bought = item, notice = null, balance = dto.balance.toShopBalance()))
+                        it.copy(shop = it.shop.copy(buying = false, selected = null, notice = null, balance = dto.balance.toShopBalance()))
                     }
+                    onPurchased()
                 },
                 onFailure = { e -> onBuyFailed(e) },
             )

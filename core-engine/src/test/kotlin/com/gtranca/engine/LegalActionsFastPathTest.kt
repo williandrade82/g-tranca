@@ -49,6 +49,25 @@ class LegalActionsFastPathTest {
     }
 
     @Test
+    fun `atalho e referencia batem com discardPickupRequiresSingleOrigin ligado`() {
+        // §5.1 / §5.4 / §14.2 o atalho de TakeDiscardPile.AddToMeld tem ramo próprio; precisa da mesma checagem
+        val rules = RuleSet.DEFAULT.copy(discardPickupRequiresSingleOrigin = true)
+        var checked = 0
+        for (mode in GameMode.entries) {
+            for (seed in 1L..15L) {
+                for (state in states(mode, seed)) {
+                    val seat = state.currentSeat
+                    withClue("$mode semente $seed") {
+                        LegalActions.generate(state, seat, rules) shouldBe LegalActions.generateReference(state, seat, rules)
+                    }
+                    checked++
+                }
+            }
+        }
+        (checked > 1_000) shouldBe true
+    }
+
+    @Test
     fun `medicao - tempo do atalho contra a referencia`() {
         val all = GameMode.entries.flatMap { mode -> (100L..110L).flatMap { states(mode, it) } }
         fun time(block: (RoundState) -> Unit): Long {

@@ -158,12 +158,12 @@ fun OnlineHomeScreen(
     onJoined: (String) -> Unit,
     onProfile: () -> Unit,
     onBack: () -> Unit,
-    /** Abre a Loja online (3.20a, §18.5). */
-    onShop: () -> Unit = {},
     /** Abre "Entrar / Criar conta" (3.22, §18.1); some quando a conta já não é mais convidado. */
     onLogin: () -> Unit = {},
     /** Abre *Amigos* (3.21a, §18.9); só aparece com conta por e-mail. */
     onFriends: () -> Unit = {},
+    /** Abre *Criar mesa* (3.21d, §18.2, 09/12/2026), acima da lista. */
+    onCreateTable: () -> Unit = {},
     /** Aviso de volta de uma sala (mesa encerrada, removido...). */
     notice: OnlineRoomEnd? = null,
 ) {
@@ -179,6 +179,7 @@ fun OnlineHomeScreen(
         stringResource(R.string.online_title),
         "online-home",
         bottom = { BottomButton(stringResource(R.string.back), "online-back", GButtonKind.Secondary, onClick = onBack) },
+        online = true,
     ) {
         notice?.let { GSubPanel { Text(stringResource(it.textRes()), Modifier.testTag("online-notice"), style = MaterialTheme.typography.bodyLarge, color = GColors.Champagne) } }
         when (state.status) {
@@ -257,20 +258,16 @@ fun OnlineHomeScreen(
                             }
                         }
                     }
-                    GButton(onShop, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-shop"), kind = GButtonKind.Secondary) {
-                        Text(stringResource(R.string.online_shop_button), style = MaterialTheme.typography.titleMedium)
-                    }
-                    // §18.6: só aparece para conta (e-mail/Google) que ainda não trouxe a carteira do aparelho.
-                    if (state.canMigrateWallet) {
-                        GButton(viewModel::onMigrateTap, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-migrate"), kind = GButtonKind.Secondary) {
-                            Text(stringResource(R.string.online_migrate_button), style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
                 }
                 state.problem?.let { ProblemText(it, "online-error") }
                 Text(stringResource(R.string.online_seat_tap_hint), Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, color = GColors.Steel, textAlign = TextAlign.Center)
                 state.listProblem?.let {
                     Text(stringResource(R.string.online_list_problem), Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium, color = GColors.Champagne, textAlign = TextAlign.Center)
+                }
+                // §18.2 (09/12/2026, docs/telas-app.md 3.21d): acima da lista, pra quem prefere escolher as próprias
+                // opções em vez de entrar numa mesa padrão do servidor.
+                GButton(onCreateTable, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-create"), kind = GButtonKind.Secondary) {
+                    Text(stringResource(R.string.online_create), style = MaterialTheme.typography.titleMedium)
                 }
                 Text(stringResource(R.string.online_tables_title), style = MaterialTheme.typography.titleLarge, color = GColors.Champagne)
                 val tables = state.tables
@@ -287,48 +284,6 @@ fun OnlineHomeScreen(
                     }
                 }
             }
-        }
-    }
-    state.migrateDialog?.let { dialog -> MigrateWalletDialog(dialog, viewModel::onMigrateConfirm, viewModel::onMigrateCancel) }
-}
-
-/**
- * Modal "Trazer carteira local" (docs/telas.md, glossário de modais, §18.6): saldo e boosters do aparelho que vão
- * para a carteira online, uma única vez por conta. Falha de rede/servidor mostra o motivo (`migrate-error`) e troca
- * o botão para "Tentar de novo", sem fechar o modal nem perder a tentativa.
- */
-@Composable
-private fun MigrateWalletDialog(dialog: MigrateWalletUi, onConfirm: () -> Unit, onCancel: () -> Unit) {
-    GMessage(
-        modifier = Modifier.testTag("migrate-dialog"),
-        title = stringResource(R.string.online_migrate_title),
-        text = stringResource(R.string.online_migrate_text),
-        illustration = MessageIllustration.Info,
-        tone = MessageTone.Info,
-        confirmText = stringResource(if (dialog.problem != null) R.string.online_retry else R.string.online_migrate_confirm),
-        onConfirm = onConfirm,
-        confirmTag = "migrate-confirm",
-        dismissText = stringResource(R.string.cancel),
-        onDismiss = onCancel,
-        dismissTag = "migrate-cancel",
-        onDismissRequest = onCancel,
-    ) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            Text(
-                stringResource(R.string.online_migrate_coins, dialog.coins),
-                Modifier.testTag("migrate-coins"),
-                style = MaterialTheme.typography.titleMedium,
-                color = GColors.Gold,
-            )
-            dialog.items.forEach { item ->
-                Text(stringResource(R.string.online_migrate_item, item.name, item.quantity), style = MaterialTheme.typography.bodyMedium, color = GColors.White)
-            }
-            if (dialog.busy) {
-                Box(Modifier.fillMaxWidth().padding(Spacing.sm), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = GColors.Gold, modifier = Modifier.testTag("migrate-busy"))
-                }
-            }
-            dialog.problem?.let { ProblemText(it, "migrate-error") }
         }
     }
 }
@@ -524,15 +479,16 @@ private fun OnlineRoomEnd.textRes(): Int = when (this) {
     OnlineRoomEnd.LEFT -> R.string.online_ended_left
 }
 
+// internal (não private): reaproveitado também por OnlineCreateTableScreen.kt (outro arquivo do mesmo módulo, 3.21d).
 @StringRes
-private fun BotLevel.textRes(): Int = when (this) {
+internal fun BotLevel.textRes(): Int = when (this) {
     BotLevel.FACIL -> R.string.difficulty_facil
     BotLevel.MEDIO -> R.string.difficulty_medio
     BotLevel.DIFICIL -> R.string.difficulty_dificil
 }
 
 @StringRes
-private fun TempoDeJogada.textRes(): Int = when (this) {
+internal fun TempoDeJogada.textRes(): Int = when (this) {
     TempoDeJogada.INDETERMINADO -> R.string.online_time_indefinite
     TempoDeJogada.UM_MINUTO -> R.string.online_time_1
     TempoDeJogada.CINCO_MINUTOS -> R.string.online_time_5
@@ -540,7 +496,7 @@ private fun TempoDeJogada.textRes(): Int = when (this) {
 }
 
 @StringRes
-private fun Punicao.textRes(): Int = when (this) {
+internal fun Punicao.textRes(): Int = when (this) {
     Punicao.SEM_PUNICAO -> R.string.online_penalty_none
     Punicao.PERDE_APOSTA -> R.string.online_penalty_bet
 }
@@ -594,6 +550,7 @@ fun OnlineAccountScreen(
         stringResource(R.string.online_account_title),
         "online-account",
         bottom = { BottomButton(stringResource(R.string.back), "online-account-back", GButtonKind.Secondary, enabled = !state.busy, onClick = onBack) },
+        online = true,
     ) {
         GPanel(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.online_account_offline_hint), style = MaterialTheme.typography.bodyMedium, color = GColors.Champagne)
@@ -682,6 +639,7 @@ fun OnlineRoomScreen(
                 }
             }
         },
+        online = true,
     ) {
         if (state.connectionLost) {
             Text(stringResource(R.string.online_connection_lost), Modifier.fillMaxWidth().testTag("online-connection-lost"), style = MaterialTheme.typography.bodyMedium, color = GColors.Champagne, textAlign = TextAlign.Center)

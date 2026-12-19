@@ -73,7 +73,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /** Variantes de [GButton]. */
-enum class GButtonKind { Primary, Secondary, Danger, DangerOutline, Text, Quiet }
+enum class GButtonKind { Primary, Secondary, Danger, DangerOutline, Success, Text, Quiet }
 
 /**
  * `false` quando o usuário ativou "remover animações" no Android (escala 0): efeitos decorativos
@@ -111,7 +111,7 @@ fun GButton(
     val quiet = kind == GButtonKind.Text || kind == GButtonKind.Quiet
     val contentColor = when (kind) {
         GButtonKind.Primary -> GColors.OnGold
-        GButtonKind.Secondary, GButtonKind.Danger -> GColors.Ivory
+        GButtonKind.Secondary, GButtonKind.Danger, GButtonKind.Success -> GColors.Ivory
         GButtonKind.DangerOutline -> GColors.Ruby
         GButtonKind.Quiet -> GColors.Champagne
         GButtonKind.Text -> GColors.OnTable
@@ -136,6 +136,11 @@ fun GButton(
         GButtonKind.DangerOutline -> Modifier
             .background(GColors.Indigo, shape)
             .border(1.5.dp, GColors.Ruby, shape)
+        GButtonKind.Success -> Modifier
+            .shadow(Elevation.button, shape)
+            .background(Brush.verticalGradient(listOf(GColors.Emerald, Color(0xFF1E8A5F), Color(0xFF145C3F))), shape)
+            .bevel(Color(0xFF8FE8C6), Color.Black)
+            .border(1.5.dp, Brush.verticalGradient(listOf(GColors.Champagne, GColors.GoldDeep)), shape)
         else -> Modifier
     }
     CompositionLocalProvider(LocalContentColor provides contentColor) {

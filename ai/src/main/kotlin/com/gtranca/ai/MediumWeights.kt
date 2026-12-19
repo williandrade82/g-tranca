@@ -111,4 +111,14 @@ data class MediumWeights(
     val bridgeTakeFactor: Double = 1.0,
     /** Fator sobre a chance de grupo se o próximo adversário já descartou esse número. */
     val discardedRankDiscount: Double = 0.5,
+
+    // ---------- abertura mínima (§6.7) ----------
+    /**
+     * Valor de "queimar a jogada" ([com.gtranca.engine.Action.BurnOpeningAttempt]) quando a mão ainda dava
+     * para completar a abertura (não deveria acontecer de verdade — [MediumBot.choosePlaying] só deixa o
+     * bot começar uma tentativa quando ela é fechável, e só queima quando deixa de ser —, mas serve de
+     * régua para [MediumBot.evaluate]/XP caso a ação apareça mesmo assim entre as legais): bem pior que
+     * qualquer baixa real.
+     */
+    val burnWhileFeasiblePenalty: Double = -200.0,
 )

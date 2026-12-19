@@ -24,11 +24,11 @@ import org.junit.jupiter.api.Test
 class MultiplayerBoostersTest {
 
     @Test
-    fun `§3_1 a versao do protocolo subiu para 22`() {
-        // §3.1 protocolo 22 (SeatView.dealStyle, ver SeatViewTest em :net): este teste não é sobre boosters, só
-        // fixa o número para flagrar qualquer bump futuro sem o commit correspondente de documentação/plano. Era
-        // "§1 ... subiu para 21" antes desta correção (SeatView.shuffleCount); renomeado para o número atual.
-        PROTOCOL_VERSION shouldBe 22
+    fun `§17_3 a versao do protocolo subiu para 23`() {
+        // §17.3 (11/12/2026) protocolo 23 (UpdateBoosters, mensagem nova): este teste não é sobre boosters além
+        // disso, só fixa o número para flagrar qualquer bump futuro sem o commit correspondente de documentação/plano.
+        // Era "§3.1 ... subiu para 22" antes desta correção (SeatView.dealStyle); renomeado para o número atual.
+        PROTOCOL_VERSION shouldBe 23
     }
 
     @Test
@@ -59,8 +59,8 @@ class MultiplayerBoostersTest {
         val guest = t.guests.getValue(Seat(1))
         guest.chooseBoosters(1, listOf("b1", "b3"))
         advanceUntilIdle()
-        t.host.boosters.value.of(1) shouldBe SeatBoosters(listOf("b1", "b3"), 0, 1)
-        guest.seatBoosters.value shouldBe SeatBoosters(listOf("b1", "b3"), 0, 1)
+        t.host.boosters.value.of(1) shouldBe SeatBoosters(listOf("b1", "b3"), 0, 1, everUsed = setOf("b1", "b3"))
+        guest.seatBoosters.value shouldBe SeatBoosters(listOf("b1", "b3"), 0, 1, everUsed = setOf("b1", "b3"))
         // o assento do outro convidado continua sem escolha
         t.host.boosters.value.of(2) shouldBe SeatBoosters()
     }
@@ -78,6 +78,45 @@ class MultiplayerBoostersTest {
         guest.chooseBoosters(1, listOf("b1", "b3")) // segunda confirmação da mesma partida: vale a primeira
         advanceUntilIdle()
         t.host.boosters.value.of(1).boosters shouldBe listOf("b2")
+    }
+
+    @Test
+    fun `§17_3 11_12 alterar boosters no meio do jogo troca a lista sem reiniciar round nem reactionsUsed`() = runTest {
+        val t = openTable(GameMode.DUPLAS, 49, listOf(Seat(1)))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { t.host.run() }
+        runCurrent()
+        val guest = t.guests.getValue(Seat(1))
+        guest.chooseBoosters(1, listOf("b1", "b3"))
+        advanceUntilIdle()
+        guest.sendReaction(1, Reaction.LOVE.code)
+        advanceUntilIdle()
+        guest.updateBoosters(1, listOf("b2", "b3"))
+        advanceUntilIdle()
+        t.host.boosters.value.of(1) shouldBe SeatBoosters(listOf("b2", "b3"), 1, 1, everUsed = setOf("b1", "b2", "b3"))
+        guest.seatBoosters.value shouldBe SeatBoosters(listOf("b2", "b3"), 1, 1, everUsed = setOf("b1", "b2", "b3"))
+    }
+
+    @Test
+    fun `§17_3 11_12 alterar antes de confirmar nunca (assento sem 1a confirmacao) e ignorado`() = runTest {
+        val t = openTable(GameMode.DUPLAS, 50, listOf(Seat(1)))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { t.host.run() }
+        runCurrent()
+        t.guests.getValue(Seat(1)).updateBoosters(1, listOf("b1"))
+        advanceUntilIdle()
+        t.host.boosters.value.of(1) shouldBe SeatBoosters()
+    }
+
+    @Test
+    fun `§17_3 11_12 alterar so aceita ids do catalogo, igual a confirmar`() = runTest {
+        val t = openTable(GameMode.DUPLAS, 51, listOf(Seat(1)), skillBoosters = false)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { t.host.run() }
+        runCurrent()
+        val guest = t.guests.getValue(Seat(1))
+        guest.chooseBoosters(1, listOf("b3"))
+        advanceUntilIdle()
+        guest.updateBoosters(1, listOf("zzz", "b1", "b2", "b3")) // b1/b2 são de skill: a mesa não permite
+        advanceUntilIdle()
+        t.host.boosters.value.of(1).boosters shouldBe listOf("b3")
     }
 
     @Test
@@ -159,7 +198,7 @@ class MultiplayerBoostersTest {
         // o assento guarda o estado mesmo sem o ocupante: quem (re)entra o recebe pelo anfitrião
         t.host.onSeatAttached(Seat(1))
         advanceUntilIdle()
-        t.guests.getValue(Seat(1)).seatBoosters.value shouldBe SeatBoosters(listOf("b1", "b3"), 0, 1)
+        t.guests.getValue(Seat(1)).seatBoosters.value shouldBe SeatBoosters(listOf("b1", "b3"), 0, 1, everUsed = setOf("b1", "b3"))
         t.guests.getValue(Seat(1)).seatBoosters.value!!.confirmedFor(1) shouldBe true
     }
 }

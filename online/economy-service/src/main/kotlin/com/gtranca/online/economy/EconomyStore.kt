@@ -53,7 +53,6 @@ data class ConfigHistoryEntry(
 class EconomyException(val code: Code, message: String) : RuntimeException(message) {
     enum class Code {
         SALDO_INSUFICIENTE, JA_RESGATADO, OFERTA_INEXISTENTE, CONTA_INEXISTENTE, REQUISICAO_INVALIDA, APOSTA_INEXISTENTE,
-        CONTA_NAO_ELEGIVEL,
     }
 }
 
@@ -71,14 +70,10 @@ class EconomyStore(private val db: DataSource, private val clock: () -> Long = S
         private const val DAILY_GAIN_KEY = "ganho-diario"
 
         /**
-         * §18.6 não impõe teto de produto ("sem teto"): isto só evita overflow/estouro, no limite do que a carteira
-         * LOCAL consegue guardar (`Wallet.balance`/`Inventory.quantities` são `Int`, core-engine) — nenhum saldo ou
-         * quantidade local genuíno jamais passa disto, então "sem teto" continua literal.
+         * Chave de idempotência fixa por conta usada pela migração de carteira local, removida em 06/12/2026
+         * (§18.6): continua aqui só para [read] reconhecer, pelo livro-razão, uma conta que **já migrou antes da
+         * remoção** ([EconomyState.migratedLocal]); não há mais nenhum jeito de gravar esta chave hoje.
          */
-        private const val MAX_MIGRATED_COINS = Int.MAX_VALUE.toLong()
-        private const val MAX_MIGRATED_BOOSTER_QTY = Int.MAX_VALUE
-
-        /** Chave de idempotência fixa por conta: existir já significa "esta conta já migrou" (§18.6). */
         private fun migrationKey(accountId: String) = "migracao-carteira-$accountId"
     }
 
@@ -211,43 +206,6 @@ class EconomyStore(private val db: DataSource, private val clock: () -> Long = S
     }
 
     /**
-     * §18.6 migração da carteira local: soma [coins] ao saldo online e cada booster de [inventory] (quantidade > 0) ao
-     * inventário online, **uma única vez por conta**. Só vale para conta (e-mail/Google, nunca convidado — a
-     * identidade dele não é duradoura o bastante para uma operação irreversível de uma vez só). A chave de
-     * idempotência é **fixa** por conta ([migrationKey]): repetir a chamada (retry de rede, duplo toque) nunca soma
-     * duas vezes, e tentar migrar de novo depois de já ter migrado só devolve o estado atual, sem creditar nada —
-     * nem erro. O saldo e o inventário **locais** não são alterados aqui (o aparelho é quem decide isso, não o
-     * servidor). O servidor não tem autoridade sobre o save local: confia inteiramente no que a requisição manda,
-     * só com limites defensivos contra overflow (§18.6 não pede teto de produto).
-     *
-     * Um id de booster fora do catálogo é **recusado** (não silenciosamente ignorado como em [debitBoosters]): aqui
-     * a operação é de uma vez só e §18.6 promete que "o inventário migra junto" — perder um booster para sempre por
-     * descompasso de versão entre app e servidor seria pior que o jogador tentar de novo depois de atualizar.
-     */
-    fun migrateLocalWallet(accountId: String, coins: Long, inventory: Map<String, Int>): EconomyState {
-        if (kindOf(accountId) == "CONVIDADO") {
-            throw EconomyException(EconomyException.Code.CONTA_NAO_ELEGIVEL, "Convidado não pode migrar a carteira local.")
-        }
-        if (coins < 0 || coins > MAX_MIGRATED_COINS) throw EconomyException(EconomyException.Code.REQUISICAO_INVALIDA, "Saldo inválido.")
-        if (inventory.values.any { it < 0 || it > MAX_MIGRATED_BOOSTER_QTY }) {
-            throw EconomyException(EconomyException.Code.REQUISICAO_INVALIDA, "Inventário inválido.")
-        }
-        val catalog = BoosterCatalog.DEFAULT.map { it.id }.toSet()
-        if (inventory.keys.any { it !in catalog }) throw EconomyException(EconomyException.Code.REQUISICAO_INVALIDA, "Booster inválido.")
-        ensureAccount(accountId) // a conta normalmente ja existe (criada no login), mas nunca falha por isso aqui
-        return tx { c ->
-            lockWallet(c, accountId) // trava a carteira: serializa tentativas concorrentes da MESMA conta
-            val key = migrationKey(accountId)
-            if (alreadyApplied(c, accountId, key)) return@tx read(c, accountId)
-            apply(c, accountId, "MIGRACAO_CARTEIRA_LOCAL", key, coins = coins)
-            inventory.filterValues { it > 0 }.forEach { (id, qty) ->
-                apply(c, accountId, "MIGRACAO_CARTEIRA_LOCAL", "$key-$id", boosterId = id, quantity = qty)
-            }
-            read(c, accountId)
-        }
-    }
-
-    /**
      * §18.2 a aposta é **retida** ao iniciar o jogo, de todos os humanos numa transação só. As carteiras são travadas em
      * ordem de id (sem deadlock entre jogos simultâneos). Quem não tem mais saldo fica de fora (§14.6: joga **sem aposta**,
      * nada debitado nem pago). Idempotente por ([betId], conta): repetir devolve o mesmo resultado sem reter de novo.
@@ -356,6 +314,52 @@ class EconomyStore(private val db: DataSource, private val clock: () -> Long = S
     }
 
     /**
+     * §17.2/§18.5 (06/12/2026): a marcação online ATUAL de [accountId] para o próximo jogo online (até
+     * [Loadout.MAX] ids distintos, guardada na conta). Lista vazia = nenhum marcado, estado válido (nunca erro) —
+     * inclusive para uma conta que nunca marcou nada. Não filtra quantidade 0 aqui (a mesma regra da marcação
+     * local, §17.2): quem lê para pré-preencher o seletor filtra os de quantidade 0, não esta consulta.
+     */
+    fun markedLoadout(accountId: String): List<String> = tx { c -> readLoadout(c, accountId) }
+
+    /**
+     * §17.2/§18.5: substitui a marcação online de [accountId] pelos [boosterIds] (nunca soma com a anterior; lista
+     * vazia desmarca tudo). Valida no máximo [Loadout.MAX] ids DISTINTOS e que cada um exista no catálogo (nunca
+     * confia no chamador); não valida quantidade em estoque (como a marcação local: um booster que zera continua
+     * marcado, só não pode ser pré-selecionado depois).
+     */
+    fun setMarkedLoadout(accountId: String, boosterIds: List<String>): List<String> {
+        val distinct = boosterIds.distinct()
+        if (distinct.size > Loadout.MAX) {
+            throw EconomyException(EconomyException.Code.REQUISICAO_INVALIDA, "No máximo ${Loadout.MAX} boosters distintos.")
+        }
+        val catalogIds = BoosterCatalog.DEFAULT.map { it.id }.toSet()
+        if (distinct.any { it !in catalogIds }) {
+            throw EconomyException(EconomyException.Code.REQUISICAO_INVALIDA, "Booster inválido.")
+        }
+        ensureAccount(accountId)
+        return tx { c -> writeLoadout(c, accountId, distinct); distinct }
+    }
+
+    private fun readLoadout(c: Connection, accountId: String): List<String> =
+        c.prepareStatement("SELECT boosters FROM marcacao_boosters WHERE conta_id = ?").use { st ->
+            st.setString(1, accountId)
+            st.executeQuery().use { rs -> if (rs.next()) parseLoadout(rs.getString(1)) else emptyList() }
+        }
+
+    private fun writeLoadout(c: Connection, accountId: String, boosterIds: List<String>) {
+        c.prepareStatement(
+            "INSERT INTO marcacao_boosters (conta_id, boosters) VALUES (?, ?) " +
+                "ON CONFLICT (conta_id) DO UPDATE SET boosters = EXCLUDED.boosters, atualizado_em = now()",
+        ).use { st ->
+            st.setString(1, accountId)
+            st.setString(2, boosterIds.joinToString(","))
+            st.executeUpdate()
+        }
+    }
+
+    private fun parseLoadout(raw: String?): List<String> = raw?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+
+    /**
      * §18.7 "ajustar saldo ou booster": o operador soma (negativo para subtrair) moedas e/ou a quantidade de UM
      * booster, sempre com [reason] (texto livre, gravado como [LedgerEntry.detail], motivo fixo `AJUSTE`) e
      * idempotente por [operationId] (repetir a mesma chamada — retry de rede do admin-api — nunca ajusta duas
@@ -426,11 +430,11 @@ class EconomyStore(private val db: DataSource, private val clock: () -> Long = S
     }
 
     /**
-     * §18.6/§18.7: migrações de carteira local JÁ feitas (motivo `MIGRACAO_CARTEIRA_LOCAL`), de TODAS as contas,
-     * mais recente primeiro — para o operador revisar (§18.6 "o operador pode revisar migrações"; é a pendência
-     * de detectar migrações suspeitas registrada em `docs/seguranca-pendencias.md`). Só a linha de MOEDAS de cada
-     * migração ([booster_id IS NULL]): os boosters migrados na mesma operação têm o mesmo motivo com outra
-     * chave (ver [migrateLocalWallet]: `$key-$boosterId`).
+     * §18.6/§18.7: migrações de carteira local feitas **antes da remoção do recurso em 06/12/2026** (motivo
+     * `MIGRACAO_CARTEIRA_LOCAL`), de TODAS as contas, mais recente primeiro — para o operador revisar o histórico
+     * (§18.6: nada foi desfeito, só não é mais possível criar uma migração nova). Só a linha de MOEDAS de cada
+     * migração ([booster_id IS NULL]): os boosters migrados na mesma operação têm o mesmo motivo com outra chave
+     * (`$key-$boosterId`).
      */
     fun migrations(limit: Int, offset: Int): Pair<Int, List<MigrationEntry>> = tx { c ->
         val total = c.prepareStatement(

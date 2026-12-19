@@ -40,9 +40,9 @@ class BoosterSelectorViewModelTest {
         override val inventory: Flow<Inventory> = stock
         override val selection: Flow<List<String>> = this.marked
         override suspend fun setSelection(ids: List<String>) { marked.value = ids }
-        override suspend fun confirmLoadout(selection: List<String>): Loadout.Confirmed {
+        override suspend fun reconfirmLoadout(selection: List<String>, everUsed: Set<String>): Loadout.Confirmed {
             confirmCalls++
-            return Loadout.confirm(selection, stock.value, catalog).also { stock.value = it.inventory }
+            return Loadout.reconfirm(selection, everUsed, stock.value, catalog).also { stock.value = it.inventory }
         }
         override suspend fun claimGift(today: Long, random: Random): Gift? = null
     }
@@ -148,12 +148,29 @@ class BoosterSelectorViewModelTest {
         vm.state.value.slots shouldBe listOf("b1", null, null)
     }
 
+    @Test
+    fun `§17_2 cada troca de nicho grava na marcacao do Inventario (write-through, 09-12-2026)`() = runTest(dispatcher) {
+        val repo = FakeInventory(Inventory.initial(), listOf("b1"))
+        val vm = BoosterSelectorViewModel(repo)
+        advanceUntilIdle()
+        vm.onSlot(1)
+        vm.onPick("b2")
+        advanceUntilIdle()
+        repo.marked.value shouldBe listOf("b1", "b2")
+        vm.onSlot(0) // esvazia o 1º nicho
+        advanceUntilIdle()
+        repo.marked.value shouldBe listOf("b2")
+    }
+
     /** §18.3 fonte do seletor online: nunca é o Inventário do aparelho (ver [BoosterSelectionSource]). */
     private class FakeSource(
-        val quantities: Map<String, Int> = mapOf("b1" to 5, "b2" to 5, "b3" to 5),
-        val marked: List<String> = emptyList(),
+        quantities: Map<String, Int> = mapOf("b1" to 5, "b2" to 5, "b3" to 5),
+        marked: List<String> = emptyList(),
         override val catalog: List<BoosterDef> = BoosterCatalog.DEFAULT,
     ) : BoosterSelectionSource {
+        /** `var` (09/12/2026): o teste de [BoosterSelectorViewModel.reload] troca por fora, como o Inventário faria. */
+        var quantities = quantities
+        var marked = marked
         val drafts = mutableListOf<List<String>>()
         val confirms = mutableListOf<List<String>>()
         var confirmResult: (List<String>) -> BoosterConfirmResult = { BoosterConfirmResult.Ok(it) }
@@ -238,5 +255,33 @@ class BoosterSelectorViewModelTest {
         vm.confirm { }
         advanceUntilIdle()
         source.confirms.size shouldBe 1
+    }
+
+    @Test
+    fun `§17_2 reload relê a marcacao e as quantidades da fonte (volta do Inventario, 09-12-2026)`() = runTest(dispatcher) {
+        val source = FakeSource(quantities = mapOf("b1" to 5, "b2" to 5, "b3" to 5), marked = listOf("b1"))
+        val vm = BoosterSelectorViewModel(source)
+        advanceUntilIdle()
+        vm.state.value.slots shouldBe listOf("b1", null, null)
+        // Trocado por fora (Inventário, 3.18) enquanto o seletor estava aberto noutra tela.
+        source.marked = listOf("b2")
+        source.quantities = mapOf("b1" to 0, "b2" to 5, "b3" to 5)
+        vm.reload()
+        advanceUntilIdle()
+        vm.state.value.slots shouldBe listOf("b2", null, null)
+        vm.state.value.quantities shouldBe mapOf("b1" to 0, "b2" to 5, "b3" to 5)
+    }
+
+    @Test
+    fun `§17_2 reload nao faz nada depois de confirmado`() = runTest(dispatcher) {
+        val source = FakeSource(marked = listOf("b1"))
+        val vm = BoosterSelectorViewModel(source)
+        advanceUntilIdle()
+        vm.confirm { }
+        advanceUntilIdle()
+        source.marked = listOf("b2")
+        vm.reload()
+        advanceUntilIdle()
+        vm.state.value.slots shouldBe listOf("b1", null, null)
     }
 }

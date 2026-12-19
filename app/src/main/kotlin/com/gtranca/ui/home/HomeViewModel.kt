@@ -32,13 +32,14 @@ data class HomeUiState(
     val starting: Boolean = false,
     /** Novo jogo liberado (o salvo antigo já foi apagado): a tela abre as mesas e avisa [HomeViewModel.onStartHandled]. */
     val pendingNewGame: Boolean = false,
-    /** §14.6 saldo da carteira e se o ganho diário de hoje está disponível. */
+    /** §14.6 saldo da carteira (o ganho diário, quando disponível, já foi creditado automaticamente). */
     val balance: Int = Coins.INITIAL_BALANCE,
-    val canClaimDaily: Boolean = false,
     /** §16.12 sessão multijogador guardada para "Continuar mesa", ou `null`. */
     val session: SessionSummary? = null,
     /** §17.5 o presente do dia a mostrar no modal *Presente do dia*, ou `null`. */
     val gift: GiftUi? = null,
+    /** §14.6 ganho diário creditado automaticamente na abertura de hoje (quantidade), para o modal de aviso; `null` = nada a avisar. */
+    val dailyCoins: Int? = null,
 ) {
     /** Pode agir nos botões de jogo (tudo carregado, nada em andamento). */
     val ready: Boolean get() = loadedSaved && !starting && !pendingNewGame
@@ -118,22 +119,26 @@ class HomeViewModel(
                     publishWallet()
                 }
             }
+            // §14.6 primeira abertura do dia, só no Início: credita o ganho diário sozinho (sem toque) e avisa no modal.
+            viewModelScope.launch {
+                val claim = suspend { repo.claimDaily(today()) }
+                // Achado do usuário (19/12/2026): writes.run() só devolve se o bloco rodou sem lançar, não o
+                // resultado de claim() (o parâmetro dele é "-> Unit", então o Boolean era descartado e o modal
+                // aparecia sempre, mesmo já tendo creditado hoje) — por isso o resultado é capturado à parte.
+                var claimed = false
+                if (writes != null) writes.run { claimed = claim() } else claimed = safely { claim() } ?: false
+                if (claimed) _uiState.update { it.copy(dailyCoins = Coins.DAILY_GAIN) }
+            }
         }
     }
 
-    private fun publishWallet() = _uiState.update { it.copy(balance = lastWallet.balance, canClaimDaily = lastWallet.canClaimDaily(today())) }
+    private fun publishWallet() = _uiState.update { it.copy(balance = lastWallet.balance) }
 
     /** §17.5 fechou o modal *Presente do dia*. */
     fun onGiftDismissed() = _uiState.update { it.copy(gift = null) }
 
-    /** §14.6 resgata o ganho diário (um por dia); o saldo e o botão se atualizam pela carteira. */
-    fun onClaimDaily() {
-        val repo = wallet ?: return
-        viewModelScope.launch {
-            val claim = suspend { repo.claimDaily(today()) }
-            if (writes != null) writes.run { claim() } else safely { claim() }
-        }
-    }
+    /** §14.6 fechou o modal do ganho diário automático. */
+    fun onDailyCoinsDismissed() = _uiState.update { it.copy(dailyCoins = null) }
 
     /** Relê o jogo salvo (ao voltar para a tela, ele pode ter mudado ou terminado). */
     fun refresh() {

@@ -55,7 +55,6 @@ import com.gtranca.ui.theme.GBackground
 import com.gtranca.ui.theme.GButton
 import com.gtranca.ui.theme.GButtonKind
 import com.gtranca.ui.theme.GChoiceChip
-import com.gtranca.engine.Coins
 import com.gtranca.ui.theme.GColors
 import com.gtranca.ui.theme.GPanel
 import com.gtranca.ui.theme.Spacing
@@ -196,25 +195,15 @@ fun HomeScreen(
                 )
             }
 
-            // §14.6 saldo da carteira e ganho diário (um resgate por dia).
-            // Telas estreitas não cabem os dois lado a lado: o botão de resgate quebra para baixo, centralizado.
-            androidx.compose.foundation.layout.FlowRow(
-                modifier = Modifier.fillMaxWidth().homeEnter(motion, 0.55f),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.CenterVertically),
-            ) {
-                Text(
-                    stringResource(R.string.coins_balance, state.balance),
-                    Modifier.testTag("home-balance"),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = GColors.Gold,
-                )
-                if (state.canClaimDaily) {
-                    GButton(viewModel::onClaimDaily, Modifier.heightIn(min = 40.dp).testTag("claim-daily"), kind = GButtonKind.Secondary) {
-                        Text(stringResource(R.string.home_daily_claim, Coins.DAILY_GAIN), style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
+            // §14.6 saldo da carteira; o ganho diário (um por dia), quando disponível, já foi creditado sozinho
+            // ao abrir a tela (modal de aviso logo abaixo, sem botão de resgate).
+            Text(
+                stringResource(R.string.coins_balance, state.balance),
+                Modifier.fillMaxWidth().homeEnter(motion, 0.55f).testTag("home-balance"),
+                style = MaterialTheme.typography.titleMedium,
+                color = GColors.Gold,
+                textAlign = TextAlign.Center,
+            )
 
             // Jogo salvo: "Continuar" em destaque, com modo, dificuldade e placar.
             state.saved?.let { saved ->
@@ -322,25 +311,47 @@ fun HomeScreen(
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopEnd) { SoundButton(GColors.OnTable) }
     }
 
-    // §17.5 Presente do dia: ícone, nome e quantidade do booster sorteado.
-    state.gift?.let { gift ->
+    // §14.6 Ganho diário automático: aviso das moedas já creditadas ao abrir a tela hoje.
+    // Mostra primeiro este modal; só depois de fechado é que o presente de booster (abaixo) aparece, para os dois
+    // nunca ficarem sobrepostos quando os dois sorteios do dia estão disponíveis na mesma abertura.
+    state.dailyCoins?.let { amount ->
         GDialog(
-            onDismissRequest = viewModel::onGiftDismissed,
-            modifier = Modifier.testTag("gift-modal"),
-            title = { Text(stringResource(R.string.gift_title)) },
+            onDismissRequest = viewModel::onDailyCoinsDismissed,
+            modifier = Modifier.testTag("daily-coins-modal"),
+            title = { Text(stringResource(R.string.daily_coins_title)) },
             text = {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    com.gtranca.ui.inventory.boosterIconRes(gift.boosterId)?.let {
-                        Image(painterResource(it), null, Modifier.size(112.dp).testTag("gift-icon"), contentScale = ContentScale.Fit)
-                    }
-                    Text(gift.name, style = MaterialTheme.typography.titleLarge, color = GColors.Gold, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("gift-name"))
-                    Text(stringResource(R.string.gift_quantity, gift.quantity), style = MaterialTheme.typography.titleMedium, color = GColors.Ivory, modifier = Modifier.testTag("gift-quantity"))
+                    Image(painterResource(R.drawable.coin_bag), null, Modifier.size(112.dp).testTag("daily-coins-icon"), contentScale = ContentScale.Fit)
+                    Text(stringResource(R.string.gift_quantity, amount), style = MaterialTheme.typography.titleMedium, color = GColors.Ivory, modifier = Modifier.testTag("daily-coins-quantity"))
                 }
             },
             confirmButton = {
-                GButton(viewModel::onGiftDismissed, Modifier.heightIn(min = 48.dp).testTag("gift-ok")) { Text(stringResource(R.string.gift_ok)) }
+                GButton(viewModel::onDailyCoinsDismissed, Modifier.heightIn(min = 48.dp).testTag("daily-coins-ok")) { Text(stringResource(R.string.daily_coins_ok)) }
             },
         )
+    }
+
+    // §17.5 Presente do dia: ícone, nome e quantidade do booster sorteado (só depois do aviso de moedas, se houver).
+    if (state.dailyCoins == null) {
+        state.gift?.let { gift ->
+            GDialog(
+                onDismissRequest = viewModel::onGiftDismissed,
+                modifier = Modifier.testTag("gift-modal"),
+                title = { Text(stringResource(R.string.gift_title)) },
+                text = {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        com.gtranca.ui.inventory.boosterIconRes(gift.boosterId)?.let {
+                            Image(painterResource(it), null, Modifier.size(112.dp).testTag("gift-icon"), contentScale = ContentScale.Fit)
+                        }
+                        Text(gift.name, style = MaterialTheme.typography.titleLarge, color = GColors.Gold, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("gift-name"))
+                        Text(stringResource(R.string.gift_quantity, gift.quantity), style = MaterialTheme.typography.titleMedium, color = GColors.Ivory, modifier = Modifier.testTag("gift-quantity"))
+                    }
+                },
+                confirmButton = {
+                    GButton(viewModel::onGiftDismissed, Modifier.heightIn(min = 48.dp).testTag("gift-ok")) { Text(stringResource(R.string.gift_ok)) }
+                },
+            )
+        }
     }
 
     if (state.confirmNewGame) {

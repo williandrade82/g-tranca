@@ -43,7 +43,9 @@ internal object LegalActions {
             Phase.DEAL_GUESS_MORTO -> dealGuessCandidates(dealGuessMortoRange())
             Phase.AWAITING_DRAW ->
                 sequenceOf(Action.DrawFromStock, Action.DeclineDraw) + discardPileCandidates(state, seat)
-            Phase.PLAYING -> createCandidates(state, seat) + addCandidates(state, seat) + discardCandidates(state, seat)
+            Phase.PLAYING ->
+                createCandidates(state, seat) + addCandidates(state, seat) + discardCandidates(state, seat) +
+                    sequenceOf(Action.BurnOpeningAttempt) // §6.7, filtrado pela checagem abaixo
             Phase.FINISHED -> emptySequence()
         }
         val fast = FastCheck(state, seat, rules)
@@ -61,7 +63,9 @@ internal object LegalActions {
             Phase.DEAL_GUESS_MORTO -> dealGuessCandidates(dealGuessMortoRange())
             Phase.AWAITING_DRAW ->
                 sequenceOf(Action.DrawFromStock, Action.DeclineDraw) + discardPileCandidates(state, seat)
-            Phase.PLAYING -> createCandidates(state, seat) + addCandidates(state, seat) + discardCandidates(state, seat)
+            Phase.PLAYING ->
+                createCandidates(state, seat) + addCandidates(state, seat) + discardCandidates(state, seat) +
+                    sequenceOf(Action.BurnOpeningAttempt) // §6.7, filtrado pela checagem abaixo
             Phase.FINISHED -> emptySequence()
         }
         return candidates.distinct().filter { isValid(state, seat, it, rules) }.toList()
@@ -93,7 +97,11 @@ internal object LegalActions {
                     val rest = state.discardPile.size - 1
                     when (val plan = action.plan) {
                         is DiscardPlan.NewMeld -> table.createMeld(plan.handCards + top, rules) to handSize - plan.handCards.size + rest
-                        is DiscardPlan.AddToMeld -> table.addToMeld(plan.meldId, plan.handCards + top, rules) to handSize - plan.handCards.size + rest
+                        is DiscardPlan.AddToMeld -> {
+                            // §5.1 / §5.4 / §14.2 `discardPickupRequiresSingleOrigin`: mesma checagem de RoundEngine.takeDiscardPile.
+                            if (rules.discardPickupRequiresSingleOrigin && plan.handCards.isNotEmpty()) return false
+                            table.addToMeld(plan.meldId, plan.handCards + top, rules) to handSize - plan.handCards.size + rest
+                        }
                     }
                 }
                 else -> return isValid(state, seat, action, rules)

@@ -115,6 +115,8 @@ O jogador **só pode pegar o lixo** se conseguir **levar imediatamente para a me
 
 A carta do topo **não pode ir para a mão** e **não pode ser combinada com as demais cartas do lixo** para formar o conjunto. As "cartas da própria mão" são as que o jogador já tinha **antes de pegar o lixo**; as demais cartas do lixo só chegam à mão depois que o topo foi levado à mesa (§5.2).
 
+**Sem misturar origens** *(parâmetro `discardPickupRequiresSingleOrigin`; base: não)*. Com o parâmetro em **sim**, o acréscimo da carta do topo (aqui e em §5.4) só pode ser feito **sozinha** — nunca combinada com cartas da própria mão na mesma jogada de pegar o lixo. No exemplo acima (4-5-6♥ na mesa, 8♥ no topo), pegar esse lixo **deixa de ser possível**: o 8♥ sozinho não fecha o buraco do 7 (vira uma sequência com buraco sem coringa, proibido por §6.2), e não há como usar o 7♥ da mão junto com ele nessa jogada. Restam só as duas formas que não misturam origem: um **conjunto novo** feito só com cartas da mão (mais o topo), ou um **acréscimo** feito só com a carta do topo, sem nenhuma carta da mão junto.
+
 ### **5.2. Conteúdo do lixo**
 Ao pegar o lixo de forma válida:
 
@@ -129,7 +131,7 @@ Ao pegar o lixo de forma válida:
 ### **5.4. Coringa no topo**
 - Se o topo do lixo for um **coringa (2)**, o lixo **pode ser pego** normalmente, seguindo §5.1, §5.2 e todas as regras de conjuntos com coringa (§6.3):
   - **Conjunto novo:** o coringa do topo com **pelo menos 2 cartas naturais da mão** (como o conjunto só pode ter 1 coringa, as cartas da mão não podem incluir outro coringa); ou
-  - **Acréscimo:** o coringa do topo a um conjunto do seu lado **que ainda não tenha coringa**, sozinho ou junto com cartas da mão. Se o conjunto for uma canastra limpa, ela passa a ser **suja**.
+  - **Acréscimo:** o coringa do topo a um conjunto do seu lado **que ainda não tenha coringa**, sozinho ou junto com cartas da mão (sujeito ao mesmo `discardPickupRequiresSingleOrigin` de §5.1: com o parâmetro em sim, só sozinho). Se o conjunto for uma canastra limpa, ela passa a ser **suja**.
 - O jogador leva **todas as demais cartas do lixo** para a mão (§5.2).
 - Pegar ou não esse lixo, sabendo que o coringa pode sujar um jogo limpo, é decisão de estratégia do jogador.
 
@@ -139,6 +141,14 @@ Ao pegar o lixo de forma válida:
 ### **5.6. Visibilidade**
 - O lixo é **aberto**: todas as cartas que o compõem ficam visíveis a todos os jogadores (humanos e virtuais).
 - No multijogador local (§16.4), o lixo inteiro é enviado a todos os celulares; as demais cartas ocultas (mãos dos outros, monte e mortos) nunca são.
+
+### **5.7. Lixo oculto (opcional)** *(parâmetro `discardPileVisible`; base: sim, como em §5.6)*
+Regra opcional. Com o parâmetro em **não**:
+
+- Na tela, o lixo passa a aparecer **empilhado, carta sobre carta**: só a **carta do topo** continua sempre visível (é indispensável para decidir se vale a pena pegar o lixo, §5.1); as demais cartas da pilha somem de vista.
+- O **contador de cartas do lixo** e a função de **ver o lixo completo** ficam **bloqueados** enquanto essa regra estiver ligada.
+- Isso é só uma restrição de **tela**: continua valendo tudo o que já estava decidido antes (§5.1 a §5.5, §5.2 — ao pegar o lixo, o jogador recebe todas as cartas normalmente) e nada muda na sincronização entre jogadores (§16.4); o que muda é só o que fica visível no momento, para forçar o jogador a **memorizar** o que foi descartado em vez de poder conferir depois.
+- Depois de cada descarte, o jogo espera **mais 1 segundo** antes de seguir para a próxima etapa, dando tempo de todos os jogadores (humanos) verem a carta que acabou de ir para o lixo antes que ela "desapareça" na pilha. Esse segundo a mais é só uma pausa de apresentação entre jogadas: quando a mesa também tem um **tempo de jogada** limitado (§18.4, só no jogo online), esse segundo não é descontado do relógio de ninguém, porque acontece **depois** do descarte de quem jogou e **antes** de o relógio do próximo jogador começar a contar.
 
 ---
 
@@ -205,6 +215,32 @@ Um conjunto pode ser:
 - **3 preto (espadas ou paus)**:
   - Não pode ser baixado.
   - Pode ser descartado; se descartado, **trava o lixo** para o próximo jogador (ver §5.3).
+
+### **6.7. Baixada mínima após metade da pontuação** *(parâmetro `openWithMinCardsPastHalfScore`; base: não)*
+Regra opcional, **desligada por padrão**. Sugestão de um jogador da comunidade (achado de 18–19/12/2026); quando **ligada**:
+
+**Quando passa a valer:** assim que a **pontuação total do jogo** de um lado (a soma usada em §13, não a de uma só partida) **atingir metade da pontuação-alvo** (`targetScore / 2`, arredondando para cima se for ímpar), esse lado passa a precisar **abrir** cada partida a partir da **próxima**, e em **todas as partidas seguintes até o fim do jogo** — mesmo que a pontuação do lado caia de novo abaixo da metade depois.
+
+**Valor exigido para abrir, por partida:** em cada partida nova, o valor começa em **7** para esse lado. Cada **queimada** (abaixo) soma **+2** ao valor (7 → 9 → 11 → …), valendo já para a próxima tentativa **dentro da mesma partida**. Na partida seguinte, o valor **volta a começar em 7**, mesmo que tenha subido na anterior.
+
+**Abrir:** a soma das cartas de todos os conjuntos novos que o lado baixar na tentativa (um único jogador, numa única jogada dele, antes do descarte) tem que ser **igual ou maior** que o valor exigido no momento. Vale:
+- um único conjunto (inclusive já uma canastra); ou
+- dois ou mais conjuntos novos, baixados na mesma jogada, cuja soma feche o valor (ex.: com o valor em 7, um grupo/sequência de 3 cartas e outro de 4).
+
+Pra completar o valor, o jogador pode pegar o lixo (§5.1: sempre formando um conjunto novo com o topo e **pelo menos 2 cartas da própria mão**) e usar as **demais cartas do lixo** que vierem pra mão junto com o topo (§5.2) — tanto no mesmo conjunto quanto em conjuntos novos separados, na mesma jogada.
+
+**A exigência só trava a jogada depois que o lado tenta baixar (achado de 19/12/2026):** enquanto o lado não tiver aberto a partida **e não tiver baixado nenhum conjunto novo nesta jogada** (nem direto da mão, nem pegando o lixo), o jogador da vez pode simplesmente **comprar/pegar o lixo sem formar conjunto e descartar normalmente** — sem precisar abrir nem apertar "Queimar jogada", e sem nenhum custo. A exigência (o valor e a partida) continua exatamente igual e passa para a próxima vez: a do parceiro, em duplas, ou a dele mesmo, em individual. Isso vale mesmo que o jogador tivesse, na própria mão, cartas suficientes para abrir — abrir nunca é obrigatório, e agora simplesmente não tentar também não é.
+
+**Queimar a jogada:** a partir do momento em que o lado **já baixou algum conjunto novo** nesta jogada (abaixo do valor exigido — uma tentativa em andamento), o jogador da vez fica preso: não pode descartar (terminar a jogada) sem **completar** o valor exigido **ou** apertar o botão **"Queimar jogada"**, disponível desde esse momento até o descarte. Sem nenhum conjunto novo baixado na jogada, o botão não se aplica (não há nada para desfazer) — ver o parágrafo anterior. "Queimar jogada":
+- desfaz qualquer conjunto novo que o jogador tenha baixado nessa tentativa (as cartas voltam);
+- devolve ao lixo a carta do topo pega nessa jogada (se houve) e todas as demais cartas do lixo que tiverem ido para a mão do jogador junto com ela (§5.2);
+- soma **+2** ao valor exigido do lado **nesta partida**, já valendo na próxima tentativa.
+
+Depois de queimar, a jogada **continua** (não termina): o jogador segue livre para comprar do monte (ou tentar o lixo de novo) e, se juntar o novo valor exigido, ainda pode abrir a partida nessa mesma jogada; senão, descarta normalmente para terminar a vez (agora sem conjunto novo pendente, já que queimar desfez tudo), e a partida segue aberta para a próxima tentativa do lado, na vez seguinte de qualquer um dos parceiros.
+
+**Depois de abrir:** os dois parceiros voltam a baixar e acrescentar normalmente (carta por carta, sem mínimo) pelo **resto daquela partida**. Acrescentar cartas a conjunto do lado (§6.4) não é possível antes de abrir, porque o lado ainda não tem nenhum conjunto próprio na mesa naquela partida.
+
+**Não muda nenhuma outra regra:** batida (§11), morto (§9) e 3 vermelho (§6.5) continuam exatamente iguais, inclusive para um lado que ainda não abriu a partida.
 
 ---
 
@@ -380,6 +416,9 @@ São os únicos pontos das regras que mudam de um perfil para outro. Cada um é 
 | `handBlackThreePoints` — cada 3 preto na mão no fim da partida | §12.2 | inteiro ≤ 0 | –5 |
 | `targetScore` — pontuação-alvo | §13, §14 | inteiro > 0 | 3.000 |
 | `dealGuessBonusEnabled` — palpite da distribuição certeira | §3.6, §12.1 | sim / não | sim |
+| `openWithMinCardsPastHalfScore` — baixada mínima pra abrir a partida após metade da pontuação (7, +2 por queimada) | §6.7 | sim / não | não |
+| `discardPickupRequiresSingleOrigin` — pegar o lixo sem misturar mão e mesa | §5.1, §5.4 | sim / não | não |
+| `discardPileVisible` — lixo visível por inteiro | §5.7 | sim / não | sim |
 
 - Um perfil com valor **fora das faixas** da tabela não pode ser salvo nem usado numa mesa. Qualquer combinação de valores dentro das faixas é válida (ex.: grupos proibidos e 0 coringas = só sequências naturais).
 - Todas as demais regras deste documento são **fixas** em qualquer perfil (cartas por mão = 11, cartas por morto = 11, tamanho mínimo de conjunto = 3 e de canastra = 7, demais valores de pontuação etc.). No código, ficam no `RuleSet` com os valores-base e não são expostas ao jogador.
@@ -399,6 +438,9 @@ São os únicos pontos das regras que mudam de um perfil para outro. Cada um é 
 | `handBlackThreePoints` | –5 | **–100** |
 | `targetScore` | 3.000 | 3.000 |
 | `dealGuessBonusEnabled` | sim | sim |
+| `openWithMinCardsPastHalfScore` | não | não |
+| `discardPickupRequiresSingleOrigin` | não | não |
+| `discardPileVisible` | sim | sim |
 
 - **Perfis personalizados:** o jogador pode **duplicar** qualquer perfil (da casa ou personalizado), dar um nome e alterar os parâmetros de §14.2. A origem fica registrada, e o app mostra o que difere dela.
 - No editor das regras personalizadas, o jogador pode **começar a partir** dos valores de qualquer perfil da casa e ajustá-los (os perfis da casa em si não mudam).
@@ -715,7 +757,7 @@ Boosters são itens do **inventário** do jogador que ele escolhe usar **no iní
 | b4 | Placar | Skill | Mostra os pontos da mesa de cada lado e o valor de cada conjunto | 5 | 1 a 3 |
 
 ### **17.2. Escolha no inventário**
-- Na tela do inventário o jogador marca **até 3 boosters distintos** para a próxima partida; **moedas não podem** ser marcadas. A marcação é gravada e **vale também para as próximas partidas** até ser mudada; booster com quantidade **0** não pode ser marcado e, se estava marcado, sai da marcação.
+- No Inventário (3.18) o jogador marca **até 3 boosters locais distintos** para a próxima partida contra os robôs ou no multijogador local; **moedas não podem** ser marcadas. A marcação é gravada **no aparelho** e **vale também para as próximas partidas** até ser mudada; booster com quantidade **0** não pode ser marcado e, se estava marcado, sai da marcação. O mesmo Inventário tem, de forma **independente** e com o mesmo limite de 3, a marcação dos boosters **online**, guardada na conta (§18.5).
 
 ### **17.3. Escolha no início do jogo**
 - **No início do jogo** (antes da 1ª partida; *mudança de 30/10/2026: antes era a cada partida*), cada jogador **humano** vê o **seletor de boosters** **sem ver a distribuição das cartas**: a mesa só mostra as cartas (mão, jogos e descartes já feitos) depois que ele confirma.
@@ -725,6 +767,7 @@ Boosters são itens do **inventário** do jogador que ele escolhe usar **no iní
 - O jogo **não espera** quem ainda não escolheu: os demais começam. Ao chegar a **vez** de quem ainda não escolheu, o jogo **espera**, como parte da jogada dele, no máximo até o fim dos 30 s. Depois de confirmar, o jogador vê as **animações de distribuição e os descartes já feitos** (§16.6).
 - Os boosters escolhidos valem **em todas as partidas do jogo**, até ele acabar, e são **debitados uma vez só** (no Seguir do início do jogo); as partidas seguintes **não** têm seletor nem nova cobrança. **Desistir** (§13.1) ou cair da mesa não devolve o que foi debitado.
 - Jogo salvo ("Continuar", §14): guarda **por assento** os boosters da partida em andamento (já debitados) e as **reações já usadas** (§17.4, §17.8); retomar **não debita de novo** e devolve os boosters e os usos de reação como estavam. Salvo antes de confirmar o seletor, o seletor volta a aparecer ao retomar.
+- **Alterar no meio do jogo** (11/12/2026): depois da escolha inicial, o jogador pode reabrir o seletor **a qualquer momento**, pela ficha "Seus boosters" (tocar na fileira de boosters da mesa, botão **Alterar boosters**) — sem prazo, o jogo não espera por ele. Pode trocar, tirar e recolocar livremente; um booster só é **debitado uma vez por jogo**: tirar e recolocar o **mesmo** booster, na mesma partida ou numa partida seguinte **do mesmo jogo**, não desconta de novo do inventário (o que já foi pago uma vez nesse jogo fica disponível para reequipar de graça até o jogo acabar, mesmo que o inventário mostre quantidade 0 desse booster). Essa troca **não** muda a partida em que o seletor foi confirmado nem **reinicia os usos de reação já gastos** (§17.8) — só a lista de boosters do assento muda. Sem booster nenhum escolhido, a ficha mostra um aviso de que não há boosters nesta partida (em vez de nada), e o botão de Alterar continua ali.
 
 ### **17.4. Boosters e assentos (multijogador)**
 - O booster fica **no assento**, não no jogador: o jogador põe o booster na **posição da mesa**, e o que vale é o estado do assento (boosters escolhidos, **usos de reação que sobraram** e se o seletor foi confirmado). Esse estado vive **onde a mesa é guardada**: no jogo salvo, para o "Continuar" (§14), e no **anfitrião**, que conhece o de **todos** os assentos humanos (§16.12), para que outro jogador possa assumir o assento.
@@ -759,7 +802,7 @@ Boosters são itens do **inventário** do jogador que ele escolhe usar **no iní
 - Quem é **recrutado** (§16.2) é informado no **convite** se os boosters de skill são **permitidos ou não** na mesa, antes de aceitar; aceitar o convite é aceitar essa regra, como as demais (§14.4). A informação aparece também na *Mesa do recrutado* e no convite de partida em andamento (§16.7).
 
 ### **17.10. Loja**
-- A **loja** troca **moedas** (§14.6) por **boosters**. O acesso é pelo botão **Acessar loja** da tela do inventário. Vale só no aparelho, como o inventário e a carteira.
+- A **loja** troca **moedas** (§14.6) por **boosters**. O acesso é pelo botão **Comprar +** da tela do inventário, sobre o booster escolhido. Vale só no aparelho, como o inventário e a carteira.
 - As ofertas são fixas por ora (a quantidade e o valor são o **total do pacote**):
 
 | Booster | Quantidade | Valor (moedas) |
@@ -829,7 +872,7 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 - Quem não tem conta, ou não quer entrar, joga offline e por perto como sempre.
 
 ### **18.2. Mesa online**
-- **Quem cria as mesas é o servidor**; o jogador **não** cria mesa nesta fase. *(Mesa criada pelo jogador fica para uma versão futura, provavelmente paga em moedas; com ela voltam os convites por link, QR Code e id.)*
+- **O servidor mantém mesas abertas** (abaixo) **e o jogador também pode criar a própria mesa** (decisão de 09/12/2026), escolhendo modo, perfil de regras, pontuação-alvo, aposta, boosters de skill, tempo de jogada, punição de abandono e nível dos robôs — as mesmas opções descritas em §18.4/§17.9/§14.6. Quem cria senta no **primeiro lugar** e é o **anfitrião**; as regras ficam **imutáveis** depois de criadas, como as da mesa do servidor (§14.4). Só a visibilidade **privada** é aceita nesta fase (pública fica para a versão futura com radar público, `docs/plano-online.md`). Diferente da mesa do servidor, a mesa criada por um jogador **se encerra sozinha**, sem ninguém precisar confirmar nada, quando o **último humano** sai dela antes do jogo — nunca fica aberta e vazia esperando; a mesa do servidor continua voltando a ser uma mesa aberta vazia como sempre (abaixo). *(Convites por link, QR Code e id continuam fora desta fase.)*
 - **Mesa do servidor** — toda mesa nova nasce com estas opções, **imutáveis**:
 
 | Opção | Valor |
@@ -847,7 +890,7 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
   - Quando o **primeiro jogador** entra numa mesa aberta, o servidor começa a contar **5 minutos**; ao fim deles, abre **mais uma mesa**.
   - Se o **último lugar** de uma mesa é ocupado e **não sobra nenhuma mesa com lugar livre**, a contagem em curso é **encerrada na hora** e a nova mesa é aberta já, **antecipando** a abertura por tempo (não se abrem duas).
   - O servidor nunca mantém **mais de uma mesa aberta vazia** (sem ninguém): se já existe uma, não abre outra. *(provisório, revisar com produto)*
-- **Lista de mesas:** a tela *Jogar online* mostra a **quantidade de jogadores online** no servidor e **todas as mesas** do servidor, as **abertas** e as **em jogo** (estas marcadas como "em jogo"). Cada mesa mostra o id e as quatro posições — **Dupla 1 – 1**, **Dupla 1 – 2**, **Dupla 2 – 1** e **Dupla 2 – 2** (as duplas de §16.2) — com o **nome e a foto** de quem está nela (robô com o nome e o retrato do personagem; lugar vago como "livre"). Cada mesa aparece como a **mesa de lugares** (§16.2: as quatro posições em cima, embaixo, à esquerda e à direita), igual em todos os celulares que a estão vendo. O jogador entra **tocando no lugar livre** em que quer sentar: aceito, ele passa a aparecer naquele lugar, com o nome e a foto, para todos. Se dois jogadores pedem **o mesmo lugar**, só o **primeiro** pedido que chega ao servidor é aceito e o segundo é recusado ("Esse lugar acabou de ser ocupado"); do mesmo modo, só o primeiro a entrar numa mesa vazia é o anfitrião. Antes de o jogo começar, quem já está sentado pode **trocar de lugar** tocando noutro lugar livre (mesma regra: o primeiro pedido vence; o anfitrião continua o mesmo). A **foto** mostrada é a do Perfil de cada jogador, reduzida e enviada ao servidor quando ele entra no online (sem foto, vale o medalhão com a inicial). Mesa em jogo é só para ver.
+- **Lista de mesas:** a tela *Jogar online* mostra a **quantidade de jogadores online** no servidor e **todas as mesas** (as do servidor e as criadas por jogadores), as **abertas** e as **em jogo** (estas marcadas como "em jogo"). Cada mesa mostra o id e as quatro posições — **Dupla 1 – 1**, **Dupla 1 – 2**, **Dupla 2 – 1** e **Dupla 2 – 2** (as duplas de §16.2) — com o **nome e a foto** de quem está nela (robô com o nome e o retrato do personagem; lugar vago como "livre"). Cada mesa aparece como a **mesa de lugares** (§16.2: as quatro posições em cima, embaixo, à esquerda e à direita), igual em todos os celulares que a estão vendo. O jogador entra **tocando no lugar livre** em que quer sentar: aceito, ele passa a aparecer naquele lugar, com o nome e a foto, para todos. Se dois jogadores pedem **o mesmo lugar**, só o **primeiro** pedido que chega ao servidor é aceito e o segundo é recusado ("Esse lugar acabou de ser ocupado"); do mesmo modo, só o primeiro a entrar numa mesa vazia é o anfitrião. Antes de o jogo começar, quem já está sentado pode **trocar de lugar** tocando noutro lugar livre (mesma regra: o primeiro pedido vence; o anfitrião continua o mesmo). A **foto** mostrada é a do Perfil de cada jogador, reduzida e enviada ao servidor quando ele entra no online (sem foto, vale o medalhão com a inicial). Mesa em jogo é só para ver.
 - Cada mesa tem um **id da mesa** de **6 caracteres** (letras e números **sem** os que se confundem: 0/O, 1/I/L), **único entre as mesas existentes**; serve para identificar a mesa nos registros e aparece discreto. Cada mesa ganha também um **nome amigável**, sorteado pelo servidor entre nomes de **praias** do Brasil, com as mais conhecidas de Florianópolis ("Mesa Joaquina", "Mesa Ipanema"...), diferente dos das outras mesas existentes; é o nome que o jogador vê.
 - **Anfitrião:** o **primeiro jogador** que entra na mesa é o **anfitrião da mesa**. Se a mesa ficar vazia antes do jogo, ela volta a ser uma mesa aberta vazia.
 - **Entregar a mesa** (a mesma ferramenta da mesa local, §16.10): o anfitrião pode, a qualquer momento, **passar o cargo** a outro humano **conectado** da mesa, que é avisado. Se o anfitrião **sai, desiste ou cai**, o cargo passa sozinho ao **próximo humano conectado pela ordem de entrada** (**nunca um robô**) e todos são avisados; se ninguém pode assumir, a mesa segue sem anfitrião até alguém poder (o jogo não para: ele roda no servidor, §18.3). O antigo anfitrião, se voltar, é **jogador comum**. Diferente da mesa local, não há troca de estado nem anfitrião provisório: o servidor guarda a mesa.
@@ -858,7 +901,7 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 ### **18.3. A partida**
 - O **servidor** é a autoridade: guarda todas as cartas, valida cada jogada com as mesmas regras do motor e só envia a cada jogador a **vista do assento** dele (§16.4: mão **só** do próprio jogador; nunca a mão dos outros, o monte nem os mortos). O celular só envia a jogada que quer fazer.
 - Cada aparelho mostra a **própria animação**, na velocidade escolhida pelo jogador (como em §16.6).
-- **Boosters:** vêm do **inventário online** da conta (§18.5). No início do jogo cada humano vê o **seletor** (§17.3, prazo de 30 s); o custo é debitado do inventário **da conta**.
+- **Boosters:** vêm do **inventário online** da conta (§18.5). No início do jogo cada humano vê o **seletor** (§17.3, prazo de 30 s), pré-preenchido com a marcação salva na conta (§18.5) quando ela puder ser lida a tempo; o custo é debitado do inventário **da conta**. Vale também a **alteração no meio do jogo** de §17.3 (sem prazo, sem debitar de novo um booster já pago nesta partida).
 
 ### **18.4. Critérios da mesa: tempo de jogada e abandono**
 - **Tempo de jogada** (opção da mesa): **indeterminado**, **1 minuto**, **5 minutos** ou **15 minutos** (a mesa do servidor usa 15 minutos, §18.2). A contagem é da **vez** do jogador (comprar, baixar e descartar) e aparece na mesa. No **indeterminado** não há limite.
@@ -883,17 +926,18 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 - Os critérios aparecem na **lista de mesas** (§18.2), junto da aposta, antes de o jogador ocupar um assento; ocupar o assento é aceitar.
 
 ### **18.5. Moedas, inventário e loja online**
-- A conta tem **carteira** e **inventário de boosters** **guardados no servidor**, separados dos do aparelho. Nada do que se ganha ou gasta no online altera a carteira e o inventário **locais**, e vice-versa (depois da migração, §18.6).
+- A conta tem **carteira** e **inventário de boosters** **guardados no servidor**, separados dos do aparelho. Nada do que se ganha ou gasta no online altera a carteira e o inventário **locais**, e vice-versa — as duas são **permanentemente separadas** (§18.6).
+- **Marcação online (06/12/2026):** no Inventário (3.18), junto com os itens locais, o jogador marca **até 3 boosters online distintos** para o próximo jogo online, do mesmo jeito que a marcação local (§17.2) — moedas não podem ser marcadas, e vale até ser mudada. Essa marcação fica **guardada na conta** (servidor), nunca no aparelho, e **pré-preenche o seletor** (§17.3) ao entrar numa mesa online (§18.3); sem conexão para lê-la a tempo, o seletor abre **sem nenhum marcado** (nunca atrasa nem trava a entrada na mesa).
 - Valem as mesmas regras de §14.6 (saldo inicial, ganho diário, aposta, rateio e prêmio), §17.5 (presente diário) e §17.10 (loja e suas ofertas); o servidor as aplica e **registra cada lançamento** (ninguém altera o saldo sem registro).
 - Operações são **idempotentes**: repetir uma compra ou uma liquidação por falha de rede não debita nem credita duas vezes. O saldo **nunca fica negativo**.
 - **Convidado (30/10/2026):** antes do login Google, o **convidado** do servidor (§18.1) também tem **carteira e inventário online**, criados junto com ele, com o saldo inicial de §14.6 (1.000 moedas) e a quantidade inicial de cada booster (§17.1), e vale tudo o que vale para a conta (apostas, ganho diário, presente, loja).
 - **Do convidado para a conta:** ao entrar pela primeira vez **no mesmo aparelho** (por qualquer método de login), a carteira e o inventário do convidado **passam para a conta** se ela **ainda não tem** carteira online; se a conta já tem, a do convidado fica com ele e deixa de ser usada. *(provisório, revisar com produto: evita juntar saldos iniciais de vários convidados numa conta)*
 - Cada reinstalação do app sem login cria um convidado novo com saldo inicial: risco aceito até o login Google (o limite de criação de convidados por endereço continua valendo).
 
-### **18.6. Migração da carteira local**
-- Cada conta pode **trazer a carteira do aparelho para o online uma única vez**: o saldo local é **copiado** para a carteira online, **sem teto**, e o servidor marca que a conta já migrou. O saldo local **não é alterado** e o jogo offline continua como sempre.
-- A migração acontece por escolha do jogador (botão na tela *Jogar online*), com um aviso de que só pode ser feita uma vez. O **inventário de boosters** migra junto, na mesma operação e com a mesma regra de uma vez só.
-- O operador pode **revisar** migrações e ajustar saldos pela interface de gerenciamento (§18.7).
+### **18.6. Carteiras separadas (sem migração)**
+- A carteira e o inventário **locais** (do aparelho — jogo contra robôs e multijogador local entre amigos próximos, §14.6/§16) e a carteira e o inventário **online** (da conta — jogo contra amigos ou desconhecidos pela internet, §18.5) são **permanentemente separados**: não existe nenhuma operação que some o saldo de um no outro.
+- **Histórico (decisão de 06/12/2026):** até esta data existia uma migração manual, de uma vez por conta (botão **Trazer minha carteira** na tela *Jogar online*), que copiava o saldo local para a carteira online. Essa migração foi **removida** (regra, botão e rota do servidor); não é mais possível trazer a carteira local para o online, por ninguém, a partir de agora.
+- **O que já foi migrado antes da remoção não é desfeito**: o saldo que uma conta já recebeu por essa migração continua na carteira online dela. O operador continua podendo **consultar** o histórico dessas migrações (quem, quanto, quando) pela interface de gerenciamento (§18.7), como antes — só não há mais como criar uma migração nova.
 
 ### **18.7. Gerenciamento (operação)**
 - Uma **interface web separada** administra o serviço (contas, mesas, economia, configurações). Só entra quem tem o **e-mail numa lista permitida** e um **papel**: **leitor** (só consulta), **operador** (consulta e ações do dia a dia: bloquear conta, encerrar mesa, ajustar saldo ou booster **com motivo**) e **administrador** (tudo, inclusive a lista de e-mails e os papéis, as configurações do serviço e o catálogo e as ofertas da loja).

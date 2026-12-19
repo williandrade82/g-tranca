@@ -41,7 +41,7 @@ class InventoryViewModelTest {
         override val inventory: Flow<Inventory> = stock
         override val selection: Flow<List<String>> = marked
         override suspend fun setSelection(ids: List<String>) { marked.value = Loadout.normalize(ids, stock.value, catalog) }
-        override suspend fun confirmLoadout(selection: List<String>) = Loadout.confirm(selection, stock.value, catalog)
+        override suspend fun reconfirmLoadout(selection: List<String>, everUsed: Set<String>) = Loadout.reconfirm(selection, everUsed, stock.value, catalog)
         override suspend fun claimGift(today: Long, random: Random): Gift? = null
     }
 
@@ -94,18 +94,19 @@ class InventoryViewModelTest {
     }
 
     @Test
-    fun `§17_2 tocar num item mostra a descricao dele na caixa de texto e marca o booster`() = runTest(dispatcher) {
+    fun `§17_2 tocar o corpo so mostra a descricao - nao marca (a marcacao e so do checkbox, onToggle)`() = runTest(dispatcher) {
         val repo = FakeInventory(BoosterCatalog.DEFAULT, Inventory.initial())
         val vm = InventoryViewModel(repo)
         vm.state.value.info shouldBe null
         vm.onItem("b2")
         advanceUntilIdle()
         vm.state.value.info shouldBe "b2"
-        repo.marked.value shouldBe listOf("b2")
+        repo.marked.value shouldBe emptyList()
         // outro item troca a descrição
         vm.onItem("b3")
         advanceUntilIdle()
         vm.state.value.info shouldBe "b3"
+        repo.marked.value shouldBe emptyList()
     }
 
     @Test
@@ -120,12 +121,15 @@ class InventoryViewModelTest {
     }
 
     @Test
-    fun `§17_2 item sem estoque mostra a descricao e avisa que acabou`() = runTest(dispatcher) {
+    fun `§17_2 item sem estoque - o corpo mostra a descricao e o checkbox avisa que acabou`() = runTest(dispatcher) {
         val repo = FakeInventory(BoosterCatalog.DEFAULT, Inventory(mapOf("b1" to 0)))
         val vm = InventoryViewModel(repo)
         vm.onItem("b1")
         advanceUntilIdle()
         vm.state.value.info shouldBe "b1"
+        vm.state.value.notice shouldBe null
+        vm.onToggle("b1")
+        advanceUntilIdle()
         vm.state.value.notice shouldBe InventoryNotice.NO_STOCK
     }
 }

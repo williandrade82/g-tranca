@@ -183,6 +183,7 @@
     <string name="score_line">%1$s %2$s × %3$s %4$s</string>
     <string name="turn_draw">Sua vez: compre do monte ou pegue o descarte</string>
     <string name="turn_play">Sua vez: baixe, acrescente ou descarte</string>
+    <string name="turn_must_open_or_burn">Baixe %1$d cartas pra abrir, ou queime a jogada</string>
     <string name="turn_opponent">Vez do adversário…</string>
     <string name="level_iniciante">Iniciante</string>
     <string name="level_maduro">Maduro</string>
@@ -251,6 +252,7 @@
     <string name="legend_add">Acrescentou a um jogo (número de cartas)</string>
     <string name="legend_discard">Descartou (a carta)</string>
     <string name="legend_decline">Recusou a compra</string>
+    <string name="legend_burn">Queimou a jogada (desfez a baixa e devolveu o lixo)</string>
     <string name="score_us">Nós</string>
     <string name="score_them">Eles</string>
     <string name="turn_waiting">Aguarde…</string>
@@ -266,7 +268,8 @@
     <string name="morto_taken_other_team">pego pela dupla adversária</string>
     <string name="morto_taken_by">pego por %1$s</string>
     <string name="morto_became_stock">virou monte</string>
-    <string name="red_threes">3 vermelhos: %1$d</string>
+    <string name="red_threes">3❤️/3♦️:\n%1$d</string>
+    <string name="opening_pending_badge">Precisa abrir:\n%1$d cartas</string>
     <string name="no_melds">Nenhum conjunto na mesa</string>
     <string name="your_melds">Seus jogos</string>
     <string name="opponent_melds">Jogos do adversário</string>
@@ -284,6 +287,7 @@
     <string name="action_decline">Recusar compra</string>
     <string name="action_meld">Baixar</string>
     <string name="action_discard">Descartar</string>
+    <string name="action_burn">Queimar jogada</string>
     <string name="action_clear">Limpar</string>
     <string name="hand_order">Ordem:</string>
     <string name="sort_rank">Ordenar por valor</string>
@@ -321,6 +325,12 @@
     <string name="boosters_info_title">Seus boosters</string>
     <string name="boosters_info_reactions_left">Reações que sobram: %1$d</string>
     <string name="boosters_info_whole_game">Valem até o fim do jogo.</string>
+    <!-- §17.3 (11/12/2026) fileira vazia e ficha "Seus boosters" sem nenhum booster na partida. -->
+    <string name="booster_none_frame">Sem booster</string>
+    <string name="booster_none_description">Sem boosters. Toque para ver ou trocar.</string>
+    <string name="booster_none_summary">Você não está usando nenhum booster neste jogo.</string>
+    <!-- §17.3 (11/12/2026) botão que reabre o seletor de boosters no meio do jogo. -->
+    <string name="boosters_change">Alterar boosters</string>
     <string name="decline_title">Recusar a compra?</string>
     <string name="decline_text">O monte acabou e não há morto disponível. Recusar a compra encerra a partida sem batida.</string>
     <string name="decline_confirm">Recusar e encerrar</string>
@@ -338,6 +348,8 @@
     <string name="event_create_meld_short">baixou um jogo</string>
     <string name="event_add_to_meld_short">acrescentou a um jogo</string>
     <string name="event_discard_short">descartou</string>
+    <string name="event_burn">queimou a jogada</string>
+    <string name="event_burn_short">queimou a jogada</string>
 
     <!-- Mensagens -->
     <string name="msg_select_one_to_discard">Selecione exatamente uma carta para descartar.</string>
@@ -358,6 +370,9 @@
     <string name="error_no_morto_available">Você não pode ficar sem cartas: não há morto disponível e o seu lado ainda não tem canastra para bater.</string>
     <string name="error_no_canasta_to_go_out">Você não pode ficar sem cartas: para bater é preciso ter uma canastra.</string>
     <string name="error_must_keep_card">É preciso ficar com pelo menos 2 cartas na mão (uma para descartar).</string>
+    <string name="error_discard_add_mixes_hand">Com essa regra, o acréscimo do topo do lixo não pode vir junto com cartas da mão.</string>
+    <string name="error_must_open_or_burn">Para descartar, seu lado precisa abrir esta partida ou queimar a jogada.</string>
+    <string name="error_burn_not_allowed">Não dá para queimar a jogada agora.</string>
 
     <!-- Motivos de recusa (MeldError) -->
     <string name="error_too_few_cards">Um conjunto precisa de pelo menos 3 cartas.</string>
@@ -445,11 +460,20 @@
     <string name="refusal_tip_buy_stock">Compre do monte.</string>
     <string name="refusal_rule_pile_top">Para pegar o lixo, a carta do topo precisa ir para a mesa na hora: ou forma um conjunto novo com pelo menos 2 cartas da sua mão, ou é acrescentada a um jogo do seu lado. Ela não pode ir para a mão.</string>
     <string name="refusal_tip_pile_top">Selecione na mão cartas que formem um conjunto com a carta do topo (sequência do mesmo naipe ou grupo do mesmo número) ou que a acrescentem a um jogo seu na mesa, e toque no lixo de novo.</string>
+    <string name="refusal_title_pile_mixes_hand">Não dá para misturar origens</string>
+    <string name="refusal_rule_pile_single_origin">Nesta mesa (%1$s), o acréscimo da carta do topo a um jogo do seu lado só pode ser feito sozinho: nunca combinado com cartas da própria mão na mesma jogada de pegar o lixo.</string>
+    <string name="refusal_tip_pile_single_origin">Acrescente só a carta do topo ao jogo, sem cartas da mão junto — ou monte um conjunto novo usando só cartas da sua mão com o topo.</string>
     <string name="refusal_tip_select_hand">Selecione cartas que estejam na sua mão.</string>
     <string name="refusal_rule_red_three">O 3 vermelho é baixado sozinho para a mesa e nunca pode ser descartado.</string>
     <string name="refusal_tip_discard_other">Descarte outra carta.</string>
     <string name="refusal_rule_one_discard">Toda jogada termina com exatamente um descarte.</string>
     <string name="refusal_tip_select_one">Toque em uma única carta da mão e depois em Descartar.</string>
+    <string name="refusal_title_must_open_or_burn">Falta abrir ou queimar a jogada</string>
+    <string name="refusal_rule_must_open">Nesta mesa (%1$s), com a pontuação do seu lado já na metade do alvo, é preciso abrir cada partida: baixar, numa única jogada, conjuntos novos que somem pelo menos %2$d cartas, antes de poder descartar.</string>
+    <string name="refusal_tip_must_open">Baixe conjuntos novos que somem pelo menos %1$d cartas, ou toque em \"Queimar jogada\" para desistir desta tentativa (o valor exigido sobe para a próxima).</string>
+    <string name="refusal_title_burn_not_allowed">Queimar jogada não disponível</string>
+    <string name="refusal_rule_burn_not_allowed">\"Queimar jogada\" só vale depois que o seu lado já baixou algum conjunto novo nesta jogada, sem ainda ter completado o valor exigido.</string>
+    <string name="refusal_tip_burn_not_allowed">Baixe algum conjunto primeiro, ou simplesmente descarte (sem ter baixado nada, não há o que queimar).</string>
 
     <string name="refusal_rule_min_meld">Nesta mesa (%1$s) um conjunto precisa de pelo menos %2$d cartas.</string>
     <string name="refusal_tip_more_cards">Selecione mais cartas da mão que formem o conjunto.</string>
@@ -590,33 +614,54 @@
     <string name="rules_editor_title">Personalizar regra</string>
     <string name="rules_editor_hint">São as suas regras personalizadas, usadas ao escolher \"Personalizada\" na criação da mesa.</string>
     <string name="rules_start_from">Começar a partir de</string>
+    <string name="rules_start_from_help">Preenche os campos abaixo com os valores do perfil escolhido (Clássica ou Paulista). Não escolhe o perfil por conta própria: a mesa só usa o que estiver salvo aqui quando alguém escolher \"Personalizada\" ao criar o jogo, e dá pra ajustar qualquer campo depois de preencher.</string>
     <string name="rules_save">Salvar regras</string>
     <string name="rules_points_error">Informe um número inteiro (0 ou mais)</string>
+    <string name="rule_help_cd">Ajuda sobre: %1$s</string>
     <string name="rule_groups">Grupos (cartas do mesmo número)</string>
+    <string name="rule_groups_help">Restringe quais números podem formar grupo (3 ou mais cartas do mesmo número, naipes quaisquer). Em \"Só A, K, Q e J\", um grupo só pode ser feito com essas cartas; em \"Proibidos\", só valem sequências. Vale também para o grupo formado ao pegar o lixo; sequências não são afetadas.</string>
     <string name="rule_groups_any">Qualquer número</string>
     <string name="rule_groups_face">Só A, K, Q e J</string>
     <string name="rule_groups_none">Proibidos</string>
     <string name="rule_wilds">Coringas por jogo</string>
+    <string name="rule_wilds_help">Com \"Até 1\", cada jogo pode ter um coringa (o 2) no lugar de uma carta que falta. Com \"Nenhum\", os oito 2 saem do baralho inteiro: não há coringa, nem distinção entre canastra limpa e suja — toda canastra vale o mesmo.</string>
     <string name="rule_wilds_one">Até 1</string>
     <string name="rule_wilds_none">Nenhum</string>
     <string name="rule_canasta">Canastra limpa / suja</string>
     <string name="rule_canasta_plain">Canastra</string>
     <string name="rule_canasta_plain_value">%1$d pontos</string>
     <string name="rule_canasta_points">Pontos da canastra</string>
+    <string name="rule_canasta_points_help">Quantos pontos cada canastra (7 ou mais cartas do mesmo jogo) soma, pra quem a tiver na mesa, na pontuação da partida.</string>
     <string name="rule_canasta_value">%1$d / %2$d pontos</string>
     <string name="rule_clean_points">Pontos da canastra limpa</string>
+    <string name="rule_clean_points_help">Quantos pontos cada canastra limpa (sem coringa) soma, pra quem a tiver na mesa, na pontuação da partida.</string>
     <string name="rule_dirty_points">Pontos da canastra suja</string>
+    <string name="rule_dirty_points_help">Quantos pontos cada canastra suja (com coringa) soma, pra quem a tiver na mesa, na pontuação da partida — menos do que a limpa vale por padrão, já que sujar facilita completar o jogo.</string>
     <string name="rule_stock">Quando o monte acaba</string>
     <string name="rule_stock_morto">O morto vira monte</string>
     <string name="rule_stock_end">A partida acaba sem batida</string>
     <string name="rule_stock_switch">O morto vira monte quando o monte acaba</string>
+    <string name="rule_stock_help">Quando o monte de compra acaba, o morto disponível normalmente vira o novo monte na mesma hora, sem esperar a próxima compra. Desligando, nenhum morto vira monte: se também não houver como pegar o lixo quando faltar carta pra comprar, a partida termina sem vencedor.</string>
     <string name="rule_go_out">Para bater</string>
     <string name="rule_go_out_any">Qualquer canastra</string>
     <string name="rule_go_out_clean">Canastra limpa</string>
     <string name="rule_go_out_switch">Bater exige canastra limpa</string>
+    <string name="rule_go_out_help">Bater exige o lado ter pelo menos uma canastra na mesa. Ligado, só uma canastra limpa conta pra isso — uma canastra suja sozinha não libera a batida, mesmo com outra canastra qualquer na mesa.</string>
     <string name="rule_black_three">3 preto na mão no fim</string>
     <string name="rule_black_three_value">%1$d pontos</string>
     <string name="rule_black_three_points">Penalidade do 3 preto na mão (pontos a descontar)</string>
+    <string name="rule_black_three_points_help">Quantos pontos são descontados, no fim da partida, por cada 3 preto que sobrar na mão de qualquer jogador do lado. O 3 preto nunca pode ser baixado — só descartado —, então essa é a única forma de ele pesar na pontuação.</string>
+    <string name="rule_switch_yes">Sim</string>
+    <string name="rule_switch_no">Não</string>
+    <string name="rule_discard_single_origin">Pegar o lixo sem misturar mão e mesa</string>
+    <string name="rule_discard_single_origin_switch">Pegar o lixo sem misturar mão e mesa</string>
+    <string name="rule_discard_single_origin_help">Ao pegar o lixo, a carta do topo pode ser acrescentada a um jogo já na mesa sozinha, ou junto com cartas da própria mão na mesma jogada. Ligado, esse acréscimo só pode ser feito sozinho — nunca misturado com cartas da mão; formar um conjunto novo com o topo continua permitido normalmente.</string>
+    <string name="rule_discard_pile_visible">Lixo visível por inteiro</string>
+    <string name="rule_discard_pile_visible_switch">Lixo visível por inteiro</string>
+    <string name="rule_discard_pile_visible_help">Desligado, o lixo aparece empilhado na tela — só a carta do topo fica visível, e o contador de cartas e o botão de ver o lixo inteiro ficam bloqueados — pra forçar todo mundo a memorizar o que já foi descartado. Não muda quem pode pegar o lixo nem o que ele recebe, só o que aparece na tela.</string>
+    <string name="rule_open_min_cards">Baixada mínima pra abrir depois da metade</string>
+    <string name="rule_open_min_cards_switch">Baixada mínima pra abrir depois da metade da pontuação</string>
+    <string name="rule_open_min_cards_help">Regra opcional: assim que a pontuação total do jogo de um lado passar da metade da pontuação-alvo, esse lado passa a precisar abrir cada partida seguinte baixando de uma vez, numa única jogada, jogos novos somando pelo menos 7 cartas; antes disso, baixar aos poucos fica proibido nessa partida. Cada vez que o lado desiste de uma tentativa (\"queima a jogada\"), esse mínimo soma mais 2 só nessa partida; na seguinte, volta a começar em 7.</string>
     <string name="rule_target">Pontuação-alvo</string>
     <string name="rule_target_value">%1$s pontos</string>
     <string name="profile_my_rules">Meu padrão para regras personalizadas</string>
@@ -825,18 +870,21 @@
     <!-- Boosters: Inventário (docs/telas.md 3.18) -->
     <string name="home_inventory">Meu inventário</string>
     <string name="inventory_title">Inventário</string>
-    <string name="inventory_hint">Escolha até %1$d boosters para a próxima partida.</string>
-    <string name="inventory_selected_count">Marcados: %1$d de %2$d</string>
+    <string name="inventory_online_unavailable">O inventário online está indisponível no momento.</string>
     <string name="inventory_notice_max">Você já marcou %1$d boosters. Desmarque um para trocar.</string>
     <string name="inventory_notice_stock">Este booster acabou.</string>
     <string name="inventory_coins">Moedas</string>
     <string name="inventory_slot_desc">%1$s, quantidade %2$d</string>
     <string name="inventory_slot_desc_selected">%1$s, quantidade %2$d, marcado</string>
+    <!-- Checkbox do nicho de booster (3.18, 06/12/2026): única forma de marcar para a próxima partida. -->
+    <string name="inventory_check_desc">Marcar %1$s para a próxima partida</string>
     <!-- Boosters: Seletor antes de cada partida (docs/telas.md 3.19) -->
     <string name="boosters_prompt_before">"Selecione até "</string>
     <string name="boosters_prompt_highlight">três boosters</string>
     <string name="boosters_prompt_after">" para usar nesse jogo."</string>
     <string name="boosters_go">Iniciar o jogo</string>
+    <!-- Seletor reaberto no meio do jogo pelo "Alterar boosters" (§17.3 11/12/2026): o mesmo botão de Seguir, mas aqui não começa um jogo. -->
+    <string name="boosters_back_to_game">Voltar ao jogo</string>
     <string name="boosters_timer">%1$d s</string>
     <string name="boosters_slot_empty">Nicho %1$d vazio, toque para escolher um booster</string>
     <string name="boosters_slot_filled">%1$s, quantidade %2$d, toque para tirar</string>
@@ -859,6 +907,9 @@
     <string name="gift_title">Você recebeu um presente</string>
     <string name="gift_quantity">+%1$d</string>
     <string name="gift_ok">Guardar</string>
+    <!-- §14.6 moedas diárias creditadas sozinhas ao abrir o Início (sem botão de resgate) -->
+    <string name="daily_coins_title">Moedas do dia</string>
+    <string name="daily_coins_ok">Entendi</string>
     <string name="inventory_info_placeholder">Toque num item do armário para ver o que ele faz.</string>
     <string name="inventory_info_quantity">· você tem %1$d</string>
     <string name="inventory_coins_description">Moedas do jogo: ganha-se ao vencer e perde-se ao perder. Servem para as apostas e não se marcam para a partida.</string>
@@ -869,23 +920,21 @@
     <string name="selector_skill_blocked">Esta mesa não permite boosters de skill</string>
     <string name="booster_kind_skill">Booster de Skill</string>
     <string name="booster_kind_interaction">Booster de Interação</string>
-    <!-- §17.10 Loja -->
-    <string name="inventory_open_shop">Acessar loja</string>
-    <string name="shop_title">Loja</string>
-    <string name="shop_hint">Troque suas moedas por boosters.</string>
-    <plurals name="shop_units">
-        <item quantity="one">%1$d unidade</item>
-        <item quantity="other">%1$d unidades</item>
-    </plurals>
-    <string name="shop_offer_desc">%1$s, %2$s, %3$d moedas</string>
+    <!-- §17.10 Comprar booster: aberto pelo Inventário (3.18, 06/12/2026), sem Loja/grade própria. -->
+    <string name="inventory_buy">Comprar +</string>
+    <!-- §17.2 (10/12/2026) Inventário aberto do seletor de boosters (3.19): "Pronto" (verde) no lugar de "Voltar". -->
+    <string name="inventory_done">Pronto</string>
     <string name="shop_dialog_title">Comprar booster</string>
+    <!-- Seletor de pacote do modal Comprar booster (×1/×5/×10, mesmos pacotes de §17.10). -->
+    <string name="shop_pack_label">×%1$d</string>
     <string name="shop_dialog_quantity">Quantidade</string>
     <string name="shop_dialog_total">Valor total</string>
-    <string name="shop_dialog_have">Suas moedas</string>
+    <!-- "Suas moedas" leva a carteira em vista (local/online, docs/telas-app.md seção 4, 07/12/2026). -->
+    <string name="shop_dialog_have_local">Suas moedas (local)</string>
+    <string name="shop_dialog_have_online">Suas moedas (online)</string>
     <string name="shop_dialog_after">Moedas depois da compra</string>
     <string name="shop_insufficient">Saldo insuficiente</string>
     <string name="shop_buy">Comprar</string>
-    <string name="shop_bought">Compra feita: %1$s, %2$s.</string>
     <string name="shop_failed">Não foi possível concluir a compra. Tente de novo.</string>
 
     <!-- Jogar online (§18, docs/telas.md 3.21 a 3.24) -->
@@ -900,15 +949,7 @@
     <string name="online_create">Criar mesa</string>
     <string name="online_join">Entrar numa mesa</string>
     <string name="online_retry">Tentar de novo</string>
-    <!-- 3.21 saldo online, ganho diário (§14.6) e Loja online (3.20a, §18.5/§17.10) -->
-    <string name="online_shop_button">Loja online</string>
-    <string name="online_migrate_button">Trazer minha carteira</string>
-    <string name="online_migrate_title">Trazer carteira local</string>
-    <string name="online_migrate_text">Isto soma o saldo e os boosters deste aparelho à sua carteira online. Só pode ser feito uma vez; o jogo offline continua igual.</string>
-    <string name="online_migrate_coins">Moedas: %1$d</string>
-    <string name="online_migrate_item">%1$s: %2$d</string>
-    <string name="online_migrate_confirm">Trazer</string>
-    <!-- 3.20a Loja online: §18.5 -->
+    <!-- Modal Comprar booster (3.18/seção 4), aberto pelo Comprar + do Inventário, lado online: §18.5/§17.10 -->
     <string name="online_problem_wallet_not_yours">Esta carteira não é sua.</string>
     <string name="online_problem_shop_invalid">Não foi possível completar esta compra. Tente de novo.</string>
     <!-- §17.10/§18.7: aviso quando a Loja online não conseguiu confirmar o preço/quantidade atual com o servidor

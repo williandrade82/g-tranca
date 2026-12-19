@@ -55,13 +55,13 @@ import com.gtranca.ui.theme.GDialog
 import com.gtranca.ui.theme.Spacing
 
 /** Símbolos das jogadas públicas dos outros assentos (a legenda está no botão "?" da mesa). */
-enum class ActionKind { DRAW, TAKE, MELD, ADD, DISCARD, DECLINE }
+enum class ActionKind { DRAW, TAKE, MELD, ADD, DISCARD, DECLINE, BURN }
 
 /** Um símbolo com o detalhe curto ao lado (quantidade de cartas ou a carta descartada). */
 data class ActionSymbol(val kind: ActionKind, val detail: String? = null, val redSuit: Boolean = false)
 
 fun RecordEntry.symbol(): ActionSymbol = when (kind) {
-    ActionKind.DRAW, ActionKind.DECLINE -> ActionSymbol(kind)
+    ActionKind.DRAW, ActionKind.DECLINE, ActionKind.BURN -> ActionSymbol(kind)
     ActionKind.DISCARD -> cards.single().let { ActionSymbol(kind, it.shortLabel, it.suit.isRed) }
     ActionKind.TAKE, ActionKind.MELD, ActionKind.ADD -> ActionSymbol(kind, cards.size.toString())
 }
@@ -176,6 +176,13 @@ fun ActionIcon(kind: ActionKind, color: Color, modifier: Modifier = Modifier) {
                 card(0.25f, 0.1f, 0.5f, 0.76f)
                 seg(0.1f, 0.9f, 0.9f, 0.1f)
             }
+            // §6.7 Queimar a jogada: carta com uma chama por cima.
+            ActionKind.BURN -> {
+                card(0.1f, 0.3f, 0.5f, 0.6f)
+                seg(0.55f, 0.08f, 0.45f, 0.3f)
+                seg(0.45f, 0.3f, 0.6f, 0.2f)
+                seg(0.6f, 0.2f, 0.55f, 0.08f)
+            }
         }
     }
 }
@@ -197,6 +204,7 @@ fun LegendDialog(rules: com.gtranca.engine.RuleSet, targetScore: Int, onDismiss:
                     ActionKind.ADD to R.string.legend_add,
                     ActionKind.DISCARD to R.string.legend_discard,
                     ActionKind.DECLINE to R.string.legend_decline,
+                    ActionKind.BURN to R.string.legend_burn,
                 ).forEach { (kind, text) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                         ActionIcon(kind, GColors.Gold, Modifier.size(22.dp))

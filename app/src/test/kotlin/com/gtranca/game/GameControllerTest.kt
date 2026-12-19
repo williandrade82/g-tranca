@@ -213,6 +213,56 @@ class GameControllerTest {
         job.cancel()
     }
 
+    /** §5.7 `discardPileVisible` = não: pausa extra de 1s depois do descarte, antes de pedir a próxima jogada. */
+    @Test
+    fun `§5_7 lixo oculto atrasa 1s a proxima jogada depois do descarte`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val hiddenDiscard = NO_DEAL_GUESS.copy(discardPileVisible = false)
+        val (controller, human, spy) = humanGame(dispatcher, delay = 0, rules = hiddenDiscard)
+        val job = launch { controller.run() }
+        advanceUntilIdle()
+        controller.state.value.isHumanTurn shouldBe true
+        human.submit(Action.DrawFromStock) shouldBe true
+        advanceUntilIdle()
+        val discard = controller.state.value.humanLegal.filterIsInstance<Action.Discard>().first()
+        val decisionsBefore = spy.views.size
+        human.submit(discard) shouldBe true
+        runCurrent()
+
+        val waiting = controller.state.value
+        if (waiting.stage == Stage.PLAYING && waiting.view.currentSeat == Seat(1)) {
+            // Com `botDelayMillis` = 0, depois da pausa o bot pode encadear mais de uma decisão sem demora entre
+            // elas (ex.: pegar o lixo e já descartar) — então só confere "nada antes de 1s" / "algo depois".
+            advanceTimeBy(999)
+            spy.views.size shouldBe decisionsBefore
+            advanceTimeBy(2)
+            (spy.views.size > decisionsBefore) shouldBe true
+        }
+        job.cancel()
+    }
+
+    /** Com `discardPileVisible` = sim (base), o descarte não ganha a pausa extra do §5.7: o bot já pode ser chamado. */
+    @Test
+    fun `§5_7 lixo visivel nao atrasa a proxima jogada depois do descarte`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val (controller, human, spy) = humanGame(dispatcher, delay = 0)
+        val job = launch { controller.run() }
+        advanceUntilIdle()
+        controller.state.value.isHumanTurn shouldBe true
+        human.submit(Action.DrawFromStock) shouldBe true
+        advanceUntilIdle()
+        val discard = controller.state.value.humanLegal.filterIsInstance<Action.Discard>().first()
+        val decisionsBefore = spy.views.size
+        human.submit(discard) shouldBe true
+        advanceUntilIdle()
+
+        val waiting = controller.state.value
+        if (waiting.stage == Stage.PLAYING && waiting.view.currentSeat == Seat(1)) {
+            spy.views.size shouldBe decisionsBefore + 1
+        }
+        job.cancel()
+    }
+
     @Test
     fun `explain devolve o motivo do motor sem expor o estado`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)

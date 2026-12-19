@@ -44,6 +44,7 @@ fun OnlineRankingScreen(viewModel: OnlineRankingViewModel, onBack: () -> Unit) {
         stringResource(R.string.online_ranking_title),
         "online-ranking-screen",
         bottom = { BottomButton(stringResource(R.string.back), "ranking-back", GButtonKind.Secondary, onClick = onBack) },
+        online = true,
     ) {
         Text(stringResource(R.string.online_ranking_hint), style = MaterialTheme.typography.bodySmall, color = GColors.Steel)
         state.problem?.let { ProblemText(it, "online-ranking-error") }

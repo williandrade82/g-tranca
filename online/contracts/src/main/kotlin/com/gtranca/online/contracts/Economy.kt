@@ -6,8 +6,8 @@ import kotlinx.serialization.Serializable
 
 /**
  * Carteira e inventario da conta. [lastDailyClaim] em dias desde a epoca (nulo = nunca resgatou). [migratedLocal] =
- * a conta ja trouxe a carteira do aparelho (§18.6): o app usa para esconder o botao "Trazer minha carteira" para
- * sempre depois da 1a vez (convidado sempre false, a migracao nao vale para ele).
+ * a conta trouxe a carteira do aparelho ANTES de 06/12/2026 (§18.6): o recurso foi removido (sem rota, sem botao no
+ * app), entao hoje este campo e so historico — nenhuma conta nova fica `true` por ele.
  */
 @Serializable
 data class EconomyStateDto(
@@ -48,13 +48,21 @@ data class ShopOfferDto(val index: Int, val boosterId: String, val price: Long, 
 data class ShopConfigDto(val offers: List<ShopOfferDto>, val dailyGain: Long)
 
 /**
- * POST /economy/{guestId}/migrate (§18.6): o saldo e o inventario (so boosters com quantidade > 0) da carteira LOCAL
- * do aparelho, para somar a carteira online uma unica vez por conta. O servidor nao confia em nada do aparelho alem
- * do que vem aqui (o save local nao tem autoridade nenhuma): so confere limites defensivos (negativo, absurdo) e
- * confia no valor informado, como a regra pede ("sem teto").
+ * GET/POST /economy/{guestId}/boosters-marcados (§17.2/§18.5): a marcação ATUAL do próximo jogo online, guardada na
+ * CONTA (nunca no aparelho) — até [EconomyLimits.MAX_LOADOUT] ids distintos do catálogo; lista vazia é um estado
+ * válido ("nenhum marcado"), nunca erro. [boosterIds] pode conter um id de quantidade 0 (a mesma regra da marcação
+ * local, §17.2: continua marcado, só não pode ser pré-selecionado — quem lê filtra os de quantidade 0, não aqui).
  */
 @Serializable
-data class MigrateLocalWalletRequest(val coins: Long, val inventory: Map<String, Int> = emptyMap())
+data class BoosterLoadoutDto(val boosterIds: List<String>)
+
+/**
+ * POST /economy/{guestId}/boosters-marcados: substitui a marcação anterior (nunca soma) pelos [boosterIds]
+ * informados; lista vazia desmarca tudo. O servidor recusa (REQUISICAO_INVALIDA) mais de
+ * [EconomyLimits.MAX_LOADOUT] ids distintos ou um id fora do catálogo.
+ */
+@Serializable
+data class SetBoosterLoadoutRequest(val boosterIds: List<String>)
 
 @Serializable
 enum class EconomyErrorCode {
@@ -68,9 +76,6 @@ enum class EconomyErrorCode {
 
     /** Liquidacao de uma aposta que nao foi retida (§14.6: nunca se ganha sem apostar). */
     APOSTA_INEXISTENTE,
-
-    /** §18.6: so conta (e-mail/Google) migra a carteira local; convidado nao e elegivel. */
-    CONTA_NAO_ELEGIVEL,
 }
 
 @Serializable
@@ -89,6 +94,9 @@ object EconomyLimits {
 
     /** §18.7: paginacao das listas administrativas (livro-razao, migracoes). */
     const val MAX_ADMIN_PAGE_LIMIT = 100
+
+    /** §17.2/§18.5: ids distintos marcados para o proximo jogo (o mesmo `Loadout.MAX` do `:core-engine`). */
+    const val MAX_LOADOUT = 3
 }
 
 // ------------------------------------------------------------------------------------------------ interno (2.3)

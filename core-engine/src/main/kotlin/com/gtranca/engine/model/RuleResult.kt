@@ -60,6 +60,25 @@ enum class ActionError : RuleError {
      * escolhido (`end - start`) fora da faixa fixa do papel/modo (`dealGuessHandRange`/`dealGuessMortoRange`).
      */
     GUESS_RANGE_OUT_OF_BOUNDS,
+    /**
+     * §5.1 / §5.4 / §14.2 `discardPickupRequiresSingleOrigin` ligado: o acréscimo do topo do lixo a um
+     * conjunto do lado não pode vir combinado com cartas da própria mão na mesma jogada de pegar o lixo.
+     */
+    DISCARD_ADD_MUST_NOT_MIX_HAND,
+    /**
+     * §6.7 / §14.2 `openWithMinCardsPastHalfScore` ligado: o lado ainda não abriu a partida e **já baixou algum
+     * conjunto novo nesta jogada** (tentativa em andamento, abaixo do valor exigido); descartar exige antes
+     * completar o valor ou "queimar a jogada" ([Action.BurnOpeningAttempt]). Achado de 19/12/2026: sem nenhum
+     * conjunto novo baixado nesta jogada (mesa do lado vazia), descartar é sempre livre, mesmo pendente.
+     */
+    MUST_OPEN_OR_BURN_BEFORE_DISCARD,
+    /**
+     * §6.7 "queimar a jogada" só é legal com `openWithMinCardsPastHalfScore` ligado, depois de comprar (ou
+     * pegar o lixo) nesta jogada ([com.gtranca.engine.model.Phase.PLAYING]), com o lado ainda sem ter aberto a
+     * partida, e **com algum conjunto novo já baixado nesta jogada** (achado de 19/12/2026: sem nada baixado,
+     * não há o que desfazer).
+     */
+    BURN_NOT_ALLOWED,
 }
 
 /** Motivos pelos quais um conjunto não pode ser criado ou receber cartas (§6, §7). */

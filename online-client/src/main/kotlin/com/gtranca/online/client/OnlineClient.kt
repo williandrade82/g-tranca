@@ -2,7 +2,9 @@ package com.gtranca.online.client
 
 import com.gtranca.online.contracts.AccountLogin
 import com.gtranca.online.contracts.ApiError
+import com.gtranca.online.contracts.BoosterLoadoutDto
 import com.gtranca.online.contracts.BuyRequest
+import com.gtranca.online.contracts.SetBoosterLoadoutRequest
 import com.gtranca.online.contracts.DailyClaimRequest
 import com.gtranca.online.contracts.EconomyError
 import com.gtranca.online.contracts.EconomyLimits
@@ -18,7 +20,6 @@ import com.gtranca.online.contracts.CreateTableRequest
 import com.gtranca.online.contracts.GuestIdentity
 import com.gtranca.online.contracts.JoinRequest
 import com.gtranca.online.contracts.TableInviteRequest
-import com.gtranca.online.contracts.MigrateLocalWalletRequest
 import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.OnlineJson
 import com.gtranca.online.contracts.PROTOCOL_HEADER
@@ -211,15 +212,18 @@ class OnlineClient(
         )
     }
 
-    override suspend fun migrateLocalWallet(token: String, accountId: String, coins: Long, inventory: Map<String, Int>): EconomyStateDto =
-        economyCall(
-            EconomyStateDto.serializer(), token, HttpMethod.Post, "economy/${accountIdOf(accountId)}/migrate",
-            OnlineJson.encodeToString(MigrateLocalWalletRequest.serializer(), MigrateLocalWalletRequest(coins, inventory)),
-        )
-
     // §17.10/§14.6: rota pública, sem token de jogador (ver EconomyApi.shopConfig).
     override suspend fun shopConfig(): ShopConfigDto =
         request(ShopConfigDto.serializer(), null, HttpMethod.Get, "economy/shop-config", null, ::economyFailure)
+
+    // §17.2/§18.5 (06/12/2026)
+    override suspend fun boosterLoadout(token: String, accountId: String): BoosterLoadoutDto =
+        economyCall(BoosterLoadoutDto.serializer(), token, HttpMethod.Get, "economy/${accountIdOf(accountId)}/boosters-marcados")
+
+    override suspend fun setBoosterLoadout(token: String, accountId: String, boosterIds: List<String>): BoosterLoadoutDto = economyCall(
+        BoosterLoadoutDto.serializer(), token, HttpMethod.Post, "economy/${accountIdOf(accountId)}/boosters-marcados",
+        OnlineJson.encodeToString(SetBoosterLoadoutRequest.serializer(), SetBoosterLoadoutRequest(boosterIds)),
+    )
 
     /** Confere o formato antes de montar o caminho (o mesmo que o economy-service aceita): nunca uma URL. */
     private fun accountIdOf(accountId: String): String {

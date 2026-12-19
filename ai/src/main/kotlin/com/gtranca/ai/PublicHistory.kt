@@ -49,6 +49,10 @@ class PublicHistory {
             Action.DrawFromStock, Action.DeclineDraw -> Unit
             // §3.6 palpite da distribuição certeira: não tem carta nenhuma (não é uma jogada de mão).
             is Action.GuessDealRange -> Unit
+            // §6.7 "queimar a jogada": desfaz baixas e devolve cartas do lixo (`PublicEvent` não carrega o
+            // detalhe do que foi desfeito). Tratado como no-op por ora (pode deixar `known`/`discardsOf` um
+            // pouco desatualizado para o lado que queimou até a próxima jogada dele); revisar com bot-ai-dev.
+            Action.BurnOpeningAttempt -> Unit
         }
     }
 

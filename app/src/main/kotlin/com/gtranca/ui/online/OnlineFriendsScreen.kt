@@ -70,6 +70,7 @@ fun OnlineFriendsScreen(
             BottomButton(stringResource(R.string.back), "friends-back", GButtonKind.Secondary, weight = 0.8f, onClick = onBack)
             BottomButton(stringResource(R.string.friends_ranking_button), "friends-ranking", GButtonKind.Primary, weight = 1.2f, onClick = onRanking)
         },
+        online = true,
     ) {
         GPanel(Modifier.fillMaxWidth()) {
             OutlinedTextField(

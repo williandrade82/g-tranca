@@ -630,6 +630,13 @@ class GameController(
                         awaitDealAnimation(match.roundNumber)
                     }
                 }
+                // §5.7 lixo oculto (`discardPileVisible` = não): pausa de apresentação extra depois do descarte, só
+                // para dar tempo de ver a carta antes dela "desaparecer" na pilha. Só com ritmo animado (sem
+                // humano, bots e `:sim` não esperam); não conta no tempo de jogada de ninguém (§18.4) porque
+                // acontece aqui, antes de pedir a próxima ação, nunca durante a espera de um pedido já em aberto.
+                if (action is Action.Discard && !match.rules.discardPileVisible && animated()) {
+                    delay(DISCARD_HIDDEN_PAUSE_MILLIS)
+                }
             }
             synchronized(lock) {
                 // §13.1 a partida que terminou depois da desistência nunca é pontuada.
@@ -904,6 +911,9 @@ class GameController(
     companion object {
         /** Pausa padrão antes de cada jogada de bot. */
         const val DEFAULT_BOT_DELAY_MILLIS: Long = 700
+
+        /** §5.7 pausa extra depois de cada descarte, só com `discardPileVisible` = não. */
+        const val DISCARD_HIDDEN_PAUSE_MILLIS: Long = 1_000
 
         /** Folga da espera pelo aviso da interface de que a distribuição terminou (rede de segurança). */
         private const val DEAL_SIGNAL_GRACE_MILLIS: Long = 4_000

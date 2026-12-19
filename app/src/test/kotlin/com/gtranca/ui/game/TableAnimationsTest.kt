@@ -10,6 +10,8 @@ import com.gtranca.engine.PlayerView
 import com.gtranca.engine.model.RuleResult
 import com.gtranca.engine.DiscardPlan
 import com.gtranca.engine.model.Card
+import com.gtranca.engine.model.Rank
+import com.gtranca.engine.model.Suit
 import com.gtranca.engine.model.DealGuess
 import com.gtranca.engine.model.Guess
 import com.gtranca.engine.model.MortoStatus
@@ -888,6 +890,146 @@ class TableAnimationsTest {
         liveSideTotal(0, hit, GameMode.INDIVIDUAL, Side(1), RuleSet.DEFAULT.copy(dealGuessBonusPoints = 0)) shouldBe 0
         // O total da mesa sempre passa adiante, sem bônus nenhum.
         liveSideTotal(-100, null, GameMode.INDIVIDUAL, Side(0), RuleSet.DEFAULT) shouldBe -100
+    }
+
+    /**
+     * telas-app.md R13 (redesenhado, achado do usuário, 16/12/2026): o cursor de um assento é a menor
+     * [CardFlight.turnEventIndex] entre os voos pendentes que tocam a mão dele; [Int.MAX_VALUE] sem nenhum.
+     */
+    @Test
+    fun `R13 turnRevealCursor acha a menor jogada pendente da mao do assento, proprio e dos outros`() {
+        val viewer = Seat(0)
+        val draw = CardFlight(1, AnimAnchor.Stock, AnimAnchor.OwnHand, null, turnEventIndex = 0)
+        val discard = CardFlight(2, AnimAnchor.SeatHand(2), AnimAnchor.DiscardPile, null, turnEventIndex = 2)
+        turnRevealCursor(listOf(draw), viewer, seatCount = 4) shouldBe listOf(0, Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE)
+        turnRevealCursor(listOf(discard), viewer, seatCount = 4) shouldBe listOf(Int.MAX_VALUE, Int.MAX_VALUE, 2, Int.MAX_VALUE)
+        turnRevealCursor(emptyList(), viewer, seatCount = 4) shouldBe List(4) { Int.MAX_VALUE }
+        // Duas jogadas pendentes do mesmo assento: o cursor é a MENOR (a jogada seguinte já está na fila, mas a
+        // vez só revela a 1ª quando ela mesma pousar — não trava tudo até a última).
+        val meld = CardFlight(3, AnimAnchor.OwnHand, AnimAnchor.Meld(0, 1), null, turnEventIndex = 1)
+        turnRevealCursor(listOf(draw, meld), viewer, seatCount = 4)[0] shouldBe 0
+    }
+
+    @Test
+    fun `R13 turnRevealCursor ignora voos da distribuicao inicial (DealEntry) e voos sem turnEventIndex`() {
+        val viewer = Seat(0)
+        val dealFlight = CardFlight(1, AnimAnchor.DealEntry(TableEdge.BOTTOM), AnimAnchor.OwnHand, null)
+        turnRevealCursor(listOf(dealFlight), viewer, seatCount = 4) shouldBe List(4) { Int.MAX_VALUE }
+        val untagged = CardFlight(2, AnimAnchor.Stock, AnimAnchor.OwnHand, null) // turnEventIndex nulo (ex.: reposição de 3 vermelho sem tag)
+        turnRevealCursor(listOf(untagged), viewer, seatCount = 4) shouldBe List(4) { Int.MAX_VALUE }
+    }
+
+    /**
+     * §3.5/§6.5 (achado do usuário, 16/12/2026): ao contrário de [turnRevealCursor] (que ignora voos da
+     * distribuição de propósito), [pendingDealSeats] só acha os assentos com uma carta da distribuição ainda a
+     * caminho da própria mão — usado para travar o naipe do 3 vermelho do início da 1ª vez até a mão terminar de
+     * chegar na tela.
+     */
+    @Test
+    fun `R13 pendingDealSeats acha o assento com uma carta da distribuicao ainda a caminho da mao, proprio e dos outros`() {
+        val viewer = Seat(0)
+        val dealToOwn = CardFlight(1, AnimAnchor.DealEntry(TableEdge.BOTTOM), AnimAnchor.OwnHand, null)
+        val dealToOther = CardFlight(2, AnimAnchor.DealEntry(TableEdge.TOP), AnimAnchor.SeatHand(2), null)
+        val dealToMorto = CardFlight(3, AnimAnchor.DealEntry(TableEdge.LEFT), AnimAnchor.Morto(0), null)
+        val realDraw = CardFlight(4, AnimAnchor.Stock, AnimAnchor.OwnHand, null)
+        pendingDealSeats(listOf(dealToOwn), viewer, seatCount = 4) shouldBe setOf(0)
+        pendingDealSeats(listOf(dealToOther), viewer, seatCount = 4) shouldBe setOf(2)
+        pendingDealSeats(listOf(dealToOwn, dealToOther), viewer, seatCount = 4) shouldBe setOf(0, 2)
+        // Nem a distribuição que vai para o morto, nem uma compra de verdade (fora da distribuição): nenhum assento.
+        pendingDealSeats(listOf(dealToMorto), viewer, seatCount = 4) shouldBe emptySet()
+        pendingDealSeats(listOf(realDraw), viewer, seatCount = 4) shouldBe emptySet()
+        pendingDealSeats(emptyList(), viewer, seatCount = 4) shouldBe emptySet()
+    }
+
+    /**
+     * §3.5/§6.5 (achado do usuário, 17/12/2026, vídeo): a própria mão terminando de chegar não bastava — se o
+     * monte/morto de outro assento ainda estiver no ar, [pendingDealSeats] sozinho já libera o 3 vermelho do início
+     * da vez, mesmo com a distribuição (e a própria encenação da troca) ainda em andamento. [dealBlockedSeats] trava
+     * todos os assentos enquanto `dealDone` for `false`, mesmo sem nenhum voo pendente para a própria mão.
+     */
+    @Test
+    fun `R13 dealBlockedSeats trava todos os assentos ate a distribuicao inteira terminar, mesmo com a propria mao ja completa`() {
+        val viewer = Seat(0)
+        // A própria mão já chegou por inteiro (nada pendente), mas o morto de outro assento ainda está no ar.
+        val mortoStillFlying = CardFlight(1, AnimAnchor.DealEntry(TableEdge.LEFT), AnimAnchor.Morto(0), null)
+        dealBlockedSeats(dealDone = false, notYetLanded = listOf(mortoStillFlying), viewer, seatCount = 4) shouldBe (0 until 4).toSet()
+        dealBlockedSeats(dealDone = false, notYetLanded = emptyList(), viewer, seatCount = 4) shouldBe (0 until 4).toSet()
+        // Distribuição inteira terminada: volta a valer só pendingDealSeats (aqui, nada pendente -> ninguém travado).
+        dealBlockedSeats(dealDone = true, notYetLanded = emptyList(), viewer, seatCount = 4) shouldBe emptySet()
+        val dealToOwn = CardFlight(2, AnimAnchor.DealEntry(TableEdge.BOTTOM), AnimAnchor.OwnHand, null)
+        dealBlockedSeats(dealDone = true, notYetLanded = listOf(dealToOwn), viewer, seatCount = 4) shouldBe setOf(0)
+    }
+
+    /**
+     * §3.5/§6.5 (achado do usuário, vídeo, 17/12/2026): o 2º a jogar recebeu um 3 vermelho do início da vez na
+     * distribuição (`after = 0`); assim que a vez dele chega (distribuição já terminou, `dealBlockedSeats` vazio),
+     * a encenação da troca ainda nem foi criada (sem confirmação/aviso ainda) — nenhum voo pendente, então
+     * [turnRevealCursor] sozinho dá [Int.MAX_VALUE] e deixaria passar (`-1 < MAX_VALUE`). [resolvedTurnRedThrees]
+     * tem que travar mesmo assim enquanto a carta estiver em [stagedRedThrees] (`GameViewModel.build`, `Local.swaps`).
+     */
+    @Test
+    fun `R13 resolvedTurnRedThrees trava o 3 vermelho ainda em fila (staged), mesmo sem voo pendente travando o cursor`() {
+        val redThree = c("3H")
+        val turnRedThrees = listOf(listOf(redThree), emptyList(), emptyList(), emptyList())
+        val turnRedThreeAfter = listOf(listOf(0), emptyList<Int>(), emptyList(), emptyList())
+        val noCursor = List(4) { Int.MAX_VALUE } // nenhum voo pendente: a troca ainda nem foi encenada
+        // Ainda na fila (staged): trava, mesmo com o cursor liberando (MAX_VALUE).
+        resolvedTurnRedThrees(4, turnRedThrees, turnRedThreeAfter, emptySet(), setOf(redThree), noCursor) shouldBe
+            listOf(emptyList(), emptyList(), emptyList(), emptyList())
+        // Já saiu da fila (a encenação começou): aparece.
+        resolvedTurnRedThrees(4, turnRedThrees, turnRedThreeAfter, emptySet(), emptySet(), noCursor) shouldBe
+            listOf(listOf(redThree to 0), emptyList(), emptyList(), emptyList())
+        // Bloqueio da distribuição continua por cima, mesmo sem nada staged.
+        resolvedTurnRedThrees(4, turnRedThrees, turnRedThreeAfter, setOf(0), emptySet(), noCursor) shouldBe
+            listOf(emptyList(), emptyList(), emptyList(), emptyList())
+    }
+
+    /**
+     * telas-app.md R13 (achado do usuário, 16/12/2026): cada jogada da vez ganha a posição absoluta dela em
+     * `new.turnEvents[seat]` ([CardFlight.turnEventIndex]) — a 2ª ação da MESMA vez (ex.: baixar depois de comprar)
+     * não herda o índice da 1ª, para o registro revelar cada uma assim que o voo dela pousa, sem esperar a vez inteira.
+     */
+    @Test
+    fun `R13 derive marca cada voo com a posicao absoluta da jogada dele na vez, nao a vez inteira`() {
+        val hand = listOf(c("4S"), c("7H"), c("8H"))
+        val old = snapshot(view(hand), List(4) { emptyList() })
+        // Mesma vez do assento 0: compra (ação 0) seguida de descarte (ação 1).
+        val new = snapshot(
+            view(hand.drop(1) + c("2C")),
+            listOf(
+                listOf(PublicEvent(Seat(0), Action.DrawFromStock), PublicEvent(Seat(0), Action.Discard(c("4S")))),
+                emptyList(), emptyList(), emptyList(),
+            ),
+        )
+        var id = 0L
+        val (flights, _) = TableAnimations.derive(old, new, emptySet()) { ++id }
+        flights.first { it.from == AnimAnchor.Stock && it.to == AnimAnchor.OwnHand }.turnEventIndex shouldBe 0
+        flights.first { it.to == AnimAnchor.DiscardPile }.turnEventIndex shouldBe 1
+    }
+
+    @Test
+    fun `R13 derive recomeca o indice do zero quando a vez do assento reiniciou`() {
+        val hand = listOf(c("4S"), c("7H"))
+        // A vez anterior do assento 0 já tinha 2 ações registradas; a vez nova dele recomeça a lista do zero.
+        val old = snapshot(view(hand), listOf(List(2) { PublicEvent(Seat(0), Action.DeclineDraw) }) + List(3) { emptyList() })
+        val new = snapshot(
+            view(hand + c("2C")),
+            listOf(listOf(PublicEvent(Seat(0), Action.DrawFromStock))) + List(3) { emptyList() },
+        )
+        var id = 0L
+        val (flights, _) = TableAnimations.derive(old, new, emptySet()) { ++id }
+        flights.single().turnEventIndex shouldBe 0
+    }
+
+    /** §6.5 ver [TableAnimations.redThreeSwap]: a encenação da troca também recebe o índice (para revelar junto da jogada que a causou). */
+    @Test
+    fun `R13 redThreeSwap marca todos os voos dela (3 vermelho e reposicao) com o turnEventIndex informado`() {
+        var id = 0L
+        val own = RedThreeNotice(1, Side(0), Seat(0), listOf(c("3D")), atTurnStart = false, after = 1)
+        val flights = TableAnimations.redThreeSwap(own, Seat(0), TableAnimations.Replacement.Revealed(listOf(c("QS"))), { ++id }, turnEventIndex = own.after - 1)
+        flights.all { it.turnEventIndex == 0 } shouldBe true
+        // Sem informar (como antes desta mudança): continua nulo.
+        TableAnimations.redThreeSwap(own, Seat(0), TableAnimations.Replacement.None, { ++id }).all { it.turnEventIndex == null } shouldBe true
     }
 }
 

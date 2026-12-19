@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -72,6 +73,11 @@ fun roundEnd(snapshot: GameSnapshot): RoundEnd? = when (val result = snapshot.hi
     }
     else -> RoundEnd.NO_WINNER
 }
+
+/** §11 (15/12/2026) o assento que bateu na última partida, para o retrato que cresce durante os fogos
+ * ([GoOutWinnerPortrait]); `null` sem batida (ninguém bateu, §10.2, ou a partida ainda não terminou). */
+fun goOutSeat(snapshot: GameSnapshot): com.gtranca.engine.model.Seat? =
+    (snapshot.history.lastOrNull()?.result as? RoundResult.GoOut)?.seat
 
 /** Texto do banner de fim de partida (docs/telas.md 3.9). */
 fun roundEndMessageRes(end: RoundEnd, mode: GameMode): Int = when (end) {
@@ -296,5 +302,67 @@ fun RoundEndOverlay(
                     alpha = 1f - 0.6f * p
                 },
         )
+    }
+}
+
+/**
+ * §11 (15/12/2026, pedido do usuário) durante os fogos da batida, o retrato de quem bateu ([seat]: o robô na pose
+ * de vencedor, ou a foto/medalhão do jogador humano) cresce da posição do assento dele na mesa ([resolveAnchor]:
+ * a pílula, ou a própria mão se [seat] for [viewer]) até ficar grande no centro da tela — atrás dos fogos
+ * ([GoOutFireworks], desenhados por cima, como uma camada irmã desta mesa em `GameScreen`). Fica grande pelo resto
+ * da janela dos fogos (ao contrário de `GoOutDrama.flightScale`, que volta ao tamanho normal no fim). Some sozinho
+ * quando os fogos acabam (mesma duração, [Fireworks.TOTAL_MILLIS]); sem animação ([animate] falso), nasce já
+ * grande e parado.
+ */
+@Composable
+fun GoOutWinnerPortrait(
+    seat: com.gtranca.engine.model.Seat,
+    viewer: com.gtranca.engine.model.Seat,
+    persona: com.gtranca.game.Persona,
+    animate: Boolean,
+    resolveAnchor: (AnimAnchor) -> androidx.compose.ui.geometry.Rect?,
+    modifier: Modifier = Modifier,
+) {
+    val progress = remember { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(animate) { if (animate) progress.animateTo(1f, tween(Fireworks.TOTAL_MILLIS.toInt(), easing = androidx.compose.animation.core.LinearEasing)) }
+    // Os fogos acabaram (mesma duração): a camada some, não fica parada em cima do banner seguinte.
+    if (animate && progress.value >= 1f) return
+    val origin = resolveAnchor(if (seat == viewer) AnimAnchor.OwnHand else AnimAnchor.SeatPill(seat.index))
+    var center by remember { mutableStateOf(Offset.Unspecified) }
+    Box(
+        modifier.fillMaxSize().onGloballyPositioned { center = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) },
+        contentAlignment = Alignment.Center,
+    ) {
+        val growth = GoOutDrama.winnerGrowth(progress.value)
+        val startScale = GoOutDrama.WINNER_START_SCALE
+        Box(
+            Modifier
+                .fillMaxWidth(0.62f)
+                .graphicsLayer {
+                    val from = if (origin != null && center.isSpecified) origin.center - center else Offset.Zero
+                    val scale = startScale + (1f - startScale) * growth
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = from.x * (1f - growth)
+                    translationY = from.y * (1f - growth)
+                }
+                .testTag("go-out-winner-portrait"),
+        ) {
+            val character = persona.character
+            if (character != null) {
+                com.gtranca.ui.persona.CharacterPortrait(
+                    character, com.gtranca.ui.persona.Pose.VENCEDOR,
+                    Modifier.fillMaxWidth().outcomeMotion(EndOutcome.WIN, enabled = animate),
+                    animate = animate, description = persona.fullName,
+                )
+            } else {
+                com.gtranca.ui.persona.PersonaAvatar(
+                    persona, 220.dp,
+                    Modifier.outcomeMotion(EndOutcome.WIN, enabled = animate),
+                    pose = com.gtranca.ui.persona.Pose.VENCEDOR,
+                    crop = false,
+                )
+            }
+        }
     }
 }

@@ -141,12 +141,12 @@ class TableLayoutTest {
         )
     }
 
-    private fun show(state: GameUiState, width: Dp = 360.dp, height: Dp = 760.dp, fontScale: Float = 1f) = rule.setContent {
+    private fun show(state: GameUiState, width: Dp = 360.dp, height: Dp = 760.dp, fontScale: Float = 1f, online: Boolean = false) = rule.setContent {
         val density = androidx.compose.ui.platform.LocalDensity.current
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, fontScale),
         ) {
-            GTrancaTheme { Box(Modifier.width(width).height(height)) { TableScreen(state, noEvents) } }
+            GTrancaTheme { Box(Modifier.width(width).height(height)) { TableScreen(state, noEvents, online = online) } }
         }
     }
 
@@ -217,6 +217,64 @@ class TableLayoutTest {
         }
         // Acessibilidade: descrição das cartas em pt-BR.
         rule.onNodeWithContentDescription("Ás de copas", useUnmergedTree = true).assertExists()
+    }
+
+    /**
+     * telas-app.md 3.8 (07/12/2026, pedido do usuário): com mais cartas do que cabem em 2 linhas (18 cartas, 7 por
+     * linha em 360dp = 3 linhas), a mão encolhe a altura da carta (nunca a largura/toque) e a 3ª linha cabe sem
+     * precisar rolar — sem a sombra de "tem mais pra rolar".
+     */
+    @Test
+    fun maoCom3LinhasEncolheECabeSemPrecisarRolar() {
+        val hand = deck.take(18)
+        show(state(GameMode.INDIVIDUAL, hand, deck.drop(18).take(10), SideTable(), SideTable()))
+
+        val handCards = SemanticsMatcher("carta da mão") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("hand-card-") == true
+        }
+        val nodes = rule.onAllNodes(handCards, useUnmergedTree = true).fetchSemanticsNodes()
+        check(nodes.size == 18) { "18 cartas na árvore, obtidas ${nodes.size}" }
+        val density = rule.density
+        nodes.forEach { node ->
+            val width = with(density) { node.size.width.toDp() }
+            val height = with(density) { node.size.height.toDp() }
+            check(width >= 48.dp) { "alvo de toque estreito: $width" }
+            check(height < 70.dp) { "carta não encolheu com a 3ª linha: $height" }
+        }
+        rule.onAllNodesWithTag("hand-more-indicator").assertCountEquals(0)
+    }
+
+    /**
+     * telas-app.md 3.8 (07/12/2026): mesmo encolhida, uma mão com 4+ linhas (25 cartas, 7 por linha em 360dp = 4
+     * linhas) continua rolando — a sombra `hand-more-indicator` avisa que há mais cartas fora da área visível.
+     */
+    @Test
+    fun maoCom4LinhasAindaRolaEMostraIndicador() {
+        val hand = deck.take(25)
+        show(state(GameMode.INDIVIDUAL, hand, deck.drop(25).take(10), SideTable(), SideTable()))
+        rule.onNodeWithTag("hand-more-indicator").assertIsDisplayed()
+    }
+
+    /**
+     * telas-app.md 3.8 (08/12/2026, reportado pelo usuário com vídeo): com "separar 3 pretos e coringas" ligada, a
+     * coluna do "resto" é mais estreita que a largura cheia (a coluna fixa dos especiais toma parte do espaço). 14
+     * cartas (3 especiais + 11 de resto) cabem em 2 linhas pela conta ingênua da largura cheia (14/7), mas o
+     * "resto" sozinho, na coluna estreita, precisa de 3 linhas — a mão tinha que encolher e não encolhia, cortando
+     * a última carta ao rolar.
+     */
+    @Test
+    fun maoComSepararLigadoContaLinhasDaColunaEstreitaDoResto() {
+        val c = { text: String -> Card.parse(text) }
+        val special = listOf("3S", "3C", "3S'").map(c)
+        val rest = listOf("4H", "5H", "6H", "7H", "8H", "9H", "TH", "JH", "QH", "KH", "AH").map(c)
+        show(state(GameMode.INDIVIDUAL, special + rest, emptyList(), SideTable(), SideTable(), separateSpecial = true))
+
+        val density = rule.density
+        (special + rest).forEach {
+            val node = rule.onNodeWithTag("hand-card-$it", useUnmergedTree = true).fetchSemanticsNode()
+            val height = with(density) { node.size.height.toDp() }
+            check(height < 70.dp) { "$it não encolheu mesmo precisando da 3ª linha do resto: $height" }
+        }
     }
 
     @Test
@@ -345,5 +403,22 @@ class TableLayoutTest {
         }
         rule.onNodeWithTag("sort-custom").assertIsOn()
         rule.onNodeWithTag("sort-by_rank").assertExists()
+    }
+
+    /** docs/telas-app.md 3.8/3.21 (07/12/2026): o globo girando só aparece no cabeçalho quando a partida é online.
+     * `useUnmergedTree`: o globo fica dentro da Column clicável "match-info-open" (mergeDescendants do clickable),
+     * que já tem a própria tag — sem a árvore não-fundida, a busca pela tag do globo não o encontra como nó próprio. */
+    @Test
+    fun globoSoApareceNoCabecalhoQuandoAPartidaEOnline() {
+        show(state(GameMode.INDIVIDUAL, deck.take(11), emptyList(), SideTable(), SideTable()))
+        dismissTourIfShown()
+        rule.onAllNodes(androidx.compose.ui.test.hasTestTag("online-title-globe"), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun globoApareceNoCabecalhoQuandoAPartidaEOnline() {
+        show(state(GameMode.INDIVIDUAL, deck.take(11), emptyList(), SideTable(), SideTable()), online = true)
+        dismissTourIfShown()
+        rule.onNodeWithTag("online-title-globe", useUnmergedTree = true).assertIsDisplayed()
     }
 }

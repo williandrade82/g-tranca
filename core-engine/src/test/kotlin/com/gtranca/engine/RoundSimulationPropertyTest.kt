@@ -33,20 +33,28 @@ class RoundSimulationPropertyTest {
         }
     }
 
-    private fun play(mode: GameMode, seed: Long, maxActions: Int = 5_000): Outcome {
+    private fun play(
+        mode: GameMode,
+        seed: Long,
+        rules: RuleSet = NO_DEAL_GUESS,
+        forceOpeningPending: Boolean = false,
+        maxActions: Int = 5_000,
+    ): Outcome {
         val random = Random(seed)
-        var state = dealRound(mode, random, NO_DEAL_GUESS)
+        var state = dealRound(mode, random, rules)
+        // §6.7 força os dois lados a precisarem abrir desde o início, pra exercitar a regra na simulação
+        if (forceOpeningPending) state = state.copy(openingPending = List(mode.sideCount) { true })
         checkInvariants(state)
         var count = 0
         while (state.phase != Phase.FINISHED && count < maxActions) {
             val seat = state.currentSeat
-            val legal = RoundEngine.legalActions(state, seat)
+            val legal = RoundEngine.legalActions(state, seat, rules)
             // ninguém fora da vez tem ação
-            mode.seats.filter { it != seat }.forEach { RoundEngine.legalActions(state, it) shouldBe emptyList() }
+            mode.seats.filter { it != seat }.forEach { RoundEngine.legalActions(state, it, rules) shouldBe emptyList() }
             if (legal.isEmpty()) return Outcome(state, count, deadEnd = true)
             // as ações listadas já passam por step na geração; confere uma amostra via validate
-            legal.shuffled(random).take(3).forEach { RoundEngine.validate(state, seat, it).shouldBeOk() }
-            state = RoundEngine.apply(state, seat, choose(legal, random))
+            legal.shuffled(random).take(3).forEach { RoundEngine.validate(state, seat, it, rules).shouldBeOk() }
+            state = RoundEngine.apply(state, seat, choose(legal, random), rules)
             count++
             checkInvariants(state)
         }
@@ -96,5 +104,34 @@ class RoundSimulationPropertyTest {
             }
         }
         println("Simulação: $stats")
+    }
+
+    @Test
+    fun `partidas aleatorias com discardPickupRequiresSingleOrigin e openWithMinCardsPastHalfScore ligadas nunca lancam excecao e mantem as 104 cartas`() {
+        // §5.1/§5.4 e §6.7: as duas regras ligadas ao mesmo tempo, com os dois lados forçados a precisar abrir
+        // (forceOpeningPending), pra exercitar Action.BurnOpeningAttempt e a restrição de Discard na prática.
+        // checkInvariants() já confere a cada ação: nenhuma lança exceção (apply via RoundEngine.apply) e
+        // state.allCards() continua com as 104 cartas sem duplicatas.
+        val rules = NO_DEAL_GUESS.copy(discardPickupRequiresSingleOrigin = true, openWithMinCardsPastHalfScore = true)
+        val stats = mutableMapOf<String, Int>()
+        for (mode in GameMode.entries) {
+            for (seed in 300L until 340L) {
+                val outcome = play(mode, seed, rules = rules, forceOpeningPending = true)
+                val key = when {
+                    outcome.deadEnd -> "deadEnd"
+                    outcome.state.result is RoundResult.GoOut -> "goOut"
+                    outcome.state.result == RoundResult.NoWinner -> "noWinner"
+                    else -> "limit"
+                }
+                stats.merge("$mode/$key", 1, Int::plus)
+                // a cada ação, checkInvariants() já confirmou apply sem excecao e as 104 cartas; aqui confere
+                // também que a partida termina (goOut/noWinner) dentro do limite de ações, igual ao teste-base
+                // sem essas regras — nas sementes 300..339, com as duas regras ligadas, sempre terminou assim.
+                withClue("$mode semente $seed: $key em ${outcome.state.phase}") {
+                    (key == "goOut" || key == "noWinner") shouldBe true
+                }
+            }
+        }
+        println("Simulação (§5.1/§6.7 ligadas): $stats")
     }
 }

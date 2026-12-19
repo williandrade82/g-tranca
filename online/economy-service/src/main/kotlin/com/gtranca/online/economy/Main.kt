@@ -27,12 +27,13 @@ import com.gtranca.online.contracts.BetSettleRequest
 import com.gtranca.online.contracts.BetSettleResponse
 import com.gtranca.online.contracts.BoosterDebitRequest
 import com.gtranca.online.contracts.BoosterDebitResponse
+import com.gtranca.online.contracts.BoosterLoadoutDto
+import com.gtranca.online.contracts.SetBoosterLoadoutRequest
 import com.gtranca.online.contracts.INTERNAL_SECRET_HEADER
 import com.gtranca.online.contracts.BuyRequest
 import com.gtranca.online.contracts.DailyClaimRequest
 import com.gtranca.online.contracts.ShopConfigDto
 import com.gtranca.online.contracts.ShopOfferDto
-import com.gtranca.online.contracts.MigrateLocalWalletRequest
 import com.gtranca.online.contracts.EconomyError
 import com.gtranca.online.contracts.EconomyErrorCode
 import com.gtranca.online.contracts.EconomyLimits
@@ -155,7 +156,6 @@ private fun EconomyException.status(): Int = when (code) {
     EconomyException.Code.CONTA_INEXISTENTE -> 404
     EconomyException.Code.OFERTA_INEXISTENTE, EconomyException.Code.REQUISICAO_INVALIDA -> 400
     EconomyException.Code.APOSTA_INEXISTENTE -> 404
-    EconomyException.Code.CONTA_NAO_ELEGIVEL -> 403
 }
 
 private val GUEST_ID = Regex("[A-Za-z0-9_-]{1,${EconomyLimits.MAX_GUEST_ID}}")
@@ -202,6 +202,23 @@ fun Application.economyModule(deps: EconomyDeps) {
         }
     }
 
+    // §17.2/§18.5: a mesma verificacao de dono do [guarded] acima, mas devolvendo so o id (as rotas da marcacao nao
+    // respondem um EconomyStateDto). Lanca HttpFail; quem chama decide como responder.
+    suspend fun ApplicationCall.authenticatedAccount(): String {
+        val id = parameters["guestId"].orEmpty()
+        if (!GUEST_ID.matches(id)) throw HttpFail(400, EconomyErrorCode.REQUISICAO_INVALIDA, "Jogador inválido.")
+        val token = request.headers[HttpHeaders.Authorization]?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")?.trim()
+            ?.takeIf { it.isNotEmpty() } ?: throw HttpFail(401, EconomyErrorCode.NAO_AUTENTICADO, "Entre novamente.")
+        val resolver = deps.guests ?: throw HttpFail(503, EconomyErrorCode.INDISPONIVEL, "Carteira indisponível agora. Tente de novo.")
+        val owner = try {
+            resolver.resolve(token)
+        } catch (e: LobbyUnavailableException) {
+            throw HttpFail(503, EconomyErrorCode.INDISPONIVEL, "Carteira indisponível agora. Tente de novo.")
+        } ?: throw HttpFail(401, EconomyErrorCode.NAO_AUTENTICADO, "Entre novamente.")
+        if (owner != id) throw HttpFail(403, EconomyErrorCode.SEM_PERMISSAO, "Esta carteira não é sua.")
+        return id
+    }
+
     val store = deps.store
     routing {
         get("/health") { call.respondJson(Health()) }
@@ -235,14 +252,33 @@ fun Application.economyModule(deps: EconomyDeps) {
                 withContext(Dispatchers.IO) { store.buy(id, req.offerIndex, req.key) }
             }
         }
-        // §18.6: so conta (e-mail/Google) migra a carteira local, uma unica vez (o store recusa convidado e repetir).
-        post("/economy/{guestId}/migrate") {
-            call.guarded { id ->
-                val req = call.receiveLimited<MigrateLocalWalletRequest>()
-                withContext(Dispatchers.IO) { store.migrateLocalWallet(id, req.coins, req.inventory) }
+        // §17.2/§18.5 (06/12/2026): le a marcacao online atual (guia Online do Inventario, 3.18; pre-preenche o
+        // seletor, 3.19). Lista vazia = nenhum marcado, nunca erro (inclusive para quem nunca marcou nada).
+        get("/economy/{guestId}/boosters-marcados") {
+            try {
+                val id = call.authenticatedAccount()
+                val boosters = withContext(Dispatchers.IO) { store.markedLoadout(id) }
+                call.respondJson(BoosterLoadoutDto(boosters))
+            } catch (e: HttpFail) {
+                call.respondError(e.status, e.code, e.message.orEmpty())
+            } catch (e: EconomyException) {
+                call.respondError(e.status(), EconomyErrorCode.valueOf(e.code.name), e.message.orEmpty())
             }
         }
-
+        // §17.2/§18.5: substitui a marcacao online (nunca soma). Recusa mais de Loadout.MAX ids distintos ou id
+        // fora do catalogo; nao exige quantidade > 0 (a mesma regra da marcacao local).
+        post("/economy/{guestId}/boosters-marcados") {
+            try {
+                val id = call.authenticatedAccount()
+                val req = call.receiveLimited<SetBoosterLoadoutRequest>()
+                val boosters = withContext(Dispatchers.IO) { store.setMarkedLoadout(id, req.boosterIds) }
+                call.respondJson(BoosterLoadoutDto(boosters))
+            } catch (e: HttpFail) {
+                call.respondError(e.status, e.code, e.message.orEmpty())
+            } catch (e: EconomyException) {
+                call.respondError(e.status(), EconomyErrorCode.valueOf(e.code.name), e.message.orEmpty())
+            }
+        }
         internalEconomyRoutes(deps)
         adminEconomyRoutes(deps)
     }

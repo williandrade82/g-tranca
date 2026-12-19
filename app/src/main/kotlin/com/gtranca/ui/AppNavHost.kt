@@ -96,13 +96,26 @@ object ProfileRoute
 @Serializable
 object StatsRoute
 
-/** §17.2 *Inventário*: o armário de boosters (docs/telas.md 3.18). */
+/**
+ * §17.2 *Inventário*: o armário de boosters (docs/telas.md 3.18); desde 06/12/2026 inclui também o modal **Comprar
+ * booster** (§17.10), aberto por **Comprar +** — não existe mais uma tela de Loja separada (antiga `ShopRoute`).
+ * [modalidade] (09/12/2026): `null` = os dois grupos, como sempre (Início/Perfil); vindo do seletor de boosters
+ * (3.19) ou do menu Opções da mesa (3.8), filtra na modalidade daquela partida. [fromBoosterSelector] (10/12/2026):
+ * `true` só vindo do seletor (nunca do menu Opções) — troca "Voltar" por "Pronto" verde na tela.
+ */
 @Serializable
-object InventoryRoute
+internal data class InventoryRoute(
+    val modalidade: com.gtranca.ui.inventory.InventorySource? = null,
+    val fromBoosterSelector: Boolean = false,
+)
 
-/** §17.10 *Loja*: compra de boosters com moedas, aberta pelo Inventário (docs/telas.md 3.20). */
-@Serializable
-object ShopRoute
+/**
+ * Chave do aviso de "a marcação pode ter mudado" na entrada de quem abriu o Inventário (09/12/2026, docs/telas-app.md
+ * 3.18/3.19/3.8): o seletor de boosters relê a marcação ao voltar, caso o jogador tenha trocado algo lá — mesmo
+ * padrão de [CUSTOM_RULES_SAVED]. Gravada sempre que o Inventário fecha; ignorada por quem não espera por ela (ex.:
+ * vindo do Início).
+ */
+internal const val INVENTORY_RELOAD = "inventory_reload"
 
 /** §14.4 *Iniciar novo jogo*: as opções da mesa (docs/telas.md 3.2). */
 @Serializable
@@ -144,8 +157,12 @@ object MultiplayerGameRoute
 @Serializable
 data class RulesEditorRoute(val fromCreate: Boolean = false)
 
-/** Chave do resultado do editor de regras na entrada de [TablesRoute]. */
-private const val CUSTOM_RULES_SAVED = "custom_rules_saved"
+/**
+ * Chave do resultado do editor de regras na entrada de quem o abriu com `fromCreate = true`. `internal` (não
+ * `private`): reaproveitada também por `OnlineCreateTableRoute` (09/12/2026, docs/telas-app.md 3.21d), que abre o
+ * mesmo [RulesEditorRoute] de fora deste arquivo.
+ */
+internal const val CUSTOM_RULES_SAVED = "custom_rules_saved"
 
 /**
  * Jogo: novo, com a configuração escolhida no início (§14), ou retomado do jogo salvo ([resume]; aí a configuração
@@ -246,9 +263,11 @@ fun AppNavHost() {
         .collectAsStateWithLifecycle(null)
     // Na mesa de jogo o saldo vai na linha do cabeçalho (não ganha faixa).
     val onGame = entry?.destination?.let { it.hasRoute<GameRoute>() || it.hasRoute<MultiplayerGameRoute>() || it.hasRoute<com.gtranca.ui.online.OnlineGameRoute>() } == true
-    // §18.5: dentro do online (3.21/3.20a, docs/telas.md) o saldo do topo é o ONLINE, mostrado na própria tela — a
+    // Botões de navegação do Android escondidos durante a partida; volta ao normal fora dela (pedido 15/12/2026).
+    GameImmersiveMode(onGame)
+    // §18.5: dentro do online (3.21, docs/telas-app.md) o saldo do topo é o ONLINE, mostrado na própria tela — a
     // faixa global aqui é a carteira LOCAL e mostraria o número errado.
-    val onOnlineWallet = entry?.destination?.let { it.hasRoute<com.gtranca.ui.online.OnlineHomeRoute>() || it.hasRoute<com.gtranca.ui.online.OnlineShopRoute>() } == true
+    val onOnlineWallet = entry?.destination?.let { it.hasRoute<com.gtranca.ui.online.OnlineHomeRoute>() } == true
     CompositionLocalProvider(
         com.gtranca.ui.theme.LocalCoinBalance provides coinBalance,
         com.gtranca.ui.tour.LocalTours provides tourSettings,
@@ -305,7 +324,7 @@ fun AppNavHost() {
                 onContinue = { navController.navigateFromHome(GameRoute.RESUME) },
                 onContinueSession = { navController.navigateFromHome(RejoinRoute) },
                 onStats = { navController.navigateFromHome(StatsRoute) },
-                onInventory = { navController.navigateFromHome(InventoryRoute) },
+                onInventory = { navController.navigateFromHome(InventoryRoute()) },
                 onProfile = { navController.navigateFromHome(ProfileRoute) },
                 onPlayOnline = { navController.navigateFromHome(com.gtranca.ui.online.OnlineHomeRoute) },
             )
@@ -313,7 +332,7 @@ fun AppNavHost() {
         }
         // Jogo online (§18): rotas novas, aditivas (docs/telas.md 3.21 a 3.24).
         onlineGraph(navController, data)
-        composable<GameRoute> { entry -> GameDestination(entry.toRoute(), data, navController) }
+        composable<GameRoute> { entry -> GameDestination(entry.toRoute(), data, navController, entry) }
         composable<ProfileRoute> {
             ProfileScreen(
                 viewModel {
@@ -363,7 +382,7 @@ fun AppNavHost() {
         composable<RecruitedRoute> {
             RecruitedDestination(data, navController)
         }
-        composable<MultiplayerGameRoute> { MultiplayerGameDestination(data, navController) }
+        composable<MultiplayerGameRoute> { entry -> MultiplayerGameDestination(data, navController, entry) }
         composable<RulesEditorRoute> { entry ->
             val route = entry.toRoute<RulesEditorRoute>()
             val defaultName = androidx.compose.ui.res.stringResource(com.gtranca.R.string.rules_my_rules)
@@ -376,16 +395,38 @@ fun AppNavHost() {
                 onBack = { navController.popBackStack() },
             )
         }
-        composable<InventoryRoute> {
+        composable<InventoryRoute> { entry ->
+            val route = entry.toRoute<InventoryRoute>()
+            // Armário único (docs/telas-app.md 3.18, 06/12/2026, sem guias): os itens locais sempre aparecem; os
+            // online só com servidor/conta configurados no Perfil (senão [onlineInventoryVm]/[onlineShopVm] ficam
+            // `null` e a tela mostra o aviso de indisponibilidade, sem nenhum nicho online). O modal **Comprar
+            // booster** (§17.10) mora na própria tela agora — não existe mais uma Loja separada (antiga ShopRoute).
+            // Filtrado numa modalidade (09/12/2026, route.modalidade != null): com LOCAL, nem lê a conta online.
+            val env = if (route.modalidade != com.gtranca.ui.inventory.InventorySource.LOCAL) com.gtranca.ui.online.rememberOnlineEnv(data) else null
+            val onlineInventoryVm = env?.getOrNull()?.let {
+                viewModel(key = "online-inventory") { com.gtranca.ui.online.OnlineInventoryViewModel(it.account, it.client, data.inventory.catalog) }
+            }
+            val onlineShopVm = env?.getOrNull()?.let {
+                viewModel(key = "online-shop") {
+                    // docs/telas-app.md 3.18 (08/12/2026, reportado pelo usuário): uma compra aqui só atualiza o saldo
+                    // DESTA loja — sem isto, o armário por baixo do modal (onlineInventoryVm, outro ViewModel) ficava
+                    // com o saldo/estoque de antes da compra até o jogador sair e voltar à tela.
+                    com.gtranca.ui.online.OnlineShopViewModel(it.account, it.client, data.inventory.catalog, onPurchased = { onlineInventoryVm?.retry() })
+                }
+            }
             com.gtranca.ui.inventory.InventoryScreen(
                 viewModel { com.gtranca.ui.inventory.InventoryViewModel(data.inventory, data.wallet) },
-                onShop = { navController.navigate(ShopRoute) { launchSingleTop = true } },
-            ) { navController.popBackStack() }
-        }
-        composable<ShopRoute> {
-            com.gtranca.ui.shop.ShopScreen(
+                onlineInventoryVm,
                 viewModel { com.gtranca.ui.shop.ShopViewModel(data.wallet, data.shop, data.inventory.catalog, WriteQueue.app) },
-            ) { navController.popBackStack() }
+                onlineShopVm,
+                onBack = {
+                    // §17.2 (09/12/2026): avisa quem abriu (seletor de boosters ou mesa) que a marcação pode ter mudado.
+                    navController.previousBackStackEntry?.savedStateHandle?.set(INVENTORY_RELOAD, true)
+                    navController.popBackStack()
+                },
+                modalidade = route.modalidade,
+                fromBoosterSelector = route.fromBoosterSelector,
+            )
         }
         composable<StatsRoute> {
             // XP de desempenho (`docs/plano-xp.md`, extensão): medalhão do próprio jogador nos modais de jogada histórica.
@@ -449,11 +490,26 @@ class MultiplayerGameHolder(
 }
 
 @Composable
-private fun MultiplayerGameDestination(data: GameData, navController: NavHostController) {
+private fun MultiplayerGameDestination(data: GameData, navController: NavHostController, entry: androidx.navigation.NavBackStackEntry) {
     val context = LocalContext.current
     val goHome: () -> Unit = {
         com.gtranca.multiplayer.MultiplayerHub.exit()
         navController.popBackStack(HomeRoute, inclusive = false)
+    }
+    // §17.2 (09/12/2026): Inventário filtrado em LOCAL, do menu Opções ou do seletor de boosters pendente.
+    // (10/12/2026) o do seletor leva fromBoosterSelector=true, pro "Pronto" verde; o do menu Opções, não.
+    val onOpenInventory: () -> Unit = { navController.navigate(InventoryRoute(com.gtranca.ui.inventory.InventorySource.LOCAL)) { launchSingleTop = true } }
+    val onOpenInventoryFromSelector: () -> Unit = { navController.navigate(InventoryRoute(com.gtranca.ui.inventory.InventorySource.LOCAL, fromBoosterSelector = true)) { launchSingleTop = true } }
+    val reloadInventory by entry.savedStateHandle.getStateFlow(INVENTORY_RELOAD, false).collectAsStateWithLifecycle()
+    // §17.2 (10/12/2026, corrigido): o seletor pendente só nasce depois de vários "Loading" (table/profile/driver/
+    // rules/prefs) resolverem, recomposições depois desta — zerar o sinal aqui mesmo, sem esperar, perdia o reload
+    // (bug relatado pelo usuário, 10/12/2026). O latch sobrevive a essas recomposições até o seletor de fato reler.
+    var pendingBoosterReload by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(reloadInventory) {
+        if (reloadInventory) {
+            pendingBoosterReload = true
+            entry.savedStateHandle[INVENTORY_RELOAD] = false
+        }
     }
     val table = remember { com.gtranca.multiplayer.MultiplayerHub.table.value }
     val profile = rememberProfile(data)
@@ -488,8 +544,16 @@ private fun MultiplayerGameDestination(data: GameData, navController: NavHostCon
     var gameCreated by rememberSaveable { mutableStateOf(false) }
     if (!gameCreated && pendingFirst != null) {
         val round = pendingFirst!!
+        val boosterVm = viewModel(key = "boosters-selector-mp-$round") { com.gtranca.ui.boosters.BoosterSelectorViewModel(data.inventory, rules.skillBoosters) }
+        LaunchedEffect(pendingBoosterReload) {
+            if (pendingBoosterReload) {
+                boosterVm.reload()
+                pendingBoosterReload = false
+            }
+        }
         com.gtranca.ui.boosters.BoosterSelectorScreen(
-            viewModel(key = "boosters-selector-mp-$round") { com.gtranca.ui.boosters.BoosterSelectorViewModel(data.inventory, rules.skillBoosters) },
+            boosterVm,
+            onOpenInventory = onOpenInventoryFromSelector,
         ) { chosen -> readyDriver.confirmBoosters(round, chosen) }
         return
     }
@@ -520,7 +584,18 @@ private fun MultiplayerGameDestination(data: GameData, navController: NavHostCon
         wifiOn = wifiOn,
         setWifi = { on -> WriteQueue.app.enqueue { data.settings.setWifiOn(on) } },
     )
-    GameScreen(viewModel, hooks, onExit = goHome)
+    GameScreen(
+        viewModel,
+        hooks,
+        onOpenInventory = onOpenInventory,
+        onOpenInventoryFromSelector = onOpenInventoryFromSelector,
+        reloadBoosterInventory = pendingBoosterReload,
+        onReloadBoosterInventoryConsumed = { pendingBoosterReload = false },
+        midGameBoosterSource = {
+            com.gtranca.ui.boosters.LocalBoosterSource(data.inventory, preseed = viewModel.uiState.value.boosters, everUsed = viewModel.uiState.value.boosterEverUsed)
+        },
+        onExit = goHome,
+    )
 }
 
 /** Abre o jogo da mesa escolhida; voltar do jogo leva ao início (as telas de mesa saem da pilha). */
@@ -557,14 +632,41 @@ class GameSession : ViewModel() {
  * ao início. Mudança de configuração (tema, fonte) reaproveita o jogo em memória, sem reler o arquivo.
  */
 @Composable
-private fun GameDestination(route: GameRoute, data: GameData, navController: NavHostController) {
+private fun GameDestination(route: GameRoute, data: GameData, navController: NavHostController, entry: androidx.navigation.NavBackStackEntry) {
     val goHome = { navController.popBackStack(HomeRoute, inclusive = false) }
     // §14.1 foto do jogador no aparelho (o avatar usa se o perfil pede).
     val photoPath = com.gtranca.ui.profile.ProfilePhoto.savedPath(LocalContext.current)
+    // §17.2 (09/12/2026): Inventário filtrado em LOCAL, do menu Opções ou do seletor de boosters pendente.
+    // (10/12/2026) o do seletor leva fromBoosterSelector=true, pro "Pronto" verde; o do menu Opções, não.
+    val onOpenInventory: () -> Unit = { navController.navigate(InventoryRoute(com.gtranca.ui.inventory.InventorySource.LOCAL)) { launchSingleTop = true } }
+    val onOpenInventoryFromSelector: () -> Unit = { navController.navigate(InventoryRoute(com.gtranca.ui.inventory.InventorySource.LOCAL, fromBoosterSelector = true)) { launchSingleTop = true } }
+    val reloadInventory by entry.savedStateHandle.getStateFlow(INVENTORY_RELOAD, false).collectAsStateWithLifecycle()
+    // §17.2 (10/12/2026, corrigido): não repassa reloadInventory direto — o seletor pendente só nasce depois de
+    // "load" (produceState, mais abaixo) resolver, uma recomposição depois desta; se o sinal fosse consumido (e
+    // zerado) aqui, sem esperar o seletor existir, o reload nunca acontecia (bug relatado pelo usuário, 10/12/2026).
+    // O latch (rememberSaveable, sobrevive a essa recomposição) guarda o sinal até alguém de verdade reler a
+    // marcação e avisar de volta (onReloadBoosterInventoryConsumed / o LaunchedEffect do seletor abaixo).
+    var pendingBoosterReload by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(reloadInventory) {
+        if (reloadInventory) {
+            pendingBoosterReload = true
+            entry.savedStateHandle[INVENTORY_RELOAD] = false
+        }
+    }
     val session = viewModel { GameSession() }
     if (session.started) {
         val existing = viewModel<GameViewModel> { error("O jogo desta tela já foi criado") }
-        GameScreen(existing, wifi = rememberLocalWifi(existing, data, navController)) { goHome() }
+        GameScreen(
+            existing,
+            wifi = rememberLocalWifi(existing, data, navController),
+            onOpenInventory = onOpenInventory,
+            onOpenInventoryFromSelector = onOpenInventoryFromSelector,
+            reloadBoosterInventory = pendingBoosterReload,
+            onReloadBoosterInventoryConsumed = { pendingBoosterReload = false },
+            midGameBoosterSource = {
+                com.gtranca.ui.boosters.LocalBoosterSource(data.inventory, preseed = existing.uiState.value.boosters, everUsed = existing.uiState.value.boosterEverUsed)
+            },
+        ) { goHome() }
         return
     }
     /** O jogo desta tela, depois de criado; `null` antes disso. */
@@ -593,8 +695,16 @@ private fun GameDestination(route: GameRoute, data: GameData, navController: Nav
             if (ready.resumed && saved == null) {
                 LaunchedEffect(Unit) { goHome() }
             } else if (saved == null && chosenCsv == null) {
+                val boosterVm = viewModel(key = "boosters-selector-1") { com.gtranca.ui.boosters.BoosterSelectorViewModel(data.inventory, route.skillBoosters) }
+                LaunchedEffect(pendingBoosterReload) {
+                    if (pendingBoosterReload) {
+                        boosterVm.reload()
+                        pendingBoosterReload = false
+                    }
+                }
                 com.gtranca.ui.boosters.BoosterSelectorScreen(
-                    viewModel(key = "boosters-selector-1") { com.gtranca.ui.boosters.BoosterSelectorViewModel(data.inventory, route.skillBoosters) },
+                    boosterVm,
+                    onOpenInventory = onOpenInventoryFromSelector,
                 ) { chosen -> chosenCsv = chosen.joinToString(",") }
             } else {
                 val firstBoosters = chosenCsv.orEmpty().split(',').filter { it.isNotEmpty() }
@@ -624,8 +734,43 @@ private fun GameDestination(route: GameRoute, data: GameData, navController: Nav
                 }
                 session.started = true
                 LaunchedEffect(Unit) { gameId = saved?.gameId ?: newGameId }
-                GameScreen(viewModel, wifi = rememberLocalWifi(viewModel, data, navController)) { goHome() }
+                GameScreen(
+                    viewModel,
+                    wifi = rememberLocalWifi(viewModel, data, navController),
+                    onOpenInventory = onOpenInventory,
+                    onOpenInventoryFromSelector = onOpenInventoryFromSelector,
+                    reloadBoosterInventory = pendingBoosterReload,
+                    onReloadBoosterInventoryConsumed = { pendingBoosterReload = false },
+                    midGameBoosterSource = {
+                        com.gtranca.ui.boosters.LocalBoosterSource(data.inventory, preseed = viewModel.uiState.value.boosters, everUsed = viewModel.uiState.value.boosterEverUsed)
+                    },
+                ) { goHome() }
             }
+        }
+    }
+}
+
+/**
+ * Esconde os botões de navegação do Android (home/voltar/recentes) durante a partida (local, multijogador ou online)
+ * e devolve as barras do sistema fora dela. Também avisa o sistema (`GameManager`, Android 12+) que uma partida
+ * está em andamento, para priorizar desempenho — pedido 15/12/2026.
+ */
+@Composable
+private fun GameImmersiveMode(onGame: Boolean) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(onGame) {
+        val activity = view.context as? android.app.Activity ?: return@LaunchedEffect
+        val controller = androidx.core.view.WindowCompat.getInsetsController(activity.window, view)
+        controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (onGame) {
+            controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val gameManager = activity.getSystemService(android.app.GameManager::class.java)
+            val mode = if (onGame) android.app.GameState.MODE_GAMEPLAY_INTERRUPTIBLE else android.app.GameState.MODE_NONE
+            gameManager?.setGameState(android.app.GameState(false, mode))
         }
     }
 }

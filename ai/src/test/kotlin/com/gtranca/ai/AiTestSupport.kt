@@ -3,6 +3,7 @@ package com.gtranca.ai
 import com.gtranca.engine.PublicEvent
 import com.gtranca.engine.Action
 import com.gtranca.engine.RoundEngine
+import com.gtranca.engine.RuleSet
 import com.gtranca.engine.dealRound
 import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.GameMode
@@ -100,18 +101,35 @@ fun BotPlayer.decide(state: RoundState): Action {
 /**
  * Joga uma partida inteira com [bots] (um por assento), conferindo a cada passo que a ação escolhida
  * está entre as legais. Devolve as ações na ordem em que foram aplicadas.
+ *
+ * §6.7 com `rules.openWithMinCardsPastHalfScore`: fora de uma partida de verdade (`MatchEngine`, que é
+ * quem soma a pontuação do jogo e decide quais lados precisam abrir, §13), este utilitário força os dois
+ * lados a precisarem abrir **esta** partida, desde já, no valor base ([RuleSet.openingMinCardsBase]) — útil
+ * só para testar o bot sob a trava, não representa a condição real de "metade da pontuação-alvo".
  */
-fun playRound(mode: GameMode, dealSeed: Long, bots: List<BotPlayer>, maxActions: Int = 5_000): List<Action> {
-    var state = dealRound(mode, Random(dealSeed))
+fun playRound(
+    mode: GameMode,
+    dealSeed: Long,
+    bots: List<BotPlayer>,
+    maxActions: Int = 5_000,
+    rules: RuleSet = RuleSet.DEFAULT,
+): List<Action> {
+    var state = dealRound(mode, Random(dealSeed), rules)
+    if (rules.openWithMinCardsPastHalfScore) {
+        state = state.copy(
+            openingPending = List(mode.sideCount) { true },
+            openingMinCards = List(mode.sideCount) { rules.openingMinCardsBase },
+        )
+    }
     val actions = mutableListOf<Action>()
     while (state.phase != Phase.FINISHED) {
         val seat = state.currentSeat
-        val legal = RoundEngine.legalActions(state, seat)
+        val legal = RoundEngine.legalActions(state, seat, rules)
         check(legal.isNotEmpty()) { "semente $dealSeed: sem ações legais" }
-        val action = bots[seat.index].chooseAction(state.viewFor(seat), legal)
+        val action = bots[seat.index].chooseAction(state.viewFor(seat, rules), legal)
         check(action in legal) { "semente $dealSeed: ação fora das legais: $action" }
         val event = PublicEvent.of(state.discardPile, seat, action)
-        state = RoundEngine.apply(state, seat, action)
+        state = RoundEngine.apply(state, seat, action, rules)
         bots.forEach { it.observe(event) }
         actions += action
         check(actions.size < maxActions) { "semente $dealSeed: limite de ações" }

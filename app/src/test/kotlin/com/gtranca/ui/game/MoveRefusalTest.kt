@@ -49,6 +49,7 @@ class MoveRefusalTest {
         hand: List<Card> = cards("9S"),
         mortoTaken: Boolean = true,
         mortoAvailable: Boolean = false,
+        openingMinCards: List<Int> = listOf(7, 7),
     ): PlayerView {
         val table = SideTable(ownMelds.mapIndexed { i, m -> TableMeld(MeldId(i), m) }, ownMelds.size)
         val status = listOf(
@@ -67,6 +68,7 @@ class MoveRefusalTest {
             currentSeat = Seat(0),
             phase = Phase.PLAYING,
             mortoStatus = status,
+            openingMinCards = openingMinCards,
         )
         return state.viewFor(Seat(0), rules)
     }
@@ -154,6 +156,31 @@ class MoveRefusalTest {
     fun `sem nenhum jogo nao mostra a dica de cartas que faltam`() {
         val content = MoveRefusal.explain(ActionError.NO_CANASTA_TO_GO_OUT, view(classica))
         content.tipRes() shouldNotContain R.string.refusal_tip_largest
+    }
+
+    // §5.1 / §5.4 / §14.2 discardPickupRequiresSingleOrigin
+    @Test
+    fun `pegar o lixo misturando origens cita a regra da mesa`() {
+        val content = MoveRefusal.explain(ActionError.DISCARD_ADD_MUST_NOT_MIX_HAND, view(classica))
+        content.title.res shouldBe R.string.refusal_title_pile_mixes_hand
+        content.rule.single().res shouldBe R.string.refusal_rule_pile_single_origin
+        content.rule.single().args shouldBe listOf(RuleLabel.Named("Clássica"))
+    }
+
+    // §6.7 / §14.2 openWithMinCardsPastHalfScore: o valor exigido vem de view.openingMinCards do próprio lado
+    @Test
+    fun `descartar sem abrir nem queimar explica o valor exigido do proprio lado`() {
+        val content = MoveRefusal.explain(ActionError.MUST_OPEN_OR_BURN_BEFORE_DISCARD, view(classica, openingMinCards = listOf(9, 7)))
+        content.title.res shouldBe R.string.refusal_title_must_open_or_burn
+        content.rule.single().args shouldBe listOf(RuleLabel.Named("Clássica"), 9)
+        content.tip.single().args shouldBe listOf(9)
+    }
+
+    // §6.7 queimar fora de hora (defensivo: a tela só mostra o botão quando legal, mas o motor também explica)
+    @Test
+    fun `queimar fora de hora explica quando o botao vale`() {
+        val content = MoveRefusal.explain(ActionError.BURN_NOT_ALLOWED, view(classica))
+        content.title.res shouldBe R.string.refusal_title_burn_not_allowed
     }
 
     // §14.3 regra personalizada aparece como "Personalizada"

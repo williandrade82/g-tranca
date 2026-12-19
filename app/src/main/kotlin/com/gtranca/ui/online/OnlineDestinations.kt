@@ -35,10 +35,6 @@ data class OnlineRoomRoute(val tableId: String)
 @Serializable
 data class OnlineGameRoute(val tableId: String)
 
-/** §17.10/§18.5 *Loja online* (docs/telas.md 3.20a), aberta de [OnlineHomeRoute]. */
-@Serializable
-object OnlineShopRoute
-
 /** §18.1 *Conta online* (docs/telas.md 3.22), aberta de [OnlineHomeRoute] enquanto a conta ainda é convidado. */
 @Serializable
 object OnlineAccountRoute
@@ -50,6 +46,10 @@ object OnlineFriendsRoute
 /** Fase 5 *Ranking entre amigos* (docs/telas-app.md 3.21b, `docs/plano-xp.md`), aberta de [OnlineFriendsRoute]; só conta por e-mail. */
 @Serializable
 object OnlineRankingRoute
+
+/** §18.2 (09/12/2026) *Criar mesa* (docs/telas-app.md 3.21d), aberta de [OnlineHomeRoute]. */
+@Serializable
+object OnlineCreateTableRoute
 
 /** Chave, na entrada de [OnlineHomeRoute], do aviso de volta de uma sala (um [OnlineRoomEnd]). */
 private const val ONLINE_NOTICE = "online-notice"
@@ -84,9 +84,11 @@ internal fun accountFor(data: GameData, defaultName: String, server: String): On
     return OnlineEnv(account, client.endpoint, client)
 }
 
-/** Lê o servidor do Perfil uma vez; `null` enquanto carrega e `Unit`-vazio se o online está desligado. */
+/** Lê o servidor do Perfil uma vez; `null` enquanto carrega e `Unit`-vazio se o online está desligado.
+ * `internal` (não `private`): o Inventário (docs/telas-app.md 3.18, [com.gtranca.ui.inventory.InventoryScreen])
+ * também usa, de fora deste pacote, para saber se o grupo online do armário deve aparecer. */
 @Composable
-private fun rememberOnlineEnv(data: GameData): Result<OnlineEnv?>? {
+internal fun rememberOnlineEnv(data: GameData): Result<OnlineEnv?>? {
     val defaultName = LocalContext.current.getString(R.string.online_default_name)
     val env by produceState<Result<OnlineEnv?>?>(null, data) {
         val server = data.settings.settings.catch { emit(com.gtranca.data.Settings()) }.first().onlineServer
@@ -120,9 +122,6 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
                 accountFor = { server -> accountFor(data, defaultName, server)?.account },
                 // §18.5: a mesma conexão (OnlineClient) também fala com o economy-service.
                 economyFor = { server -> accountFor(data, defaultName, server)?.client },
-                // §18.6 "Trazer minha carteira": só leitura (nunca grava no save local a partir daqui).
-                wallet = data.wallet,
-                inventory = data.inventory,
             )
         }
         // Voltando do Perfil (servidor trocado) ou de uma sala: lê de novo.
@@ -136,11 +135,31 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
             },
             onProfile = { navController.navigate(ProfileRoute) { launchSingleTop = true } },
             onBack = { navController.popBackStack() },
-            onShop = { navController.navigate(OnlineShopRoute) { launchSingleTop = true } },
             onLogin = { navController.navigate(OnlineAccountRoute) { launchSingleTop = true } },
             onFriends = { navController.navigate(OnlineFriendsRoute) { launchSingleTop = true } },
+            onCreateTable = { navController.navigate(OnlineCreateTableRoute) { launchSingleTop = true } },
             notice = notice?.let { name -> OnlineRoomEnd.entries.firstOrNull { it.name == name } },
         )
+    }
+    composable<OnlineCreateTableRoute> { entry ->
+        val env = rememberOnlineEnv(data)
+        env?.getOrNull()?.let { online ->
+            val vm = viewModel { OnlineCreateTableViewModel(online.account, data.settings) }
+            // Voltando do editor de regras (09/12/2026): relê "Minhas regras" e escolhe "Personalizada", igual a 3.2.
+            val saved by entry.savedStateHandle.getStateFlow(com.gtranca.ui.CUSTOM_RULES_SAVED, false).collectAsStateWithLifecycle()
+            LaunchedEffect(saved) {
+                if (saved) {
+                    entry.savedStateHandle[com.gtranca.ui.CUSTOM_RULES_SAVED] = false
+                    vm.reloadCustomRules(select = true)
+                }
+            }
+            OnlineCreateTableScreen(
+                vm,
+                onCreated = { id -> navController.navigate(OnlineRoomRoute(id)) { launchSingleTop = true } },
+                onCustomize = { navController.navigate(com.gtranca.ui.RulesEditorRoute(fromCreate = true)) { launchSingleTop = true } },
+                onBack = { navController.popBackStack() },
+            )
+        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
     }
     composable<OnlineFriendsRoute> {
         val env = rememberOnlineEnv(data)
@@ -159,13 +178,6 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
         env?.getOrNull()?.let { online ->
             val vm = viewModel { OnlineRankingViewModel(online.account) }
             OnlineRankingScreen(vm, onBack = { navController.popBackStack() })
-        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
-    }
-    composable<OnlineShopRoute> {
-        val env = rememberOnlineEnv(data)
-        env?.getOrNull()?.let { online ->
-            val vm = viewModel { OnlineShopViewModel(online.account, online.client, data.inventory.catalog) }
-            OnlineShopScreen(vm, onBack = { navController.popBackStack() })
         } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
     }
     composable<OnlineAccountRoute> {
@@ -219,7 +231,7 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
             }
         }
         env?.getOrNull()?.let { online ->
-            OnlineGameDestination(data, online.client, online.account, route.tableId, onExit = { leave() })
+            OnlineGameDestination(data, online.client, online.account, route.tableId, navController, entry, onExit = { leave() })
         } ?: env?.let { LaunchedEffect(Unit) { leave() } }
     }
 }

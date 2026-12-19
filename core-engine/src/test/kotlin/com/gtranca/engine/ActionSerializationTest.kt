@@ -20,6 +20,7 @@ class ActionSerializationTest {
             Action.AddToMeld(MeldId(0), cards("8H")),
             Action.Discard(c("3S")),
             Action.GuessDealRange(3, 25), // §3.6
+            Action.BurnOpeningAttempt, // §6.7
         )
         actions.forEach { action ->
             val json = Json.encodeToString(Action.serializer(), action)

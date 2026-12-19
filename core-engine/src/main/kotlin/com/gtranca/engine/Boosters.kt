@@ -98,10 +98,27 @@ object Loadout {
     data class Confirmed(val boosters: List<String>, val inventory: Inventory)
 
     /** §17.3 Seguir: debita o custo de cada escolhido; o que não puder ser debitado fica de fora. */
-    fun confirm(selection: List<String>, inventory: Inventory, catalog: List<BoosterDef>): Confirmed {
+    fun confirm(selection: List<String>, inventory: Inventory, catalog: List<BoosterDef>): Confirmed =
+        reconfirm(selection, emptySet(), inventory, catalog)
+
+    /**
+     * §17.3 (11/12/2026) alterar os boosters **no meio do jogo**: como [confirm], mas um id em [everUsed] (já
+     * debitado antes, nesta mesma partida) entra em [Confirmed.boosters] **sem** debitar e sem precisar de
+     * quantidade — tirar e recolocar o mesmo booster não cobra de novo. `everUsed` vazio tem o mesmo resultado de
+     * [confirm] (é o que ele usa por baixo).
+     */
+    fun reconfirm(selection: List<String>, everUsed: Set<String>, inventory: Inventory, catalog: List<BoosterDef>): Confirmed {
+        val allowed = selection.distinct()
+            .filter { it in everUsed || isSelectable(it, inventory, catalog) }
+            .filter { catalog.any { def -> def.id == it } }
+            .take(MAX)
         var left = inventory
         val chosen = mutableListOf<String>()
-        for (id in normalize(selection, inventory, catalog)) {
+        for (id in allowed) {
+            if (id in everUsed) {
+                chosen += id
+                continue
+            }
             val cost = catalog.first { it.id == id }.cost
             left = left.consume(id, cost) ?: continue
             chosen += id
