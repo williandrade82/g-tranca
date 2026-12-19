@@ -472,8 +472,8 @@
     <string name="refusal_rule_must_open">Nesta mesa (%1$s), com a pontuação do seu lado já na metade do alvo, é preciso abrir cada partida: baixar, numa única jogada, conjuntos novos que somem pelo menos %2$d cartas, antes de poder descartar.</string>
     <string name="refusal_tip_must_open">Baixe conjuntos novos que somem pelo menos %1$d cartas, ou toque em \"Queimar jogada\" para desistir desta tentativa (o valor exigido sobe para a próxima).</string>
     <string name="refusal_title_burn_not_allowed">Queimar jogada não disponível</string>
-    <string name="refusal_rule_burn_not_allowed">\"Queimar jogada\" só vale depois de comprar ou pegar o lixo nesta jogada, e só enquanto o seu lado ainda não tiver aberto a partida.</string>
-    <string name="refusal_tip_burn_not_allowed">Compre do monte ou pegue o lixo primeiro.</string>
+    <string name="refusal_rule_burn_not_allowed">\"Queimar jogada\" só vale depois que o seu lado já baixou algum conjunto novo nesta jogada, sem ainda ter completado o valor exigido.</string>
+    <string name="refusal_tip_burn_not_allowed">Baixe algum conjunto primeiro, ou simplesmente descarte (sem ter baixado nada, não há o que queimar).</string>
 
     <string name="refusal_rule_min_meld">Nesta mesa (%1$s) um conjunto precisa de pelo menos %2$d cartas.</string>
     <string name="refusal_tip_more_cards">Selecione mais cartas da mão que formem o conjunto.</string>
