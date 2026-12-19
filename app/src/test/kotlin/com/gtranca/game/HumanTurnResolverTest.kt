@@ -280,13 +280,16 @@ class HumanTurnResolverTest {
     /**
      * §6.7 "Queimar jogada" segue o mesmo padrão de `DeclineDraw`/`DrawFromStock`: sem cartas envolvidas, só
      * confere se `Action.BurnOpeningAttempt` está em `legal` (telas-app.md 3.8.3, `GameViewModel.canBurnOpeningAttempt`).
+     * Desde o achado de 19/12/2026, só é legal com algo já baixado na mesa do lado nesta jogada (`melded > 0`).
      */
     @Test
     fun `§6_7 queimar a jogada resolve quando esta em legal, senao recusa com o motivo do motor`() {
         val rules = com.gtranca.engine.RuleSet.DEFAULT.copy(openWithMinCardsPastHalfScore = true)
         val hand = cards("QS", "QC", "5D", "AS", "KD", "4S", "7C")
+        // Tentativa em andamento (abaixo das 7 exigidas): mesa do lado já tem algo baixado nesta jogada.
+        val attempt = SideTable(listOf(TableMeld(MeldId(1), meld("8H", "8S", "8C"))), nextMeldId = 2)
         // Depois de comprar (PLAYING), com a regra ligada e o próprio lado ainda sem abrir: legal.
-        val playing = state(hand, Phase.PLAYING, openingPending = listOf(true, false))
+        val playing = state(hand, Phase.PLAYING, table = attempt, openingPending = listOf(true, false))
         RoundEngine.legalActions(playing, Seat(0), rules) shouldContain Action.BurnOpeningAttempt
         resolve(playing, PlayIntent.BurnOpeningAttempt, emptyList(), rules = rules) shouldBe Resolution.Play(Action.BurnOpeningAttempt)
 
