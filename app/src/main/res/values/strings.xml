@@ -183,6 +183,7 @@
     <string name="score_line">%1$s %2$s × %3$s %4$s</string>
     <string name="turn_draw">Sua vez: compre do monte ou pegue o descarte</string>
     <string name="turn_play">Sua vez: baixe, acrescente ou descarte</string>
+    <string name="turn_must_open_or_burn">Baixe %1$d cartas pra abrir, ou queime a jogada</string>
     <string name="turn_opponent">Vez do adversário…</string>
     <string name="level_iniciante">Iniciante</string>
     <string name="level_maduro">Maduro</string>
@@ -268,6 +269,7 @@
     <string name="morto_taken_by">pego por %1$s</string>
     <string name="morto_became_stock">virou monte</string>
     <string name="red_threes">3 vermelhos: %1$d</string>
+    <string name="opening_pending_badge">Precisa abrir: %1$d cartas</string>
     <string name="no_melds">Nenhum conjunto na mesa</string>
     <string name="your_melds">Seus jogos</string>
     <string name="opponent_melds">Jogos do adversário</string>
@@ -285,6 +287,7 @@
     <string name="action_decline">Recusar compra</string>
     <string name="action_meld">Baixar</string>
     <string name="action_discard">Descartar</string>
+    <string name="action_burn">Queimar jogada</string>
     <string name="action_clear">Limpar</string>
     <string name="hand_order">Ordem:</string>
     <string name="sort_rank">Ordenar por valor</string>
@@ -457,11 +460,20 @@
     <string name="refusal_tip_buy_stock">Compre do monte.</string>
     <string name="refusal_rule_pile_top">Para pegar o lixo, a carta do topo precisa ir para a mesa na hora: ou forma um conjunto novo com pelo menos 2 cartas da sua mão, ou é acrescentada a um jogo do seu lado. Ela não pode ir para a mão.</string>
     <string name="refusal_tip_pile_top">Selecione na mão cartas que formem um conjunto com a carta do topo (sequência do mesmo naipe ou grupo do mesmo número) ou que a acrescentem a um jogo seu na mesa, e toque no lixo de novo.</string>
+    <string name="refusal_title_pile_mixes_hand">Não dá para misturar origens</string>
+    <string name="refusal_rule_pile_single_origin">Nesta mesa (%1$s), o acréscimo da carta do topo a um jogo do seu lado só pode ser feito sozinho: nunca combinado com cartas da própria mão na mesma jogada de pegar o lixo.</string>
+    <string name="refusal_tip_pile_single_origin">Acrescente só a carta do topo ao jogo, sem cartas da mão junto — ou monte um conjunto novo usando só cartas da sua mão com o topo.</string>
     <string name="refusal_tip_select_hand">Selecione cartas que estejam na sua mão.</string>
     <string name="refusal_rule_red_three">O 3 vermelho é baixado sozinho para a mesa e nunca pode ser descartado.</string>
     <string name="refusal_tip_discard_other">Descarte outra carta.</string>
     <string name="refusal_rule_one_discard">Toda jogada termina com exatamente um descarte.</string>
     <string name="refusal_tip_select_one">Toque em uma única carta da mão e depois em Descartar.</string>
+    <string name="refusal_title_must_open_or_burn">Falta abrir ou queimar a jogada</string>
+    <string name="refusal_rule_must_open">Nesta mesa (%1$s), com a pontuação do seu lado já na metade do alvo, é preciso abrir cada partida: baixar, numa única jogada, conjuntos novos que somem pelo menos %2$d cartas, antes de poder descartar.</string>
+    <string name="refusal_tip_must_open">Baixe conjuntos novos que somem pelo menos %1$d cartas, ou toque em \"Queimar jogada\" para desistir desta tentativa (o valor exigido sobe para a próxima).</string>
+    <string name="refusal_title_burn_not_allowed">Queimar jogada não disponível</string>
+    <string name="refusal_rule_burn_not_allowed">\"Queimar jogada\" só vale depois de comprar ou pegar o lixo nesta jogada, e só enquanto o seu lado ainda não tiver aberto a partida.</string>
+    <string name="refusal_tip_burn_not_allowed">Compre do monte ou pegue o lixo primeiro.</string>
 
     <string name="refusal_rule_min_meld">Nesta mesa (%1$s) um conjunto precisa de pelo menos %2$d cartas.</string>
     <string name="refusal_tip_more_cards">Selecione mais cartas da mão que formem o conjunto.</string>

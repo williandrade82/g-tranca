@@ -41,6 +41,9 @@ sealed interface PlayIntent {
 
     /** Descartar a carta selecionada. */
     data object Discard : PlayIntent
+
+    /** §6.7 "Queimar jogada" (`Action.BurnOpeningAttempt`): desiste da tentativa de abertura em andamento. */
+    data object BurnOpeningAttempt : PlayIntent
 }
 
 /** Resultado de casar a intenção e a seleção do humano com as ações legais. */
@@ -181,6 +184,9 @@ object HumanTurnResolver {
                     ?.let(Resolution::Play)
                     ?: reject(Action.Discard(card))
             }
+            // §6.7 sem cartas envolvidas: só confere se está em `legal` (igual a `DeclineDraw`/`DrawFromStock`).
+            PlayIntent.BurnOpeningAttempt ->
+                if (Action.BurnOpeningAttempt in legal) Resolution.Play(Action.BurnOpeningAttempt) else reject(Action.BurnOpeningAttempt)
         }
     }
 

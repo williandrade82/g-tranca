@@ -293,6 +293,18 @@ Dentro do bloco, de cima para baixo: a **imagem** de vitória/erro (sem fundo, c
 
 Tags: `deal-guess-win`, `deal-guess-miss`, `deal-guess-outcome-mark`, `deal-guess-pill-burst`, `deal-guess-pill-shake`, `deal-guess-side-reaction`, `deal-guess-side-reaction-card`, `deal-guess-badge-hit-hand`, `deal-guess-badge-hit-morto`, `deal-guess-badge-miss-hand`, `deal-guess-badge-miss-morto`.
 
+#### 3.8.3 Baixada mínima para abrir (§6.7, `openWithMinCardsPastHalfScore`)
+
+**Objetivo:** com a regra opcional ligada, deixar claro, sem sair da mesa, qual lado ainda precisa abrir a partida e com quantas cartas, e dar ao jogador humano o controle de "queimar a jogada" (desistir da tentativa em andamento) quando ele quiser — nunca uma decisão automática da tela.
+
+**Indicação na mesa:** no título de cada área de jogos (`SideArea`, onde já ficam "Seus jogos"/"Jogos do adversário" e a contagem de 3 vermelhos), quando `view.openingPending` daquele lado é verdadeiro, aparece uma **pílula pequena em vermelho** (fundo rubro translúcido, borda e texto rubros, mesmo estilo do total negativo do placar) com **"Precisa abrir: N cartas"** (`N` = `view.openingMinCards` daquele lado, já contando queimadas anteriores na mesma partida). Fica entre o título e a contagem de 3 vermelhos; sem a regra ligada, ou depois que o lado já abriu, a pílula não aparece. Tag `opening-pending-<sideTag>` (`sideTag` = `own`/`opponent`, como as demais tags de `SideArea`).
+
+**Botão "Queimar jogada":** na barra de ações, ao lado de **Baixar** e **Descartar** (mesma linha, mesmo estilo de `ActionButton`), aparece **só** quando é a vez do jogador humano, a fase já é `PLAYING` (depois de comprar ou pegar o lixo) e `Action.BurnOpeningAttempt` está em `legalActions` — na prática, só enquanto o próprio lado ainda não abriu esta partida. Tocar nele dispara a ação na hora (sem confirmação: §6.7 permite usá-lo a qualquer momento da jogada, e desfazer melds que o próprio jogador acabou de baixar não é uma perda irreversível de informação, diferente de desistir do jogo todo). Depois de queimar, a jogada **continua** igual (a tela não fecha nada nem avança a vez sozinha): se ainda faltava comprar, "Comprar"/"Pegar" continuam disponíveis; se já tinha cartas na mão, pode tentar abrir nessa mesma jogada de novo. Tag `action-burn`.
+
+**Descartar bloqueado antes de abrir:** enquanto o próprio lado não abriu e não baixou o valor exigido nesta tentativa, `Action.Discard` não está em `legalActions` (regra do motor, §6.7) — então o botão **Descartar** fica desabilitado como em qualquer outra jogada sem ação válida. Para a tela não parecer travada sem explicação, o texto da vez (`turn-status`) troca, nesse estado específico, de "Jogue uma carta" para **"Baixe N cartas pra abrir, ou queime a jogada"** (mesma fonte que já diminui para caber, §3.8). Tocar em Descartar enquanto bloqueado seria impossível pelo botão desabilitado; se o jogador tentar outro caminho (ex.: arrastar uma carta até o lixo), a recusa comum (4, `ActionError.MUST_OPEN_OR_BURN_BEFORE_DISCARD`) explica o motivo.
+
+**Tags:** `opening-pending-own`, `opening-pending-opponent`, `action-burn`.
+
 ### 3.9 Fim da partida sobre a mesa (animação e banner)
 **Objetivo:** marcar o fim da partida (§11) sem sair da mesa. Substitui o antigo anúncio da partida/do jogo (`AnnouncementScreen`, removido).
 **Conteúdo:** camada transparente sobre a mesa, que fica ao fundo um pouco escurecida por **2 s** (um toque encerra antes); nada cobre a tela de forma opaca. Sempre aparece, grande e centralizado, o **banner de fim de partida**, uma **arte pronta** (`banner_bateu`, `banner_perdeu`, `banner_ninguem_bateu`, em `res/drawable-nodpi/`):

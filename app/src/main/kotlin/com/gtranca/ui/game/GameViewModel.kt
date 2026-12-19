@@ -501,6 +501,22 @@ data class GameUiState(
     /** A carta selecionada pode ser descartada agora (há um `Discard` dela em `legalActions`). */
     val canDiscardSelected: Boolean
         get() = canDiscard && legal.any { it is Action.Discard && it.card.cardClass == selected.single().cardClass }
+
+    /**
+     * §6.7 / §14.2 `openWithMinCardsPastHalfScore`: botão "Queimar jogada" (`Action.BurnOpeningAttempt`), só
+     * quando o motor o lista em `legalActions` — na prática, na própria vez, depois de comprar ou pegar o lixo
+     * (fase `PLAYING`), enquanto o próprio lado ainda não abriu esta partida.
+     */
+    val canBurnOpeningAttempt: Boolean get() = playing && Action.BurnOpeningAttempt in legal
+
+    /**
+     * §6.7 o próprio lado ainda não abriu esta partida e `Action.Discard` não está em `legalActions` por causa
+     * disso: o texto da vez troca para explicar o bloqueio em vez de "Jogue uma carta" (telas-app.md 3.8.3).
+     * Só vale durante a própria jogada (depois de comprar/pegar o lixo); fora dela a pílula da mesa já avisa.
+     */
+    val mustOpenOrBurnBeforeDiscard: Boolean
+        get() = playing && snapshot.view.openingPending.getOrElse(snapshot.view.side.index) { false } &&
+            legal.none { it is Action.Discard }
 }
 
 /**
@@ -1660,6 +1676,9 @@ class GameViewModel(
     override fun onAddToMeld(meldId: MeldId) = play(PlayIntent.AddToMeld(meldId))
 
     override fun onDiscard() = play(PlayIntent.Discard)
+
+    /** §6.7 "Queimar jogada": dispara na hora, sem confirmação (a jogada continua, não fecha nem avança a vez). */
+    override fun onBurnOpeningAttempt() = play(PlayIntent.BurnOpeningAttempt)
 
     /** §10.2 recusar a compra encerra a partida sem vencedor: pede confirmação. */
     override fun onDeclineDraw() {

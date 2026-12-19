@@ -241,6 +241,9 @@ interface TableEvents {
     fun onNewMeld() = onCreateMeld()
     fun onAddToMeld(meldId: MeldId)
     fun onDiscard()
+
+    /** §6.7 "Queimar jogada" (`Action.BurnOpeningAttempt`): desiste da tentativa de abertura em andamento. */
+    fun onBurnOpeningAttempt() = Unit
     fun onDeclineDraw()
     fun onConfirmDecline()
     fun onDismissDecline()
@@ -637,6 +640,7 @@ private fun TableScreenContent(
                             mode = view.mode,
                             ownSide = view.side.index,
                             compact = compactMelds,
+                            needsOpening = openingMinCardsFor(view, view.mode.sides.first { it != view.side }.index),
                         )
                         CenterArea(state, events, onShowDiscardPile = { showDiscardPile = true })
                         SideArea(
@@ -662,6 +666,7 @@ private fun TableScreenContent(
                             mode = view.mode,
                             ownSide = view.side.index,
                             compact = compactMelds,
+                            needsOpening = openingMinCardsFor(view, view.side.index),
                         )
                         Spacer(Modifier.height(4.dp))
                     }
@@ -1304,6 +1309,13 @@ private fun HiddenHand(count: Int, seat: Int, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * §6.7 / §14.2 `openWithMinCardsPastHalfScore`: valor exigido para o lado [side] abrir esta partida, só
+ * enquanto ele ainda não abriu (`view.openingPending`); `null` sem a regra ligada ou já aberto.
+ */
+private fun openingMinCardsFor(view: PlayerView, side: Int): Int? =
+    view.openingMinCards.getOrNull(side).takeIf { view.openingPending.getOrElse(side) { false } }
+
 @Composable
 private fun SideArea(
     side: Int,
@@ -1331,6 +1343,9 @@ private fun SideArea(
     ownSide: Int,
     /** telas-app.md 3.8 (27/11/2026): mesa com muitos jogos — encolhe os conjuntos na vertical (`shouldCompactMelds`). */
     compact: Boolean = false,
+    /** §6.7 / §14.2 `openWithMinCardsPastHalfScore`: valor exigido para abrir, só enquanto este lado ainda não
+     * abriu esta partida (`view.openingPending`); `null` sem a regra ou já aberto (telas-app.md 3.8.3). */
+    needsOpening: Int? = null,
 ) {
     // Destaque pulsante dos jogos que recebem a seleção (e do conjunto vazio).
     val glow = if (addable.isEmpty() && onNewMeld == null) 0f else {
@@ -1357,6 +1372,20 @@ private fun SideArea(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = TableAccent, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
+            // §6.7 lado que ainda não abriu esta partida (telas-app.md 3.8.3): pílula vermelha com o valor exigido.
+            needsOpening?.let { minCards ->
+                Text(
+                    stringResource(R.string.opening_pending_badge, minCards),
+                    Modifier.padding(end = 4.dp)
+                        .background(GColors.Ruby.copy(alpha = 0.22f), RoundedCornerShape(50))
+                        .border(1.dp, GColors.Ruby, RoundedCornerShape(50))
+                        .padding(horizontal = 8.dp, vertical = 1.dp)
+                        .testTag("opening-pending-$sideTag"),
+                    color = GColors.Ruby,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             // Alvo dos 3 vermelhos que chegam (§6.5), mesmo antes do primeiro.
             Spacer(Modifier.size(1.dp).anchor(AnimAnchor.RedThrees(side)))
             if (redThrees.isNotEmpty()) {
@@ -1943,6 +1972,12 @@ private fun StatusAndActions(state: GameUiState, events: TableEvents) {
             stringResource(R.string.turn_awaiting_boosters, name)
         }
         state.awaitingDraw -> stringResource(R.string.turn_draw)
+        // §6.7 enquanto o próprio lado não abriu esta partida, "Descartar" fica bloqueado: o texto da vez explica
+        // o motivo em vez do genérico "baixe, acrescente ou descarte" (telas-app.md 3.8.3).
+        state.mustOpenOrBurnBeforeDiscard -> {
+            val minCards = snapshot.view.openingMinCards.getOrElse(snapshot.view.side.index) { 7 }
+            stringResource(R.string.turn_must_open_or_burn, minCards)
+        }
         state.playing -> stringResource(R.string.turn_play)
         thinking != null -> {
             val role = SeatRole.of(snapshot.view.mode, thinking, snapshot.viewerSeat)
@@ -2002,6 +2037,11 @@ private fun StatusAndActions(state: GameUiState, events: TableEvents) {
             } else {
                 ActionButton(stringResource(R.string.action_meld), state.canMeld, events::onCreateMeld, "action-meld", ActionKind.MELD)
                 ActionButton(stringResource(R.string.action_discard), state.canDiscard, events::onDiscard, "action-discard", ActionKind.DISCARD)
+                // §6.7 só aparece quando `Action.BurnOpeningAttempt` está em `legalActions` (telas-app.md 3.8.3):
+                // própria vez, depois de comprar/pegar o lixo, enquanto o próprio lado ainda não abriu a partida.
+                if (state.canBurnOpeningAttempt) {
+                    ActionButton(stringResource(R.string.action_burn), true, events::onBurnOpeningAttempt, "action-burn", ActionKind.BURN)
+                }
             }
             val clearText = stringResource(R.string.action_clear)
             GButton(

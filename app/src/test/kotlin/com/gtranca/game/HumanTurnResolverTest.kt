@@ -33,6 +33,8 @@ class HumanTurnResolverTest {
         phase: Phase = Phase.PLAYING,
         discardPile: List<Card> = cards("KD"),
         table: SideTable = SideTable(),
+        openingPending: List<Boolean> = listOf(false, false),
+        openingMinCards: List<Int> = listOf(7, 7),
     ) = RoundState(
         mode = GameMode.INDIVIDUAL,
         hands = listOf(hand, cards("5C", "6C", "7C", "8D", "9D", "JD", "QD", "KS", "4S", "5S", "6S")),
@@ -44,11 +46,19 @@ class HumanTurnResolverTest {
         firstSeat = Seat(0),
         currentSeat = Seat(0),
         phase = phase,
+        openingPending = openingPending,
+        openingMinCards = openingMinCards,
     )
 
-    private fun resolve(state: RoundState, intent: PlayIntent, selection: List<Card>, target: MeldId? = null): Resolution =
-        HumanTurnResolver.resolve(intent, selection, RoundEngine.legalActions(state, Seat(0)), target) { action ->
-            (RoundEngine.validate(state, Seat(0), action) as? RuleResult.Failure)?.error
+    private fun resolve(
+        state: RoundState,
+        intent: PlayIntent,
+        selection: List<Card>,
+        target: MeldId? = null,
+        rules: com.gtranca.engine.RuleSet = com.gtranca.engine.RuleSet.DEFAULT,
+    ): Resolution =
+        HumanTurnResolver.resolve(intent, selection, RoundEngine.legalActions(state, Seat(0), rules), target) { action ->
+            (RoundEngine.validate(state, Seat(0), action, rules) as? RuleResult.Failure)?.error
         }
 
     private val hand = cards("7H", "7H'", "8H", "9H", "QS", "QC", "QS'", "5D", "2C", "AS")
@@ -265,6 +275,31 @@ class HumanTurnResolverTest {
         resolve(s, PlayIntent.TakeDiscardPile, emptyList()) shouldBe Resolution.Play(only)
         // Indicando o grupo, aplica.
         resolve(s, PlayIntent.TakeDiscardPile, emptyList(), MeldId(1)) shouldBe Resolution.Play(only)
+    }
+
+    /**
+     * §6.7 "Queimar jogada" segue o mesmo padrão de `DeclineDraw`/`DrawFromStock`: sem cartas envolvidas, só
+     * confere se `Action.BurnOpeningAttempt` está em `legal` (telas-app.md 3.8.3, `GameViewModel.canBurnOpeningAttempt`).
+     */
+    @Test
+    fun `§6_7 queimar a jogada resolve quando esta em legal, senao recusa com o motivo do motor`() {
+        val rules = com.gtranca.engine.RuleSet.DEFAULT.copy(openWithMinCardsPastHalfScore = true)
+        val hand = cards("QS", "QC", "5D", "AS", "KD", "4S", "7C")
+        // Depois de comprar (PLAYING), com a regra ligada e o próprio lado ainda sem abrir: legal.
+        val playing = state(hand, Phase.PLAYING, openingPending = listOf(true, false))
+        RoundEngine.legalActions(playing, Seat(0), rules) shouldContain Action.BurnOpeningAttempt
+        resolve(playing, PlayIntent.BurnOpeningAttempt, emptyList(), rules = rules) shouldBe Resolution.Play(Action.BurnOpeningAttempt)
+
+        // Sem a regra ligada (padrão da mesa), nunca é legal: recusa com o motivo do motor.
+        val withoutRule = resolve(playing, PlayIntent.BurnOpeningAttempt, emptyList())
+            .shouldBeInstanceOf<Resolution.Rejected>()
+        withoutRule.reason shouldBe ActionError.BURN_NOT_ALLOWED
+
+        // Antes de comprar (AWAITING_DRAW), mesmo com a regra ligada: ainda não é a etapa certa.
+        val beforeDraw = state(hand, Phase.AWAITING_DRAW, openingPending = listOf(true, false))
+        val tooEarly = resolve(beforeDraw, PlayIntent.BurnOpeningAttempt, emptyList(), rules = rules)
+            .shouldBeInstanceOf<Resolution.Rejected>()
+        tooEarly.reason shouldBe ActionError.BURN_NOT_ALLOWED
     }
 }
 
