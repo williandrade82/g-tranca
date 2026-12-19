@@ -1755,10 +1755,15 @@ private fun CenterArea(state: GameUiState, events: TableEvents, onShowDiscardPil
             }
         }
         // Lixo: aberto, todas as cartas visíveis (§5.6); topo à direita. Antes de comprar, tocar pega o lixo;
-        // depois, tocar descarta a carta selecionada (§8).
+        // depois, tocar descarta a carta selecionada (§8). §5.7 com `discardPileVisible` = não, só o topo
+        // fica visível (empilhado) e a descrição falada também cita só ele, nunca a pilha inteira.
         val pile = view.discardPile
-        val pileLabel = stringResource(R.string.discard_pile) + ": " +
-            if (pile.isEmpty()) stringResource(R.string.discard_pile_empty) else pile.map { cardDescription(it) }.joinToString(", ")
+        val pileVisible = view.rules.discardPileVisible
+        val pileLabel = stringResource(R.string.discard_pile) + ": " + when {
+            pile.isEmpty() -> stringResource(R.string.discard_pile_empty)
+            pileVisible -> pile.map { cardDescription(it) }.joinToString(", ")
+            else -> cardDescription(pile.last())
+        }
         // Aceso só se tocar faz algo agora: pegar o lixo, ou descartar a carta selecionada (Discard em legal).
         val pileActive = state.canTakeDiscardPile || state.canDiscardSelected
         // 16/11/2026: o arrasto até a mesa está em cima do lixo agora, pronto para soltar (destaque no máximo).
@@ -1783,11 +1788,16 @@ private fun CenterArea(state: GameUiState, events: TableEvents, onShowDiscardPil
                 if (pile.isEmpty()) {
                     // Lixo vazio: o lugar de uma carta com o ícone de lixeira (a descrição falada diz "vazio").
                     EmptyDiscardSlot(Modifier.align(Alignment.CenterStart).testTag("discard-empty"))
-                } else {
+                } else if (pileVisible) {
                     SqueezedCards(pile, step = 18.dp, anchorFor = { AnimAnchor.DiscardCard(it) })
+                } else {
+                    // §5.7 lixo oculto: só o topo, sobre uma pilha decorativa que não conta as cartas de verdade.
+                    HiddenDiscardStack(pile.last(), AnimAnchor.DiscardCard(pile.last()))
                 }
             }
-            run {
+            // §5.7 com `discardPileVisible` = não, o contador e "ver todo o lixo" ficam escondidos (não só
+            // desabilitados): nenhuma pista do tamanho real da pilha.
+            if (pileVisible) run {
                 // Ver todo o lixo, com a quantidade de cartas (sempre à vista; vazio mostra 0 e não abre nada).
                 val showAll = stringResource(R.string.discard_pile_show_all)
                 Column(
@@ -1807,6 +1817,34 @@ private fun CenterArea(state: GameUiState, events: TableEvents, onShowDiscardPil
                 }
             }
         }
+    }
+}
+
+/**
+ * §5.7 lixo oculto (`discardPileVisible` = não): só a carta do topo, sobre algumas lâminas decorativas (sempre
+ * o mesmo número, independente da quantidade real de cartas — não é uma pista) que dão a impressão de pilha,
+ * no mesmo estilo de [DeckStack].
+ */
+@Composable
+private fun HiddenDiscardStack(top: Card, anchor: AnimAnchor) {
+    val landing = LocalLanding.current
+    val size = CardSize.SMALL
+    val layers = 3
+    val step = 2.dp
+    val depth = step * (layers - 1)
+    Box(Modifier.size(size.width + depth, size.height + depth)) {
+        Canvas(Modifier.matchParentSize()) {
+            val cw = size.width.toPx()
+            val ch = size.height.toPx()
+            val s = step.toPx()
+            val r = CornerRadius(cw * 0.12f)
+            for (i in layers - 1 downTo 1) {
+                val o = i * s
+                drawRoundRect(GColors.CardFace, Offset(o, o), Size(cw, ch), r)
+                drawRoundRect(GColors.CardBorder, Offset(o, o), Size(cw, ch), r, style = Stroke(0.6.dp.toPx()))
+            }
+        }
+        PlayingCard(top, Modifier.anchor(anchor).shadow(2.dp, RoundedCornerShape(4.dp)).alpha(if (top in landing) 0f else 1f), size = size, describe = false)
     }
 }
 
