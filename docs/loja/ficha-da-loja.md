@@ -63,7 +63,7 @@ seu nome e foto, que vão direto para os celulares da mesma mesa. Sem anúncios 
 
 - Categoria: **Jogos › Cartas**.
 - Tags sugeridas: Cartas, Jogos de tabuleiro clássicos, Offline, Multijogador local.
-- E-mail de contato (público na loja): **o e-mail de contato da Funny 'n Play**, nunca o pessoal.
+- E-mail de contato (público na loja): **funnyandplay.br@gmail.com**, nunca o pessoal.
 
 ## Classificação indicativa (questionário IARC)
 
