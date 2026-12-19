@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -508,9 +509,12 @@ private fun RuleLine(label: String, value: String, differs: Boolean) {
     }
 }
 @Composable
-private fun Section(title: String, chips: @Composable RowScope.() -> Unit) {
+private fun Section(title: String, helpTag: String? = null, helpText: String? = null, chips: @Composable RowScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = GColors.Champagne)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = GColors.Champagne)
+            if (helpTag != null && helpText != null) RuleHelpButton(title, helpText, "help-$helpTag")
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm), content = chips)
     }
 }
@@ -538,58 +542,80 @@ fun RulesEditorScreen(viewModel: RulesEditorViewModel, onSaved: () -> Unit, onBa
     ) {
         Text(stringResource(R.string.rules_editor_hint), style = MaterialTheme.typography.bodyMedium, color = GColors.Steel)
         GPanel(Modifier.fillMaxWidth()) {
-            Section(stringResource(R.string.rules_start_from)) {
+            Section(stringResource(R.string.rules_start_from), "start-from", stringResource(R.string.rules_start_from_help)) {
                 RuleSet.HOUSE.forEach { house ->
                     Chip(house.name, false, "rules-from-${house.id}") { viewModel.onStartFrom(house) }
                 }
             }
         }
         GPanel(Modifier.fillMaxWidth()) {
-            Section(stringResource(R.string.rule_groups)) {
+            Section(stringResource(R.string.rule_groups), "groups", stringResource(R.string.rule_groups_help)) {
                 Chip(stringResource(R.string.rule_groups_any), rules.groupRanks == GroupRanks.ANY, "groups-any") { viewModel.onGroupRanks(GroupRanks.ANY) }
                 Chip(stringResource(R.string.rule_groups_face), rules.groupRanks == GroupRanks.FACE_AND_ACE, "groups-face") { viewModel.onGroupRanks(GroupRanks.FACE_AND_ACE) }
                 Chip(stringResource(R.string.rule_groups_none), rules.groupRanks == GroupRanks.NONE, "groups-none") { viewModel.onGroupRanks(GroupRanks.NONE) }
             }
-            Section(stringResource(R.string.rule_wilds)) {
+            Section(stringResource(R.string.rule_wilds), "wilds", stringResource(R.string.rule_wilds_help)) {
                 Chip(stringResource(R.string.rule_wilds_one), rules.maxWildsPerMeld == 1, "wilds-1") { viewModel.onMaxWilds(1) }
                 Chip(stringResource(R.string.rule_wilds_none), rules.maxWildsPerMeld == 0, "wilds-0") { viewModel.onMaxWilds(0) }
             }
-            SwitchLine(stringResource(R.string.rule_stock_switch), rules.mortoBecomesStock, "switch-morto-stock", viewModel::onMortoBecomesStock)
+            SwitchLine(
+                stringResource(R.string.rule_stock_switch), rules.mortoBecomesStock, "switch-morto-stock", viewModel::onMortoBecomesStock,
+                stringResource(R.string.rule_stock_help),
+            )
             if (rules.maxWildsPerMeld == 0) {
                 // §1 sem coringas toda canastra é igual: um valor só e nenhuma exigência de limpa para bater.
-                PointsField(stringResource(R.string.rule_canasta_points), state.cleanText, state.cleanError, "points-clean", viewModel::onCleanText)
+                PointsField(
+                    stringResource(R.string.rule_canasta_points), state.cleanText, state.cleanError, "points-clean", viewModel::onCleanText,
+                    stringResource(R.string.rule_canasta_points_help),
+                )
             } else {
-                SwitchLine(stringResource(R.string.rule_go_out_switch), rules.goOutRequiresCleanCanasta, "switch-go-out-clean", viewModel::onGoOutRequiresClean)
-                PointsField(stringResource(R.string.rule_clean_points), state.cleanText, state.cleanError, "points-clean", viewModel::onCleanText)
-                PointsField(stringResource(R.string.rule_dirty_points), state.dirtyText, state.dirtyError, "points-dirty", viewModel::onDirtyText)
+                SwitchLine(
+                    stringResource(R.string.rule_go_out_switch), rules.goOutRequiresCleanCanasta, "switch-go-out-clean", viewModel::onGoOutRequiresClean,
+                    stringResource(R.string.rule_go_out_help),
+                )
+                PointsField(
+                    stringResource(R.string.rule_clean_points), state.cleanText, state.cleanError, "points-clean", viewModel::onCleanText,
+                    stringResource(R.string.rule_clean_points_help),
+                )
+                PointsField(
+                    stringResource(R.string.rule_dirty_points), state.dirtyText, state.dirtyError, "points-dirty", viewModel::onDirtyText,
+                    stringResource(R.string.rule_dirty_points_help),
+                )
             }
-            PointsField(stringResource(R.string.rule_black_three_points), state.blackThreeText, state.blackThreeError, "points-black-three", viewModel::onBlackThreeText)
+            PointsField(
+                stringResource(R.string.rule_black_three_points), state.blackThreeText, state.blackThreeError, "points-black-three", viewModel::onBlackThreeText,
+                stringResource(R.string.rule_black_three_points_help),
+            )
             SwitchLine(
                 stringResource(R.string.rule_discard_single_origin_switch), rules.discardPickupRequiresSingleOrigin,
                 "switch-discard-single-origin", viewModel::onDiscardSingleOrigin,
+                stringResource(R.string.rule_discard_single_origin_help),
             )
             SwitchLine(
                 stringResource(R.string.rule_discard_pile_visible_switch), rules.discardPileVisible,
                 "switch-discard-pile-visible", viewModel::onDiscardPileVisible,
+                stringResource(R.string.rule_discard_pile_visible_help),
             )
             SwitchLine(
                 stringResource(R.string.rule_open_min_cards_switch), rules.openWithMinCardsPastHalfScore,
                 "switch-open-min-cards", viewModel::onOpenWithMinCards,
+                stringResource(R.string.rule_open_min_cards_help),
             )
         }
     }
 }
 
 @Composable
-private fun SwitchLine(text: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+private fun SwitchLine(text: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit, helpText: String? = null) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = GColors.OnTable)
+        if (helpText != null) RuleHelpButton(text, helpText, "help-$tag")
         Switch(checked, onChange, Modifier.testTag(tag))
     }
 }
 
 @Composable
-private fun PointsField(label: String, text: String, error: Boolean, tag: String, onChange: (String) -> Unit) {
+private fun PointsField(label: String, text: String, error: Boolean, tag: String, onChange: (String) -> Unit, helpText: String? = null) {
     OutlinedTextField(
         value = text,
         onValueChange = onChange,
@@ -598,9 +624,49 @@ private fun PointsField(label: String, text: String, error: Boolean, tag: String
         supportingText = if (error) {
             { Text(stringResource(R.string.rules_points_error)) }
         } else null,
+        trailingIcon = if (helpText != null) {
+            { RuleHelpButton(label, helpText, "help-$tag") }
+        } else null,
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier.fillMaxWidth().testTag(tag),
+    )
+}
+
+// ---------- Ajuda dos itens de regra (botão "?") ----------
+
+/** Botão "?" de cada item da tela de Personalizar regras: abre [RuleHelpDialog] com o efeito da opção, sem repetir o rótulo já visível na tela. */
+@Composable
+private fun RuleHelpButton(label: String, text: String, tag: String) {
+    var show by remember { mutableStateOf(false) }
+    val cd = stringResource(R.string.rule_help_cd, label)
+    Box(
+        Modifier
+            .size(32.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .clickable(onClickLabel = cd, role = Role.Button) { show = true }
+            .semantics { contentDescription = cd }
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(20.dp).border(1.dp, GColors.Steel, androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("?", style = MaterialTheme.typography.labelMedium, color = GColors.Steel, fontWeight = FontWeight.Bold)
+        }
+    }
+    if (show) RuleHelpDialog(label, text) { show = false }
+}
+
+@Composable
+private fun RuleHelpDialog(title: String, text: String, onClose: () -> Unit) {
+    com.gtranca.ui.theme.GDialog(
+        onDismissRequest = onClose,
+        modifier = Modifier.testTag("rule-help-dialog"),
+        title = { Text(title) },
+        text = { Text(text, style = MaterialTheme.typography.bodyMedium, color = GColors.OnTable) },
+        confirmButton = { androidx.compose.material3.TextButton(onClose) { Text(stringResource(R.string.close)) } },
     )
 }
