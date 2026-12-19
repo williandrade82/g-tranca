@@ -33,6 +33,16 @@ import kotlin.random.Random
  * 0. **Distribuição certeira** (§3.6/§14.5), antes da 1ª vez: acerta a largura do palpite com
  *    probabilidade [EASY_DEAL_GUESS_ACCURACY] (5%), independente de [mistakeRate] ([chooseDealGuess]).
  *
+ * §6.7 baixada mínima após metade da pontuação: achado do `rules-auditor` de 19/12/2026 — o Fácil tinha a
+ * mesma falha estrutural que o Médio (ver `MediumBot.choosePlaying`), de tentar baixar ou pegar o lixo rumo
+ * a uma abertura que a mão atual não tem como fechar, entrando num ciclo de baixar-e-queimar. A diferença
+ * era só a válvula de escape probabilística ([mistakeRate]/[PlayStyle.easyMeldSkip]), que às vezes pulava a
+ * baixa — uma distribuição geométrica sem teto garantido no pior caso, não uma defesa. Agora, enquanto a
+ * regra trava o lado ([openingLock]), o Fácil só considera baixar (ou pegar o lixo) quando existe uma
+ * combinação alcançável que feche o valor exigido; sem isso, descarta de graça (nada tentado ainda) ou
+ * queima a tentativa — sem depender de [mistakeRate] para evitar o laço. Fora da trava, [mistakeRate] e
+ * [PlayStyle] continuam valendo exatamente como antes.
+ *
  * Só escolhe entre as ações recebidas; nunca valida regras.
  */
 class EasyBot(
@@ -51,7 +61,7 @@ class EasyBot(
             Phase.DEAL_GUESS_HAND, Phase.DEAL_GUESS_MORTO ->
                 chooseDealGuess(view, legal, random, EASY_DEAL_GUESS_ACCURACY)
             Phase.AWAITING_DRAW -> chooseDraw(view, legal)
-            Phase.PLAYING -> chooseMeld(view, legal) ?: chooseDiscard(view, legal)
+            Phase.PLAYING -> choosePlaying(view, legal)
             Phase.FINISHED -> null
         }
         return chosen ?: legal.first()
@@ -62,8 +72,14 @@ class EasyBot(
     private fun chooseDraw(view: PlayerView, legal: List<Action>): Action? {
         val takes = legal.filterIsInstance<Action.TakeDiscardPile>()
         val draw = legal.firstOrNull { it == Action.DrawFromStock }
-        if (takes.isNotEmpty() && (draw == null || (!mistake() && !skips(1.0 - style.easyTakeRate)))) {
-            return takes.maxBy { takeScore(view, it.plan) }
+        // §6.7 achado de 19/12/2026: pegar o lixo também "baixa algo" de uma vez (o topo mais o que a mão
+        // leva junto vira um conjunto novo, §5.1) — só entra como candidata quando dá para completar a
+        // abertura (ver KDoc da classe); senão, a mesma mão/lixo voltaria a cada queimada e o ciclo nunca
+        // andaria (ver `MediumBot.chooseDraw`, mesma ideia).
+        val openingRequired = openingRequiredAtDraw(view)
+        val viableTakes = if (openingRequired == null) takes else takes.filter { canOpenAfterTake(view, it.plan, openingRequired) }
+        if (viableTakes.isNotEmpty() && (draw == null || (!mistake() && !skips(1.0 - style.easyTakeRate)))) {
+            return viableTakes.maxBy { takeScore(view, it.plan) }
         }
         return draw ?: legal.firstOrNull { it == Action.DeclineDraw }
     }
@@ -82,6 +98,33 @@ class EasyBot(
     }
 
     // ---------- etapa 2: baixar ----------
+
+    /**
+     * §4.3 etapas 2/3 numa jogada em [Phase.PLAYING]: baixar e descartar, com cuidado extra quando a regra
+     * §6.7 trava o lado na abertura (ver KDoc da classe e `MediumBot.choosePlaying`, mesma trava). Com
+     * [openingLock] ([lock]):
+     * - sem nenhuma combinação de [Action.CreateMeld] capaz de fechar o valor que falta: nunca tenta baixar
+     *   — descarta de graça se o lado ainda não tentou nada nesta jogada (§6.7, livre nesse caso), ou queima
+     *   a tentativa (em vez de continuar insistindo) se já tinha começado;
+     * - com alguma combinação possível: baixa a melhor dela, sem a válvula de escape de [mistakeRate]/
+     *   [PlayStyle.easyMeldSkip] (que, sozinha, não garantia nunca entrar no ciclo — ver KDoc da classe).
+     * Fora da trava (regra desligada, lado já abriu, ou sem exigência pendente), o fluxo é o de sempre
+     * ([chooseMeld], com os erros propositais de sempre).
+     */
+    private fun choosePlaying(view: PlayerView, legal: List<Action>): Action? {
+        val lock = openingLock(view, legal)
+        if (lock != null) {
+            if (lock.feasibleMelds.isEmpty()) {
+                return if (lock.alreadyMelded == 0) {
+                    chooseDiscard(view, legal)
+                } else {
+                    legal.firstOrNull { it == Action.BurnOpeningAttempt } ?: chooseDiscard(view, legal)
+                }
+            }
+            return lock.feasibleMelds.maxBy { meldScore(it.cards, it.cards, resultSize = it.cards.size) }
+        }
+        return chooseMeld(view, legal) ?: chooseDiscard(view, legal)
+    }
 
     private fun chooseMeld(view: PlayerView, legal: List<Action>): Action? {
         val candidates = legal.mapNotNull { action ->
