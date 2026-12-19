@@ -44,6 +44,10 @@ android {
         val onlineAppKey = rootProject.file("local.properties").takeIf { it.exists() }
             ?.let { f -> Properties().apply { f.inputStream().use(::load) }.getProperty("online.appKey") }.orEmpty()
         buildConfigField("String", "ONLINE_APP_KEY", "\"${onlineAppKey.replace("\"", "")}\"")
+        // Botão "Jogar online" (docs/loja, decisão de 19/12/2026): ligado por padrão (debug, jogo contra robôs e
+        // multijogador local continuam de qualquer forma); só o `release` desliga, pro 1º lançamento na Play Store
+        // não oferecer online antes da ficha/política cobrirem isso. Religar no `release` quando o online for lançado.
+        buildConfigField("Boolean", "ONLINE_ENABLED", "true")
     }
 
     // Assinatura de release: lida de keystore.properties (fora do git). Sem o arquivo, o release sai assinado com a
@@ -68,6 +72,7 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            buildConfigField("Boolean", "ONLINE_ENABLED", "false")
         }
     }
 
