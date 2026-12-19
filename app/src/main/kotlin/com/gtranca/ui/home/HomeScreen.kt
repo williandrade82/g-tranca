@@ -251,15 +251,19 @@ fun HomeScreen(
                 Text(stringResource(R.string.home_new_game), style = MaterialTheme.typography.titleMedium)
             }
             // §18 jogo online (adicional; o jogo contra robôs e o multijogador local seguem como sempre).
-            GButton(
-                onClick = onPlayOnline,
-                enabled = state.ready,
-                kind = GButtonKind.Primary,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("online-play").homeEnter(motion, 0.7f),
-            ) {
-                com.gtranca.ui.theme.AnimatedGlobe(26.dp)
-                androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
-                Text(stringResource(R.string.home_online), style = MaterialTheme.typography.titleMedium)
+            // Decisão de 19/12/2026: escondido no `release` (BuildConfig.ONLINE_ENABLED) até a ficha da loja e a
+            // política de privacidade (docs/loja) cobrirem online no 1º lançamento; religar junto com elas.
+            if (BuildConfig.ONLINE_ENABLED) {
+                GButton(
+                    onClick = onPlayOnline,
+                    enabled = state.ready,
+                    kind = GButtonKind.Primary,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("online-play").homeEnter(motion, 0.7f),
+                ) {
+                    com.gtranca.ui.theme.AnimatedGlobe(26.dp)
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+                    Text(stringResource(R.string.home_online), style = MaterialTheme.typography.titleMedium)
+                }
             }
         }
         }

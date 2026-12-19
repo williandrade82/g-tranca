@@ -1,71 +1,76 @@
 # Política de privacidade — Tranca-Bot
 
-Última atualização: 2 de novembro de 2026
+Última atualização: 18 de dezembro de 2026
 
-> **Revisar antes de publicar:** esta versão corrige o nome do app e as permissões reais (confirmadas em
-> `app/src/main/AndroidManifest.xml`), mas o **modo online** (conta Google, mesas em servidor) ainda está em
-> construção — quando ele for lançado, esta política precisa de uma seção própria para os dados que passarão a
-> ficar no servidor (ver `docs/plano-online.md`). A publicação do app está adiada pelo usuário, então isto não é
-> urgente, mas não pode ser esquecido quando o online sair.
+<!-- Nota interna (apagar ao publicar no link público): esta versão vale para o primeiro lançamento, com os modos
+contra robôs e multijogador local, sem anúncios e sem compras. Quando o modo online (§18) ou a monetização
+(anúncios, compras de moedas) forem lançados, esta política precisa ganhar as seções de dados no servidor,
+anúncios (AdMob) e pagamentos ANTES da atualização ir para a loja. Trocar <E-MAIL DE CONTATO> pelo e-mail de
+contato da Funny 'n Play, o mesmo da ficha da loja. -->
 
-O **Tranca-Bot** é um jogo de cartas para Android. Contra os robôs e no **multijogador local** (até 4 celulares
-próximos, sem internet) ele funciona **totalmente offline**: nenhum dado sai do aparelho. O modo **online**
-(em construção, opcional) é a única parte do app que vai depender de conta e de um servidor — ver a seção
-"Modo online" abaixo.
-
-## Permissões que o app pede e por quê
-
-O multijogador local usa a tecnologia Nearby Connections do Android para achar outros celulares por perto
-**sem internet**. Para isso, o Android exige estas permissões, só pedidas quando você liga o multijogador:
-
-- **Wi-Fi e Bluetooth** (`ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`, `BLUETOOTH_SCAN`, `BLUETOOTH_ADVERTISE`,
-  `BLUETOOTH_CONNECT`, e `BLUETOOTH`/`BLUETOOTH_ADMIN` em versões antigas do Android): usadas só para anunciar
-  e descobrir mesas próximas e trocar as jogadas entre os celulares da mesma mesa.
-- **Localização** (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`): exigida pelo próprio Android para a busca
-  Bluetooth/Wi-Fi funcionar; o app **não lê nem guarda** sua localização, só usa a permissão para a busca.
-- **Rede local** (`ACCESS_LOCAL_NETWORK`): mesma finalidade, exigida pelo Android recente.
-- **Internet** (`INTERNET`): reservada para o modo online (ver abaixo); nos modos offline e multijogador local
-  o app não faz nenhuma chamada de rede com essa permissão.
-
-Nenhuma dessas permissões envia informação para fora do seu celular ou do celular dos jogadores na mesma mesa
-local; não há anúncios, análise de uso (analytics) nem relatórios de falha enviados a terceiros; o app não
-acessa contatos, câmera, microfone ou arquivos.
+O **Tranca-Bot** é um jogo de cartas para Android publicado por **Funny 'n Play Entertainment**. Contra os robôs
+e no **multijogador local** (até 4 celulares próximos, sem internet) ele funciona **totalmente offline**: não
+temos servidor recebendo seus dados, não exibimos anúncios, não usamos ferramentas de análise de uso
+(analytics) e não enviamos relatórios de falha a terceiros.
 
 ## Dados guardados no próprio aparelho
 
 Para o jogo funcionar, ficam salvos **apenas no armazenamento interno do aplicativo**, no seu celular:
 
-- o nome, o avatar e a foto de perfil que você escolher;
-- preferências (som, último modo de jogo, ordem das cartas na mão);
+- o nome, a cor, o verso do baralho e a foto de perfil que você escolher (a foto é escolhida por você na galeria
+  e copiada para o app; o app não tem acesso às suas outras fotos);
+- preferências (som, velocidade das animações, tour guiado, avisos, ordem das cartas na mão, regras
+  personalizadas);
 - o jogo em andamento, para você continuar depois;
-- as estatísticas de jogos (vitórias e derrotas por modo e dificuldade);
-- a carteira de moedas locais, o inventário de boosters e as apostas da mesa (moeda virtual, nunca compra com
-  dinheiro real e nunca sai do aparelho).
+- estatísticas, nota de desempenho (XP) e o histórico jogada a jogada dos últimos jogos;
+- as moedas, o inventário de boosters e as apostas da mesa. As moedas são virtuais: não são compradas com
+  dinheiro e não podem ser trocadas por dinheiro ou prêmios.
 
-No **multijogador local**, durante uma partida, seu nome, avatar/foto e as jogadas públicas são enviados só
-aos outros celulares **da mesma mesa**, direto entre os aparelhos (sem servidor, sem internet) — nada é
-guardado por nós fora do seu celular.
+Esses dados não são enviados para nós nem para terceiros. O backup automático do Android pode guardar uma cópia
+deles na sua própria conta Google, conforme as configurações de backup do seu celular.
 
-Esses dados nunca saem do aparelho (fora da troca local acima). Você pode apagá-los a qualquer momento zerando
-as estatísticas no app, ou em *Configurações do Android › Apps › Tranca-Bot › Armazenamento › Limpar dados*.
-Desinstalar o app também os apaga.
+## Multijogador local
 
-## Modo online (em construção)
+Quando você liga o multijogador, o app usa o Nearby Connections, tecnologia do Google Play services, para achar
+celulares próximos e trocar as jogadas **direto entre os aparelhos**, sem internet e sem servidor. Durante uma
+mesa, seu **nome**, sua **foto ou inicial** e as **jogadas públicas** são enviados só aos outros celulares
+**da mesma mesa**. Na tela de procurar mesas, seu nome e inicial ficam visíveis para quem também está procurando
+por perto. Você pode desligar a exibição das fotos dos outros jogadores no Perfil.
 
-Quando o modo online for lançado, você poderá entrar com uma **conta Google** e jogar em mesas mantidas por um
-servidor. Essa parte vai enviar dados ao servidor (identificação da conta, partidas e carteira online) —
-**esta seção será substituída** por uma descrição completa antes do lançamento do online. Até lá, o modo não
-está disponível e nada é enviado a nenhum servidor.
+### Permissões e por que são pedidas
+
+As permissões abaixo são pedidas só quando você liga o multijogador:
+
+- **Wi-Fi e Bluetooth** (`ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`, `BLUETOOTH_SCAN`, `BLUETOOTH_ADVERTISE`,
+  `BLUETOOTH_CONNECT`, `NEARBY_WIFI_DEVICES` e, em Android antigo, `BLUETOOTH`/`BLUETOOTH_ADMIN`): para anunciar e
+  achar mesas próximas e trocar as jogadas entre os celulares da mesa.
+- **Localização** (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`): o Android exige essa permissão para a busca
+  por Bluetooth e Wi-Fi funcionar. O app **não lê, não guarda e não envia** a sua localização.
+- **Rede local** (`ACCESS_LOCAL_NETWORK`): mesma finalidade, exigida pelo Android recente.
+- **Internet** (`INTERNET`): reservada ao modo online, que ainda não está disponível. Nos modos contra robôs e
+  multijogador local o app não usa a internet.
+
+O app não acessa seus contatos, câmera, microfone, arquivos ou localização.
+
+## Como apagar seus dados
+
+Você pode zerar as estatísticas no próprio app, ou apagar tudo em *Configurações do Android › Apps › Tranca-Bot
+› Armazenamento › Limpar dados*. Desinstalar o app também apaga os dados.
 
 ## Crianças
 
-Fora do futuro modo online (que vai exigir conta Google, como qualquer app com login), o app não coleta dados
-de ninguém, inclusive de crianças.
+O Tranca-Bot não é direcionado a crianças menores de 13 anos e não coleta dados pessoais de nenhum usuário.
+
+## Seus direitos (LGPD)
+
+Como não coletamos nem guardamos seus dados em nossos sistemas, não temos dados seus para consultar, corrigir ou
+apagar. Se tiver qualquer dúvida sobre privacidade, fale com a gente pelo contato abaixo.
 
 ## Alterações
 
-Se esta política mudar, a nova versão será publicada neste mesmo endereço, com a data atualizada.
+Quando lançarmos novos recursos que usem dados de outra forma (por exemplo, um modo online com conta), esta
+política será atualizada **antes** do recurso chegar ao app, neste mesmo endereço e com a data nova.
 
 ## Contato
 
-Dúvidas: williandrade@gmail.com
+Funny 'n Play Entertainment — <E-MAIL DE CONTATO>
