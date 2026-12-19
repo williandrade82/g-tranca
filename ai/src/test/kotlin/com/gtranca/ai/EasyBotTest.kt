@@ -155,17 +155,52 @@ class EasyBotTest {
     }
 
     @Test
-    fun `§6_7 repete a decisao varias vezes sem nunca crescer o valor exigido (sem laco)`() {
-        // Rede de segurança, inclusive com os erros propositais do Fácil ligados (mistakeRate padrão): a
-        // trava não depende de mistakeRate/easyMeldSkip para nunca baixar/queimar em laço.
+    fun `§6_7 repete a decisao varias vezes sem nunca crescer o valor exigido alem de uma queimada (sem laco)`() {
+        // Rede de segurança, inclusive com os erros propositais do Fácil ligados (mistakeRate padrão): com a
+        // mesa do lado ainda vazia, a 1ª decisão é sempre descartar (sem erro) ou tentar a melhor baixa
+        // isolada (erro proposital, achado do usuário de 19/12/2026) — nunca outra coisa, e nunca mais de
+        // uma vez por tentativa (ver a próxima), então o valor exigido nunca passa de uma queimada (9 → 11).
         val state = scenario(hand = "8D 9D JD 2C 3S 5H", phase = Phase.PLAYING)
             .copy(openingPending = listOf(true, false), openingMinCards = listOf(9, 7))
         repeat(20) { seed ->
             val bot = EasyBot(Random(seed.toLong()))
             val legal = RoundEngine.legalActions(state, state.currentSeat, openingRules)
             val action = bot.chooseAction(state.viewFor(state.currentSeat, openingRules), legal)
-            action.shouldBeInstanceOf<Action.Discard>()
+            if (action is Action.CreateMeld) {
+                val after = RoundEngine.apply(state, state.currentSeat, action, openingRules)
+                after.openingMinCards[0] shouldBe 9 // só baixou, ainda não queimou
+            } else {
+                action.shouldBeInstanceOf<Action.Discard>()
+            }
         }
+    }
+
+    @Test
+    fun `§6_7 erro proposital de leitura da mao queima no maximo uma vez por tentativa`() {
+        // achado do usuário de 19/12/2026: com mistakeRate=1.0 (sempre erra), o Fácil tenta a melhor baixa
+        // isolada mesmo sabendo (se calculasse) que ela não fecha o valor exigido — mas só uma vez: depois
+        // de queimar, a mesma jogada nunca tenta de novo (openingBurnedThisTurn trava o erro).
+        var state = scenario(hand = "8D 9D JD 2C 3S 5H", phase = Phase.PLAYING)
+            .copy(openingPending = listOf(true, false), openingMinCards = listOf(9, 7))
+        val bot = EasyBot(Random(1), mistakeRate = 1.0)
+
+        var legal = RoundEngine.legalActions(state, state.currentSeat, openingRules)
+        var action = bot.chooseAction(state.viewFor(state.currentSeat, openingRules), legal)
+        action.shouldBeInstanceOf<Action.CreateMeld>() // erro proposital: tenta mesmo sem fechar
+        state = RoundEngine.apply(state, state.currentSeat, action, openingRules)
+        state.tables[0].melds.isEmpty() shouldBe false
+
+        legal = RoundEngine.legalActions(state, state.currentSeat, openingRules)
+        action = bot.chooseAction(state.viewFor(state.currentSeat, openingRules), legal)
+        action shouldBe Action.BurnOpeningAttempt // preso: não fechou, só pode queimar
+        state = RoundEngine.apply(state, state.currentSeat, action, openingRules)
+        state.tables[0].melds shouldBe emptyList()
+        state.openingBurnedThisTurn shouldBe true
+        state.openingMinCards[0] shouldBe 11 // +2 da única queimada
+
+        legal = RoundEngine.legalActions(state, state.currentSeat, openingRules)
+        action = bot.chooseAction(state.viewFor(state.currentSeat, openingRules), legal)
+        action.shouldBeInstanceOf<Action.Discard>() // já queimou nesta jogada: não erra de novo
     }
 
     @Test

@@ -40,8 +40,19 @@ import kotlin.random.Random
  * baixa — uma distribuição geométrica sem teto garantido no pior caso, não uma defesa. Agora, enquanto a
  * regra trava o lado ([openingLock]), o Fácil só considera baixar (ou pegar o lixo) quando existe uma
  * combinação alcançável que feche o valor exigido; sem isso, descarta de graça (nada tentado ainda) ou
- * queima a tentativa — sem depender de [mistakeRate] para evitar o laço. Fora da trava, [mistakeRate] e
- * [PlayStyle] continuam valendo exatamente como antes.
+ * queima a tentativa — sem depender de [mistakeRate] para evitar o laço.
+ *
+ * **Erro proposital de leitura da própria mão (achado do usuário de 19/12/2026):** um humano iniciante pode
+ * achar que um conjunto fecha o valor exigido e descobrir, ao baixar, que não fechava — sem alternativa a
+ * não ser queimar. Sem nenhuma chance disso, o Fácil (que representa esse perfil) fica artificialmente
+ * infalível nessa conta específica. Com probabilidade [mistakeRate], quando a trava impede qualquer
+ * combinação de fechar (achado original) e o lado ainda não tentou nada nesta jogada, o Fácil tenta mesmo
+ * assim a melhor baixa isolada disponível (ou a melhor pegada de lixo, em [chooseDraw]) — igual ao erro de
+ * um iniciante, nunca mais de **uma vez por tentativa**: a checagem só roda enquanto
+ * [com.gtranca.engine.PlayerView.openingBurnedThisTurn] for falso, e queimar sempre o marca verdadeiro pelo
+ * resto da jogada (reiniciado só na próxima, §6.7) — sem isso, a mesma distribuição geométrica sem teto do
+ * problema original voltaria. Fora da trava, [mistakeRate] e [PlayStyle] continuam valendo exatamente como
+ * antes.
  *
  * Só escolhe entre as ações recebidas; nunca valida regras.
  */
@@ -81,6 +92,11 @@ class EasyBot(
         if (viableTakes.isNotEmpty() && (draw == null || (!mistake() && !skips(1.0 - style.easyTakeRate)))) {
             return viableTakes.maxBy { takeScore(view, it.plan) }
         }
+        // Erro proposital (ver KDoc da classe): acha que o lixo fecha a abertura e não fecha — no máximo
+        // uma vez por tentativa, daí a checagem de openingBurnedThisTurn.
+        if (openingRequired != null && viableTakes.isEmpty() && takes.isNotEmpty() && !view.openingBurnedThisTurn && mistake()) {
+            return takes.maxBy { takeScore(view, it.plan) }
+        }
         return draw ?: legal.firstOrNull { it == Action.DeclineDraw }
     }
 
@@ -104,8 +120,11 @@ class EasyBot(
      * §6.7 trava o lado na abertura (ver KDoc da classe e `MediumBot.choosePlaying`, mesma trava). Com
      * [openingLock] ([lock]):
      * - sem nenhuma combinação de [Action.CreateMeld] capaz de fechar o valor que falta: nunca tenta baixar
-     *   — descarta de graça se o lado ainda não tentou nada nesta jogada (§6.7, livre nesse caso), ou queima
-     *   a tentativa (em vez de continuar insistindo) se já tinha começado;
+     *   de propósito, mas pode, uma única vez por tentativa e com probabilidade [mistakeRate] (ver KDoc da
+     *   classe), achar erradamente que a melhor baixa isolada fecha e tentá-la mesmo assim ([guessOpeningMeld]);
+     *   sem esse erro, descarta de graça se o lado ainda não tentou nada nesta jogada (§6.7, livre nesse
+     *   caso), ou queima a tentativa (em vez de continuar insistindo) se já tinha começado — inclusive pelo
+     *   próprio erro proposital do passo anterior;
      * - com alguma combinação possível: baixa a melhor dela, sem a válvula de escape de [mistakeRate]/
      *   [PlayStyle.easyMeldSkip] (que, sozinha, não garantia nunca entrar no ciclo — ver KDoc da classe).
      * Fora da trava (regra desligada, lado já abriu, ou sem exigência pendente), o fluxo é o de sempre
@@ -115,16 +134,24 @@ class EasyBot(
         val lock = openingLock(view, legal)
         if (lock != null) {
             if (lock.feasibleMelds.isEmpty()) {
-                return if (lock.alreadyMelded == 0) {
-                    chooseDiscard(view, legal)
-                } else {
-                    legal.firstOrNull { it == Action.BurnOpeningAttempt } ?: chooseDiscard(view, legal)
+                if (lock.alreadyMelded == 0) {
+                    val guess = guessOpeningMeld(legal)
+                    if (guess != null && !view.openingBurnedThisTurn && mistake()) return guess
+                    return chooseDiscard(view, legal)
                 }
+                return legal.firstOrNull { it == Action.BurnOpeningAttempt } ?: chooseDiscard(view, legal)
             }
             return lock.feasibleMelds.maxBy { meldScore(it.cards, it.cards, resultSize = it.cards.size) }
         }
         return chooseMeld(view, legal) ?: chooseDiscard(view, legal)
     }
+
+    /** Erro proposital de §6.7 (ver KDoc da classe e [choosePlaying]): a melhor baixa isolada disponível,
+     * mesmo sem saber (sem calcular) se ela sozinha fecha o valor exigido — é exatamente o que
+     * [openingLock] já determinou que NÃO fecha, chamado só nesse caso. */
+    private fun guessOpeningMeld(legal: List<Action>): Action.CreateMeld? =
+        legal.filterIsInstance<Action.CreateMeld>()
+            .maxByOrNull { meldScore(it.cards, it.cards, resultSize = it.cards.size) }
 
     private fun chooseMeld(view: PlayerView, legal: List<Action>): Action? {
         val candidates = legal.mapNotNull { action ->
