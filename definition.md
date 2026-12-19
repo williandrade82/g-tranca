@@ -115,6 +115,8 @@ O jogador **só pode pegar o lixo** se conseguir **levar imediatamente para a me
 
 A carta do topo **não pode ir para a mão** e **não pode ser combinada com as demais cartas do lixo** para formar o conjunto. As "cartas da própria mão" são as que o jogador já tinha **antes de pegar o lixo**; as demais cartas do lixo só chegam à mão depois que o topo foi levado à mesa (§5.2).
 
+**Sem misturar origens** *(parâmetro `discardPickupRequiresSingleOrigin`; base: não)*. Com o parâmetro em **sim**, o acréscimo da carta do topo (aqui e em §5.4) só pode ser feito **sozinha** — nunca combinada com cartas da própria mão na mesma jogada de pegar o lixo. No exemplo acima (4-5-6♥ na mesa, 8♥ no topo), pegar esse lixo **deixa de ser possível**: o 8♥ sozinho não fecha o buraco do 7 (vira uma sequência com buraco sem coringa, proibido por §6.2), e não há como usar o 7♥ da mão junto com ele nessa jogada. Restam só as duas formas que não misturam origem: um **conjunto novo** feito só com cartas da mão (mais o topo), ou um **acréscimo** feito só com a carta do topo, sem nenhuma carta da mão junto.
+
 ### **5.2. Conteúdo do lixo**
 Ao pegar o lixo de forma válida:
 
@@ -129,7 +131,7 @@ Ao pegar o lixo de forma válida:
 ### **5.4. Coringa no topo**
 - Se o topo do lixo for um **coringa (2)**, o lixo **pode ser pego** normalmente, seguindo §5.1, §5.2 e todas as regras de conjuntos com coringa (§6.3):
   - **Conjunto novo:** o coringa do topo com **pelo menos 2 cartas naturais da mão** (como o conjunto só pode ter 1 coringa, as cartas da mão não podem incluir outro coringa); ou
-  - **Acréscimo:** o coringa do topo a um conjunto do seu lado **que ainda não tenha coringa**, sozinho ou junto com cartas da mão. Se o conjunto for uma canastra limpa, ela passa a ser **suja**.
+  - **Acréscimo:** o coringa do topo a um conjunto do seu lado **que ainda não tenha coringa**, sozinho ou junto com cartas da mão (sujeito ao mesmo `discardPickupRequiresSingleOrigin` de §5.1: com o parâmetro em sim, só sozinho). Se o conjunto for uma canastra limpa, ela passa a ser **suja**.
 - O jogador leva **todas as demais cartas do lixo** para a mão (§5.2).
 - Pegar ou não esse lixo, sabendo que o coringa pode sujar um jogo limpo, é decisão de estratégia do jogador.
 
@@ -139,6 +141,14 @@ Ao pegar o lixo de forma válida:
 ### **5.6. Visibilidade**
 - O lixo é **aberto**: todas as cartas que o compõem ficam visíveis a todos os jogadores (humanos e virtuais).
 - No multijogador local (§16.4), o lixo inteiro é enviado a todos os celulares; as demais cartas ocultas (mãos dos outros, monte e mortos) nunca são.
+
+### **5.7. Lixo oculto (opcional)** *(parâmetro `discardPileVisible`; base: sim, como em §5.6)*
+Regra opcional. Com o parâmetro em **não**:
+
+- Na tela, o lixo passa a aparecer **empilhado, carta sobre carta**: só a **carta do topo** continua sempre visível (é indispensável para decidir se vale a pena pegar o lixo, §5.1); as demais cartas da pilha somem de vista.
+- O **contador de cartas do lixo** e a função de **ver o lixo completo** ficam **bloqueados** enquanto essa regra estiver ligada.
+- Isso é só uma restrição de **tela**: continua valendo tudo o que já estava decidido antes (§5.1 a §5.5, §5.2 — ao pegar o lixo, o jogador recebe todas as cartas normalmente) e nada muda na sincronização entre jogadores (§16.4); o que muda é só o que fica visível no momento, para forçar o jogador a **memorizar** o que foi descartado em vez de poder conferir depois.
+- Depois de cada descarte, o jogo espera **mais 1 segundo** antes de seguir para a próxima etapa, dando tempo de todos os jogadores (humanos) verem a carta que acabou de ir para o lixo antes que ela "desapareça" na pilha. Esse segundo a mais é só uma pausa de apresentação entre jogadas: quando a mesa também tem um **tempo de jogada** limitado (§18.4, só no jogo online), esse segundo não é descontado do relógio de ninguém, porque acontece **depois** do descarte de quem jogou e **antes** de o relógio do próximo jogador começar a contar.
 
 ---
 
@@ -205,6 +215,30 @@ Um conjunto pode ser:
 - **3 preto (espadas ou paus)**:
   - Não pode ser baixado.
   - Pode ser descartado; se descartado, **trava o lixo** para o próximo jogador (ver §5.3).
+
+### **6.7. Baixada mínima após metade da pontuação** *(parâmetro `openWithMinCardsPastHalfScore`; base: não)*
+Regra opcional, **desligada por padrão**. Sugestão de um jogador da comunidade (achado de 18–19/12/2026); quando **ligada**:
+
+**Quando passa a valer:** assim que a **pontuação total do jogo** de um lado (a soma usada em §13, não a de uma só partida) **atingir metade da pontuação-alvo** (`targetScore / 2`, arredondando para cima se for ímpar), esse lado passa a precisar **abrir** cada partida a partir da **próxima**, e em **todas as partidas seguintes até o fim do jogo** — mesmo que a pontuação do lado caia de novo abaixo da metade depois.
+
+**Valor exigido para abrir, por partida:** em cada partida nova, o valor começa em **7** para esse lado. Cada **queimada** (abaixo) soma **+2** ao valor (7 → 9 → 11 → …), valendo já para a próxima tentativa **dentro da mesma partida**. Na partida seguinte, o valor **volta a começar em 7**, mesmo que tenha subido na anterior.
+
+**Abrir:** a soma das cartas de todos os conjuntos novos que o lado baixar na tentativa (um único jogador, numa única jogada dele, antes do descarte) tem que ser **igual ou maior** que o valor exigido no momento. Vale:
+- um único conjunto (inclusive já uma canastra); ou
+- dois ou mais conjuntos novos, baixados na mesma jogada, cuja soma feche o valor (ex.: com o valor em 7, um grupo/sequência de 3 cartas e outro de 4).
+
+Pra completar o valor, o jogador pode pegar o lixo (§5.1: sempre formando um conjunto novo com o topo e **pelo menos 2 cartas da própria mão**) e usar as **demais cartas do lixo** que vierem pra mão junto com o topo (§5.2) — tanto no mesmo conjunto quanto em conjuntos novos separados, na mesma jogada.
+
+**Queimar a jogada:** enquanto o lado não tiver aberto a partida, o jogador da vez **não pode descartar** (não pode terminar a jogada) sem antes **abrir** (completando o valor exigido) **ou** apertando o botão **"Queimar jogada"**, disponível a qualquer momento da jogada, depois de comprar ou pegar o lixo e até o descarte. "Queimar jogada":
+- desfaz qualquer conjunto novo que o jogador tenha baixado nessa tentativa (as cartas voltam);
+- devolve ao lixo a carta do topo pega nessa jogada (se houve) e todas as demais cartas do lixo que tiverem ido para a mão do jogador junto com ela (§5.2);
+- soma **+2** ao valor exigido do lado **nesta partida**, já valendo na próxima tentativa.
+
+O jogador pode apertar "Queimar jogada" **mesmo tendo, na própria mão, cartas suficientes para abrir sem precisar do lixo** — abrir nunca é obrigatório; o que não é permitido é simplesmente descartar sem ter aberto nem queimado. Depois de queimar, a jogada **continua** (não termina): o jogador segue livre para comprar do monte (ou tentar o lixo de novo) e, se juntar o novo valor exigido, ainda pode abrir a partida nessa mesma jogada; senão, descarta normalmente para terminar a vez, e a partida segue aberta para a próxima tentativa do lado, na vez seguinte de qualquer um dos parceiros.
+
+**Depois de abrir:** os dois parceiros voltam a baixar e acrescentar normalmente (carta por carta, sem mínimo) pelo **resto daquela partida**. Acrescentar cartas a conjunto do lado (§6.4) não é possível antes de abrir, porque o lado ainda não tem nenhum conjunto próprio na mesa naquela partida.
+
+**Não muda nenhuma outra regra:** batida (§11), morto (§9) e 3 vermelho (§6.5) continuam exatamente iguais, inclusive para um lado que ainda não abriu a partida.
 
 ---
 
@@ -380,6 +414,9 @@ São os únicos pontos das regras que mudam de um perfil para outro. Cada um é 
 | `handBlackThreePoints` — cada 3 preto na mão no fim da partida | §12.2 | inteiro ≤ 0 | –5 |
 | `targetScore` — pontuação-alvo | §13, §14 | inteiro > 0 | 3.000 |
 | `dealGuessBonusEnabled` — palpite da distribuição certeira | §3.6, §12.1 | sim / não | sim |
+| `openWithMinCardsPastHalfScore` — baixada mínima pra abrir a partida após metade da pontuação (7, +2 por queimada) | §6.7 | sim / não | não |
+| `discardPickupRequiresSingleOrigin` — pegar o lixo sem misturar mão e mesa | §5.1, §5.4 | sim / não | não |
+| `discardPileVisible` — lixo visível por inteiro | §5.7 | sim / não | sim |
 
 - Um perfil com valor **fora das faixas** da tabela não pode ser salvo nem usado numa mesa. Qualquer combinação de valores dentro das faixas é válida (ex.: grupos proibidos e 0 coringas = só sequências naturais).
 - Todas as demais regras deste documento são **fixas** em qualquer perfil (cartas por mão = 11, cartas por morto = 11, tamanho mínimo de conjunto = 3 e de canastra = 7, demais valores de pontuação etc.). No código, ficam no `RuleSet` com os valores-base e não são expostas ao jogador.
@@ -399,6 +436,9 @@ São os únicos pontos das regras que mudam de um perfil para outro. Cada um é 
 | `handBlackThreePoints` | –5 | **–100** |
 | `targetScore` | 3.000 | 3.000 |
 | `dealGuessBonusEnabled` | sim | sim |
+| `openWithMinCardsPastHalfScore` | não | não |
+| `discardPickupRequiresSingleOrigin` | não | não |
+| `discardPileVisible` | sim | sim |
 
 - **Perfis personalizados:** o jogador pode **duplicar** qualquer perfil (da casa ou personalizado), dar um nome e alterar os parâmetros de §14.2. A origem fica registrada, e o app mostra o que difere dela.
 - No editor das regras personalizadas, o jogador pode **começar a partir** dos valores de qualquer perfil da casa e ajustá-los (os perfis da casa em si não mudam).
