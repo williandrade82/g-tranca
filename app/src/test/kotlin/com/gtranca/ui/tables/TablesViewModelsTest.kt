@@ -259,6 +259,36 @@ class TablesViewModelsTest {
         rules.goOutRequiresCleanCanasta shouldBe false
     }
 
+    /** §5.1/§5.4/§5.7/§6.7, §14.2: os 3 toggles novos do editor gravam e recarregam como os demais. */
+    @Test
+    fun `§5_1 §5_7 §6_7 editor grava e recarrega os 3 toggles novos`() = withMain {
+        val settings = FakeSettings()
+        val vm = RulesEditorViewModel(settings, defaultName = "Minhas regras")
+        advanceUntilIdle()
+        with(vm.uiState.value.rules) {
+            discardPickupRequiresSingleOrigin shouldBe false
+            discardPileVisible shouldBe true
+            openWithMinCardsPastHalfScore shouldBe false
+        }
+        vm.onDiscardSingleOrigin(true)
+        vm.onDiscardPileVisible(false)
+        vm.onOpenWithMinCards(true)
+        with(vm.uiState.value.rules) {
+            discardPickupRequiresSingleOrigin shouldBe true
+            discardPileVisible shouldBe false
+            openWithMinCardsPastHalfScore shouldBe true
+        }
+        vm.onSave()
+        advanceUntilIdle()
+        val stored = settings.state.value.customRules!!
+        stored.discardPickupRequiresSingleOrigin shouldBe true
+        stored.discardPileVisible shouldBe false
+        stored.openWithMinCardsPastHalfScore shouldBe true
+        val again = RulesEditorViewModel(settings)
+        advanceUntilIdle()
+        again.uiState.value.rules shouldBe stored
+    }
+
     @Test
     fun `preferencias ilegiveis viram padroes, sem derrubar as telas`() = withMain {
         val broken = object : SettingsRepository {

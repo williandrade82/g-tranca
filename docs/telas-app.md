@@ -153,7 +153,7 @@ Voltar do jogo leva ao Início (as telas de mesa saem da pilha). Voltar da Sele�
 
 ### 3.5 Personalizar regra (`RulesEditorScreen`)
 **Objetivo:** editar o perfil de regras personalizado do jogador (§14.2, §14.4). Hoje se chega por **Iniciar novo jogo** ("Personalizada") e pelo **Perfil** ("Minhas regras").
-**Conteúdo:** dica, "Começar a partir de" (perfil de origem), grupos (qualquer / só A, K, Q, J / sem grupos), coringas por jogo, "morto vira monte" (chave), pontos da canastra (limpa/suja), bater exige canastra limpa (chave), pontos do 3 preto. Barra fixa: **Voltar** e **Salvar regras**.
+**Conteúdo:** dica, "Começar a partir de" (perfil de origem), grupos (qualquer / só A, K, Q, J / sem grupos), coringas por jogo, "morto vira monte" (chave), pontos da canastra (limpa/suja), bater exige canastra limpa (chave), pontos do 3 preto, **"Pegar o lixo sem misturar mão e mesa"** (chave, §5.1/§5.4, base desligada), **"Lixo visível por inteiro"** (chave, §5.7, base ligada) e **"Baixada mínima pra abrir depois da metade da pontuação"** (chave, §6.7, base desligada). Barra fixa: **Voltar** e **Salvar regras**.
 **Tags:** `groups-*`, `wilds-*`, `switch-*`, `points-*`, `rules-save`, `rules-back`.
 
 ### 3.6 Perfil (`ProfileScreen`)

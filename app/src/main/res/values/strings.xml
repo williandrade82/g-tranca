@@ -629,6 +629,14 @@
     <string name="rule_black_three">3 preto na mão no fim</string>
     <string name="rule_black_three_value">%1$d pontos</string>
     <string name="rule_black_three_points">Penalidade do 3 preto na mão (pontos a descontar)</string>
+    <string name="rule_switch_yes">Sim</string>
+    <string name="rule_switch_no">Não</string>
+    <string name="rule_discard_single_origin">Pegar o lixo sem misturar mão e mesa</string>
+    <string name="rule_discard_single_origin_switch">Pegar o lixo sem misturar mão e mesa</string>
+    <string name="rule_discard_pile_visible">Lixo visível por inteiro</string>
+    <string name="rule_discard_pile_visible_switch">Lixo visível por inteiro</string>
+    <string name="rule_open_min_cards">Baixada mínima pra abrir depois da metade</string>
+    <string name="rule_open_min_cards_switch">Baixada mínima pra abrir depois da metade da pontuação</string>
     <string name="rule_target">Pontuação-alvo</string>
     <string name="rule_target_value">%1$s pontos</string>
     <string name="profile_my_rules">Meu padrão para regras personalizadas</string>

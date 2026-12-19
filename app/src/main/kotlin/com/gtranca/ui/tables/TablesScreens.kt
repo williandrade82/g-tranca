@@ -466,6 +466,21 @@ fun RulesSummary(rules: RuleSet, targetScore: Int, modifier: Modifier = Modifier
             stringResource(R.string.rule_black_three_value, rules.handBlackThreePoints),
             rules.handBlackThreePoints != base.handBlackThreePoints,
         )
+        RuleLine(
+            stringResource(R.string.rule_discard_single_origin),
+            stringResource(if (rules.discardPickupRequiresSingleOrigin) R.string.rule_switch_yes else R.string.rule_switch_no),
+            rules.discardPickupRequiresSingleOrigin != base.discardPickupRequiresSingleOrigin,
+        )
+        RuleLine(
+            stringResource(R.string.rule_discard_pile_visible),
+            stringResource(if (rules.discardPileVisible) R.string.rule_switch_yes else R.string.rule_switch_no),
+            rules.discardPileVisible != base.discardPileVisible,
+        )
+        RuleLine(
+            stringResource(R.string.rule_open_min_cards),
+            stringResource(if (rules.openWithMinCardsPastHalfScore) R.string.rule_switch_yes else R.string.rule_switch_no),
+            rules.openWithMinCardsPastHalfScore != base.openWithMinCardsPastHalfScore,
+        )
         RuleLine(stringResource(R.string.rule_target), stringResource(R.string.rule_target_value, plainPoints(targetScore)), false)
     }
 }
@@ -549,6 +564,18 @@ fun RulesEditorScreen(viewModel: RulesEditorViewModel, onSaved: () -> Unit, onBa
                 PointsField(stringResource(R.string.rule_dirty_points), state.dirtyText, state.dirtyError, "points-dirty", viewModel::onDirtyText)
             }
             PointsField(stringResource(R.string.rule_black_three_points), state.blackThreeText, state.blackThreeError, "points-black-three", viewModel::onBlackThreeText)
+            SwitchLine(
+                stringResource(R.string.rule_discard_single_origin_switch), rules.discardPickupRequiresSingleOrigin,
+                "switch-discard-single-origin", viewModel::onDiscardSingleOrigin,
+            )
+            SwitchLine(
+                stringResource(R.string.rule_discard_pile_visible_switch), rules.discardPileVisible,
+                "switch-discard-pile-visible", viewModel::onDiscardPileVisible,
+            )
+            SwitchLine(
+                stringResource(R.string.rule_open_min_cards_switch), rules.openWithMinCardsPastHalfScore,
+                "switch-open-min-cards", viewModel::onOpenWithMinCards,
+            )
         }
     }
 }

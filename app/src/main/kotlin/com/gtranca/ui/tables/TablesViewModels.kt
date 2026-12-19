@@ -323,6 +323,12 @@ class RulesEditorViewModel(
     fun onMaxWilds(value: Int) = edit { it.copy(maxWildsPerMeld = value) }
     fun onMortoBecomesStock(value: Boolean) = edit { it.copy(mortoBecomesStock = value) }
     fun onGoOutRequiresClean(value: Boolean) = edit { it.copy(goOutRequiresCleanCanasta = value) }
+    /** §5.1 / §5.4 / §14.2 `discardPickupRequiresSingleOrigin`. */
+    fun onDiscardSingleOrigin(value: Boolean) = edit { it.copy(discardPickupRequiresSingleOrigin = value) }
+    /** §5.7 / §14.2 `discardPileVisible`. */
+    fun onDiscardPileVisible(value: Boolean) = edit { it.copy(discardPileVisible = value) }
+    /** §6.7 / §14.2 `openWithMinCardsPastHalfScore`. */
+    fun onOpenWithMinCards(value: Boolean) = edit { it.copy(openWithMinCardsPastHalfScore = value) }
     fun onCleanText(text: String) = _uiState.update { it.copy(cleanText = text) }
     fun onDirtyText(text: String) = _uiState.update { it.copy(dirtyText = text) }
     fun onBlackThreeText(text: String) = _uiState.update { it.copy(blackThreeText = text) }
