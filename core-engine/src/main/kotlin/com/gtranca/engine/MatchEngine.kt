@@ -4,6 +4,7 @@ import com.gtranca.engine.model.GameMode
 import com.gtranca.engine.model.Match
 import com.gtranca.engine.model.Phase
 import com.gtranca.engine.model.RoundRecord
+import com.gtranca.engine.model.RoundState
 import com.gtranca.engine.model.Seat
 import com.gtranca.engine.model.Side
 import kotlin.random.Random
@@ -27,13 +28,15 @@ fun startMatch(
     val target = targetScore ?: rules.targetScore
     require(target > 0) { "Pontuação-alvo deve ser um inteiro positivo: $target" }
     val seed = random.nextLong()
+    // §6.7 jogo novo: nenhum lado cruzou a metade ainda (história vazia), então nenhum lado precisa abrir.
+    val round = withOpeningState(dealRound(mode, roundRandom(seed, 0), rules, firstSeat), emptyList(), rules, target)
     return Match(
         mode = mode,
         targetScore = target,
         seed = seed,
         totals = List(mode.sideCount) { 0 },
         history = emptyList(),
-        currentRound = dealRound(mode, roundRandom(seed, 0), rules, firstSeat),
+        currentRound = round,
         rules = rules.copy(targetScore = target),
     )
 }
@@ -68,10 +71,36 @@ fun Match.finishRound(rules: RuleSet = this.rules): Match {
 fun Match.startNextRound(rules: RuleSet = this.rules): Match {
     require(isAwaitingNextRound) { "Só se inicia nova partida depois de registrar a atual e com o jogo em andamento" }
     val firstSeat = mode.nextSeat(currentRound.firstSeat)
+    val round = withOpeningState(dealRound(mode, roundRandom(seed, history.size), rules, firstSeat), history, rules, targetScore)
     return copy(
-        currentRound = dealRound(mode, roundRandom(seed, history.size), rules, firstSeat),
+        currentRound = round,
         currentRoundRecorded = false,
     )
+}
+
+/**
+ * §6.7 / §14.2 `openWithMinCardsPastHalfScore`: marca em [RoundState.openingPending] os lados que já precisam abrir
+ * esta partida nova e reinicia [RoundState.openingMinCards] em [RuleSet.openingMinCardsBase]. Um lado precisa abrir
+ * assim que sua pontuação total do jogo **em algum momento** atingiu metade da pontuação-alvo (arredondando para
+ * cima): uma vez cruzada, vale "a partir da próxima partida... até o fim do jogo", mesmo que o total caia de novo
+ * abaixo da metade depois — por isso o cálculo olha para o **máximo** das somas parciais de [history], não só para
+ * o total mais recente.
+ */
+private fun withOpeningState(round: RoundState, history: List<RoundRecord>, rules: RuleSet, targetScore: Int): RoundState {
+    val sideCount = round.mode.sideCount
+    val pending = if (!rules.openWithMinCardsPastHalfScore) {
+        List(sideCount) { false }
+    } else {
+        val half = (targetScore + 1) / 2 // ceil(targetScore / 2.0)
+        val running = IntArray(sideCount)
+        val everReached = BooleanArray(sideCount)
+        for (record in history) {
+            record.scores.forEachIndexed { i, score -> running[i] += score.total }
+            for (i in running.indices) if (running[i] >= half) everReached[i] = true
+        }
+        everReached.toList()
+    }
+    return round.copy(openingPending = pending, openingMinCards = List(sideCount) { rules.openingMinCardsBase })
 }
 
 /** §13 vencedor do jogo, ou `null` se ninguém atingiu o alvo ou há empate no maior total. */

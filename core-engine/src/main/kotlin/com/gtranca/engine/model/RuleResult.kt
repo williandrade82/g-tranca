@@ -65,6 +65,16 @@ enum class ActionError : RuleError {
      * conjunto do lado não pode vir combinado com cartas da própria mão na mesma jogada de pegar o lixo.
      */
     DISCARD_ADD_MUST_NOT_MIX_HAND,
+    /**
+     * §6.7 / §14.2 `openWithMinCardsPastHalfScore` ligado: o lado ainda não abriu a partida e não baixou
+     * o valor exigido nesta tentativa; descartar exige antes abrir ou "queimar a jogada" ([Action.BurnOpeningAttempt]).
+     */
+    MUST_OPEN_OR_BURN_BEFORE_DISCARD,
+    /**
+     * §6.7 "queimar a jogada" só é legal com `openWithMinCardsPastHalfScore` ligado, depois de comprar (ou
+     * pegar o lixo) nesta jogada ([com.gtranca.engine.model.Phase.PLAYING]), e com o lado ainda sem ter aberto a partida.
+     */
+    BURN_NOT_ALLOWED,
 }
 
 /** Motivos pelos quais um conjunto não pode ser criado ou receber cartas (§6, §7). */

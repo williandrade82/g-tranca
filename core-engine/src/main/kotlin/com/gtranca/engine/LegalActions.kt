@@ -43,7 +43,9 @@ internal object LegalActions {
             Phase.DEAL_GUESS_MORTO -> dealGuessCandidates(dealGuessMortoRange())
             Phase.AWAITING_DRAW ->
                 sequenceOf(Action.DrawFromStock, Action.DeclineDraw) + discardPileCandidates(state, seat)
-            Phase.PLAYING -> createCandidates(state, seat) + addCandidates(state, seat) + discardCandidates(state, seat)
+            Phase.PLAYING ->
+                createCandidates(state, seat) + addCandidates(state, seat) + discardCandidates(state, seat) +
+                    sequenceOf(Action.BurnOpeningAttempt) // §6.7, filtrado pela checagem abaixo
             Phase.FINISHED -> emptySequence()
         }
         val fast = FastCheck(state, seat, rules)
@@ -61,7 +63,9 @@ internal object LegalActions {
             Phase.DEAL_GUESS_MORTO -> dealGuessCandidates(dealGuessMortoRange())
             Phase.AWAITING_DRAW ->
                 sequenceOf(Action.DrawFromStock, Action.DeclineDraw) + discardPileCandidates(state, seat)
-            Phase.PLAYING -> createCandidates(state, seat) + addCandidates(state, seat) + discardCandidates(state, seat)
+            Phase.PLAYING ->
+                createCandidates(state, seat) + addCandidates(state, seat) + discardCandidates(state, seat) +
+                    sequenceOf(Action.BurnOpeningAttempt) // §6.7, filtrado pela checagem abaixo
             Phase.FINISHED -> emptySequence()
         }
         return candidates.distinct().filter { isValid(state, seat, it, rules) }.toList()

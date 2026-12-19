@@ -95,6 +95,14 @@ data class RuleSet(
     /** §5.7 / §14.2 `discardPileVisible`: lixo visível por inteiro (base) ou só o topo, empilhado. Regra de
      * apresentação: `:core-engine` só guarda o valor, a tela (`:app`) decide o que mostrar. */
     val discardPileVisible: Boolean = true,
+    /** §6.7 / §14.2 `openWithMinCardsPastHalfScore`: assim que a pontuação total do jogo de um lado atinge
+     * metade da pontuação-alvo, esse lado passa a precisar baixar um mínimo de cartas (ver [openingMinCardsBase]
+     * / [openingMinCardsBurnStep]) para abrir cada partida a partir da próxima, até o fim do jogo. */
+    val openWithMinCardsPastHalfScore: Boolean = false,
+    /** §6.7 valor exigido para abrir em cada partida nova (volta a este valor a cada partida); fixo, não exposto ao jogador. */
+    val openingMinCardsBase: Int = 7,
+    /** §6.7 quanto o valor exigido aumenta a cada "queimada", dentro da mesma partida; fixo, não exposto ao jogador. */
+    val openingMinCardsBurnStep: Int = 2,
 ) {
     init {
         // O posicionamento do coringa na sequência (§6.3) só é definido para no máximo 1 coringa.

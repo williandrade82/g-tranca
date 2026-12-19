@@ -83,6 +83,7 @@ object RoundEngine {
                 meldFromHand(state, seat, action.cards, rules) { it.addToMeld(action.meldId, action.cards, rules) }
             is Action.Discard -> discard(state, seat, action.card, rules)
             is Action.GuessDealRange -> guessDealRange(state, seat, action.start, action.end, rules)
+            Action.BurnOpeningAttempt -> burnOpeningAttempt(state, seat, rules)
         }
         return result
     }
@@ -142,8 +143,13 @@ object RoundEngine {
             is RuleResult.Ok -> newTable.value
         }
         val newHand = hand - handCards.toSet() + state.discardPile.dropLast(1) // §5.2
-        val taken = state.withHand(seat, newHand).withTable(side, updatedTable)
-            .copy(discardPile = emptyList(), phase = Phase.PLAYING)
+        // §6.7 guarda a pilha como estava antes de pegá-la, sempre (só é lida se a regra estiver ligada).
+        val taken = resolveOpening(
+            state.withHand(seat, newHand).withTable(side, updatedTable)
+                .copy(discardPile = emptyList(), phase = Phase.PLAYING, openingDiscardPickup = state.discardPile),
+            side,
+            rules,
+        )
         keepCardsError(taken, seat, rules)?.let { return fail(it) }
         return resolveEmptyHand(taken, seat, rules, direct = true)
     }
@@ -164,17 +170,24 @@ object RoundEngine {
             is RuleResult.Failure -> return result
             is RuleResult.Ok -> result.value
         }
-        val melded = state.withHand(seat, hand - cards.toSet()).withTable(side, table)
+        val melded = resolveOpening(state.withHand(seat, hand - cards.toSet()).withTable(side, table), side, rules)
         keepCardsError(melded, seat, rules)?.let { return fail(it) }
         return resolveEmptyHand(melded, seat, rules, direct = true)
     }
 
-    /** §8 descarte; §9.3 morto indireto; §11 batida descartando a última carta. */
+    /** §8 descarte; §9.3 morto indireto; §11 batida descartando a última carta; §6.7 exige abrir ou queimar antes. */
     private fun discard(state: RoundState, seat: Seat, card: Card, rules: RuleSet): RuleResult<RoundState> {
         if (state.phase != Phase.PLAYING) return fail(ActionError.MUST_DRAW_FIRST)
         val hand = state.handOf(seat)
         if (card !in hand) return fail(ActionError.CARD_NOT_IN_HAND)
         if (card.isRedThree) return fail(ActionError.CANNOT_DISCARD_RED_THREE)
+        if (rules.openWithMinCardsPastHalfScore && !state.openingBurnedThisTurn) {
+            val side = state.mode.sideOf(seat)
+            if (state.openingPending[side.index]) {
+                val melded = state.tableOf(side).melds.sumOf { it.meld.cards.size }
+                if (melded < state.openingMinCards[side.index]) return fail(ActionError.MUST_OPEN_OR_BURN_BEFORE_DISCARD)
+            }
+        }
         val discarded = state.withHand(seat, hand - card).copy(discardPile = state.discardPile + card)
         val resolved = when (val result = resolveEmptyHand(discarded, seat, rules, direct = false)) {
             is RuleResult.Failure -> return result
@@ -232,6 +245,51 @@ object RoundEngine {
                 RuleResult.Ok(beginTurn(afterGuess, state.firstSeat, rules))
             }
         }
+    }
+
+    /**
+     * §6.7 / §14.2 `openWithMinCardsPastHalfScore`: desiste da tentativa de abertura em andamento do lado do [seat].
+     * Desfaz os conjuntos novos baixados nesta tentativa (voltam à mão) e, se a etapa 1 desta jogada foi pegar o
+     * lixo ([RoundState.openingDiscardPickup] não nulo), devolve a pilha exatamente como estava antes (a jogada
+     * volta a [Phase.AWAITING_DRAW]); se foi comprar do monte, só desfaz os conjuntos (a jogada continua em
+     * [Phase.PLAYING], a compra já feita não volta). Soma [RuleSet.openingMinCardsBurnStep] ao valor exigido do
+     * lado nesta partida e libera o descarte pelo resto da jogada ([RoundState.openingBurnedThisTurn]).
+     */
+    private fun burnOpeningAttempt(state: RoundState, seat: Seat, rules: RuleSet): RuleResult<RoundState> {
+        if (!rules.openWithMinCardsPastHalfScore) return fail(ActionError.BURN_NOT_ALLOWED)
+        if (state.phase != Phase.PLAYING) return fail(ActionError.BURN_NOT_ALLOWED)
+        val side = state.mode.sideOf(seat)
+        if (!state.openingPending[side.index]) return fail(ActionError.BURN_NOT_ALLOWED)
+        val table = state.tableOf(side)
+        val meldedThisTurn = table.allCards()
+        val pickup = state.openingDiscardPickup
+        val restoredHand = state.handOf(seat) + meldedThisTurn
+        val newHand = if (pickup != null) restoredHand - pickup else restoredHand
+        val newDiscardPile = pickup ?: state.discardPile
+        val newPhase = if (pickup != null) Phase.AWAITING_DRAW else state.phase
+        val burned = state
+            .withHand(seat, newHand)
+            .withTable(side, SideTable())
+            .copy(
+                discardPile = newDiscardPile,
+                openingMinCards = state.openingMinCards.replaceAt(side.index, state.openingMinCards[side.index] + rules.openingMinCardsBurnStep),
+                openingBurnedThisTurn = true,
+                openingDiscardPickup = null,
+                phase = newPhase,
+            )
+        return RuleResult.Ok(burned)
+    }
+
+    /**
+     * §6.7 / §14.2 `openWithMinCardsPastHalfScore`: depois de baixar/acrescentar ou pegar o lixo, se o [side] ainda
+     * não abriu esta partida e a soma das cartas na sua mesa já atingiu o valor exigido, marca a partida como aberta
+     * para o lado (dali em diante joga normal, inclusive podendo acrescentar).
+     */
+    private fun resolveOpening(state: RoundState, side: Side, rules: RuleSet): RoundState {
+        if (!rules.openWithMinCardsPastHalfScore || !state.openingPending[side.index]) return state
+        val melded = state.tableOf(side).melds.sumOf { it.meld.cards.size }
+        if (melded < state.openingMinCards[side.index]) return state
+        return state.copy(openingPending = state.openingPending.replaceAt(side.index, false))
     }
 
     // ---------- efeitos automáticos ----------
@@ -313,6 +371,9 @@ object RoundEngine {
         val begun = state.copy(
             turnsBegun = state.turnsBegun + 1,
             unsettledMortoSeats = state.unsettledMortoSeats - seat,
+            // §6.7 reseta o rastreamento da jogada anterior: cada jogada começa sem pegar o lixo e sem ter queimado.
+            openingDiscardPickup = null,
+            openingBurnedThisTurn = false,
         )
         // §10 monte esvaziado pelas reposições do início da vez: o morto vira monte antes da compra.
         val next = mortoToStockIfEmpty(settleRedThrees(begun, seat, atTurnStart = true, rules), rules)

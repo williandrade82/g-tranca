@@ -47,6 +47,20 @@ import kotlinx.serialization.Serializable
  *   três), usado tanto para a mão quanto para os mortos. **Público.** Padrão [DealStyle.ONE_BY_ONE] para um
  *   [RoundState] montado sem passar por [com.gtranca.engine.dealRound], ou JSON salvo antes do campo existir
  *   (preserva o comportamento de antes, sempre "um a um").
+ * @property openingPending §6.7 / §14.2 `openWithMinCardsPastHalfScore`, indexado por [Side.index]: o lado ainda não
+ *   abriu esta partida (precisa baixar [openingMinCards] cartas numa única jogada antes de poder descartar). Enquanto
+ *   `true`, a mesa do lado ([tables]) fica vazia a cada início de jogada (ver `RoundEngine`); **público**. Padrão `false`
+ *   para toda partida com a regra desligada e para o JSON salvo antes do campo existir (trata como já aberta).
+ * @property openingMinCards §6.7 valor exigido para abrir, indexado por [Side.index]: começa em 7 a cada partida nova
+ *   e soma +2 a cada "queimada" do lado, só nesta partida. Só é relevante enquanto [openingPending] do lado. Padrão 7
+ *   por lado para o JSON salvo antes do campo existir.
+ * @property openingDiscardPickup §6.7 a pilha do lixo exatamente como estava **antes** da última vez que foi pega
+ *   **nesta jogada** (`null` se a etapa 1 desta jogada foi [com.gtranca.engine.Action.DrawFromStock] ou se ainda não
+ *   houve etapa 1 nesta jogada); usada para desfazer a jogada ao "queimar" ([com.gtranca.engine.Action.BurnOpeningAttempt]).
+ *   Resetado para `null` a cada início de jogada. Padrão `null` para o JSON salvo antes do campo existir.
+ * @property openingBurnedThisTurn §6.7 o jogador já apertou "queimar a jogada" nesta jogada: libera o descarte mesmo
+ *   sem o lado ter aberto a partida. Resetado para `false` a cada início de jogada. Padrão `false` para o JSON salvo
+ *   antes do campo existir.
  */
 @Serializable
 data class RoundState(
@@ -69,6 +83,10 @@ data class RoundState(
     val dealGuess: DealGuess? = null,
     val shuffleCount: Int = 1,
     val dealStyle: DealStyle = DealStyle.ONE_BY_ONE,
+    val openingPending: List<Boolean> = List(mode.sideCount) { false },
+    val openingMinCards: List<Int> = List(mode.sideCount) { 7 },
+    val openingDiscardPickup: List<Card>? = null,
+    val openingBurnedThisTurn: Boolean = false,
 ) {
     init {
         require(dealReplacements.size == mode.seatCount) {
@@ -76,6 +94,8 @@ data class RoundState(
         }
         require(turnsBegun >= 0) { "turnsBegun negativo: $turnsBegun" }
         require(shuffleCount >= 1) { "shuffleCount deve ser >= 1: $shuffleCount" }
+        require(openingPending.size == mode.sideCount) { "Um openingPending por lado, recebidos ${openingPending.size}" }
+        require(openingMinCards.size == mode.sideCount) { "Um openingMinCards por lado, recebidos ${openingMinCards.size}" }
         unsettledMortoSeats.forEach { mode.requireSeat(it) }
         require(mortoStatus.size == mortos.size) { "Uma situação por morto" }
         require((phase == Phase.FINISHED) == (result != null)) { "Resultado existe só com a partida encerrada" }

@@ -69,6 +69,14 @@ class RoundStateBuilder(private val mode: GameMode) {
     var unsettledMortoSeats: List<Seat> = emptyList()
     /** Assento que começou a partida (§4.1); relevante para [turnsBegun] menor que o número de assentos. */
     var firstSeat: Int = 0
+    /** §6.7 por lado: o lado ainda não abriu esta partida. Padrão: todos já abriram (comportamento de hoje). */
+    var openingPending: List<Boolean> = List(mode.sideCount) { false }
+    /** §6.7 valor exigido para abrir, por lado. */
+    var openingMinCards: List<Int> = List(mode.sideCount) { 7 }
+    /** §6.7 pilha do lixo antes da última vez que foi pega nesta jogada (`null` = etapa 1 não foi pegar o lixo). */
+    var openingDiscardPickup: List<Card>? = null
+    /** §6.7 o jogador já queimou a tentativa de abertura nesta jogada. */
+    var openingBurnedThisTurn: Boolean = false
 
     fun hand(seat: Int, text: String) { hands[seat] = cards(text) }
     fun stock(text: String) { stock = cards(text) }
@@ -105,6 +113,10 @@ class RoundStateBuilder(private val mode: GameMode) {
         redThreeLog = redThreeLog,
         turnsBegun = turnsBegun,
         unsettledMortoSeats = unsettledMortoSeats,
+        openingPending = openingPending,
+        openingMinCards = openingMinCards,
+        openingDiscardPickup = openingDiscardPickup,
+        openingBurnedThisTurn = openingBurnedThisTurn,
     )
 }
 

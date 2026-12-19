@@ -42,6 +42,17 @@ sealed interface Action {
     data object DeclineDraw : Action
 
     /**
+     * §6.7 / §14.2 `openWithMinCardsPastHalfScore`: desiste da tentativa de abertura em andamento (depois de
+     * comprar ou pegar o lixo, antes de descartar). Desfaz os conjuntos novos baixados nesta tentativa (voltam
+     * à mão) e devolve ao lixo a carta do topo pega nesta jogada, se houver, com as demais cartas que vieram
+     * junto (§5.2); soma +2 ao valor exigido do lado nesta partida. A jogada continua: o jogador segue livre
+     * para comprar/pegar o lixo de novo (se a etapa 1 foi desfeita) ou para descartar.
+     */
+    @Serializable
+    @SerialName("burnOpeningAttempt")
+    data object BurnOpeningAttempt : Action
+
+    /**
      * §3.6 palpite da largura (fim − início) numa barra de estágios, antes da 1ª vez da partida: só válido nas
      * fases [com.gtranca.engine.model.Phase.DEAL_GUESS_HAND] / [com.gtranca.engine.model.Phase.DEAL_GUESS_MORTO],
      * para o assento indicado em [com.gtranca.engine.model.RoundState.dealGuess]. Desde o ajuste de toque único
