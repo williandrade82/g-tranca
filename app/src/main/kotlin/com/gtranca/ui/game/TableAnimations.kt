@@ -431,6 +431,9 @@ object TableAnimations {
                 }
                 // §3.6 o palpite nunca aparece em `turnEvents` (GameController.recordEvent o descarta): sem voo.
                 is Action.GuessDealRange -> Unit
+                // §6.7 "queimar a jogada": desfaz baixas e devolve cartas do lixo sem animação própria (o novo
+                // estado só aparece quando a jogada pousar); revisar com produto se merece um voo dedicado.
+                Action.BurnOpeningAttempt -> Unit
             }
             for (i in flightsBefore until flights.size) flights[i] = flights[i].copy(turnEventIndex = turnIdx)
         }
@@ -513,6 +516,8 @@ object TableAnimations {
                 }
                 // §3.6 nunca aparece aqui (filtrado em `GameController.recordEvent`).
                 is Action.GuessDealRange -> 0
+                // §6.7 "queimar a jogada" nunca esvazia a mão (só a enche de volta): delta neutro.
+                Action.BurnOpeningAttempt -> 0
             }
             if (size <= 0) return index
         }

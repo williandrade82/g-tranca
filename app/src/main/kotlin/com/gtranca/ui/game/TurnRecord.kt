@@ -34,6 +34,8 @@ fun PublicEvent.record(): List<RecordEntry> = when (val a = action) {
     }
     // §3.6 nunca aparece aqui (filtrado em `GameController.recordEvent`): o palpite não é jogada da vez.
     is Action.GuessDealRange -> emptyList()
+    // §6.7 "queimar a jogada": sem cartas para desenhar (desfaz baixas e devolve cartas do lixo em silêncio).
+    Action.BurnOpeningAttempt -> listOf(RecordEntry(ActionKind.BURN))
 }
 
 fun List<PublicEvent>.record(): List<RecordEntry> = flatMap { it.record() }

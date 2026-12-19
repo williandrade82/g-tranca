@@ -90,6 +90,8 @@ object HumanTurnResolver {
         Action.DrawFromStock, Action.DeclineDraw -> emptyList()
         // §3.6 o palpite da distribuição certeira não usa cartas da mão (não é seleção de cartas).
         is Action.GuessDealRange -> emptyList()
+        // §6.7 "queimar a jogada" não usa cartas da mão (desfaz jogadas já feitas, devolve cartas do lixo).
+        Action.BurnOpeningAttempt -> emptyList()
     }
 
     /** "Baixar" tem efeito: a [selection] forma um conjunto novo ou completa algum conjunto do lado em [legal]. */

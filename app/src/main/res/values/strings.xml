@@ -251,6 +251,7 @@
     <string name="legend_add">Acrescentou a um jogo (número de cartas)</string>
     <string name="legend_discard">Descartou (a carta)</string>
     <string name="legend_decline">Recusou a compra</string>
+    <string name="legend_burn">Queimou a jogada (§6.7)</string>
     <string name="score_us">Nós</string>
     <string name="score_them">Eles</string>
     <string name="turn_waiting">Aguarde…</string>
@@ -344,6 +345,8 @@
     <string name="event_create_meld_short">baixou um jogo</string>
     <string name="event_add_to_meld_short">acrescentou a um jogo</string>
     <string name="event_discard_short">descartou</string>
+    <string name="event_burn">queimou a jogada</string>
+    <string name="event_burn_short">queimou a jogada</string>
 
     <!-- Mensagens -->
     <string name="msg_select_one_to_discard">Selecione exatamente uma carta para descartar.</string>
@@ -364,6 +367,9 @@
     <string name="error_no_morto_available">Você não pode ficar sem cartas: não há morto disponível e o seu lado ainda não tem canastra para bater.</string>
     <string name="error_no_canasta_to_go_out">Você não pode ficar sem cartas: para bater é preciso ter uma canastra.</string>
     <string name="error_must_keep_card">É preciso ficar com pelo menos 2 cartas na mão (uma para descartar).</string>
+    <string name="error_discard_add_mixes_hand">Com essa regra, o acréscimo do topo do lixo não pode vir junto com cartas da mão.</string>
+    <string name="error_must_open_or_burn">Para descartar, seu lado precisa abrir esta partida ou queimar a jogada.</string>
+    <string name="error_burn_not_allowed">Não dá para queimar a jogada agora.</string>
 
     <!-- Motivos de recusa (MeldError) -->
     <string name="error_too_few_cards">Um conjunto precisa de pelo menos 3 cartas.</string>

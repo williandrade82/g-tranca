@@ -126,6 +126,9 @@ class MediumBot(
         is Action.Discard -> -discardCost(ctx, action.card)
         // §3.6 fora da V1: evaluate já devolve null antes de pontuar nas fases de palpite.
         is Action.GuessDealRange -> 0.0
+        // §6.7 "queimar a jogada": sem heurística própria ainda (placeholder neutro, como DeclineDraw/
+        // GuessDealRange acima); revisar com bot-ai-dev a estratégia real de quando vale queimar.
+        Action.BurnOpeningAttempt -> 0.0
     }
 
     /**
