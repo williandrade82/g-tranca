@@ -300,4 +300,41 @@ class OnlineClientTest {
         c.xpRanking("t").me.accountId shouldBe "g1"
         calls shouldBe listOf("GET" to "/api/lobby/xp/me", "GET" to "/api/lobby/xp/ranking")
     }
+
+    // §18 disponibilidade (pedido 19/12/2026): GET /health, sem o prefixo /api/lobby e sem cabeçalho de protocolo
+    // (o lobby-service isenta esta rota do interceptor, Main.kt).
+    @Test
+    fun `health responde true com 2xx dentro do tempo`() = runBlocking<Unit> {
+        var seen: HttpRequestData? = null
+        val c = client { req ->
+            seen = req
+            respond("", HttpStatusCode.OK)
+        }
+        c.health(timeoutMs = 1_000) shouldBe true
+        seen!!.url.toString() shouldBe "http://192.0.2.1:8080/health"
+        seen!!.method shouldBe HttpMethod.Get
+        seen!!.headers[HttpHeaders.Authorization] shouldBe null
+        seen!!.headers["X-Protocol-Version"] shouldBe null
+    }
+
+    @Test
+    fun `health responde false fora da faixa 2xx`() = runBlocking<Unit> {
+        val c = client { respond("", HttpStatusCode.ServiceUnavailable) }
+        c.health(timeoutMs = 1_000) shouldBe false
+    }
+
+    @Test
+    fun `health responde false ao estourar o tempo limite`() = runBlocking<Unit> {
+        val c = client { req ->
+            kotlinx.coroutines.delay(500)
+            respond("", HttpStatusCode.OK)
+        }
+        c.health(timeoutMs = 50) shouldBe false
+    }
+
+    @Test
+    fun `health responde false com falha de rede`() = runBlocking<Unit> {
+        val c = client { throw IOException("sem rede") }
+        c.health(timeoutMs = 1_000) shouldBe false
+    }
 }

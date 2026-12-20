@@ -254,15 +254,34 @@ fun HomeScreen(
             // Decisão de 19/12/2026: escondido no `release` (BuildConfig.ONLINE_ENABLED) até a ficha da loja e a
             // política de privacidade (docs/loja) cobrirem online no 1º lançamento; religar junto com elas.
             if (BuildConfig.ONLINE_ENABLED) {
-                GButton(
-                    onClick = onPlayOnline,
-                    enabled = state.ready,
-                    kind = GButtonKind.Primary,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("online-play").homeEnter(motion, 0.7f),
+                // Servidor fora do ar (pedido 19/12/2026, com.gtranca.ui.online.LocalOnlineAvailability): botão
+                // desativado e legenda discreta embaixo; `null` (sem sondagem ainda, ex.: pré-visualização) trata
+                // como alcançável, nunca bloqueia sozinho.
+                val onlineReachable = com.gtranca.ui.online.LocalOnlineAvailability.current ?: true
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    modifier = Modifier.fillMaxWidth().homeEnter(motion, 0.7f),
                 ) {
-                    com.gtranca.ui.theme.AnimatedGlobe(26.dp)
-                    androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
-                    Text(stringResource(R.string.home_online), style = MaterialTheme.typography.titleMedium)
+                    GButton(
+                        onClick = onPlayOnline,
+                        enabled = state.ready && onlineReachable,
+                        kind = GButtonKind.Primary,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("online-play"),
+                    ) {
+                        com.gtranca.ui.theme.AnimatedGlobe(26.dp)
+                        androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+                        Text(stringResource(R.string.home_online), style = MaterialTheme.typography.titleMedium)
+                    }
+                    if (!onlineReachable) {
+                        Text(
+                            stringResource(R.string.home_online_unreachable),
+                            Modifier.testTag("online-unreachable"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = GColors.OnTable.copy(alpha = 0.7f),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         }

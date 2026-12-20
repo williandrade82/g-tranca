@@ -238,6 +238,21 @@ class OnlineClient(
     /** Fecha o HttpClient (as conexões abertas caem). */
     fun shutdown() = http.close()
 
+    /** Verifica se o servidor está no ar (`GET /health`, sem autenticação nem assinatura): `true` só com resposta
+     * 2xx dentro de [timeoutMs]; qualquer erro de rede, resposta fora da faixa ou estouro de tempo vira `false`
+     * (pedido 19/12/2026: gate do botão "Jogar online" e do grupo online do Inventário). */
+    suspend fun health(timeoutMs: Long = 5_000): Boolean = try {
+        withTimeout(timeoutMs) {
+            http.request("${endpoint.httpBase}/health") { method = HttpMethod.Get }.status.value in 200..299
+        }
+    } catch (e: TimeoutCancellationException) {
+        false
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+
     private fun idOf(tableId: String) = TableId.normalize(tableId) ?: tableId.trim()
 
     internal fun HttpRequestBuilder.protocol(token: String?, method: HttpMethod, path: String) {

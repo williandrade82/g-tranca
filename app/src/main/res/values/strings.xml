@@ -939,6 +939,8 @@
 
     <!-- Jogar online (§18, docs/telas.md 3.21 a 3.24) -->
     <string name="home_online">Jogar online</string>
+    <!-- Servidor fora do ar (pedido 19/12/2026): legenda sob o botão desativado, enquanto a sondagem (a cada minuto) não o encontra de volta. -->
+    <string name="home_online_unreachable">Servidor indisponível no momento. Tentando de novo em instantes.</string>
     <string name="online_title">Jogar online</string>
     <string name="online_no_server">Informe o servidor online no Perfil para jogar pela internet.</string>
     <string name="online_go_profile">Abrir o Perfil</string>
