@@ -254,6 +254,15 @@ class FakeLobby : LobbyApi {
         return put(t, seats)
     }
 
+    override suspend fun placeRobot(token: String, tableId: String, seat: Int, profile: com.gtranca.online.contracts.BotProfile): TableView {
+        enter("placeRobot", token)
+        val t = host(token, tableId)
+        if (t.state != TableState.ABERTA) error(ErrorCode.MESA_JA_INICIADA)
+        if (t.seats[seat].kind != SeatKind.VAGO) error(ErrorCode.MESA_CHEIA)
+        if (t.seats.any { it.profile == profile }) error(ErrorCode.LUGAR_INVALIDO)
+        return put(t, t.seats.map { if (it.index == seat) SeatView(seat, SeatKind.ROBO, profile = profile) else it })
+    }
+
     override suspend fun start(token: String, tableId: String): TableView {
         enter("start", token)
         val t = host(token, tableId)

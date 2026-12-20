@@ -2,6 +2,7 @@ package com.gtranca.online.client
 
 import com.gtranca.online.contracts.AccountLogin
 import com.gtranca.online.contracts.ApiError
+import com.gtranca.online.contracts.BotProfile
 import com.gtranca.online.contracts.BoosterLoadoutDto
 import com.gtranca.online.contracts.BuyRequest
 import com.gtranca.online.contracts.SetBoosterLoadoutRequest
@@ -25,6 +26,7 @@ import com.gtranca.online.contracts.OnlineJson
 import com.gtranca.online.contracts.PROTOCOL_HEADER
 import com.gtranca.online.contracts.AppSignature
 import com.gtranca.online.contracts.PassHostRequest
+import com.gtranca.online.contracts.PlaceRobotRequest
 import com.gtranca.online.contracts.SwapSeatsRequest
 import com.gtranca.online.contracts.GuestPhoto
 import com.gtranca.online.contracts.ShopConfigDto
@@ -105,6 +107,11 @@ class OnlineClient(
     override suspend fun swapSeats(token: String, tableId: String, from: Int, to: Int): TableView = call(
         TableView.serializer(), token, HttpMethod.Post, "tables/${idOf(tableId)}/swap",
         OnlineJson.encodeToString(SwapSeatsRequest.serializer(), SwapSeatsRequest(from, to)),
+    )
+
+    override suspend fun placeRobot(token: String, tableId: String, seat: Int, profile: BotProfile): TableView = call(
+        TableView.serializer(), token, HttpMethod.Post, "tables/${idOf(tableId)}/robot",
+        OnlineJson.encodeToString(PlaceRobotRequest.serializer(), PlaceRobotRequest(seat, profile)),
     )
 
     override suspend fun move(token: String, tableId: String, seat: Int): TableView = call(

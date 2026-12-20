@@ -30,6 +30,7 @@ import com.gtranca.online.contracts.GuestPhoto
 import com.gtranca.online.contracts.INTERNAL_SECRET_HEADER
 import com.gtranca.online.contracts.MatchEndedNotice
 import com.gtranca.online.contracts.PassHostRequest
+import com.gtranca.online.contracts.PlaceRobotRequest
 import com.gtranca.online.contracts.SwapSeatsRequest
 import com.gtranca.online.contracts.PresenceNotice
 import com.gtranca.online.contracts.ResetPasswordRequest
@@ -655,6 +656,13 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             call.guarded { guest ->
                 val req = call.receiveLimited<SwapSeatsRequest>()
                 call.respondJson(service.swapSeats(guest, call.parameters["id"].orEmpty(), req.from, req.to))
+            }
+        }
+        // 3.23 (pedido 20/12/2026): colocar um robo escolhido (nao sorteado) num lugar VAGO.
+        post("/api/lobby/tables/{id}/robot") {
+            call.guarded { guest ->
+                val req = call.receiveLimited<PlaceRobotRequest>()
+                call.respondJson(service.placeRobot(guest, call.parameters["id"].orEmpty(), req.seat, req.profile))
             }
         }
         post("/api/lobby/tables/{id}/leave") {

@@ -1,12 +1,14 @@
 package com.gtranca.online.lobby
 
 import com.gtranca.online.contracts.ApiError
+import com.gtranca.online.contracts.BotProfile
 import com.gtranca.online.contracts.CreateGuestRequest
 import com.gtranca.online.contracts.CreateTableRequest
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.GuestIdentity
 import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.PROTOCOL_HEADER
+import com.gtranca.online.contracts.PlaceRobotRequest
 import com.gtranca.online.contracts.TableMode
 import com.gtranca.online.contracts.TableRules
 import com.gtranca.online.contracts.SeatKind
@@ -107,6 +109,44 @@ class LobbyHttpTest {
         t.hostId shouldBe ana.id
         t.rules shouldBe rules
         t.seats.first().kind shouldBe SeatKind.HUMANO
+    }
+
+    @Test
+    fun `18_2 pedido 20_12_2026 anfitriao escolhe um robo especifico para um lugar vago`() = withApp {
+        val ana = client.guest("Ana")
+        val t = client.serverTable(ana.token)
+        val place = client.call(
+            HttpMethod.Post, "/api/lobby/tables/${t.id}/robot", ana.token,
+            json.encodeToString(PlaceRobotRequest(1, BotProfile.ATLETA)),
+        )
+        place.status shouldBe HttpStatusCode.OK
+        val placed = json.decodeFromString<TableView>(place.bodyAsText())
+        placed.seats[1].kind shouldBe SeatKind.ROBO
+        placed.seats[1].profile shouldBe BotProfile.ATLETA
+
+        // Lugar ja ocupado (pelo robo que acabou de entrar): recusa, o robo tocado nao entra.
+        val occupied = client.call(
+            HttpMethod.Post, "/api/lobby/tables/${t.id}/robot", ana.token,
+            json.encodeToString(PlaceRobotRequest(1, BotProfile.JOVEM)),
+        )
+        occupied.status shouldBe HttpStatusCode.Conflict
+        occupied.error() shouldBe ErrorCode.MESA_CHEIA
+
+        // O mesmo robo nao senta duas vezes na mesma mesa.
+        val dup = client.call(
+            HttpMethod.Post, "/api/lobby/tables/${t.id}/robot", ana.token,
+            json.encodeToString(PlaceRobotRequest(2, BotProfile.ATLETA)),
+        )
+        dup.status shouldBe HttpStatusCode.Conflict
+        dup.error() shouldBe ErrorCode.LUGAR_INVALIDO
+
+        // So o anfitriao escolhe o robo.
+        val beto = client.guest("Beto")
+        val notHost = client.call(
+            HttpMethod.Post, "/api/lobby/tables/${t.id}/robot", beto.token,
+            json.encodeToString(PlaceRobotRequest(2, BotProfile.JOVEM)),
+        )
+        notHost.status shouldBe HttpStatusCode.Forbidden
     }
 
     @Test

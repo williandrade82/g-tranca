@@ -9,6 +9,7 @@ import com.gtranca.online.client.OnlineErrorKind
 import com.gtranca.online.client.OnlineException
 import com.gtranca.online.contracts.AccountLimits
 import com.gtranca.online.contracts.BotLevel
+import com.gtranca.online.contracts.BotProfile
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.Punicao
 import com.gtranca.online.contracts.SeatKind
@@ -564,6 +565,66 @@ class OnlineViewModelsTest {
         vm.uiState.value.table!!.seats[2].guestId shouldBe vm.uiState.value.myId
         vm.uiState.value.table!!.seats[0].profile shouldBe robot
         vm.uiState.value.started shouldBe false
+        vm.viewModelScope.cancel()
+    }
+
+    // 3.23 pedido 20/12/2026: anfitriao escolhe um robo especifico da lista (nao sorteado) para um lugar vago
+    @Test
+    fun `anfitriao escolhe um robo da lista e toca num lugar vago para coloca-lo`() = runTest(dispatcher) {
+        val id = newTable()
+        val vm = room(id)
+        runCurrent()
+        vm.uiState.value.seatedRobots shouldBe emptySet()
+        vm.onRobotTap(BotProfile.ATLETA)
+        vm.uiState.value.selectedRobot shouldBe BotProfile.ATLETA
+        vm.onSeatTap(2)
+        runCurrent()
+        vm.uiState.value.selectedRobot shouldBe null
+        vm.uiState.value.table!!.seats[2].profile shouldBe BotProfile.ATLETA
+        vm.uiState.value.seatedRobots shouldBe setOf(BotProfile.ATLETA)
+        vm.viewModelScope.cancel()
+    }
+
+    // 3.23 tocar de novo no mesmo robo escolhido cancela a selecao
+    @Test
+    fun `tocar de novo no robo escolhido cancela a selecao`() = runTest(dispatcher) {
+        val id = newTable()
+        val vm = room(id)
+        runCurrent()
+        vm.onRobotTap(BotProfile.ATLETA)
+        vm.uiState.value.selectedRobot shouldBe BotProfile.ATLETA
+        vm.onRobotTap(BotProfile.ATLETA)
+        vm.uiState.value.selectedRobot shouldBe null
+        vm.viewModelScope.cancel()
+    }
+
+    // 3.23 com um robo da lista escolhido, tocar num lugar OCUPADO so troca a selecao (nunca remove sozinho)
+    @Test
+    fun `com um robo escolhido, tocar num lugar ocupado so troca a selecao para o lugar`() = runTest(dispatcher) {
+        val id = newTable()
+        val vm = room(id)
+        runCurrent()
+        vm.onRobotTap(BotProfile.ATLETA)
+        vm.onSeatTap(0) // o proprio lugar do anfitriao, ocupado
+        runCurrent()
+        vm.uiState.value.selectedRobot shouldBe null
+        vm.uiState.value.selectedSeat shouldBe 0
+        vm.uiState.value.table!!.seats[0].kind shouldBe SeatKind.HUMANO
+        vm.viewModelScope.cancel()
+    }
+
+    // 3.23 tocar num robo ja sentado nao faz nada; mantem o sorteio para quem nao se importa
+    @Test
+    fun `tocar num robo ja sentado nao faz nada e o sorteio continua disponivel`() = runTest(dispatcher) {
+        val id = newTable()
+        val vm = room(id)
+        runCurrent()
+        vm.onStart() // sorteia todos os lugares vagos
+        runCurrent()
+        val sorted = vm.uiState.value.table!!.seats[1].profile!!
+        vm.onRobotTap(sorted)
+        vm.uiState.value.selectedRobot shouldBe null
+        vm.uiState.value.hasVacant shouldBe false
         vm.viewModelScope.cancel()
     }
 

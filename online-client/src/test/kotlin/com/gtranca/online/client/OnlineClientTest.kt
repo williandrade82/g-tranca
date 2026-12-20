@@ -3,6 +3,7 @@ package com.gtranca.online.client
 import com.gtranca.online.contracts.AccountKind
 import com.gtranca.online.contracts.AccountLogin
 import com.gtranca.online.contracts.AddFriendRequest
+import com.gtranca.online.contracts.BotProfile
 import com.gtranca.online.contracts.FriendCodeView
 import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
@@ -14,6 +15,7 @@ import com.gtranca.online.contracts.EmailRegisterRequest
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.GuestIdentity
 import com.gtranca.online.contracts.OnlineJson
+import com.gtranca.online.contracts.PlaceRobotRequest
 import com.gtranca.online.contracts.SeatKind
 import com.gtranca.online.contracts.SeatView
 import com.gtranca.online.contracts.TableInviteRequest
@@ -187,6 +189,18 @@ class OnlineClientTest {
             "POST /api/lobby/tables/ABC234/start",
             "DELETE /api/lobby/tables/ABC234",
         )
+    }
+
+    // §18.2 pedido 20/12/2026
+    @Test
+    fun `placeRobot usa a rota robot com o lugar e o personagem escolhidos`() = runBlocking<Unit> {
+        var body: String? = null
+        val c = client { req ->
+            body = String(req.body.toByteArray())
+            respond(OnlineJson.encodeToString(TableView.serializer(), table), HttpStatusCode.OK, json)
+        }
+        c.placeRobot("t", "ABC234", 1, BotProfile.ATLETA)
+        OnlineJson.decodeFromString(PlaceRobotRequest.serializer(), body!!) shouldBe PlaceRobotRequest(1, BotProfile.ATLETA)
     }
 
     // §18.8

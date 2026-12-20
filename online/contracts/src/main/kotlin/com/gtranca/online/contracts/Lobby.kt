@@ -120,6 +120,15 @@ data class PassHostRequest(val seat: Int)
 @Serializable
 data class SwapSeatsRequest(val from: Int, val to: Int)
 
+/**
+ * Colocar um robo ESPECIFICO, ainda nao sentado, num lugar VAGO (§18.2, telas-app 3.23, pedido 20/12/2026): ao
+ * contrario do sorteio cego ("Sortear robos"), o anfitriao escolhe o personagem — como a Lista de robos da
+ * Selecao local (3.3) — mantendo o sorteio para quem nao se importa e permitindo trocar um robo ja sorteado por
+ * outro que nao veio nele.
+ */
+@Serializable
+data class PlaceRobotRequest(val seat: Int, val profile: BotProfile)
+
 /** [seat] opcional: sem ele, ocupa o primeiro lugar vago. */
 @Serializable
 data class JoinRequest(val seat: Int? = null)
