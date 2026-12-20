@@ -377,6 +377,10 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
     routing {
         get("/health") { call.respondJson(Health()) }
         get("/info") { call.respondJson(ServerInfo(SERVICE_NAME)) }
+        // §18 (pedido 20/12/2026): mesmo health-check acima, mas sob /api/lobby, o unico prefixo exposto
+        // publicamente (ingress/edge so repassam /m e /api/lobby - o /health de cima so serve pra sonda
+        // interna do Kubernetes). Sem guarded{}/checkVersion: o app sonda sem token nem versao, igual ao /health.
+        get("/api/lobby/health") { call.respondJson(Health()) }
 
         // Pagina do convite /m/<id>: desligada nesta fase (§18.2, sem convite); InvitePage fica para a mesa do jogador.
 

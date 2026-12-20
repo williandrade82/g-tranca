@@ -301,8 +301,9 @@ class OnlineClientTest {
         calls shouldBe listOf("GET" to "/api/lobby/xp/me", "GET" to "/api/lobby/xp/ranking")
     }
 
-    // §18 disponibilidade (pedido 19/12/2026): GET /health, sem o prefixo /api/lobby e sem cabeçalho de protocolo
-    // (o lobby-service isenta esta rota do interceptor, Main.kt).
+    // §18 disponibilidade (pedido 19/12/2026, corrigido 20/12/2026): GET /api/lobby/health, sem cabeçalho de
+    // protocolo nem assinatura (o lobby-service isenta esta rota do interceptor, Main.kt). Sob /api/lobby e não
+    // /health puro porque o ingress/proxy só repassam /m e /api/lobby — um /health direto sempre batia 404.
     @Test
     fun `health responde true com 2xx dentro do tempo`() = runBlocking<Unit> {
         var seen: HttpRequestData? = null
@@ -311,7 +312,7 @@ class OnlineClientTest {
             respond("", HttpStatusCode.OK)
         }
         c.health(timeoutMs = 1_000) shouldBe true
-        seen!!.url.toString() shouldBe "http://192.0.2.1:8080/health"
+        seen!!.url.toString() shouldBe "http://192.0.2.1:8080/api/lobby/health"
         seen!!.method shouldBe HttpMethod.Get
         seen!!.headers[HttpHeaders.Authorization] shouldBe null
         seen!!.headers["X-Protocol-Version"] shouldBe null

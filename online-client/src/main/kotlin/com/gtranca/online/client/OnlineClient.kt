@@ -238,12 +238,15 @@ class OnlineClient(
     /** Fecha o HttpClient (as conexões abertas caem). */
     fun shutdown() = http.close()
 
-    /** Verifica se o servidor está no ar (`GET /health`, sem autenticação nem assinatura): `true` só com resposta
-     * 2xx dentro de [timeoutMs]; qualquer erro de rede, resposta fora da faixa ou estouro de tempo vira `false`
-     * (pedido 19/12/2026: gate do botão "Jogar online" e do grupo online do Inventário). */
+    /** Verifica se o servidor está no ar (`GET /api/lobby/health`, sem autenticação nem assinatura): `true` só com
+     * resposta 2xx dentro de [timeoutMs]; qualquer erro de rede, resposta fora da faixa ou estouro de tempo vira
+     * `false` (pedido 19/12/2026: gate do botão "Jogar online" e do grupo online do Inventário).
+     * Sob `/api/lobby` e não `/health` (bug encontrado 20/12/2026): o `/health` puro só serve pra sonda interna do
+     * Kubernetes — o ingress de produção e o proxy local (`online/edge`, `online/devenv/edge.conf`) só repassam
+     * `/m` e `/api/lobby`, então uma sonda em `/health` sempre batia 404 mesmo com o servidor no ar. */
     suspend fun health(timeoutMs: Long = 5_000): Boolean = try {
         withTimeout(timeoutMs) {
-            http.request("${endpoint.httpBase}/health") { method = HttpMethod.Get }.status.value in 200..299
+            http.request("${endpoint.httpBase}/api/lobby/health") { method = HttpMethod.Get }.status.value in 200..299
         }
     } catch (e: TimeoutCancellationException) {
         false

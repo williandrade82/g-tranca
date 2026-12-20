@@ -180,6 +180,14 @@ class LobbyHttpTest {
     }
 
     @Test
+    fun `18 pedido 20_12_2026 health sob api lobby responde 200 sem versao nem assinatura, mesmo com chave configurada`() {
+        withApp(LobbyDeps(appKey = "chave")) {
+            val r = client.call(HttpMethod.Get, "/api/lobby/health", version = null)
+            r.status shouldBe HttpStatusCode.OK
+        }
+    }
+
+    @Test
     fun `18_2 so o aplicativo oficial, pedido sem assinatura valida e recusado`() {
         var now = 10_000_000L
         withApp(LobbyDeps(appKey = "chave", clock = { now })) {
