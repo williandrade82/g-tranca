@@ -40,7 +40,14 @@ class SeatViewParityTest {
         }
         // §3.6 igual ao que o motor expoe na PlayerView do assento (nada a mais).
         val round = run.session.inspect().match.currentRound
-        a.view!!.dealGuess shouldBe round.viewFor(Seat(a.seat), a.welcome!!.ruleSet).dealGuess
+        val expected = round.viewFor(Seat(a.seat), a.welcome!!.ruleSet)
+        a.view!!.dealGuess shouldBe expected.dealGuess
+        // §6.7 (achado do usuario, 20/12/2026): faltava no protocolo online, entao a pilula "Precisa abrir" nunca
+        // aparecia na mesa online, mesmo com openWithMinCardsPastHalfScore ligada e um lado ja tendo passado da
+        // metade da pontuacao-alvo.
+        a.view!!.openingPending shouldBe expected.openingPending
+        a.view!!.openingMinCards shouldBe expected.openingMinCards
+        a.view!!.openingBurnedThisTurn shouldBe expected.openingBurnedThisTurn
 
         // §3.5, §6.5 os 3 vermelhos da vez: sempre 3 vermelhos ja registrados no log publico, com a ordem da vez alinhada.
         var seen = 0

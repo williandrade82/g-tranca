@@ -1253,6 +1253,10 @@ class MatchSession(
             unsettledMortoSeats = pv.unsettledMortoSeats, turnEvents = turnEvents.toList(),
             dealGuess = pv.dealGuess, turnRedThrees = turnReds.current, turnRedThreeAfter = turnReds.currentAfter,
             shuffleCount = pv.shuffleCount, dealStyle = pv.dealStyle,
+            // §6.7 (achado do usuario, 20/12/2026): faltava no protocolo online — a pilula "Precisa abrir" nunca
+            // aparecia na mesa online, mesmo com openWithMinCardsPastHalfScore ligada e um lado ja tendo passado da
+            // metade da pontuacao-alvo.
+            openingPending = pv.openingPending, openingMinCards = pv.openingMinCards, openingBurnedThisTurn = pv.openingBurnedThisTurn,
             thinkingSeat = current.takeIf { stage == TableStage.PLAYING && slots[it.index] is Slot.Robot },
             legal = if (stage == TableStage.PLAYING && current.index == seat) {
                 RoundEngine.legalActions(round, Seat(seat), rules)
