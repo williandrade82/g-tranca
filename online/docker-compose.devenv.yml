@@ -145,6 +145,16 @@ services:
     depends_on:
       - backend
 
+  # Site publico (www.funnyandplay.com.br): paginas estaticas; pasta montada direto no nginx oficial, sem
+  # build de imagem (edita o html/css e so dar F5, sem reiniciar o container).
+  site:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./site/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./site/public:/usr/share/nginx/html:ro
+    ports:
+      - "8086:8080"
+
 volumes:
   admin-web-node-modules:
   gradle-home:

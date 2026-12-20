@@ -148,6 +148,14 @@ services:
         # No cluster (k8s-ops) isso nao e necessario: o IP do Service e estavel.
         restart: true
 
+  # Site publico (www.funnyandplay.com.br): paginas estaticas (Politica de privacidade e afins), sem
+  # dependencia do monorepo Kotlin. No cluster, o hostname/Ingress para o dominio real fica com k8s-ops.
+  site:
+    build:
+      context: ./site
+    ports:
+      - "8086:8080"
+
   # So para dev local: junta lobby/game/economy numa porta so para o app apontar (campo
   # "Servidor online" do Perfil, so host:porta). No cluster isso e o Ingress de verdade (k8s-ops).
   edge:
