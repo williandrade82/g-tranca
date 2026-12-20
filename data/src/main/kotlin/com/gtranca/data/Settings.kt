@@ -22,6 +22,10 @@ import kotlinx.coroutines.flow.map
  */
 object OnlineDefaults {
     const val SERVER: String = "trancabot.funnyandplay.com.br"
+
+    /** Seção "Excluir sua conta online" da política de privacidade no site (docs/telas-app.md 3.21; o Google Play
+     * exige um caminho de exclusão de conta no app que leve a uma página na web). */
+    const val ACCOUNT_DELETION_URL: String = "https://www.funnyandplay.com.br/politica-de-privacidade#excluir-conta"
 }
 
 /** Perfil, "Ações impedidas": o que a mesa mostra quando o motor recusa uma jogada (docs/telas.md 3.6, item 6d). */

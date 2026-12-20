@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -37,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,6 +66,7 @@ import com.gtranca.ui.selection.RobotStandee
 import com.gtranca.ui.selection.SealedAvatar
 import com.gtranca.ui.selection.VacantAvatar
 import com.gtranca.R
+import com.gtranca.data.OnlineDefaults
 import com.gtranca.game.BotCharacter
 import com.gtranca.online.contracts.AccountLimits
 import com.gtranca.online.contracts.BotLevel
@@ -261,6 +266,30 @@ fun OnlineHomeScreen(
                             ) {
                                 Text(stringResource(R.string.home_daily_claim, state.dailyGain), style = MaterialTheme.typography.labelLarge)
                             }
+                        }
+                    }
+                    // Exigência do Google Play (docs/telas-app.md 3.21, 20/12/2026): caminho de exclusão da conta no app,
+                    // levando à página da política no site; o ID vai no e-mail de exclusão (convidado não tem e-mail).
+                    val uriHandler = LocalUriHandler.current
+                    Text(
+                        stringResource(R.string.online_delete_account),
+                        Modifier
+                            .heightIn(min = 48.dp)
+                            .clickable { uriHandler.openUri(OnlineDefaults.ACCOUNT_DELETION_URL) }
+                            .wrapContentHeight()
+                            .testTag("online-delete-account"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = GColors.Champagne,
+                        textDecoration = TextDecoration.Underline,
+                    )
+                    if (state.myId.isNotBlank()) {
+                        SelectionContainer {
+                            Text(
+                                stringResource(R.string.online_account_id, state.myId),
+                                Modifier.testTag("online-account-id"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = GColors.Steel,
+                            )
                         }
                     }
                 }

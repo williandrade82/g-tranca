@@ -44,9 +44,9 @@ android {
         val onlineAppKey = rootProject.file("local.properties").takeIf { it.exists() }
             ?.let { f -> Properties().apply { f.inputStream().use(::load) }.getProperty("online.appKey") }.orEmpty()
         buildConfigField("String", "ONLINE_APP_KEY", "\"${onlineAppKey.replace("\"", "")}\"")
-        // Botão "Jogar online" (docs/loja, decisão de 19/12/2026): ligado por padrão (debug, jogo contra robôs e
-        // multijogador local continuam de qualquer forma); só o `release` desliga, pro 1º lançamento na Play Store
-        // não oferecer online antes da ficha/política cobrirem isso. Religar no `release` quando o online for lançado.
+        // Botão "Jogar online": chave para esconder o online num build sem mexer no código. Ligado em todos os
+        // builds desde 20/12/2026 (o 1º lançamento sai com o online, com a ficha e a política cobrindo os dados do
+        // servidor e o link "Excluir minha conta", docs/loja); de 19 a 20/12/2026 o `release` saía com ele desligado.
         buildConfigField("Boolean", "ONLINE_ENABLED", "true")
     }
 
@@ -72,7 +72,6 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
-            buildConfigField("Boolean", "ONLINE_ENABLED", "false")
             // O .aab traz bibliotecas nativas (.so) de dependências; isto embute a tabela de símbolos delas no
             // pacote, para o Play Console ler as falhas e ANRs nativos sem upload manual de símbolos.
             ndk { debugSymbolLevel = "SYMBOL_TABLE" }
