@@ -97,6 +97,7 @@ data class OnlineCreateTableUiState(
         get() = when (rulesChoice) {
             RulesChoice.CLASSICA -> RuleSet.CLASSICA
             RulesChoice.PAULISTA -> RuleSet.PAULISTA
+            RulesChoice.SUPER_TRANCA -> RuleSet.SUPER_TRANCA
             RulesChoice.CUSTOM -> customRules
         }
 
@@ -273,6 +274,10 @@ fun OnlineCreateTableScreen(
             GChoiceChip(
                 RuleSet.PAULISTA.name, state.rulesChoice == RulesChoice.PAULISTA,
                 { viewModel.onRulesChange(RulesChoice.PAULISTA) }, Modifier.weight(1f).testTag("online-create-rules-paulista"),
+            )
+            GChoiceChip(
+                RuleSet.SUPER_TRANCA.name, state.rulesChoice == RulesChoice.SUPER_TRANCA,
+                { viewModel.onRulesChange(RulesChoice.SUPER_TRANCA) }, Modifier.weight(1f).testTag("online-create-rules-super-tranca"),
             )
             // §14.4 "Personalizada" sempre abre o editor; ao salvar, volta com ela escolhida (ver reloadCustomRules).
             GChoiceChip(

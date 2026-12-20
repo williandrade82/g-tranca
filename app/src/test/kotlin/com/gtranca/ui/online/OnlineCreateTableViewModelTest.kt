@@ -45,6 +45,13 @@ class OnlineCreateTableViewModelTest {
     }
 
     @Test
+    fun `§14_3 rulesChoice mapeia para o RuleSet da casa certo, incluindo Super Tranca`() {
+        OnlineCreateTableUiState(rulesChoice = RulesChoice.CLASSICA).rules shouldBe RuleSet.CLASSICA
+        OnlineCreateTableUiState(rulesChoice = RulesChoice.PAULISTA).rules shouldBe RuleSet.PAULISTA
+        OnlineCreateTableUiState(rulesChoice = RulesChoice.SUPER_TRANCA).rules shouldBe RuleSet.SUPER_TRANCA
+    }
+
+    @Test
     fun `criar manda as opcoes escolhidas e senta o jogador como anfitriao`() = runTest(dispatcher) {
         val lobby = FakeLobby()
         val vm = newVm(lobby)

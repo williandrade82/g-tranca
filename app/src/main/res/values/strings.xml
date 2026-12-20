@@ -614,7 +614,7 @@
     <string name="rules_editor_title">Personalizar regra</string>
     <string name="rules_editor_hint">São as suas regras personalizadas, usadas ao escolher \"Personalizada\" na criação da mesa.</string>
     <string name="rules_start_from">Começar a partir de</string>
-    <string name="rules_start_from_help">Preenche os campos abaixo com os valores do perfil escolhido (Clássica ou Paulista). Não escolhe o perfil por conta própria: a mesa só usa o que estiver salvo aqui quando alguém escolher \"Personalizada\" ao criar o jogo, e dá pra ajustar qualquer campo depois de preencher.</string>
+    <string name="rules_start_from_help">Preenche os campos abaixo com os valores do perfil escolhido (Clássica, Paulista ou Super Tranca). Não escolhe o perfil por conta própria: a mesa só usa o que estiver salvo aqui quando alguém escolher \"Personalizada\" ao criar o jogo, e dá pra ajustar qualquer campo depois de preencher.</string>
     <string name="rules_save">Salvar regras</string>
     <string name="rules_points_error">Informe um número inteiro (0 ou mais)</string>
     <string name="rule_help_cd">Ajuda sobre: %1$s</string>

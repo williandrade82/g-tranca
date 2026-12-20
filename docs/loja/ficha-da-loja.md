@@ -43,7 +43,7 @@ Jogue **Tranca**, o clássico da família da Canastra, do Buraco e do Biriba, qu
 
 **Regras completas da Tranca**
 Monte, lixo e dois mortos; 3 vermelhos e 3 pretos; canastras limpas e sujas; batida; pontuação detalhada
-partida a partida; regras Clássica, Tranca Paulista ou do seu jeito, e pontuação-alvo configurável.
+partida a partida; regras Clássica, Tranca Paulista, Super Tranca ou do seu jeito, e pontuação-alvo configurável.
 
 **Veja sua evolução**
 • Nota de desempenho (XP) que mede a qualidade das suas jogadas, ganhe ou perca.

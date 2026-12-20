@@ -79,6 +79,15 @@ class MoveRefusalTest {
     private fun RefusalContent.ruleRes() = rule.map { it.res }
     private fun RefusalContent.tipRes() = tip.map { it.res }
 
+    // §14.3 perfis da casa (Clássica, Paulista, Super Tranca) citam o próprio nome; personalizada vira "Custom"
+    @Test
+    fun `RuleLabel cita o nome dos perfis da casa e trata qualquer outro como personalizada`() {
+        RuleLabel.of(RuleSet.CLASSICA) shouldBe RuleLabel.Named("Clássica")
+        RuleLabel.of(RuleSet.PAULISTA) shouldBe RuleLabel.Named("Tranca Paulista")
+        RuleLabel.of(RuleSet.SUPER_TRANCA) shouldBe RuleLabel.Named("Super Tranca")
+        RuleLabel.of(RuleSet.CLASSICA.duplicate("minhas", "Minhas regras")) shouldBe RuleLabel.Custom
+    }
+
     // §11.1 / §14.2 goOutRequiresCleanCanasta: Tranca Paulista exige canastra limpa para bater
     @Test
     fun `paulista sem canastra explica que bater exige canastra limpa e cita a mesa`() {

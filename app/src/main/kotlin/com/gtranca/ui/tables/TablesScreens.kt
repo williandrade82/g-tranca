@@ -160,10 +160,8 @@ fun modeLabel(mode: GameMode): String =
     stringResource(if (mode == GameMode.DUPLAS) R.string.mode_duplas_short else R.string.mode_individual)
 
 @Composable
-fun rulesName(rules: RuleSet): String = when (rules.id) {
-    RuleSet.CLASSICA.id, RuleSet.PAULISTA.id -> rules.name
-    else -> stringResource(R.string.rules_custom)
-}
+fun rulesName(rules: RuleSet): String =
+    if (RuleSet.HOUSE.any { it.id == rules.id }) rules.name else stringResource(R.string.rules_custom)
 
 // ---------- Iniciar novo jogo (opções da mesa) ----------
 
@@ -364,6 +362,7 @@ private fun TableOptions(state: TableSetupUiState, viewModel: TablesViewModel, o
         Section(stringResource(R.string.create_rules)) {
             Chip(RuleSet.CLASSICA.name, state.rulesChoice == RulesChoice.CLASSICA, "rules-classic") { viewModel.onRulesChange(RulesChoice.CLASSICA) }
             Chip(RuleSet.PAULISTA.name, state.rulesChoice == RulesChoice.PAULISTA, "rules-paulista") { viewModel.onRulesChange(RulesChoice.PAULISTA) }
+            Chip(RuleSet.SUPER_TRANCA.name, state.rulesChoice == RulesChoice.SUPER_TRANCA, "rules-super-tranca") { viewModel.onRulesChange(RulesChoice.SUPER_TRANCA) }
             // §14.4 "Personalizada" sempre abre o editor; ao salvar, volta com ela escolhida.
             Chip(stringResource(R.string.rules_custom), state.rulesChoice == RulesChoice.CUSTOM, "rules-custom", onCustomize)
         }

@@ -32,9 +32,9 @@ class RuleProfilesTest {
     private fun RoundState.legalP(seat: Int) = RoundEngine.legalActions(this, Seat(seat), paulista)
 
     @Test
-    fun `perfis da casa sao Classica e Tranca Paulista com as diferencas do documento`() {
+    fun `perfis da casa sao Classica, Tranca Paulista e Super Tranca com as diferencas do documento`() {
         // §14.3 Clássica = base; Paulista difere em groupRanks, mortoBecomesStock, goOutRequiresCleanCanasta e 3 preto
-        RuleSet.HOUSE.map { it.id } shouldBe listOf("classica", "paulista")
+        RuleSet.HOUSE.map { it.id } shouldBe listOf("classica", "paulista", "super_tranca")
         RuleSet.DEFAULT shouldBe RuleSet.CLASSICA
         with(RuleSet.CLASSICA) {
             groupRanks shouldBe GroupRanks.ANY
@@ -48,6 +48,12 @@ class RuleProfilesTest {
             id = "paulista", name = "Tranca Paulista", baseId = "classica",
             groupRanks = GroupRanks.FACE_AND_ACE, mortoBecomesStock = false,
             goOutRequiresCleanCanasta = true, handBlackThreePoints = -100,
+        )
+        // §14.3 Super Tranca: grupos e batida da Paulista, mas mantém o morto virando monte e junta §5.1/§5.4/§5.7/§6.7
+        RuleSet.SUPER_TRANCA shouldBe RuleSet.CLASSICA.copy(
+            id = "super_tranca", name = "Super Tranca", baseId = "classica",
+            groupRanks = GroupRanks.FACE_AND_ACE, goOutRequiresCleanCanasta = true, handBlackThreePoints = -50,
+            discardPickupRequiresSingleOrigin = true, discardPileVisible = false, openWithMinCardsPastHalfScore = true,
         )
     }
 

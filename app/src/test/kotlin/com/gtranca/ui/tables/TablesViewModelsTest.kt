@@ -47,6 +47,13 @@ class TablesViewModelsTest {
     }
 
     @Test
+    fun `§14_3 rulesChoice mapeia para o RuleSet da casa certo, incluindo Super Tranca`() {
+        TableSetupUiState(rulesChoice = RulesChoice.CLASSICA).rules shouldBe RuleSet.CLASSICA
+        TableSetupUiState(rulesChoice = RulesChoice.PAULISTA).rules shouldBe RuleSet.PAULISTA
+        TableSetupUiState(rulesChoice = RulesChoice.SUPER_TRANCA).rules shouldBe RuleSet.SUPER_TRANCA
+    }
+
+    @Test
     fun `§14_4 a configuracao grava o modo, nivel, aposta, regras e alvo ao selecionar jogadores e a recarrega ao reabrir`() = withMain {
         val settings = FakeSettings()
         val vm = TablesViewModel(settings)
