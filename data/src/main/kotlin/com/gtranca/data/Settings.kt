@@ -21,7 +21,8 @@ import kotlinx.coroutines.flow.map
  * Docker Compose) é trocar esta constante manualmente e recompilar — não é mais uma preferência do jogador.
  */
 object OnlineDefaults {
-    const val SERVER: String = "trancabot.funnyandplay.com.br"
+    /** Endereço público da API do online (lobby e partida), sempre por HTTPS/WSS (20/12/2026: era `trancabot.`). */
+    const val SERVER: String = "trancabotapi.funnyandplay.com.br"
 
     /** Seção "Excluir sua conta online" da política de privacidade no site (docs/telas-app.md 3.21; o Google Play
      * exige um caminho de exclusão de conta no app que leve a uma página na web). */
