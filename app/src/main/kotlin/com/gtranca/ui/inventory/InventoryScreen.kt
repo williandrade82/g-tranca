@@ -1,5 +1,6 @@
 package com.gtranca.ui.inventory
 
+import androidx.annotation.Keep
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -295,6 +296,9 @@ internal fun buyTargetFor(infoSource: InventorySource?, infoUi: InventoryUi): Bu
  * só para o teste de [buildInventorySlots]): também é o tipo de [com.gtranca.ui.InventoryRoute.modalidade] e do
  * parâmetro `modalidade` de [InventoryScreen], que filtram o armário numa modalidade só, vindo do seletor de
  * boosters (3.19) ou da mesa (3.8) — `public` porque uma função pública não pode ter parâmetro de tipo `internal`. */
+// @Keep: o Navigation acha o enum de um argumento de rota pelo nome da classe (Class.forName); sem isto o R8 renomeia
+// o enum no release e o app fecha ao abrir ("Cannot find class with name ...InventorySource?", 20/12/2026).
+@Keep
 @Serializable
 enum class InventorySource { LOCAL, ONLINE }
 
