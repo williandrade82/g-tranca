@@ -73,6 +73,9 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             buildConfigField("Boolean", "ONLINE_ENABLED", "false")
+            // O .aab traz bibliotecas nativas (.so) de dependências; isto embute a tabela de símbolos delas no
+            // pacote, para o Play Console ler as falhas e ANRs nativos sem upload manual de símbolos.
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
     }
 
