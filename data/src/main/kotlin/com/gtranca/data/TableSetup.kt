@@ -11,7 +11,7 @@ import kotlinx.serialization.json.Json
  * gravados; o ajuste ao que vale agora (saldo, tabela de apostas do nível, regras salvas) é da interface, ao carregar.
  *
  * @property difficultyId `Difficulty.id` do `:ai` (o `:data` não depende dele).
- * @property rules escolha das regras: `CLASSICA`, `PAULISTA` ou `CUSTOM`.
+ * @property rules escolha das regras: `CLASSICA`, `PAULISTA`, `SUPER_TRANCA` ou `CUSTOM`.
  * @property target pontuação-alvo como foi digitada.
  */
 @Serializable

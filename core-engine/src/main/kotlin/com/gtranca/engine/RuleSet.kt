@@ -133,8 +133,21 @@ data class RuleSet(
             handBlackThreePoints = -100,
         )
 
+        /** §14.3 perfil da casa Super Tranca: Paulista nos grupos/batida, mais as 3 regras opcionais de §5.1/§5.4/§5.7/§6.7. */
+        val SUPER_TRANCA = CLASSICA.copy(
+            id = "super_tranca",
+            name = "Super Tranca",
+            baseId = CLASSICA.id,
+            groupRanks = GroupRanks.FACE_AND_ACE,
+            goOutRequiresCleanCanasta = true,
+            handBlackThreePoints = -50,
+            discardPickupRequiresSingleOrigin = true,
+            discardPileVisible = false,
+            openWithMinCardsPastHalfScore = true,
+        )
+
         /** §14.3 perfis da casa, na ordem de exibição. */
-        val HOUSE = listOf(CLASSICA, PAULISTA)
+        val HOUSE = listOf(CLASSICA, PAULISTA, SUPER_TRANCA)
 
         val DEFAULT = CLASSICA
     }

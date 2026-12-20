@@ -58,7 +58,7 @@ private suspend fun <T> safely(block: suspend () -> T): T? = try {
 }
 
 /** Regras escolhidas na montagem da mesa (§14.4). */
-enum class RulesChoice { CLASSICA, PAULISTA, CUSTOM }
+enum class RulesChoice { CLASSICA, PAULISTA, SUPER_TRANCA, CUSTOM }
 
 /**
  * Estado da tela *Iniciar novo jogo* (§14.4, docs/telas.md 3.2): modo, dificuldade dos robôs (padrão médio), aposta (um
@@ -87,6 +87,7 @@ data class TableSetupUiState(
         get() = when (rulesChoice) {
             RulesChoice.CLASSICA -> RuleSet.CLASSICA
             RulesChoice.PAULISTA -> RuleSet.PAULISTA
+            RulesChoice.SUPER_TRANCA -> RuleSet.SUPER_TRANCA
             RulesChoice.CUSTOM -> customRules
         }
 

@@ -17,7 +17,7 @@ sealed interface RuleLabel {
     companion object {
         /** Mesmo critério de `rulesName`: perfis da casa pelo nome, qualquer outro como personalizada. */
         fun of(rules: RuleSet): RuleLabel =
-            if (rules.id == RuleSet.CLASSICA.id || rules.id == RuleSet.PAULISTA.id) Named(rules.name) else Custom
+            if (RuleSet.HOUSE.any { it.id == rules.id }) Named(rules.name) else Custom
     }
 }
 

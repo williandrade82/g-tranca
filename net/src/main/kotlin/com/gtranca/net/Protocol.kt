@@ -89,7 +89,7 @@ data class TableRules(
     val stake: Int,
     val difficulty: String,
     val robots: List<String> = emptyList(),
-    /** §16.2 título das regras ("Clássica", "Tranca Paulista" ou "Personalizada"), mostrado no convite. */
+    /** §16.2 título das regras ("Clássica", "Tranca Paulista", "Super Tranca" ou "Personalizada"), mostrado no convite. */
     val rulesTitle: String = "",
     /** §17.9 a mesa permite os boosters de skill (o convite informa; o anfitrião recusa os de skill se não). */
     val skillBoosters: Boolean = true,

@@ -428,19 +428,19 @@ São os únicos pontos das regras que mudam de um perfil para outro. Cada um é 
 - Um **perfil de regras** tem **identificador, nome, versão e perfil de origem**, e define um valor para cada parâmetro de §14.2.
 - **Perfis da casa** (fornecidos pelo app), descritos pelas diferenças em relação à base:
 
-| Parâmetro | Clássica (base) | Tranca Paulista |
-|---|---|---|
-| `groupRanks` | qualquer número | **só A, K, Q, J** (com ou sem coringa) |
-| `maxWildsPerMeld` | 1 | 1 |
-| `cleanCanastaPoints` / `dirtyCanastaPoints` | 200 / 100 | 200 / 100 |
-| `mortoBecomesStock` | sim | **não** (monte acaba → §10 item 2: pega o lixo ou a partida termina sem vencedor) |
-| `goOutRequiresCleanCanasta` | não | **sim** |
-| `handBlackThreePoints` | –5 | **–100** |
-| `targetScore` | 3.000 | 3.000 |
-| `dealGuessBonusEnabled` | sim | sim |
-| `openWithMinCardsPastHalfScore` | não | não |
-| `discardPickupRequiresSingleOrigin` | não | não |
-| `discardPileVisible` | sim | sim |
+| Parâmetro | Clássica (base) | Tranca Paulista | Super Tranca |
+|---|---|---|---|
+| `groupRanks` | qualquer número | **só A, K, Q, J** (com ou sem coringa) | **só A, K, Q, J** (com ou sem coringa) |
+| `maxWildsPerMeld` | 1 | 1 | 1 |
+| `cleanCanastaPoints` / `dirtyCanastaPoints` | 200 / 100 | 200 / 100 | 200 / 100 |
+| `mortoBecomesStock` | sim | **não** (monte acaba → §10 item 2: pega o lixo ou a partida termina sem vencedor) | sim |
+| `goOutRequiresCleanCanasta` | não | **sim** | **sim** |
+| `handBlackThreePoints` | –5 | **–100** | **–50** |
+| `targetScore` | 3.000 | 3.000 | 3.000 |
+| `dealGuessBonusEnabled` | sim | sim | sim |
+| `openWithMinCardsPastHalfScore` | não | não | **sim** |
+| `discardPickupRequiresSingleOrigin` | não | não | **sim** |
+| `discardPileVisible` | sim | sim | **não** |
 
 - **Perfis personalizados:** o jogador pode **duplicar** qualquer perfil (da casa ou personalizado), dar um nome e alterar os parâmetros de §14.2. A origem fica registrada, e o app mostra o que difere dela.
 - No editor das regras personalizadas, o jogador pode **começar a partir** dos valores de qualquer perfil da casa e ajustá-los (os perfis da casa em si não mudam).
@@ -453,7 +453,7 @@ São os únicos pontos das regras que mudam de um perfil para outro. Cada um é 
 - Uma mesa reúne também a **dificuldade** dos jogadores virtuais e a **aposta** (§14.6).
 - **Toda mesa é montada pelo jogador** e funciona como uma mesa multijogador (§16): o jogador que a monta é o **anfitrião** (também chamado **recrutador** quando chama jogadores). Não há mesas abertas pelos jogadores virtuais nem **lista de mesas** de outros anfitriões: ninguém entra numa mesa em formação, só **sendo chamado** (§16.2).
 - **Montar a mesa, em duas telas:**
-  - **1. Iniciar novo jogo:** o jogador escolhe o **modo** (individual, 2 lugares; duplas, 4 lugares), a **dificuldade dos robôs**, a **aposta** (§14.6), as **regras** (**Clássica**, **Tranca Paulista** ou **Personalizada**), a **pontuação-alvo** (padrão 3.000) e se a mesa **permite ou não os boosters de skill** (§17.9). O resumo das regras **não fica na tela**: um botão discreto **"Ver detalhes da regra"**, dentro do quadro de regras, abre o resumo num modal. Com o **Wi-Fi do jogo** ligado, a tela lista, **só para informar**, os outros jogadores próximos que estão **recrutando** (§16.2): tocar neles não faz nada, só se entra numa mesa sendo chamado. O botão **Selecionar jogadores** leva à tela 2; **Voltar** sai.
+  - **1. Iniciar novo jogo:** o jogador escolhe o **modo** (individual, 2 lugares; duplas, 4 lugares), a **dificuldade dos robôs**, a **aposta** (§14.6), as **regras** (**Clássica**, **Tranca Paulista**, **Super Tranca** ou **Personalizada**), a **pontuação-alvo** (padrão 3.000) e se a mesa **permite ou não os boosters de skill** (§17.9). O resumo das regras **não fica na tela**: um botão discreto **"Ver detalhes da regra"**, dentro do quadro de regras, abre o resumo num modal. Com o **Wi-Fi do jogo** ligado, a tela lista, **só para informar**, os outros jogadores próximos que estão **recrutando** (§16.2): tocar neles não faz nada, só se entra numa mesa sendo chamado. O botão **Selecionar jogadores** leva à tela 2; **Voltar** sai.
   - **2. Seleção de jogadores:** a **mesa de lugares** (individual: 2 lugares, um em cima e outro embaixo; duplas: 4), com o jogador **sempre embaixo** e os demais lugares **VAGO**; abaixo, a lista horizontal dos **4 robôs** (§14.5) e o bloco **Multiplayer** (sinal de Wi-Fi). O jogador toca num lugar e depois num robô ou num jogador próximo livre; recruta, move e remove gente (§16.2); **Completar com robôs** sorteia robôs ainda não usados nos lugares VAGO. **Começar Partida** só fica habilitado com **todos os lugares preenchidos** e **nenhum Chamado pendente**; ao tocar, **todos os celulares** mostram a imagem **"Prepare-se! O jogo vai começar!"** por **no mínimo 1,5 s** (§16.15) e então o jogo começa (distribuição das cartas, §3).
   - O **modo** só muda na tela 1 (ele define 2 ou 4 lugares). **Voltar** da tela 2 à tela 1 **encerra o recrutamento** (*decisão provisória*): os convites pendentes são cancelados e os recrutados recebem "Mesa encerrada".
   - A configuração lembrada no aparelho é **modo, dificuldade dos robôs, aposta, regras, pontuação-alvo e boosters de skill**; os **lugares não são lembrados** (sempre VAGO ao abrir a tela 2) e não há robôs gravados.
@@ -584,7 +584,7 @@ flowchart TD
 - **Lugares:** a mesa de **duplas** tem **4 lugares** (duas duplas, "Dupla 1" e "Dupla 2", parceiros em posições opostas, §1.1); a **individual**, **2 lugares**, um em frente ao outro (§16.3). O recrutador ocupa sempre o lugar de **baixo** (o lugar 1, §4.1) e **não se move**; o lugar da frente é o do **parceiro**. Na seleção cada lugar está **VAGO**, ocupado por um **robô**, por um **Chamado** (convite sem resposta) ou por um **Recrutado** (aceitou); ao começar, **todos** estão preenchidos (humano ou robô). Humanos podem ser **parceiros, adversários ou ambos**, conforme o lugar.
 - **Recrutamento (chamar):** o recrutador (anfitrião com a *Seleção de jogadores* aberta e o Wi-Fi do jogo ligado) toca num lugar VAGO e, depois, num jogador próximo **livre**.
   - **Chamado:** o jogador fica **esmaecido na lista com o selo "Chamado"** e o lugar na mesa ganha o avatar dele com o mesmo selo; tocar nele não faz mais nada. O **convite** chega **na hora** (cerca de 1 s) ao chamado, em qualquer tela fora de um jogo.
-  - **Convite (modal):** "<recrutador> está te recrutando", a **aposta**, o **tipo** (individual ou duplas), se os **boosters de skill** são **permitidos ou não** na mesa (§17.9), a **posição** (**Parceiro** se o lugar é o da frente do recrutador; senão **Adversário**; no individual, **Adversário**) e o **título da regra** (Clássica, Tranca Paulista ou Personalizada); botões **Detalhes da regra** (abre o resumo num modal), **Recusar** e **Aceitar**. **O chamado tem 25 s para responder** (§16.15), contados no relógio do próprio aparelho a partir da chegada do convite; a tela mostra a contagem. **Sem resposta no prazo vale como recusa** (motivo "não respondeu a tempo"): o modal fecha, o recrutador é avisado, o lugar volta a VAGO e o jogador pode ser chamado de novo. **O aceite nunca é automático.** O recrutador vê o Chamado com o mesmo prazo. Saldo menor que a aposta: **recusa automática** com o motivo "saldo insuficiente" (§14.6). Se o recrutador mover o chamado para outro lugar, a posição do convite acompanha.
+  - **Convite (modal):** "<recrutador> está te recrutando", a **aposta**, o **tipo** (individual ou duplas), se os **boosters de skill** são **permitidos ou não** na mesa (§17.9), a **posição** (**Parceiro** se o lugar é o da frente do recrutador; senão **Adversário**; no individual, **Adversário**) e o **título da regra** (Clássica, Tranca Paulista, Super Tranca ou Personalizada); botões **Detalhes da regra** (abre o resumo num modal), **Recusar** e **Aceitar**. **O chamado tem 25 s para responder** (§16.15), contados no relógio do próprio aparelho a partir da chegada do convite; a tela mostra a contagem. **Sem resposta no prazo vale como recusa** (motivo "não respondeu a tempo"): o modal fecha, o recrutador é avisado, o lugar volta a VAGO e o jogador pode ser chamado de novo. **O aceite nunca é automático.** O recrutador vê o Chamado com o mesmo prazo. Saldo menor que a aposta: **recusa automática** com o motivo "saldo insuficiente" (§14.6). Se o recrutador mover o chamado para outro lugar, a posição do convite acompanha.
   - **Recusar:** o modal fecha, o recrutador é **avisado** (com o motivo), o lugar volta a **VAGO**, o avatar perde o selo e pode ser chamado de novo (por qualquer recrutador).
   - **Aceitar:** o modal fecha, o recrutador é avisado, o selo vira **"Recrutado"** e o avatar perde o esmaecimento. O recrutado vai para a **tela do recrutado**: o que o recrutador definiu (modo, dificuldade, aposta, regras, pontuação-alvo) e a **mesa com os lugares**, sincronizados ao vivo, **só para leitura**, **sem** a lista de jogadores próximos e com o botão **Sair da mesa** (o lugar volta a VAGO e o recrutador é avisado). O recrutado vê a mesa **com ele embaixo** (*decisão provisória*). Quem estava em *Personalizar regra* ao aceitar volta à tela anterior sem salvar.
   - Um jogador só pode estar chamado ou recrutado por **um** recrutador: a partir do convite ele aparece para os **outros** recrutadores como **"Recrutado"** (não selecionável); ao recusar, sair ou ser removido, volta a aparecer livre.
