@@ -3,6 +3,7 @@ package com.gtranca.online.client
 import com.gtranca.online.contracts.AccountKind
 import com.gtranca.online.contracts.AccountLogin
 import com.gtranca.online.contracts.AddFriendRequest
+import com.gtranca.online.contracts.BotProfile
 import com.gtranca.online.contracts.FriendCodeView
 import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
@@ -14,6 +15,7 @@ import com.gtranca.online.contracts.EmailRegisterRequest
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.GuestIdentity
 import com.gtranca.online.contracts.OnlineJson
+import com.gtranca.online.contracts.PlaceRobotRequest
 import com.gtranca.online.contracts.SeatKind
 import com.gtranca.online.contracts.SeatView
 import com.gtranca.online.contracts.TableInviteRequest
@@ -189,6 +191,18 @@ class OnlineClientTest {
         )
     }
 
+    // §18.2 pedido 20/12/2026
+    @Test
+    fun `placeRobot usa a rota robot com o lugar e o personagem escolhidos`() = runBlocking<Unit> {
+        var body: String? = null
+        val c = client { req ->
+            body = String(req.body.toByteArray())
+            respond(OnlineJson.encodeToString(TableView.serializer(), table), HttpStatusCode.OK, json)
+        }
+        c.placeRobot("t", "ABC234", 1, BotProfile.ATLETA)
+        OnlineJson.decodeFromString(PlaceRobotRequest.serializer(), body!!) shouldBe PlaceRobotRequest(1, BotProfile.ATLETA)
+    }
+
     // §18.8
     @Test
     fun `426 vira UPDATE_APP`() = runBlocking<Unit> {
@@ -299,5 +313,43 @@ class OnlineClientTest {
         c.xpLevel("t") shouldBe com.gtranca.online.contracts.XpLevelView(80.0, 90.0, 2)
         c.xpRanking("t").me.accountId shouldBe "g1"
         calls shouldBe listOf("GET" to "/api/lobby/xp/me", "GET" to "/api/lobby/xp/ranking")
+    }
+
+    // §18 disponibilidade (pedido 19/12/2026, corrigido 20/12/2026): GET /api/lobby/health, sem cabeçalho de
+    // protocolo nem assinatura (o lobby-service isenta esta rota do interceptor, Main.kt). Sob /api/lobby e não
+    // /health puro porque o ingress/proxy só repassam /m e /api/lobby — um /health direto sempre batia 404.
+    @Test
+    fun `health responde true com 2xx dentro do tempo`() = runBlocking<Unit> {
+        var seen: HttpRequestData? = null
+        val c = client { req ->
+            seen = req
+            respond("", HttpStatusCode.OK)
+        }
+        c.health(timeoutMs = 1_000) shouldBe true
+        seen!!.url.toString() shouldBe "http://192.0.2.1:8080/api/lobby/health"
+        seen!!.method shouldBe HttpMethod.Get
+        seen!!.headers[HttpHeaders.Authorization] shouldBe null
+        seen!!.headers["X-Protocol-Version"] shouldBe null
+    }
+
+    @Test
+    fun `health responde false fora da faixa 2xx`() = runBlocking<Unit> {
+        val c = client { respond("", HttpStatusCode.ServiceUnavailable) }
+        c.health(timeoutMs = 1_000) shouldBe false
+    }
+
+    @Test
+    fun `health responde false ao estourar o tempo limite`() = runBlocking<Unit> {
+        val c = client { req ->
+            kotlinx.coroutines.delay(500)
+            respond("", HttpStatusCode.OK)
+        }
+        c.health(timeoutMs = 50) shouldBe false
+    }
+
+    @Test
+    fun `health responde false com falha de rede`() = runBlocking<Unit> {
+        val c = client { throw IOException("sem rede") }
+        c.health(timeoutMs = 1_000) shouldBe false
     }
 }

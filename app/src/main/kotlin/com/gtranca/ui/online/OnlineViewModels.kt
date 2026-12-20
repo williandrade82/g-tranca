@@ -8,6 +8,7 @@ import com.gtranca.online.client.EconomyApi
 import com.gtranca.online.client.LobbyApi
 import com.gtranca.online.client.OnlineException
 import com.gtranca.online.contracts.AccountLimits
+import com.gtranca.online.contracts.BotProfile
 import com.gtranca.online.contracts.EconomyErrorCode
 import com.gtranca.online.contracts.FriendView
 import com.gtranca.online.contracts.SeatKind
@@ -360,6 +361,10 @@ data class OnlineRoomUiState(
     val askRemove: Int? = null,
     /** Anfitrião escolheu este lugar para trocar com o próximo tocado (3.23). */
     val selectedSeat: Int? = null,
+    /** Anfitrião escolheu este robô da lista (ainda não sentado) para colocar no próximo lugar VAGO tocado
+     * (pedido 20/12/2026): mantém o sorteio cego de [OnlineRoomViewModel.onStart], mas deixa escolher o
+     * personagem, inclusive para trocar um já sorteado por outro que não veio no sorteio. */
+    val selectedRobot: BotProfile? = null,
     val ended: OnlineRoomEnd? = null,
     /** §18.9 "Convidar amigo": amigos online agora, para escolher quem convidar; `null` = modal fechado. */
     val inviteFriends: List<FriendView>? = null,
@@ -370,6 +375,9 @@ data class OnlineRoomUiState(
 ) {
     /** Há lugar livre: o botão de início só sorteia os robôs (3.23, 2 passos como a Seleção 3.3). */
     val hasVacant: Boolean get() = table?.seats?.any { it.kind == SeatKind.VAGO } == true
+
+    /** Robôs já sentados (sorteados ou escolhidos): a Lista de robôs os mostra esmaecidos (pedido 20/12/2026). */
+    val seatedRobots: Set<BotProfile> get() = table?.seats.orEmpty().mapNotNull { it.profile }.toSet()
 
     val started: Boolean get() = table?.state == TableState.EM_JOGO
 
@@ -497,6 +505,13 @@ class OnlineRoomViewModel(
         if (s.started || seat !in table.seats.indices) return
         val vacant = table.seats[seat].kind == SeatKind.VAGO
         if (!s.isHost) return if (vacant) onMove(seat) else Unit
+        val robot = s.selectedRobot
+        if (robot != null) {
+            _uiState.update { it.copy(selectedRobot = null) }
+            if (vacant) act({ api, token -> api.placeRobot(token, tableId, seat, robot) })
+            else _uiState.update { it.copy(selectedSeat = seat) }
+            return
+        }
         val sel = s.selectedSeat
         when {
             sel == null && vacant -> onMove(seat)
@@ -512,6 +527,26 @@ class OnlineRoomViewModel(
         }
     }
 
+    /**
+     * Anfitrião tocou num robô da lista (pedido 20/12/2026, telas-app 3.23, como a Lista de robôs da Seleção local
+     * 3.3): escolhe o robô (se ainda não estiver sentado), para tocar a seguir num lugar VAGO e colocá-lo lá
+     * ([onSeatTap]). Com um lugar já escolhido (sempre OCUPADO: tocar num VAGO sem seleção move o próprio
+     * anfitrião para lá, não deixa o lugar "escolhido"), só troca a seleção para este robô — a remoção de quem
+     * está sentado continua exigindo o fluxo de confirmação existente, tocando de novo no mesmo lugar.
+     */
+    fun onRobotTap(profile: BotProfile) {
+        val s = _uiState.value
+        s.table ?: return
+        if (!s.isHost || s.started) return
+        val seated = profile in s.seatedRobots
+        when {
+            s.selectedSeat != null -> _uiState.update { it.copy(selectedSeat = null, selectedRobot = profile.takeUnless { seated }) }
+            s.selectedRobot == profile -> _uiState.update { it.copy(selectedRobot = null) }
+            !seated -> _uiState.update { it.copy(selectedRobot = profile) }
+            else -> Unit
+        }
+    }
+
     /** Anfitrião tocou num jogador da mesa: pergunta se o remove. */
     fun onAskRemove(seat: Int) = _uiState.update { if (it.isHost) it.copy(askRemove = seat) else it }
     fun onDismissRemove() = _uiState.update { it.copy(askRemove = null) }
@@ -524,7 +559,7 @@ class OnlineRoomViewModel(
 
     /** Anfitrião, em 2 passos (3.23): com lugar livre só sorteia os robôs; com a mesa cheia inicia o jogo (§18.2). */
     fun onStart() {
-        _uiState.update { it.copy(selectedSeat = null) }
+        _uiState.update { it.copy(selectedSeat = null, selectedRobot = null) }
         if (_uiState.value.hasVacant) act({ api, token -> api.fillRobots(token, tableId) })
         else act({ api, token -> api.start(token, tableId) })
     }

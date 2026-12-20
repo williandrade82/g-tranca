@@ -223,6 +223,22 @@ class LobbyService(
     }
 
     /**
+     * Colocar um robo ESPECIFICO, ainda nao sentado, num lugar VAGO (§18.2, telas-app 3.23, pedido 20/12/2026): so
+     * o anfitriao, antes do jogo; ao contrario de [fillRobots] (sorteio cego), aqui o personagem e escolhido -
+     * mantem o sorteio para quem nao se importa e permite trocar um ja sorteado por outro que nao veio nele.
+     */
+    fun placeRobot(guest: Guest, rawId: String, seat: Int, profile: BotProfile): TableView = mutate(rawId) { t ->
+        requireHost(t, guest)
+        requireOpen(t)
+        checkSeat(t, seat)
+        if (t.seats[seat] !is Seat.Vago) lobbyError(ErrorCode.MESA_CHEIA, "Esse lugar já está ocupado.", 409)
+        if (t.seats.any { it is Seat.Robo && it.profile == profile }) {
+            lobbyError(ErrorCode.LUGAR_INVALIDO, "Esse robô já está sentado nesta mesa.", 409)
+        }
+        t.withSeat(seat, Seat.Robo(profile, t.rules.robotLevel))
+    }
+
+    /**
      * §18.9: convida a conta [toAccountId] para o lugar [seat], que precisa estar VAGO agora. So quem esta
      * sentado na mesa pode convidar (nao precisa ser o anfitriao). A amizade entre [guest] e [toAccountId] e
      * conferida por quem chama (este servico so sabe de mesas e lugares, nunca do grafo de amigos).

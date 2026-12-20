@@ -30,6 +30,7 @@ import com.gtranca.online.contracts.GuestPhoto
 import com.gtranca.online.contracts.INTERNAL_SECRET_HEADER
 import com.gtranca.online.contracts.MatchEndedNotice
 import com.gtranca.online.contracts.PassHostRequest
+import com.gtranca.online.contracts.PlaceRobotRequest
 import com.gtranca.online.contracts.SwapSeatsRequest
 import com.gtranca.online.contracts.PresenceNotice
 import com.gtranca.online.contracts.ResetPasswordRequest
@@ -377,6 +378,10 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
     routing {
         get("/health") { call.respondJson(Health()) }
         get("/info") { call.respondJson(ServerInfo(SERVICE_NAME)) }
+        // §18 (pedido 20/12/2026): mesmo health-check acima, mas sob /api/lobby, o unico prefixo exposto
+        // publicamente (ingress/edge so repassam /m e /api/lobby - o /health de cima so serve pra sonda
+        // interna do Kubernetes). Sem guarded{}/checkVersion: o app sonda sem token nem versao, igual ao /health.
+        get("/api/lobby/health") { call.respondJson(Health()) }
 
         // Pagina do convite /m/<id>: desligada nesta fase (§18.2, sem convite); InvitePage fica para a mesa do jogador.
 
@@ -651,6 +656,13 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             call.guarded { guest ->
                 val req = call.receiveLimited<SwapSeatsRequest>()
                 call.respondJson(service.swapSeats(guest, call.parameters["id"].orEmpty(), req.from, req.to))
+            }
+        }
+        // 3.23 (pedido 20/12/2026): colocar um robo escolhido (nao sorteado) num lugar VAGO.
+        post("/api/lobby/tables/{id}/robot") {
+            call.guarded { guest ->
+                val req = call.receiveLimited<PlaceRobotRequest>()
+                call.respondJson(service.placeRobot(guest, call.parameters["id"].orEmpty(), req.seat, req.profile))
             }
         }
         post("/api/lobby/tables/{id}/leave") {

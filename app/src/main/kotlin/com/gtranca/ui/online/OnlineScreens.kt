@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +57,9 @@ import com.gtranca.engine.model.Seat
 import com.gtranca.game.Persona
 import com.gtranca.game.SeatRole
 import com.gtranca.ui.selection.PersonaStandee
+import com.gtranca.ui.selection.RobotPhoto
 import com.gtranca.ui.selection.RobotStandee
+import com.gtranca.ui.selection.SealedAvatar
 import com.gtranca.ui.selection.VacantAvatar
 import com.gtranca.R
 import com.gtranca.game.BotCharacter
@@ -319,6 +324,37 @@ private fun TableCard(table: TableView, myId: String, self: Persona, photos: Map
             }
         }
         TableSummary(table)
+    }
+}
+
+/**
+ * A Lista de robôs da mesa online (pedido 20/12/2026, telas-app 3.23, como `com.gtranca.ui.selection.RobotRow`
+ * local 3.3): mantém o sorteio cego ("Sortear robôs"), mas deixa o anfitrião escolher um personagem específico —
+ * esmaecido quando já sentado — e tocar a seguir num lugar VAGO ([OnlineRoomViewModel.onSeatTap]) para colocá-lo.
+ */
+@Composable
+private fun OnlineRobotRow(seated: Set<BotProfile>, picked: BotProfile?, level: BotLevel, onTap: (BotProfile) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text(stringResource(R.string.selection_robots), style = MaterialTheme.typography.titleSmall, color = GColors.Champagne)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            BotProfile.entries.forEach { profile ->
+                val isSeated = profile in seated
+                val character = robotCharacter(profile, level)
+                val description = stringResource(if (isSeated) R.string.a11y_robot_seated else R.string.a11y_robot_available, character.profile.botName)
+                Column(
+                    Modifier
+                        .width(72.dp)
+                        .heightIn(min = 48.dp)
+                        .semantics(mergeDescendants = true) { contentDescription = description }
+                        .clickable { onTap(profile) }
+                        .testTag("online-robot-${profile.name.lowercase()}"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    SealedAvatar(56.dp, null, dim = isSeated, highlighted = picked == profile) { RobotPhoto(character.profile, character.level, 56.dp) }
+                    Text(character.profile.botName, style = MaterialTheme.typography.bodySmall, color = GColors.Champagne, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
     }
 }
 
@@ -682,6 +718,14 @@ fun OnlineRoomScreen(
             )
             if (state.isHost && state.selectedSeat != null) {
                 Text(stringResource(R.string.online_hint_swap), Modifier.fillMaxWidth().testTag("online-table-swap-hint"), style = MaterialTheme.typography.bodySmall, color = GColors.Steel, textAlign = TextAlign.Center)
+            }
+            if (state.isHost && state.selectedRobot != null) {
+                Text(stringResource(R.string.online_hint_robot_picked), Modifier.fillMaxWidth().testTag("online-table-robot-hint"), style = MaterialTheme.typography.bodySmall, color = GColors.Steel, textAlign = TextAlign.Center)
+            }
+            // 3.23 (pedido 20/12/2026): mantém o sorteio cego (botão acima), mas deixa o anfitrião escolher o
+            // personagem para um lugar vago, como a Lista de robôs da Seleção local (3.3).
+            if (state.isHost && !state.started) {
+                OnlineRobotRow(state.seatedRobots, state.selectedRobot, table.rules.robotLevel, viewModel::onRobotTap)
             }
             if (state.isHost && state.passCandidates.isNotEmpty()) {
                 GButton(viewModel::onAskPass, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-table-pass"), kind = GButtonKind.Secondary, enabled = !state.busy) {

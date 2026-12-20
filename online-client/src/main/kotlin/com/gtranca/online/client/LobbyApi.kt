@@ -1,6 +1,7 @@
 package com.gtranca.online.client
 
 import com.gtranca.online.contracts.AccountLogin
+import com.gtranca.online.contracts.BotProfile
 import com.gtranca.online.contracts.FriendCodeView
 import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GuestIdentity
@@ -56,6 +57,13 @@ interface LobbyApi {
 
     /** Anfitrião: troca dois lugares antes do jogo (telas-app 3.23). */
     suspend fun swapSeats(token: String, tableId: String, from: Int, to: Int): TableView = throw UnsupportedOperationException("swapSeats")
+
+    /**
+     * Anfitrião: coloca um robô ESPECÍFICO, ainda não sentado, num lugar VAGO (telas-app 3.23, pedido 20/12/2026) —
+     * ao contrário do sorteio cego de [fillRobots], o anfitrião escolhe o personagem.
+     */
+    suspend fun placeRobot(token: String, tableId: String, seat: Int, profile: BotProfile): TableView =
+        throw UnsupportedOperationException("placeRobot")
 
     /** Entregar a mesa (§18.2). */
     suspend fun passHost(token: String, tableId: String, seat: Int): TableView

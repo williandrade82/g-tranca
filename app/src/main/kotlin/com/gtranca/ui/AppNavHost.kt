@@ -268,6 +268,16 @@ fun AppNavHost() {
     // §18.5: dentro do online (3.21, docs/telas-app.md) o saldo do topo é o ONLINE, mostrado na própria tela — a
     // faixa global aqui é a carteira LOCAL e mostraria o número errado.
     val onOnlineWallet = entry?.destination?.let { it.hasRoute<com.gtranca.ui.online.OnlineHomeRoute>() } == true
+    // Alcançabilidade do servidor online (§18, pedido 19/12/2026): sonda a cada minuto, gate do botão "Jogar online"
+    // (Início) e do grupo online do Inventário. Só enquanto o online está ligado (BuildConfig.ONLINE_ENABLED) — nada
+    // de sondar o servidor a cada minuto por um recurso que nem aparece na tela.
+    val onlineAvailable: Boolean? = if (com.gtranca.BuildConfig.ONLINE_ENABLED) {
+        val availabilityVm = viewModel(key = "online-availability") { com.gtranca.ui.online.OnlineAvailabilityViewModel(data.settings) }
+        val available by availabilityVm.available.collectAsStateWithLifecycle()
+        available
+    } else {
+        null
+    }
     CompositionLocalProvider(
         com.gtranca.ui.theme.LocalCoinBalance provides coinBalance,
         com.gtranca.ui.tour.LocalTours provides tourSettings,
@@ -275,6 +285,7 @@ fun AppNavHost() {
         LocalSpeedSettings provides speedSettings,
         com.gtranca.ui.game.LocalRefusalSettings provides refusalSettings,
         com.gtranca.ui.cards.LocalDeckColor provides deck,
+        com.gtranca.ui.online.LocalOnlineAvailability provides onlineAvailable,
     ) {
     androidx.compose.foundation.layout.Box(
         androidx.compose.ui.Modifier
@@ -402,7 +413,11 @@ fun AppNavHost() {
             // `null` e a tela mostra o aviso de indisponibilidade, sem nenhum nicho online). O modal **Comprar
             // booster** (§17.10) mora na própria tela agora — não existe mais uma Loja separada (antiga ShopRoute).
             // Filtrado numa modalidade (09/12/2026, route.modalidade != null): com LOCAL, nem lê a conta online.
-            val env = if (route.modalidade != com.gtranca.ui.inventory.InventorySource.LOCAL) com.gtranca.ui.online.rememberOnlineEnv(data) else null
+            // Servidor fora do ar (pedido 19/12/2026, com.gtranca.ui.online.LocalOnlineAvailability): nem tenta a
+            // conta, igual a sem servidor configurado — mesmo aviso de indisponibilidade, sem esperar o tempo limite
+            // de cada chamada.
+            val onlineReachable = com.gtranca.ui.online.LocalOnlineAvailability.current ?: true
+            val env = if (route.modalidade != com.gtranca.ui.inventory.InventorySource.LOCAL && onlineReachable) com.gtranca.ui.online.rememberOnlineEnv(data) else null
             val onlineInventoryVm = env?.getOrNull()?.let {
                 viewModel(key = "online-inventory") { com.gtranca.ui.online.OnlineInventoryViewModel(it.account, it.client, data.inventory.catalog) }
             }

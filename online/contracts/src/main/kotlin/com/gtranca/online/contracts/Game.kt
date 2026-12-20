@@ -306,6 +306,15 @@ enum class TableStage { PLAYING, ROUND_OVER, GAME_OVER }
  *   Publico. Sem bump de protocolo (ver [ONLINE_PROTOCOL_VERSION]): a mao de cada assento ja chega certa por
  *   [hand]/[handSizes] (calculada pelo servidor, que e quem roda o motor de verdade) — um app ou servidor
  *   desatualizado so anima a distribuicao no estilo errado (ONE_BY_ONE por padrao), nunca quebra nem trava nada.
+ * @property openingPending §6.7 / §14.2 `openWithMinCardsPastHalfScore`, igual a [PlayerView.openingPending]: por
+ *   lado, se ele ainda nao abriu esta partida (achado do usuario, 20/12/2026 — faltava no protocolo online, entao a
+ *   pilula "Precisa abrir" nunca aparecia na mesa online, mesmo com a regra ligada e um lado ja tendo passado da
+ *   metade da pontuacao-alvo). Sem bump de protocolo: lista vazia (servidor antigo) vira "ninguem pendente" em
+ *   [toPlayerView], igual ao padrao de [PlayerView.openingPending] para JSON antigo.
+ * @property openingMinCards §6.7 igual a [PlayerView.openingMinCards]: valor exigido para abrir, por lado. Mesma
+ *   regra de compatibilidade de [openingPending]: lista vazia vira 7 por lado em [toPlayerView].
+ * @property openingBurnedThisTurn §6.7 igual a [PlayerView.openingBurnedThisTurn]: so informativo (texto da vez).
+ *   Servidor antigo: `false` (nenhuma tentativa queimada), o mesmo padrao de [PlayerView].
  */
 @Serializable
 data class OnlineSeatView(
@@ -343,6 +352,9 @@ data class OnlineSeatView(
     val turnRedThreeAfter: List<List<Int>> = emptyList(),
     val shuffleCount: Int = 1,
     val dealStyle: DealStyle = DealStyle.ONE_BY_ONE,
+    val openingPending: List<Boolean> = emptyList(),
+    val openingMinCards: List<Int> = emptyList(),
+    val openingBurnedThisTurn: Boolean = false,
 ) {
     /** A [PlayerView] do assento, com as regras recebidas no [Welcome]. */
     fun toPlayerView(rules: RuleSet): PlayerView = PlayerView(
@@ -351,6 +363,11 @@ data class OnlineSeatView(
         mortoStatus = mortoStatus, mortoSizes = mortoSizes, redThrees = redThrees, tables = tables,
         redThreeLog = redThreeLog, turnsBegun = turnsBegun, unsettledMortoSeats = unsettledMortoSeats, dealGuess = dealGuess, rules = rules,
         shuffleCount = shuffleCount, dealStyle = dealStyle,
+        // §6.7: servidor antigo manda listas vazias (nunca as preencheu) — vira o mesmo padrao "ninguem pendente"/7
+        // de PlayerView, em vez de uma lista vazia que quebraria sideOf/indexacao por lado.
+        openingPending = openingPending.ifEmpty { List(mode.sideCount) { false } },
+        openingMinCards = openingMinCards.ifEmpty { List(mode.sideCount) { 7 } },
+        openingBurnedThisTurn = openingBurnedThisTurn,
     )
 }
 
