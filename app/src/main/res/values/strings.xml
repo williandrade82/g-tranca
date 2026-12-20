@@ -945,6 +945,8 @@
     <string name="online_no_server">Informe o servidor online no Perfil para jogar pela internet.</string>
     <string name="online_go_profile">Abrir o Perfil</string>
     <string name="online_playing_as">Jogando como %1$s</string>
+    <string name="online_delete_account">Excluir minha conta</string>
+    <string name="online_account_id">ID da conta: %1$s</string>
     <string name="online_google_soon">Entrar com o Google (em breve)</string>
     <!-- 3.21: abre a Conta online (3.22, §18.1) enquanto a conta ainda é convidado -->
     <string name="online_login_button">Entrar / Criar conta</string>

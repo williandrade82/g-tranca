@@ -104,3 +104,10 @@ footer {
     color: var(--sky);
     font-size: 0.9rem;
 }
+
+/* Secao de exclusao de conta: o Google Play exige que o caminho de exclusao seja facil de achar na pagina. */
+.policy main section.highlight {
+    border: 2px solid var(--gold);
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+}

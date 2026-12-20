@@ -1,11 +1,12 @@
 # Política de privacidade — Tranca-Bot
 
-Última atualização: 18 de dezembro de 2026
+Última atualização: 20 de dezembro de 2026
 
 O **Tranca-Bot** é um jogo de cartas para Android publicado por **Funny 'n Play Entertainment**. Contra os robôs
-e no **multijogador local** (até 4 celulares próximos, sem internet) ele funciona **totalmente offline**: não
-temos servidor recebendo seus dados, não exibimos anúncios, não usamos ferramentas de análise de uso
-(analytics) e não enviamos relatórios de falha a terceiros.
+e no **multijogador local** (até 4 celulares próximos, sem internet) ele funciona **totalmente offline**: nada
+sai do seu celular. Só o **modo online**, que é opcional, envia dados para o nosso servidor (veja a seção
+"Modo online"). Em nenhum modo exibimos anúncios, usamos ferramentas de análise de uso (analytics) ou enviamos
+relatórios de falha a terceiros.
 
 ## Dados guardados no próprio aparelho
 
@@ -41,28 +42,73 @@ As permissões abaixo são pedidas só quando você liga o multijogador:
 - **Localização** (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`): o Android exige essa permissão para a busca
   por Bluetooth e Wi-Fi funcionar. O app **não lê, não guarda e não envia** a sua localização.
 - **Rede local** (`ACCESS_LOCAL_NETWORK`): mesma finalidade, exigida pelo Android recente.
-- **Internet** (`INTERNET`): reservada ao modo online, que ainda não está disponível. Nos modos contra robôs e
-  multijogador local o app não usa a internet.
+- **Internet** (`INTERNET`): usada só pelo modo online. Nos modos contra robôs e multijogador local o app não
+  usa a internet.
 
 O app não acessa seus contatos, câmera, microfone, arquivos ou localização.
 
+## Modo online
+
+O modo online é opcional: você só usa se tocar em **Jogar online**. Ele joga em mesas mantidas pelo nosso
+servidor, e para isso o app envia e o servidor guarda:
+
+- **Conta:** ao entrar no online pela primeira vez, o app cria uma conta de **convidado** (um identificador
+  aleatório guardado no seu celular, sem e-mail). Se você criar uma **conta por e-mail**, guardamos o e-mail e a
+  senha, esta só como hash (embaralhada de forma irreversível; ninguém, nem nós, consegue lê-la).
+- **Perfil:** o nome e a foto de perfil que você escolheu no app, para aparecer nas mesas.
+- **Jogo:** as mesas e partidas em que você joga, a carteira de moedas online, o inventário e as compras de
+  boosters online (sempre com moedas virtuais, nunca com dinheiro), e a nota de desempenho (XP) online.
+- **Amigos** (só conta por e-mail): seu código de amigo, os pedidos de amizade e a lista de amigos.
+- **Registros técnicos:** dados de conexão (como o endereço IP e o horário dos acessos), por segurança e para
+  evitar fraudes e abusos, guardados por tempo limitado.
+
+**Quem vê o quê:** seu nome e sua foto aparecem para os outros jogadores na lista de mesas e nas mesas em que
+você joga; seus amigos veem também seu nível de XP no ranking. E-mail, senha, carteira e registros técnicos
+nunca são mostrados a outros jogadores.
+
+**Para que usamos:** só para o modo online funcionar (entrar na conta, montar as mesas, guardar moedas e
+progresso) e para mantê-lo seguro. Não vendemos nem compartilhamos esses dados com terceiros e não os usamos
+para publicidade. A comunicação entre o app e o servidor é criptografada (HTTPS).
+
+<a id="excluir-conta"></a>
+
+## Excluir sua conta online
+
+Você pode pedir a exclusão da sua conta online (de convidado ou por e-mail) e de todos os dados dela a
+qualquer momento, sem precisar do app:
+
+1. Envie um e-mail para **funnyandplay.br@gmail.com** com o assunto **"Excluir minha conta do Tranca-Bot"**.
+2. Informe o **e-mail da conta** ou o **ID da conta**, que aparece na tela Jogar online, logo abaixo do link
+   **Excluir minha conta** (para conta de convidado, que não tem e-mail, o ID é o único jeito de achá-la).
+3. Respondemos confirmando o pedido e excluímos a conta em até **30 dias**.
+
+O que é excluído: a conta, o e-mail e a senha, o nome e a foto no servidor, a carteira, o inventário, o
+histórico de moedas e de partidas, o XP online e as amizades. O que pode ficar por mais tempo: os registros
+técnicos de acesso, pelo prazo limitado descrito acima, por segurança e prevenção de fraudes. Os dados do jogo
+offline ficam no seu celular e não são afetados (para apagá-los, veja "Como apagar seus dados").
+
+No app, o link **Excluir minha conta**, na tela Jogar online, abre esta seção.
+
 ## Como apagar seus dados
 
-Você pode zerar as estatísticas no próprio app, ou apagar tudo em *Configurações do Android › Apps › Tranca-Bot
-› Armazenamento › Limpar dados*. Desinstalar o app também apaga os dados.
+Os dados do jogo offline ficam no celular: você pode zerar as estatísticas no próprio app, ou apagar tudo em
+*Configurações do Android › Apps › Tranca-Bot › Armazenamento › Limpar dados*. Desinstalar o app também apaga
+esses dados. Os dados do modo online ficam no servidor: para apagá-los, peça a exclusão da conta (seção acima).
 
 ## Crianças
 
-O Tranca-Bot não é direcionado a crianças menores de 13 anos e não coleta dados pessoais de nenhum usuário.
+O Tranca-Bot não é direcionado a crianças menores de 13 anos. Se você souber de uma conta online criada por uma
+criança, escreva para o contato abaixo que nós a excluímos.
 
 ## Seus direitos (LGPD)
 
-Como não coletamos nem guardamos seus dados em nossos sistemas, não temos dados seus para consultar, corrigir ou
-apagar. Se tiver qualquer dúvida sobre privacidade, fale com a gente pelo contato abaixo.
+Pela Lei Geral de Proteção de Dados (LGPD), você pode pedir para saber quais dados do modo online temos sobre
+você, corrigi-los ou excluí-los. Fora do modo online não guardamos dados seus. Para qualquer pedido ou dúvida
+sobre privacidade, fale com a gente pelo contato abaixo.
 
 ## Alterações
 
-Quando lançarmos novos recursos que usem dados de outra forma (por exemplo, um modo online com conta), esta
+Quando lançarmos novos recursos que usem dados de outra forma (por exemplo, anúncios ou compras no app), esta
 política será atualizada **antes** do recurso chegar ao app, neste mesmo endereço e com a data nova.
 
 ## Contato

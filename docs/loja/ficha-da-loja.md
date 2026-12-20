@@ -1,14 +1,19 @@
 # Ficha da loja (Google Play)
 
-Revisado em 18/12/2026 para o **primeiro lançamento**: conta **pessoal** no Play Console ("Funny 'n Play
-Entertainment"), app **gratuito, sem anúncios e sem compras no app**, com os modos contra robôs e multijogador
-local. A monetização (combos de moedas e vídeo premiado, só no online) entra numa atualização futura, já na conta
+Revisado em 20/12/2026 para o **primeiro lançamento**: conta **pessoal** no Play Console ("Funny 'n Play
+Entertainment"), app **gratuito, sem anúncios e sem compras no app**, com os modos contra robôs, multijogador
+local e **online**. A monetização (combos de moedas e vídeo premiado, só no online) entra numa atualização futura, já na conta
 da empresa; quando isso acontecer, revisar as seções "Anúncios", "Compras no app", "Segurança dos dados" e a
 [política de privacidade](politica-de-privacidade.md).
 
-> **Online fora do primeiro lançamento (decidido em 19/12/2026):** o botão **Jogar online** (§18) fica escondido
-> no build de release. Quando ele voltar, a descrição ganha uma seção "Online", e a privacidade e a Segurança dos
-> dados mudam (conta por e-mail, foto, amigos e carteira ficam no servidor).
+> **Online no primeiro lançamento (decidido em 20/12/2026, revendo a decisão de 19/12):** o botão **Jogar
+> online** (§18) aparece também no release. Por isso o app tem o link **Excluir minha conta** (exigência do Google
+> Play para apps que criam conta) e a política e a Segurança dos dados descrevem o que vai para o servidor.
+>
+> **Pedido de exclusão de conta:** chega por e-mail (funnyandplay.br@gmail.com) com o e-mail ou o ID da conta; a
+> política promete excluir em até **30 dias**. Ainda não há botão de exclusão no console de gerenciamento: até
+> existir, o operador apaga a conta direto no banco (lobby-service e economy-service). Responder e cumprir o prazo
+> é obrigação real, não só texto.
 
 ## Nome do app (até 30 caracteres)
 
@@ -33,6 +38,12 @@ Jogue **Tranca**, o clássico da família da Canastra, do Buraco e do Biriba, qu
   entre os aparelhos).
 • Caiu a conexão? Volte à mesa e continue de onde parou.
 
+**Online, com quem estiver longe**
+• Entre em mesas pela internet e jogue com amigos ou com outros jogadores; os robôs completam os lugares vagos.
+• Adicione amigos pelo código e veja o ranking de XP entre vocês.
+• O online é opcional: o jogo contra os robôs e o multijogador local continuam funcionando sem internet e sem
+  conta.
+
 **Moedas, boosters e loja**
 • Ganhe moedas jogando, aposte na mesa e resgate o ganho diário.
 • Troque moedas por boosters na loja: Green-LED (mostra as cartas que dá para baixar), Yellow-LED (mostra as
@@ -55,12 +66,13 @@ partida a partida; regras Clássica, Tranca Paulista, Super Tranca ou do seu jei
 • Escolha nome, cor, verso do baralho e foto de perfil.
 
 **Privacidade:** nos modos contra robôs e multijogador local nenhum dado pessoal sai do seu celular, a não ser
-seu nome e foto, que vão direto para os celulares da mesma mesa. Sem anúncios e sem cadastro.
+seu nome e foto, que vão direto para os celulares da mesma mesa. No online, a conta e o progresso ficam no nosso
+servidor, e você pode pedir a exclusão a qualquer momento. Sem anúncios.
 
 ## Categoria, tags e contato
 
 - Categoria: **Jogos › Cartas**.
-- Tags sugeridas: Cartas, Jogos de tabuleiro clássicos, Offline, Multijogador local.
+- Tags sugeridas: Cartas, Jogos de tabuleiro clássicos, Offline, Multijogador.
 - E-mail de contato (público na loja): **funnyandplay.br@gmail.com**, nunca o pessoal.
 
 ## Classificação indicativa (questionário IARC)
@@ -69,8 +81,10 @@ seu nome e foto, que vão direto para os celulares da mesma mesa. Sem anúncios 
 - **Jogo de azar simulado: sim.** Há apostas em moedas virtuais na mesa. Não há jogo com dinheiro real e as
   moedas não podem ser trocadas por dinheiro nem por prêmios. Isso costuma elevar a classificação (algo como
   12 ou 14 anos, conforme o resultado do IARC).
-- Interação entre usuários: **não** no primeiro lançamento (o multijogador local troca só jogadas, nome e foto
-  entre celulares próximos, sem chat livre; as Reações são figuras fixas). Revisar se o online entrar.
+- **Interação entre usuários: sim** (online: jogadores desconhecidos se veem pelo nome e pela foto de perfil e
+  jogam na mesma mesa; não há chat livre, as Reações são figuras fixas). Isso aparece como aviso na loja
+  ("Os usuários interagem").
+- Compartilha a localização do usuário com outros: **não**.
 - Compras digitais: **não** no primeiro lançamento.
 - Violência, linguagem, conteúdo sexual, drogas: não.
 
@@ -84,17 +98,30 @@ seu nome e foto, que vão direto para os celulares da mesma mesa. Sem anúncios 
 
 ## Segurança dos dados (Data Safety)
 
-Primeiro lançamento (online fora):
+Com o online no primeiro lançamento (o offline e o multijogador local não coletam nada; o nome e a foto da mesa
+local vão direto entre os celulares, sem servidor):
 
-- **Coleta ou compartilha algum dado do usuário?** Não. Tudo fica no armazenamento do app no próprio celular.
-  O nome e a foto que vão para os outros celulares da mesa local são enviados direto entre os aparelhos, por
-  ação do próprio jogador, sem passar por servidor da Funny 'n Play nem de terceiros.
-- **Criptografia em trânsito:** não se aplica (nada é enviado a servidor).
-- **Pedido de exclusão de dados:** não se aplica (nenhum dado coletado); a política explica como apagar os dados
-  locais.
+- **Coleta ou compartilha dados?** Coleta: **sim**. Compartilha com terceiros: **não**.
+- **Criptografados em trânsito?** **Sim** (HTTPS/WSS).
+- **Os usuários podem pedir a exclusão dos dados?** **Sim.** URL de exclusão de conta (campo próprio no Console):
+  `https://www.funnyandplay.com.br/politica-de-privacidade#excluir-conta`.
+- **Dados coletados** (todos para **Funcionalidade do app** e **Gerenciamento de conta**; os marcados também para
+  **Prevenção de fraudes, segurança e conformidade**):
+  - Informações pessoais › **Nome** (o nome de exibição do perfil): obrigatório para o online.
+  - Informações pessoais › **Endereço de e-mail**: opcional (só quem cria conta por e-mail).
+  - Informações pessoais › **IDs do usuário** (id da conta, inclusive convidado): obrigatório; também segurança.
+  - Fotos e vídeos › **Fotos** (foto de perfil): opcional (só se o jogador escolheu uma foto).
+  - Atividade no app › **Interações com o app** e **Outras ações** (mesas, partidas, XP, carteira e compras com
+    moedas virtuais, amigos): obrigatório para o online.
+- Não coletados: localização, contatos, dados financeiros, identificador de publicidade, diagnósticos/falhas.
 - Conferir se nenhuma biblioteca coleta dados: o Nearby Connections (Google Play services) está no app; ler a
   seção dele na [lista de SDKs do Google](https://developers.google.com/android/guides/play-services-sdks-data-safety)
   antes de responder.
+
+## Acesso ao app (para a revisão do Google)
+
+- **Todo o app pode ser acessado sem credenciais especiais.** O online entra como convidado sem cadastro; conta
+  por e-mail é opcional.
 
 ## Recursos gráficos a preparar
 
