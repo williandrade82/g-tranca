@@ -37,6 +37,7 @@ Jogo de Tranca (família Canastra) para Android. Contra os robôs é 100% offlin
 | `:online-contracts` | Kotlin/JVM | Contratos do online; mora em `online/contracts`, incluído por caminho no build raiz. |
 | `:online-client` | Kotlin/JVM | Cliente do online (lobby HTTP + partida WebSocket), `api` de `:online-contracts`. |
 | `online/` | build Gradle próprio | Backend Ktor (`lobby-service`, `game-service`, `probe`, `deploy/` Helm, k8s local). Ver `online/deploy/README.md`. |
+| `online/site` | páginas estáticas (nginx) | Site público do jogo (domínio definitivo `www.funnyandplay.com.br`): página inicial e a Política de privacidade exigida pela loja (espelha `docs/loja/politica-de-privacidade.md`). Sem código Kotlin, não entra no `settings.gradle.kts`. |
 
 Regra de dependência: `app → data, ai, net, online-client, core-engine`; `online-client → online-contracts`; `ai → core-engine`; `net → core-engine`; `sim → ai, core-engine`. O `core-engine` não depende de nada do projeto.
 

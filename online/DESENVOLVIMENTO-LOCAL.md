@@ -30,6 +30,7 @@ numa porta do host (sem Traefik/ingress; sem NetworkPolicy — tudo na mesma red
 | economy-service | 8083 | `http://economy-service:8080` |
 | admin-api | 8084 | `http://admin-api:8080` (admin-web faz proxy pra ca) |
 | admin-web | 8085 | *(nao chamado pelos outros)* |
+| site | 8086 | *(nao chamado pelos outros; site publico, paginas estaticas)* |
 
 ```bash
 curl http://localhost:8081/health   # lobby
@@ -37,7 +38,14 @@ curl http://localhost:8082/health   # game
 curl http://localhost:8083/health   # economy
 curl http://localhost:8084/health   # admin-api
 curl http://localhost:8085         # admin-web (tela Entrar); http://localhost:8085/admin/login e o proxy pro admin-api
+curl http://localhost:8086         # site publico (Inicio); http://localhost:8086/politica-de-privacidade
 ```
+
+`site` (`online/site/`) e o site publico do jogo (dominio definitivo `www.funnyandplay.com.br`), com a
+pagina inicial e a Politica de privacidade exigida pelo Google Play (espelha
+`../docs/loja/politica-de-privacidade.md` — ao mudar o conteudo, atualize os dois). Paginas estaticas, sem
+build (nginx servindo `public/` direto); o hostname/Ingress para o dominio real no cluster fica com
+k8s-ops (fora do escopo deste Compose de desenvolvimento).
 
 Console de gerenciamento: abra `http://localhost:8085` no navegador. Preencha `ADMIN_SEED_EMAIL` e
 `ADMIN_SEED_PASSWORD` no `.env` **antes** do primeiro `docker compose up` (o admin-api so semeia o
@@ -95,7 +103,7 @@ nenhuma imagem do projeto: so imagens oficiais (`eclipse-temurin:17-jdk`, `postg
 repositorio entra por bind mount em `/src`. Os `build/`, `.gradle/` e `.kotlin/` do container ficam em
 volumes nomeados (nao brigam com o build feito no Windows) e o cache do Gradle no volume `gradle-home`.
 
-> **Rode so um por vez:** ele usa as mesmas portas (8080 edge, 8081-8085, 5432) e o mesmo diretorio de
+> **Rode so um por vez:** ele usa as mesmas portas (8080 edge, 8081-8086, 5432) e o mesmo diretorio de
 > dados do Postgres (`GTRANCA_STORAGE`) que o `docker-compose.yml`. Pare um antes de subir o outro.
 >
 > **Com ele no ar, nao faca build de imagens** (`docker compose up --build`, `docker build`): as mudancas no
@@ -140,6 +148,8 @@ Como funciona:
   X-Frame-Options e Referrer-Policy iguais aos de producao; **sem CSP no dev** (o HMR injeta script inline),
   a CSP so vale na imagem. Medido: salvar um `.tsx` no Windows -> modulo atualizado em ~0,3 s.
   Logs: `docker compose -f docker-compose.devenv.yml logs -f admin-web`.
+- **site (8086)**: servico `site` com a imagem oficial `nginx:1.27-alpine`; monta `online/site/public`
+  direto (bind mount), sem build nenhum — editar um `.html`/`.css` e so dar F5 no navegador.
 - Pendencias: game/economy/admin-api sem hot reload (refletem mudanca com `restart backend`).
 
 ## Rodar sem Docker (servico a servico, decisao de 17/11/2026)
