@@ -63,7 +63,9 @@ internal object OnlineServices {
 
     @Synchronized
     fun client(server: String): OnlineClient? {
-        val endpoint = OnlineEndpoint.parse(server, cleartext = BuildConfig.DEBUG) ?: return null
+        // Sempre HTTPS/WSS (20/12/2026): o servidor é fixo e público ([com.gtranca.data.OnlineDefaults.SERVER]), também
+        // no debug; antes o debug falava HTTP puro, o que fazia o release (só HTTPS) falhar sem ninguém notar no teste.
+        val endpoint = OnlineEndpoint.parse(server, cleartext = false) ?: return null
         cached?.takeIf { it.endpoint == endpoint }?.let { return it }
         cached?.shutdown()
         // §18.2: a chave do aplicativo (local.properties, fora do git) assina cada pedido.
