@@ -5,6 +5,8 @@ import com.gtranca.online.contracts.AdminAccountSummary
 import com.gtranca.online.contracts.AdminLedgerEntryDto
 import com.gtranca.online.contracts.AdminMigrationDto
 import com.gtranca.online.contracts.AdminWalletDto
+import com.gtranca.online.contracts.PreviewTesterDto
+import com.gtranca.online.contracts.PreviewTesterStatus
 import com.gtranca.online.contracts.TableState
 import com.gtranca.online.contracts.TableView
 import kotlinx.serialization.Serializable
@@ -146,3 +148,31 @@ data class AuditEntryResponse(
 
 @Serializable
 data class AuditPageResponse(val items: List<AuditEntryResponse>, val total: Int, val limit: Int, val offset: Int)
+
+/**
+ * GET /admin/preview-testers?status=&limit=&offset= (leitor+): tela Testadores (docs/telas-admin-web.md),
+ * inscricoes do teste fechado da Google Play. [total] e do filtro pedido; [counts] e sempre de todas as
+ * situacoes (cartoes do topo da tela, que tambem servem de filtro).
+ */
+@Serializable
+data class PreviewTestersPageResponse(
+    val items: List<PreviewTesterDto>,
+    val total: Int,
+    val counts: Map<PreviewTesterStatus, Int>,
+    val limit: Int,
+    val offset: Int,
+)
+
+/**
+ * PUT /admin/preview-testers/{id} (operador+): troca nome, e-mail e situacao. Nao e acao destrutiva (o registro
+ * nunca e apagado, "Excluido" e so uma situacao), por isso o motivo e opcional; a auditoria grava a mudanca do
+ * mesmo jeito. [operationId] e a chave de idempotencia, como nas outras acoes.
+ */
+@Serializable
+data class UpdatePreviewTesterRequest(
+    val name: String,
+    val email: String,
+    val status: PreviewTesterStatus,
+    val reason: String? = null,
+    val operationId: String? = null,
+)

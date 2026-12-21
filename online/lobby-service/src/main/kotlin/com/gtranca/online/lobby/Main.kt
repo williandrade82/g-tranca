@@ -10,9 +10,11 @@ import com.gtranca.online.contracts.AdminAccountDetail
 import com.gtranca.online.contracts.AdminAccountsPage
 import com.gtranca.online.contracts.AdminBlockRequest
 import com.gtranca.online.contracts.AdminCloseTableRequest
+import com.gtranca.online.contracts.AdminPreviewTestersPage
 import com.gtranca.online.contracts.AdminResetPasswordResponse
 import com.gtranca.online.contracts.AdminRevokeSessionsResponse
 import com.gtranca.online.contracts.AdminTablesPage
+import com.gtranca.online.contracts.AdminUpdatePreviewTesterRequest
 import com.gtranca.online.contracts.ApiError
 import com.gtranca.online.contracts.AddFriendRequest
 import com.gtranca.online.contracts.EmailLoginRequest
@@ -30,6 +32,7 @@ import com.gtranca.online.contracts.GuestPhoto
 import com.gtranca.online.contracts.INTERNAL_SECRET_HEADER
 import com.gtranca.online.contracts.MatchEndedNotice
 import com.gtranca.online.contracts.PassHostRequest
+import com.gtranca.online.contracts.PreviewTesterStatus
 import com.gtranca.online.contracts.PlaceRobotRequest
 import com.gtranca.online.contracts.SwapSeatsRequest
 import com.gtranca.online.contracts.PresenceNotice
@@ -55,6 +58,7 @@ import com.gtranca.online.contracts.checkProtocolVersion
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.parseQueryString
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.createApplicationPlugin
@@ -135,6 +139,11 @@ fun main() {
         friendshipPersistence = db?.let(::PostgresFriendshipPersistence),
         // Fase 5 (docs/plano-xp.md): nivel de desempenho no servidor.
         xpPersistence = db?.let(::PostgresXpPersistence),
+        // Teste fechado da Google Play (21/12/2026): inscricoes de testadores pela pagina publica do site.
+        previewTesters = db?.let(::PostgresPreviewTesterStore) ?: InMemoryPreviewTesterStore(),
+        previewSignupOrigins = System.getenv("PREVIEW_SIGNUP_ORIGINS")?.takeIf { it.isNotBlank() }
+            ?.split(',')?.map { it.trim().trimEnd('/') }?.filter { it.isNotEmpty() }?.toSet()
+            ?: DEFAULT_PREVIEW_SIGNUP_ORIGINS,
         loginAttemptLimit = System.getenv("LOGIN_ATTEMPT_LIMIT")?.toIntOrNull() ?: 5,
         loginLockoutMinutes = System.getenv("LOGIN_LOCKOUT_MINUTES")?.toLongOrNull() ?: 15L,
         // §18.7: segredo PROPRIO do console de gerenciamento (admin-api), nunca o INTERNAL_SECRET (servico a
@@ -193,6 +202,14 @@ class LobbyDeps(
     val friendshipPersistence: FriendshipPersistence? = null,
     /** Niveis de XP online e jogos ja contabilizados no banco (Fase 5, docs/plano-xp.md). `null` = so memoria (desenvolvimento e testes). */
     val xpPersistence: XpPersistence? = null,
+    /** Inscricoes de testadores do teste fechado (21/12/2026). Sem banco, so memoria (desenvolvimento e testes). */
+    val previewTesters: PreviewTesterStore = InMemoryPreviewTesterStore(),
+    /** Origens (pagina do site) que podem enviar a inscricao pelo navegador. Ver [DEFAULT_PREVIEW_SIGNUP_ORIGINS]. */
+    val previewSignupOrigins: Set<String> = DEFAULT_PREVIEW_SIGNUP_ORIGINS,
+    /** Inscricoes por IP por hora, alem do limite geral de /api/lobby (pagina publica, sem login). */
+    val previewSignupPerIpPerHour: Int = 5,
+    /** Teto de inscricoes por hora somando todos os IPs (protege a tabela de uma enxurrada). */
+    val previewSignupPerHour: Int = 300,
 ) {
     val guests = GuestRegistry(clock, persistence = guestPersistence)
     val emailAccounts = EmailAccountRegistry(emailAccountPersistence, emailPasswordCost, clock)
@@ -205,6 +222,8 @@ class LobbyDeps(
     val adminAccounts = AdminAccountDirectory(guests, emailAccounts, accountBlocks)
     val friends = FriendRegistry(friendCodePersistence, friendshipPersistence, clock = clock)
     val xp = XpRegistry(xpPersistence, clock)
+    val previewSignupIpLimiter = RateLimiter(previewSignupPerIpPerHour, windowMs = 3_600_000L, clock = clock)
+    val previewSignupLimiter = RateLimiter(previewSignupPerHour, windowMs = 3_600_000L, clock = clock)
 
     /** Nome de exibicao de uma conta por e-mail (§18.9), para as listas de amigos/pedidos/convites. */
     fun friendAccountName(accountId: String): String = emailAccounts.nameOf(accountId) ?: "Jogador"
@@ -303,6 +322,23 @@ private fun ApplicationCall.seatParam(): Int =
 internal fun accountName(raw: String?): String =
     raw.orEmpty().filterNot { it.isISOControl() }.trim().take(LobbyLimits.MAX_NAME).trim().ifEmpty { "Jogador" }
 
+/** Site publico do jogo (online/site): unica origem que, por padrao, envia a inscricao de testador pelo navegador. */
+val DEFAULT_PREVIEW_SIGNUP_ORIGINS = setOf("https://www.funnyandplay.com.br", "https://funnyandplay.com.br")
+
+/** Le um formulario `application/x-www-form-urlencoded` com o mesmo teto de tamanho de [receiveLimited]. */
+private suspend fun ApplicationCall.receiveFormLimited(): Map<String, String> {
+    val max = LobbyLimits.MAX_BODY_BYTES
+    if ((request.contentLength() ?: 0L) > max) lobbyError(ErrorCode.CORPO_GRANDE_DEMAIS, "Mensagem grande demais.", 413)
+    val bytes = receiveChannel().readRemaining(max + 1L).readByteArray()
+    if (bytes.size > max) lobbyError(ErrorCode.CORPO_GRANDE_DEMAIS, "Mensagem grande demais.", 413)
+    return try {
+        val params = parseQueryString(bytes.decodeToString())
+        params.names().associateWith { params[it].orEmpty() }
+    } catch (e: Exception) {
+        lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Mensagem inválida.", 400)
+    }
+}
+
 fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
     // Log de acesso: metodo, caminho (sem query), status, IP usado no limite de taxa e o X-Forwarded-For bruto. Nunca o token.
     val accessLog = LoggerFactory.getLogger("lobby.access")
@@ -382,6 +418,48 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         // publicamente (ingress/edge so repassam /m e /api/lobby - o /health de cima so serve pra sonda
         // interna do Kubernetes). Sem guarded{}/checkVersion: o app sonda sem token nem versao, igual ao /health.
         get("/api/lobby/health") { call.respondJson(Health()) }
+
+        // Teste fechado da Google Play (pedido de 21/12/2026): a pagina www.funnyandplay.com.br/testadores envia
+        // nome completo e e-mail. Rota PUBLICA, sem token, sem versao do protocolo e sem assinatura do app (quem
+        // chama e o navegador; sem o cabecalho de protocolo o LobbyRateLimit nao pede a assinatura). Formulario
+        // urlencoded de proposito: e um pedido "simples" do navegador (sem preflight OPTIONS); o CORS so devolve
+        // Access-Control-Allow-Origin para as origens do site. Defesas: limite por IP e geral por hora (alem do
+        // limite por minuto de /api/lobby), campo-isca "site" (robo que preenche nao grava nada) e resposta igual
+        // para e-mail novo ou ja inscrito (nao revela quem ja se inscreveu). Risco aceito em
+        // docs/seguranca-pendencias.md: sem CAPTCHA nem confirmacao por e-mail.
+        post("/api/lobby/preview-testers") {
+            val origin = call.request.headers[HttpHeaders.Origin]?.trimEnd('/')
+            if (origin != null) {
+                if (origin !in deps.previewSignupOrigins) {
+                    return@post call.respondError(LobbyException(ErrorCode.REQUISICAO_INVALIDA, "Origem não permitida.", 403))
+                }
+                call.response.header(HttpHeaders.AccessControlAllowOrigin, origin)
+                call.response.header(HttpHeaders.Vary, HttpHeaders.Origin)
+            }
+            try {
+                val ip = call.clientIp(deps.trustForwardedFor)
+                if (!deps.previewSignupIpLimiter.allow("ip:$ip") || !deps.previewSignupLimiter.allow("todos")) {
+                    call.response.header(HttpHeaders.RetryAfter, "3600")
+                    lobbyError(ErrorCode.LIMITE_DE_TAXA, "Muitas inscrições agora. Tente de novo mais tarde.", 429)
+                }
+                val form = call.receiveFormLimited()
+                if (form["site"].orEmpty().isNotEmpty()) {
+                    LoggerFactory.getLogger("lobby.preview").info("inscricao de testador descartada (campo-isca preenchido)")
+                    return@post call.respondJson(Health())
+                }
+                if (form["consentimento"] != "sim") {
+                    lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Confirme que leu a Política de privacidade.", 400)
+                }
+                val name = normalizePreviewTesterName(form["nome"].orEmpty())
+                val email = normalizePreviewTesterEmail(form["email"].orEmpty())
+                val created = withContext(Dispatchers.IO) { deps.previewTesters.signUp(name, email, deps.clock()) }
+                // Nunca o e-mail nem o nome no log (dado pessoal).
+                LoggerFactory.getLogger("lobby.preview").info("inscricao de testador recebida (nova: {})", created)
+                call.respondJson(Health())
+            } catch (e: LobbyException) {
+                call.respondError(e)
+            }
+        }
 
         // Pagina do convite /m/<id>: desligada nesta fase (§18.2, sem convite); InvitePage fica para a mesa do jogador.
 
@@ -923,6 +1001,43 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 }
                 LoggerFactory.getLogger("lobby.admin").info("mesa {} encerrada pelo operador (motivo: {})", id, reason ?: "-")
                 call.respondJson(service.adminClose(id))
+            } catch (e: LobbyException) {
+                call.respondError(e)
+            }
+        }
+
+        // Console de gerenciamento, tela Testadores (21/12/2026): inscricoes do teste fechado da Google Play.
+        get("/internal/admin/preview-testers") {
+            if (!call.adminAllowed(deps.adminSecret)) return@get
+            val statusParam = call.request.queryParameters["status"].orEmpty()
+            val status = if (statusParam.isEmpty()) null else PreviewTesterStatus.entries.firstOrNull { it.name == statusParam }
+                ?: return@get call.respondError(LobbyException(ErrorCode.REQUISICAO_INVALIDA, "Situação inválida.", 400))
+            val limit = (call.request.queryParameters["limit"]?.toIntOrNull() ?: 50).coerceIn(1, 200)
+            val offset = (call.request.queryParameters["offset"]?.toIntOrNull() ?: 0).coerceAtLeast(0)
+            val page = withContext(Dispatchers.IO) {
+                val (total, testers) = deps.previewTesters.list(status, limit, offset)
+                AdminPreviewTestersPage(total, deps.previewTesters.counts(), testers)
+            }
+            call.respondJson(page)
+        }
+        put("/internal/admin/preview-testers/{id}") {
+            if (!call.adminAllowed(deps.adminSecret)) return@put
+            try {
+                val id = call.parameters["id"]?.toLongOrNull()
+                    ?: lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Inscrição inválida.", 400)
+                val req = call.receiveLimited<AdminUpdatePreviewTesterRequest>()
+                val name = normalizePreviewTesterName(req.name)
+                val email = normalizePreviewTesterEmail(req.email)
+                when (val r = withContext(Dispatchers.IO) { deps.previewTesters.update(id, name, email, req.status, deps.clock()) }) {
+                    is PreviewTesterStore.UpdateResult.Updated -> {
+                        LoggerFactory.getLogger("lobby.admin").info("inscricao de testador {} editada (situacao: {})", id, req.status)
+                        call.respondJson(r.tester)
+                    }
+                    PreviewTesterStore.UpdateResult.NotFound ->
+                        call.respondError(LobbyException(ErrorCode.REQUISICAO_INVALIDA, "Inscrição não encontrada.", 404))
+                    PreviewTesterStore.UpdateResult.EmailTaken ->
+                        call.respondError(LobbyException(ErrorCode.REQUISICAO_INVALIDA, "Este e-mail já está em outra inscrição.", 409))
+                }
             } catch (e: LobbyException) {
                 call.respondError(e)
             }

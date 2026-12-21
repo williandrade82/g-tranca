@@ -2,9 +2,12 @@ package com.gtranca.online.admin
 
 import com.gtranca.online.contracts.AdminAccountDetail
 import com.gtranca.online.contracts.AdminAccountsPage
+import com.gtranca.online.contracts.AdminPreviewTestersPage
 import com.gtranca.online.contracts.AdminResetPasswordResponse
 import com.gtranca.online.contracts.AdminStatsDto
 import com.gtranca.online.contracts.AdminTablesPage
+import com.gtranca.online.contracts.AdminUpdatePreviewTesterRequest
+import com.gtranca.online.contracts.PreviewTesterStatus
 import com.gtranca.online.contracts.TableView
 
 /**
@@ -25,4 +28,6 @@ open class FakeLobbyAdminGateway : LobbyAdminGateway {
     override suspend fun tables(limit: Int, offset: Int): AdminTablesPage = error("nao usado neste teste")
     override suspend fun tableDetail(id: String): TableView? = error("nao usado neste teste")
     override suspend fun closeTable(id: String, reason: String?): TableView? = error("nao usado neste teste")
+    override suspend fun previewTesters(status: PreviewTesterStatus?, limit: Int, offset: Int): AdminPreviewTestersPage = error("nao usado neste teste")
+    override suspend fun updatePreviewTester(id: Long, request: AdminUpdatePreviewTesterRequest): PreviewTesterUpdate = error("nao usado neste teste")
 }

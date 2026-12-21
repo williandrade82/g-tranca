@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seja testador do Tranca-Bot — Funny 'n Play Entertainment</title>
+<meta name="description" content="Convite para testar o Tranca-Bot antes do lançamento na Google Play. Inscreva-se com seu nome e o e-mail da sua conta Google.">
+<link rel="stylesheet" href="style.css">
+<script src="testadores.js" defer></script>
+</head>
+<body>
+<header>
+    <div class="crown">&#9813;</div>
+    <h1>TRANCA-BOT</h1>
+    <p class="tagline">Um jogo de tranca robotizado pra jogar entre família</p>
+</header>
+<nav>
+    <a href="/">Início</a>
+    <a href="/testadores">Seja testador</a>
+    <a href="/politica-de-privacidade">Política de privacidade</a>
+</nav>
+<main>
+    <section>
+        <h2>Convite: teste o Tranca-Bot antes de todo mundo</h2>
+        <p>
+            O Tranca-Bot está quase pronto para chegar à Google Play. Antes do lançamento, a Google pede que
+            o jogo passe por um <strong>teste fechado</strong>, com pessoas de verdade usando o aplicativo
+            no celular por pelo menos <strong>14 dias</strong>. É aí que você entra.
+        </p>
+        <p>Para participar você precisa de:</p>
+        <ul>
+            <li>um celular <strong>Android</strong>;</li>
+            <li>o <strong>e-mail da conta Google</strong> que você usa na Play Store desse celular (normalmente um Gmail);</li>
+            <li>vontade de jogar umas partidas de Tranca de vez em quando e contar o que achou.</li>
+        </ul>
+        <p>É de graça e não tem compra nenhuma no teste.</p>
+    </section>
+    <section>
+        <h2>Como funciona</h2>
+        <ol>
+            <li>Você se inscreve aqui com seu nome e e-mail.</li>
+            <li>Nós incluímos seu e-mail na lista de testadores da Google Play e mandamos o link do teste
+                para esse e-mail.</li>
+            <li>Você abre o link no celular, aceita o convite e instala o Tranca-Bot pela própria Play Store.</li>
+            <li>Mantenha o jogo instalado por pelo menos 14 dias, jogue quando puder e mande sugestões ou
+                problemas para <a href="mailto:funnyandplay.br@gmail.com">funnyandplay.br@gmail.com</a>.</li>
+        </ol>
+    </section>
+    <section class="signup" id="inscricao">
+        <h2>Quero testar</h2>
+        <form id="form-testadores" data-endpoint="https://trancabotapi.funnyandplay.com.br/api/lobby/preview-testers" novalidate>
+            <div class="campo">
+                <label for="nome">Nome completo</label>
+                <input id="nome" name="nome" type="text" autocomplete="name" required minlength="3" maxlength="100">
+            </div>
+            <div class="campo">
+                <label for="email">E-mail da conta Google (Play Store)</label>
+                <input id="email" name="email" type="email" autocomplete="email" required maxlength="254">
+            </div>
+            <!-- Campo-isca: invisivel para pessoas; robo que preenche tem a inscricao descartada pelo servidor. -->
+            <div class="isca" aria-hidden="true">
+                <label for="site">Não preencha este campo</label>
+                <input id="site" name="site" type="text" tabindex="-1" autocomplete="off">
+            </div>
+            <div class="campo consentimento">
+                <input id="consentimento" name="consentimento" type="checkbox" value="sim" required>
+                <label for="consentimento">
+                    Li a <a href="/politica-de-privacidade#testadores">Política de privacidade</a> e aceito que meu
+                    nome e e-mail sejam usados só para me incluir no teste do Tranca-Bot.
+                </label>
+            </div>
+            <button type="submit">Quero ser testador</button>
+            <p id="form-mensagem" class="form-mensagem" role="status" aria-live="polite"></p>
+        </form>
+        <noscript><p>Para se inscrever, ative o JavaScript do navegador ou mande seu nome e e-mail para
+            <a href="mailto:funnyandplay.br@gmail.com">funnyandplay.br@gmail.com</a>.</p></noscript>
+        <p class="nota">
+            Pedimos só o nome e o e-mail. Eles não são compartilhados com ninguém além da Google (que precisa do
+            e-mail para liberar o teste) e você pode pedir a exclusão a qualquer momento pelo e-mail acima.
+        </p>
+    </section>
+</main>
+<footer>
+    Funny 'n Play Entertainment — <a href="mailto:funnyandplay.br@gmail.com">funnyandplay.br@gmail.com</a><br>
+    <a href="/politica-de-privacidade">Política de privacidade</a>
+</footer>
+</body>
+</html>
