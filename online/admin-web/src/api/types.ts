@@ -364,3 +364,33 @@ export interface AdminShopGainAdjustRequest {
   reason: string
   operationId: string
 }
+
+/** Situação de uma inscrição de testador do teste fechado da Google Play (tela Testadores). */
+export type PreviewTesterStatus = 'PENDENTE' | 'CADASTRADO' | 'VERIFICAR' | 'EXCLUIDO'
+
+export interface PreviewTester {
+  id: number
+  name: string
+  email: string
+  status: PreviewTesterStatus
+  createdMs: number
+  updatedMs: number
+}
+
+/** GET /admin/preview-testers?status=&limit=&offset= (leitor+). [counts] é sempre de todas as situações. */
+export interface PreviewTestersPageResponse {
+  items: PreviewTester[]
+  total: number
+  counts: Partial<Record<PreviewTesterStatus, number>>
+  limit: number
+  offset: number
+}
+
+/** PUT /admin/preview-testers/{id} (operador+): nome, e-mail e situação; motivo opcional. */
+export interface UpdatePreviewTesterRequest {
+  name: string
+  email: string
+  status: PreviewTesterStatus
+  reason?: string
+  operationId?: string
+}

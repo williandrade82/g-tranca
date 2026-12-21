@@ -2,6 +2,9 @@ package com.gtranca.online.admin
 
 import com.gtranca.online.contracts.AdminAdjustRequest
 import com.gtranca.online.contracts.AdminConfigFieldDto
+import com.gtranca.online.contracts.AdminUpdatePreviewTesterRequest
+import com.gtranca.online.contracts.PreviewTesterLimits
+import com.gtranca.online.contracts.PreviewTesterStatus
 import com.gtranca.online.contracts.AdminResetPasswordResponse
 import com.gtranca.online.contracts.AdminRevokeSessionsResponse
 import com.gtranca.online.contracts.AdminShopGainAdjustRequest
@@ -33,6 +36,7 @@ import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.routing
 import io.ktor.utils.io.readRemaining
 import kotlin.system.exitProcess
@@ -600,6 +604,71 @@ fun Application.adminModule(deps: AdminDeps) {
         }
 
         // Sec18.7 tela Economia (docs/telas-admin-web.md): livro-razao de uma conta, so LEITURA.
+        // Tela Testadores (pedido de 21/12/2026): inscricoes do teste fechado da Google Play, feitas pela pagina
+        // publica do site e guardadas no lobby-service (lobby.previewtesters). Leitor+ ve; operador+ edita.
+        get("/admin/preview-testers") {
+            call.authenticated(Role.LEITOR) { _ ->
+                val gateway = deps.lobbyAdmin
+                    ?: adminError(ErrorCode.SERVICO_INDISPONIVEL, "Testadores indisponíveis agora. Tente de novo.", 503)
+                val statusParam = call.request.queryParameters["status"].orEmpty()
+                val status = if (statusParam.isEmpty()) null else PreviewTesterStatus.entries.firstOrNull { it.name == statusParam }
+                    ?: adminError(ErrorCode.REQUISICAO_INVALIDA, "Situação inválida.", 400)
+                val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, AdminLimits.MAX_PAGE_SIZE)
+                    ?: AdminLimits.MAX_PAGE_SIZE
+                val offset = call.request.queryParameters["offset"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                val page = try {
+                    withContext(Dispatchers.IO) { gateway.previewTesters(status, limit, offset) }
+                } catch (e: LobbyAdminGatewayException) {
+                    gatewayLog.warn("lobby-service indisponivel (GET /admin/preview-testers): {}", e.message)
+                    adminError(ErrorCode.SERVICO_INDISPONIVEL, "Testadores indisponíveis agora. Tente de novo.", 503)
+                }
+                call.respondJson(PreviewTestersPageResponse(page.testers, page.total, page.counts, limit, offset))
+            }
+        }
+        put("/admin/preview-testers/{id}") {
+            call.authenticated(Role.OPERADOR) { actor ->
+                val id = call.parameters["id"]?.toLongOrNull()
+                    ?: adminError(ErrorCode.REQUISICAO_INVALIDA, "Inscrição inválida.", 400)
+                val req = call.receiveLimited<UpdatePreviewTesterRequest>()
+                validateOperationId(req.operationId)
+                val name = req.name.filterNot { it.isISOControl() }.trim().replace(Regex("\\s+"), " ")
+                if (name.length < PreviewTesterLimits.MIN_NAME || name.length > PreviewTesterLimits.MAX_NAME) {
+                    adminError(
+                        ErrorCode.REQUISICAO_INVALIDA,
+                        "Informe o nome completo (${PreviewTesterLimits.MIN_NAME} a ${PreviewTesterLimits.MAX_NAME} caracteres).",
+                        400,
+                    )
+                }
+                val email = normalizeEmail(req.email) ?: adminError(ErrorCode.REQUISICAO_INVALIDA, "Informe um e-mail válido.", 400)
+                val reason = req.reason?.trim().orEmpty()
+                if (reason.length > AdminLimits.MAX_REASON) {
+                    adminError(ErrorCode.REQUISICAO_INVALIDA, "Motivo grande demais (até ${AdminLimits.MAX_REASON} caracteres).", 400)
+                }
+                val gateway = deps.lobbyAdmin
+                    ?: adminError(ErrorCode.SERVICO_INDISPONIVEL, "Testadores indisponíveis agora. Tente de novo.", 503)
+                val result = try {
+                    withContext(Dispatchers.IO) { gateway.updatePreviewTester(id, AdminUpdatePreviewTesterRequest(name, email, req.status)) }
+                } catch (e: LobbyAdminGatewayException) {
+                    gatewayLog.warn("lobby-service indisponivel (PUT /admin/preview-testers/{{id}}): {}", e.message)
+                    adminError(ErrorCode.SERVICO_INDISPONIVEL, "Testadores indisponíveis agora. Tente de novo.", 503)
+                }
+                when (result) {
+                    is PreviewTesterUpdate.Updated -> {
+                        // Editar e idempotente no lobby (mesmos valores de novo nao muda nada); o operationId so evita
+                        // a linha de auditoria duplicada (AuditLog.record ja confere).
+                        deps.recordAudit(
+                            req.operationId, Actor(actor.id, actor.email), "EDITAR_TESTADOR", id.toString(),
+                            reason.ifEmpty { "Edição da inscrição de testador" },
+                            detail = "situação: ${result.tester.status.name}",
+                        )
+                        call.respondJson(result.tester)
+                    }
+                    PreviewTesterUpdate.NotFound -> adminError(ErrorCode.REQUISICAO_INVALIDA, "Inscrição não encontrada.", 404)
+                    PreviewTesterUpdate.EmailTaken -> adminError(ErrorCode.REQUISICAO_INVALIDA, "Este e-mail já está em outra inscrição.", 409)
+                }
+            }
+        }
+
         get("/admin/accounts/{id}/ledger") {
             call.authenticated(Role.LEITOR) { _ ->
                 val id = call.parameters["id"].orEmpty()

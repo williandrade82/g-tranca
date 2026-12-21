@@ -278,3 +278,50 @@ table.accounts-tabela td {
 .estado-mesa-ENCERRADA {
   color: #555;
 }
+
+/* Tela Testadores: cartoes de contagem por situacao, que tambem filtram a lista (botao com aria-pressed). */
+.testadores-cartoes {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.testadores-cartao {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 8.5rem;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  border: 2px solid #ddd;
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.testadores-cartao[aria-pressed='true'] {
+  border-color: #1f3fa8;
+  background: #eef2ff;
+}
+
+.testadores-cartao-numero {
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.testadores-cartao-rotulo {
+  font-size: 0.85rem;
+  color: #444;
+}
+
+.dialogo-confirmacao input,
+.dialogo-confirmacao select {
+  width: 100%;
+  padding: 0.4rem;
+  border: 1px solid #888;
+  border-radius: 4px;
+  font: inherit;
+  box-sizing: border-box;
+}

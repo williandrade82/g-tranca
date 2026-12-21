@@ -7,10 +7,14 @@ import com.gtranca.online.contracts.AdminAccountDetail
 import com.gtranca.online.contracts.AdminAccountsPage
 import com.gtranca.online.contracts.AdminBlockRequest
 import com.gtranca.online.contracts.AdminCloseTableRequest
+import com.gtranca.online.contracts.AdminPreviewTestersPage
 import com.gtranca.online.contracts.AdminResetPasswordResponse
 import com.gtranca.online.contracts.AdminRevokeSessionsResponse
 import com.gtranca.online.contracts.AdminStatsDto
 import com.gtranca.online.contracts.AdminTablesPage
+import com.gtranca.online.contracts.AdminUpdatePreviewTesterRequest
+import com.gtranca.online.contracts.PreviewTesterDto
+import com.gtranca.online.contracts.PreviewTesterStatus
 import com.gtranca.online.contracts.TableView
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
@@ -18,6 +22,7 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -30,6 +35,13 @@ import kotlinx.serialization.json.Json
 
 /** O lobby-service nao respondeu ou recusou uma leitura do console (Sec18.7): a tela nunca inventa dado. */
 class LobbyAdminGatewayException(message: String) : RuntimeException(message)
+
+/** Resultado de editar uma inscricao de testador no lobby-service (tela Testadores, 21/12/2026). */
+sealed interface PreviewTesterUpdate {
+    data class Updated(val tester: PreviewTesterDto) : PreviewTesterUpdate
+    data object NotFound : PreviewTesterUpdate
+    data object EmailTaken : PreviewTesterUpdate
+}
 
 /**
  * Visao de LEITURA do lobby-service para o console (Sec18.7, Painel e Contas): estatisticas, busca e ficha de
@@ -81,6 +93,12 @@ interface LobbyAdminGateway {
      * conectados - isso acontece no lobby-service, aqui so repassa o pedido. `null` = mesa nao encontrada.
      */
     suspend fun closeTable(id: String, reason: String?): TableView?
+
+    /** Tela Testadores (21/12/2026): inscricoes do teste fechado. [status] `null` = todas; os contadores vem sempre. */
+    suspend fun previewTesters(status: PreviewTesterStatus?, limit: Int, offset: Int): AdminPreviewTestersPage
+
+    /** Troca nome, e-mail e situacao de uma inscricao. A validacao (tamanho, forma do e-mail) e do lobby-service. */
+    suspend fun updatePreviewTester(id: Long, request: AdminUpdatePreviewTesterRequest): PreviewTesterUpdate
 }
 
 /**
@@ -122,6 +140,19 @@ class HttpLobbyAdminGateway(
                 contentType(ContentType.Application.Json)
                 setBody(body)
             }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        throw LobbyAdminGatewayException("lobby-service inacessível: ${e::class.simpleName}")
+    }
+
+    private suspend fun put(path: String, body: String): HttpResponse = try {
+        client.put("${baseUrl.trimEnd('/')}$path") {
+            header(ADMIN_SECRET_HEADER, secret)
+            header(ADMIN_API_VERSION_HEADER, ADMIN_API_VERSION)
+            contentType(ContentType.Application.Json)
+            setBody(body)
         }
     } catch (e: CancellationException) {
         throw e
@@ -193,5 +224,22 @@ class HttpLobbyAdminGateway(
         if (r.status == HttpStatusCode.NotFound) return null
         if (r.status.value != 200) throw LobbyAdminGatewayException("lobby-service respondeu ${r.status.value}")
         return Json.decodeFromString(TableView.serializer(), r.bodyAsText())
+    }
+
+    override suspend fun previewTesters(status: PreviewTesterStatus?, limit: Int, offset: Int): AdminPreviewTestersPage {
+        val r = get("/internal/admin/preview-testers?status=${status?.name.orEmpty()}&limit=$limit&offset=$offset")
+        if (r.status.value != 200) throw LobbyAdminGatewayException("lobby-service respondeu ${r.status.value}")
+        return Json.decodeFromString(AdminPreviewTestersPage.serializer(), r.bodyAsText())
+    }
+
+    override suspend fun updatePreviewTester(id: Long, request: AdminUpdatePreviewTesterRequest): PreviewTesterUpdate {
+        val r = put("/internal/admin/preview-testers/$id", Json.encodeToString(AdminUpdatePreviewTesterRequest.serializer(), request))
+        return when (r.status.value) {
+            200 -> PreviewTesterUpdate.Updated(Json.decodeFromString(PreviewTesterDto.serializer(), r.bodyAsText()))
+            404 -> PreviewTesterUpdate.NotFound
+            409 -> PreviewTesterUpdate.EmailTaken
+            // 400 = nome ou e-mail invalido: o admin-api ja valida o mesmo antes, entao aqui e configuracao fora de passo.
+            else -> throw LobbyAdminGatewayException("lobby-service respondeu ${r.status.value}")
+        }
     }
 }

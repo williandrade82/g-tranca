@@ -262,3 +262,46 @@ data class AdminShopOfferAdjustRequest(
  */
 @Serializable
 data class AdminShopGainAdjustRequest(val amount: Long, val reason: String, val operationId: String)
+
+/**
+ * Situacao de uma inscricao de testador do teste fechado da Google Play (pedido de 21/12/2026). Toda inscricao
+ * nova comeca em [PENDENTE]; so o console de gerenciamento muda a situacao.
+ * - [CADASTRADO]: o e-mail ja foi incluido na lista de testadores do Play Console.
+ * - [VERIFICAR]: algo precisa ser conferido (e-mail estranho, duplicado com outra grafia...).
+ * - [EXCLUIDO]: fora do teste (pediu para sair, spam...). O registro fica, so muda a situacao.
+ */
+@Serializable
+enum class PreviewTesterStatus { PENDENTE, CADASTRADO, VERIFICAR, EXCLUIDO }
+
+/** Uma inscricao de testador (lobby-service, tabela `lobby.previewtesters`). */
+@Serializable
+data class PreviewTesterDto(
+    val id: Long,
+    val name: String,
+    val email: String,
+    val status: PreviewTesterStatus,
+    val createdMs: Long,
+    val updatedMs: Long,
+)
+
+/**
+ * GET /internal/admin/preview-testers?status=&limit=&offset= (lobby-service). [total] conta so o filtro pedido
+ * (todas, se [status] vier vazio); [counts] traz SEMPRE a quantidade de cada situacao, sem filtro, para os
+ * cartoes do topo da tela. Mais recente primeiro.
+ */
+@Serializable
+data class AdminPreviewTestersPage(
+    val total: Int,
+    val counts: Map<PreviewTesterStatus, Int>,
+    val testers: List<PreviewTesterDto>,
+)
+
+/** PUT /internal/admin/preview-testers/{id} (lobby-service): troca nome, e-mail e situacao de uma vez. */
+@Serializable
+data class AdminUpdatePreviewTesterRequest(val name: String, val email: String, val status: PreviewTesterStatus)
+
+/** Limites das inscricoes de testador, iguais na pagina publica, no lobby-service e no console. */
+object PreviewTesterLimits {
+    const val MIN_NAME = 3
+    const val MAX_NAME = 100
+}

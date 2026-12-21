@@ -111,3 +111,93 @@ footer {
     border-radius: 12px;
     padding: 1rem 1.25rem;
 }
+
+/* Pagina de inscricao de testadores (testadores.html). */
+ol {
+    padding-left: 1.4rem;
+}
+
+.signup {
+    border: 2px solid var(--gold);
+}
+
+.campo {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin-bottom: 1rem;
+}
+
+.campo label {
+    font-weight: 600;
+}
+
+.campo input[type="text"],
+.campo input[type="email"] {
+    padding: 0.6rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--sky);
+    background: var(--ivory);
+    color: var(--midnight);
+    font: inherit;
+}
+
+.campo.consentimento {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 0.6rem;
+}
+
+.campo.consentimento input {
+    margin-top: 0.35rem;
+}
+
+.campo.consentimento label {
+    font-weight: 400;
+}
+
+/* Campo-isca fora da tela (nao display:none: alguns robos pulam campos escondidos assim). */
+.isca {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+.signup button {
+    background: var(--gold);
+    color: var(--midnight);
+    border: none;
+    border-radius: 999px;
+    padding: 0.7rem 1.6rem;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.signup button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.form-mensagem {
+    margin: 1rem 0 0;
+    min-height: 1.6em;
+}
+
+.form-mensagem.ok {
+    color: var(--champagne);
+    font-weight: 600;
+}
+
+.form-mensagem.erro {
+    color: #ffb4a8;
+    font-weight: 600;
+}
+
+.nota {
+    color: var(--sky);
+    font-size: 0.9rem;
+    margin-bottom: 0;
+}

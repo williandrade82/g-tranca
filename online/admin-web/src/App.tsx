@@ -11,6 +11,7 @@ import { MigrationsList } from './pages/MigrationsList'
 import { TeamList } from './pages/TeamList'
 import { AuditList } from './pages/AuditList'
 import { ShopConfig } from './pages/ShopConfig'
+import { PreviewTestersList } from './pages/PreviewTestersList'
 
 export function App() {
   return (
@@ -70,6 +71,14 @@ export function App() {
           element={
             <ProtectedRoute>
               <ShopConfig />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/testadores"
+          element={
+            <ProtectedRoute>
+              <PreviewTestersList />
             </ProtectedRoute>
           }
         />
