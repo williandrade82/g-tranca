@@ -19,9 +19,9 @@ class PlayStyleTest {
     }
 
     @Test
-    fun `§14_5 cinco estilos com ids unicos e leitura por id`() {
+    fun `§14_5 nove estilos com ids unicos e leitura por id`() {
         PlayStyle.ALL.map { it.id }.shouldBeUnique()
-        PlayStyle.ALL.size shouldBe 5
+        PlayStyle.ALL.size shouldBe 9
         PlayStyle.ALL.forEach { PlayStyle.fromId(it.id) shouldBe it }
         shouldThrow<IllegalArgumentException> { PlayStyle.fromId("tímido") }
     }
@@ -60,6 +60,39 @@ class PlayStyleTest {
         w.drawValue shouldBeLessThan base.drawValue
         w.cardToTable shouldBeGreaterThan base.cardToTable
         w.emptyHand shouldBeGreaterThan base.emptyHand
+    }
+
+    @Test
+    fun `§14_5 defensivo cuida mais do descarte que qualquer outro estilo`() {
+        val w = PlayStyle.DEFENSIVO.apply(base)
+        w.oppNatural shouldBeGreaterThan base.oppNatural
+        w.oppFitsMeld shouldBeGreaterThan base.oppFitsMeld
+        PlayStyle.ALL.filter { it != PlayStyle.DEFENSIVO }.forEach { PlayStyle.DEFENSIVO.feedCaution shouldBeGreaterThan it.feedCaution }
+    }
+
+    @Test
+    fun `§14_5 perfeccionista guarda o coringa, valoriza canastra e nao tem pressa de bater`() {
+        val w = PlayStyle.PERFECCIONISTA.apply(base)
+        w.dirtyCleanCanasta shouldBeGreaterThan base.dirtyCleanCanasta
+        w.cleanCanastaBonus shouldBeGreaterThan base.cleanCanastaBonus
+        w.emptyHand shouldBeLessThan base.emptyHand
+    }
+
+    @Test
+    fun `§14_5 velocista foge do lixo, gasta coringa e quer esvaziar a mao`() {
+        val w = PlayStyle.VELOCISTA.apply(base)
+        w.drawValue shouldBeGreaterThan base.drawValue
+        w.wildUse shouldBeLessThan base.wildUse
+        w.emptyHand shouldBeGreaterThan base.emptyHand
+        PlayStyle.ALL.filter { it != PlayStyle.VELOCISTA }.forEach { PlayStyle.VELOCISTA.goOutDrive shouldBeGreaterThan it.goOutDrive }
+    }
+
+    @Test
+    fun `§14_5 dissimulado baixa menos e sorteia descartes parecidos`() {
+        val w = PlayStyle.DISSIMULADO.apply(base)
+        w.cardToTable shouldBeLessThan base.cardToTable
+        w.discardTieMargin shouldBeGreaterThan base.discardTieMargin
+        PlayStyle.DISSIMULADO.easyMeldSkip shouldBeGreaterThan 0.0
     }
 
     @Test

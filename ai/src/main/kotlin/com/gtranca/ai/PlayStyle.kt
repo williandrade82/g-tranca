@@ -78,7 +78,19 @@ data class PlayStyle(
         /** Agressivo (ATLETA): pega o lixo para tirar material do adversário, baixa e bate cedo. */
         val AGRESSIVO = PlayStyle("agressivo", takePile = 1.4, denyPile = 8.0, wildCaution = 0.9, tableRush = 1.3, goOutDrive = 1.5, feedCaution = 0.9)
 
-        val ALL: List<PlayStyle> = listOf(NEUTRO, SAGAZ, SOBRIO, OUSADO, AGRESSIVO)
+        /** Defensivo (CIENTISTA): segura no descarte o que serviria ao próximo adversário; pega um pouco menos o lixo. */
+        val DEFENSIVO = PlayStyle("defensivo", takePile = 0.95, goOutDrive = 0.9, feedCaution = 1.7, easyTakeRate = 0.8)
+
+        /** Perfeccionista (COLECIONADORA): guarda o coringa para a canastra limpa, baixa bastante e não tem pressa de bater. */
+        val PERFECCIONISTA = PlayStyle("perfeccionista", takePile = 1.2, wildCaution = 1.8, tableRush = 1.25, goOutDrive = 0.75)
+
+        /** Velocista (ROQUEIRA): mão curta; foge do lixo, gasta o coringa e bate assim que pode. */
+        val VELOCISTA = PlayStyle("velocista", takePile = 0.7, wildCaution = 0.75, tableRush = 1.2, goOutDrive = 1.9, feedCaution = 0.9, easyTakeRate = 0.4)
+
+        /** Dissimulado (MISTERIOSA): baixa pouco e tarde, com descartes difíceis de ler. */
+        val DISSIMULADO = PlayStyle("dissimulado", wildCaution = 1.15, tableRush = 0.55, surprise = 5.0, easyMeldSkip = 0.25)
+
+        val ALL: List<PlayStyle> = listOf(NEUTRO, SAGAZ, SOBRIO, OUSADO, AGRESSIVO, DEFENSIVO, PERFECCIONISTA, VELOCISTA, DISSIMULADO)
 
         fun fromId(id: String): PlayStyle =
             ALL.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Estilo inválido: '$id'")
