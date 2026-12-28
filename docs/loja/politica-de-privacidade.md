@@ -1,6 +1,6 @@
 # Política de privacidade — Tranca-Bot
 
-Última atualização: 21 de dezembro de 2026
+Última atualização: 28 de dezembro de 2026
 
 O **Tranca-Bot** é um jogo de cartas para Android publicado por **Funny 'n Play Entertainment**. Contra os robôs
 e no **multijogador local** (até 4 celulares próximos, sem internet) ele funciona **totalmente offline**: nada
@@ -77,7 +77,7 @@ para publicidade. A comunicação entre o app e o servidor é criptografada (HTT
 Você pode pedir a exclusão da sua conta online (de convidado ou por e-mail) e de todos os dados dela a
 qualquer momento, sem precisar do app:
 
-1. Envie um e-mail para **funnyandplay.br@gmail.com** com o assunto **"Excluir minha conta do Tranca-Bot"**.
+1. Envie um e-mail para **contato@funnyandplay.com.br** ou **contato@trancabot.funnyandplay.com.br** com o assunto **"Excluir minha conta do Tranca-Bot"**.
 2. Informe o **e-mail da conta** ou o **ID da conta**, que aparece na tela Jogar online, logo abaixo do link
    **Excluir minha conta** (para conta de convidado, que não tem e-mail, o ID é o único jeito de achá-la).
 3. Respondemos confirmando o pedido e excluímos a conta em até **30 dias**.
@@ -102,7 +102,7 @@ Antes do lançamento, quem quiser testar o Tranca-Bot pode se inscrever na pági
 na Play Store. Usamos esses dados apenas para incluir o e-mail na lista de testadores da Google Play (a Google
 precisa dele para liberar o teste), mandar o convite do teste e falar com você sobre ele. Eles ficam no nosso
 servidor, não são vendidos nem usados para propaganda, e só a equipe do jogo tem acesso. Para sair do teste e
-apagar a inscrição, mande um e-mail para **funnyandplay.br@gmail.com**; apagamos em até **30 dias**. Os
+apagar a inscrição, mande um e-mail para **contato@funnyandplay.com.br** ou **contato@trancabot.funnyandplay.com.br**; apagamos em até **30 dias**. Os
 registros técnicos de acesso da página seguem o mesmo prazo limitado do modo online.
 
 ## Crianças
@@ -123,4 +123,4 @@ política será atualizada **antes** do recurso chegar ao app, neste mesmo ender
 
 ## Contato
 
-Funny 'n Play Entertainment — funnyandplay.br@gmail.com
+Funny 'n Play Entertainment — contato@funnyandplay.com.br · contato@trancabot.funnyandplay.com.br
