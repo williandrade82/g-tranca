@@ -160,6 +160,32 @@ class NearbyTransportTest {
     }
 
     @Test
+    fun `§16_15 envio preso no Nearby (10 s) estoura em 3 s e nao prende quem chamou`() = runTest {
+        val logs = mutableListOf<String>()
+        val (_, host) = node()
+        val guestApi = network.api()
+        val guestScope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job(backgroundScope.coroutineContext[Job]))
+        val guest = NearbyTransport(guestApi, guestScope, clock = { testScheduler.currentTime }, log = { logs += it })
+        host.advertise(advert)
+        val endpoint = guest.connect(guest.discover().first().single())
+        runCurrent()
+        // O serviço fica preso 10 s ao entregar o payload (troca de meio em andamento, como nas outras chamadas).
+        guestApi.sendBytesDelayMillis = 10_000
+        var done = false
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) {
+            guest.send(endpoint, byteArrayOf(1))
+            done = true
+        }
+        advanceTimeBy(2_999)
+        runCurrent()
+        done shouldBe false
+        advanceTimeBy(2)
+        runCurrent()
+        done shouldBe true // estourou em 3 s em vez de ficar pendurado os 10 s do serviço
+        logs.any { it.startsWith("api timeout sendBytes") } shouldBe true
+    }
+
+    @Test
     fun `§16_2 §16_15 endpoint desconhecido (8011) sai da lista so aquele endpoint, sem insistir, e dispara uma busca extra`() = runTest {
         val (hostApi, host) = node()
         val (guestApi, guest) = node()

@@ -90,6 +90,9 @@ class GmsNearbyApi(context: Context) : NearbyApi {
         ).await()
     }
 
+    // §16.15 sem prazo aqui: quem chama ([NearbyTransport.send]) já envolve esta chamada com `withTimeout`
+    // (`SEND_TIMEOUT_MILLIS`), no mesmo padrão do `call(...)` usado para anúncio/busca/conexão — um `sendPayload`
+    // preso no serviço do Google (achado numa investigação de regressão, 26/12/2026) não trava o chamador para sempre.
     override suspend fun sendBytes(endpointId: String, bytes: ByteArray) {
         client.sendPayload(endpointId, Payload.fromBytes(bytes)).await()
     }

@@ -1,3 +1,4 @@
+import java.time.Duration
 import java.util.Properties
 
 /** Commits antes do primeiro versionado: o commit 87 do histórico vira a versão 0.1. */
@@ -85,7 +86,11 @@ android {
 
     // Testes locais (JVM) com JUnit 5 + Kotest, como nos módulos puros.
     testOptions {
-        unitTests.all { it.useJUnitPlatform() }
+        unitTests.all {
+            it.useJUnitPlatform()
+            // Um laço no relógio virtual não pode prender o Gradle para sempre.
+            it.timeout.set(Duration.ofMinutes(30))
+        }
     }
 }
 

@@ -150,7 +150,9 @@ class RecruitmentTest {
         others.single().r.status.value shouldBe RecruitStatus.Free
         others.single().events shouldBe emptyList() // cancelar não gera aviso
         caio.presenceOf("kb").recruitedBy shouldBe null
-        ana.scope.cancel()
+        // Os três: a Bia, livre, volta a se conectar a quem ainda recruta (Caio), e dois aparelhos vivos trocam o batimento
+        // de §16.15 para sempre no relógio virtual (o teste nunca terminaria).
+        (listOf(ana, caio) + others).forEach { it.scope.cancel() }
     }
 
     @Test

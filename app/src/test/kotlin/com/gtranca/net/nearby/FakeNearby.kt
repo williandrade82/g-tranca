@@ -62,6 +62,9 @@ class FakeNearbyApi(private val network: FakeNearbyNetwork, val id: String) : Ne
     var startDiscoveryDelayMillis = 0L
     var requestConnectionDelayMillis = 0L
 
+    /** Como o serviço preso numa troca de meio ao enviar bytes (relógio virtual): imita um `sendPayload` pendurado. */
+    var sendBytesDelayMillis = 0L
+
     /** Quando (relógio do teste) cada pedido de conexão começou. */
     val requestConnectionAt = mutableListOf<Long>()
     var nowMillis: () -> Long = { 0L }
@@ -127,6 +130,7 @@ class FakeNearbyApi(private val network: FakeNearbyNetwork, val id: String) : Ne
     }
 
     override suspend fun sendBytes(endpointId: String, bytes: ByteArray) {
+        if (sendBytesDelayMillis > 0) kotlinx.coroutines.delay(sendBytesDelayMillis)
         if (links[endpointId]?.connected != true) error("STATUS_ENDPOINT_UNKNOWN")
         check(bytes.size <= maxBytes)
         sent += bytes

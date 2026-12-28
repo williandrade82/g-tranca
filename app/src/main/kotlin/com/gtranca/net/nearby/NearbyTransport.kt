@@ -78,6 +78,13 @@ class NearbyTransport(
     private val apiTimeoutMillis: Long = API_TIMEOUT_MILLIS,
     /** §16.15 prazo de iniciar a busca (mais longo: até 2,5 s medidos nos aparelhos). */
     private val discoveryTimeoutMillis: Long = DISCOVERY_TIMEOUT_MILLIS,
+    /**
+     * §16.15 prazo do envio de bytes (achado numa investigação de regressão, 26/12/2026): sem ele, `sendPayload`
+     * preso no serviço do Google travava a sessão inteira (o `:net` só manda bytes de dentro da trava de contabilidade
+     * de [ReliableLink], nunca da trava da sessão — mas sem prazo aqui um envio podia ficar pendurado por dezenas de
+     * segundos do mesmo jeito que `startAdvertising`/`startDiscovery`/`requestConnection`, §16.15).
+     */
+    private val sendTimeoutMillis: Long = SEND_TIMEOUT_MILLIS,
 ) : LocalTransport {
 
     /** §16.2 quando cada presença foi vista (achada) pela última vez, por endpoint. */
@@ -607,7 +614,9 @@ class NearbyTransport(
     override suspend fun send(endpoint: EndpointId, bytes: ByteArray) {
         require(bytes.size <= api.maxBytes) { "Mensagem acima do limite do Nearby" }
         if (synchronized(lock) { endpoint.value !in connected }) return
-        runCatching { api.sendBytes(endpoint.value, bytes) }
+        // §16.15 prazo no envio (ver o parâmetro sendTimeoutMillis): falha aqui é descartada em silêncio, como já
+        // vale para qualquer envio a uma ponta que caiu — o reenvio é do protocolo (ReliableLink), não deste método.
+        runCatching { call("sendBytes", sendTimeoutMillis) { api.sendBytes(endpoint.value, bytes) } }
     }
 
     override suspend fun disconnect(endpoint: EndpointId) {
@@ -654,6 +663,13 @@ class NearbyTransport(
 
         /** §16.15 prazo de cada chamada ao Nearby. */
         const val API_TIMEOUT_MILLIS: Long = 5_000
+
+        /**
+         * §16.15 prazo do envio de bytes (`sendPayload`): mais curto que [API_TIMEOUT_MILLIS] porque o envio já corre
+         * fora da trava da sessão (um consumidor por enlace, [ReliableLink]) e o protocolo reenvia sozinho; não compensa
+         * esperar tanto quanto `startAdvertising`/`requestConnection` antes de desistir desta tentativa.
+         */
+        const val SEND_TIMEOUT_MILLIS: Long = 3_000
 
         /** §16.15 calma depois de trocar o anúncio, antes de pedir conexão (a troca no meio do pedido dava erro de rádio). */
         const val ADVERT_SETTLE_MILLIS: Long = 250

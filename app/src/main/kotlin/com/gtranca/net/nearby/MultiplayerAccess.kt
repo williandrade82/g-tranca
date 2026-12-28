@@ -1,6 +1,12 @@
 package com.gtranca.net.nearby
 
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
@@ -9,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +32,7 @@ import com.gtranca.ui.theme.GDialog
 import kotlinx.coroutines.CoroutineScope
 
 /** O que impede o modo multijogador neste aparelho agora. */
-enum class MultiplayerBlock { NO_PLAY_SERVICES, PERMISSIONS, LOCATION_OFF }
+enum class MultiplayerBlock { NO_PLAY_SERVICES, PERMISSIONS, BLUETOOTH_OFF, LOCATION_OFF }
 
 /** Ponto de entrada do modo multijogador para as telas (etapa 6): verificação do aparelho e o transporte. */
 object MultiplayerAccess {
@@ -43,10 +50,26 @@ object MultiplayerAccess {
         return !LocationManagerCompat.isLocationEnabled(manager)
     }
 
+    /**
+     * O rádio de Bluetooth está desligado (achado numa investigação de regressão, 26/12/2026: a estratégia
+     * `P2P_STAR` usada aqui depende do Bluetooth para anunciar e procurar aparelhos — [GmsNearbyApi.LOW_POWER] é
+     * `false`, mas isso só troca a potência do BLE, não tira a dependência dele; o Wi-Fi só entra depois, na troca de
+     * bytes. Sem isso aqui, `startAdvertising`/`startDiscovery` falhavam em silêncio (só no log de debug) e, como
+     * nada observava o adaptador, ligar o Bluetooth depois não adiantava sem reiniciar o app).
+     * Chamada só depois de [missingPermissions] vazio (em [check], a ordem garante isso): a partir da API 31,
+     * `BluetoothAdapter.isEnabled()` exige a permissão `BLUETOOTH_CONNECT`.
+     */
+    @SuppressLint("MissingPermission")
+    fun bluetoothOff(context: Context): Boolean {
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
+        return adapter == null || !adapter.isEnabled
+    }
+
     /** O primeiro impedimento, ou `null` se o modo multijogador pode começar. */
     fun check(context: Context): MultiplayerBlock? = when {
         !hasPlayServices(context) -> MultiplayerBlock.NO_PLAY_SERVICES
         missingPermissions(context).isNotEmpty() -> MultiplayerBlock.PERMISSIONS
+        bluetoothOff(context) -> MultiplayerBlock.BLUETOOTH_OFF
         locationOff(context) -> MultiplayerBlock.LOCATION_OFF
         else -> null
     }
@@ -75,16 +98,33 @@ fun MultiplayerAccessGate(onReady: () -> Unit, onCancel: () -> Unit) {
         denied = result.values.any { !it }
         block = MultiplayerAccess.check(context)
     }
+    // §16.15 o Android não avisa o app quando o usuário liga o Bluetooth; sem isto, quem ligava depois de ver o aviso
+    // precisava reiniciar o app (achado numa investigação de regressão, 26/12/2026). Enquanto esta porta está na tela,
+    // reavalia sozinho a cada troca do rádio.
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent) {
+                block = MultiplayerAccess.check(context)
+            }
+        }
+        ContextCompat.registerReceiver(
+            context, receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose { context.unregisterReceiver(receiver) }
+    }
     LaunchedEffect(block) { if (block == null) onReady() }
     val current = block ?: return
-    val (title, body, action) = when {
-        current == MultiplayerBlock.NO_PLAY_SERVICES ->
+    val (title, body, action) = when (current) {
+        MultiplayerBlock.NO_PLAY_SERVICES ->
             Triple(R.string.mp_access_title, R.string.mp_access_no_play_services, null)
-        current == MultiplayerBlock.PERMISSIONS && denied ->
-            Triple(R.string.mp_access_title, R.string.mp_access_denied, R.string.mp_access_retry)
-        current == MultiplayerBlock.PERMISSIONS ->
-            Triple(R.string.mp_access_title, R.string.mp_access_explain, R.string.mp_access_allow)
-        else -> Triple(R.string.mp_access_title, R.string.mp_access_location_off, R.string.mp_access_retry)
+        MultiplayerBlock.PERMISSIONS ->
+            if (denied) {
+                Triple(R.string.mp_access_title, R.string.mp_access_denied, R.string.mp_access_retry)
+            } else {
+                Triple(R.string.mp_access_title, R.string.mp_access_explain, R.string.mp_access_allow)
+            }
+        MultiplayerBlock.BLUETOOTH_OFF -> Triple(R.string.mp_access_title, R.string.mp_access_bluetooth_off, R.string.mp_access_retry)
+        MultiplayerBlock.LOCATION_OFF -> Triple(R.string.mp_access_title, R.string.mp_access_location_off, R.string.mp_access_retry)
     }
     GDialog(
         onDismissRequest = onCancel,

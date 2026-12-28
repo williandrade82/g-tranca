@@ -324,7 +324,7 @@ class MultiplayerHost(
             }.collect()
         }
         val drain = launch { for ((seq, payload) in outbox) { awaitConfirmed(seq); session.broadcast(payload) } }
-        val drainSeat = launch { for ((seq, seat, payload) in outboxSeat) { awaitConfirmed(seq); session.sendTo(seat, payload) } }
+        val drainSeat = launch { for ((seq, seat, payload) in outboxSeat) { awaitConfirmed(seq); if (payload is RoundOver) awaitViews(seat, payload.roundNumber); session.sendTo(seat, payload) } }
         // §16.10 os sucessores têm um estado desde o início (antes da 1ª jogada da partida não há ponto de salvamento).
         if (latestState.value == null) latestState.value = successorState(controller.saveSnapshot())
         val successorJob = launch { successorRelay() }
@@ -332,6 +332,7 @@ class MultiplayerHost(
         evaluatePause()
         controller.run()
         // Fim do jogo: encerra as vistas, envia a final de cada convidado e entrega os eventos que faltam.
+        remote.forEach { seat -> awaitViews(seat, controller.stateOf(seat).value.roundNumber) }
         viewJobs.values.forEach { it.cancel() }
         remote.forEach { seat -> sendView(seat, controller.stateOf(seat).value) }
         relay.join()
@@ -344,11 +345,26 @@ class MultiplayerHost(
         session.finish(settle())
     }
 
+    /** Por assento, a última partida cujas jogadas já foram todas enviadas a ele. */
+    private val viewedRounds = MutableStateFlow<Map<Int, Int>>(emptyMap())
+
+    /**
+     * §16.6 o fim da partida [round] só sai depois das jogadas dela: as vistas e o [RoundOver] vão por rotinas diferentes, e
+     * o convidado descarta a vista que chega depois do fim (a última jogada sumia, ou aparecia junto com outra). O limite
+     * só protege a mesa de travar.
+     */
+    private suspend fun awaitViews(seat: Seat, round: Int) {
+        if (viewJobs[seat.index]?.isActive != true) return
+        withTimeoutOrNull(successorAckTimeoutMillis) { viewedRounds.first { (it[seat.index] ?: 0) >= round } }
+    }
+
     private fun startViewJob(seat: Seat) {
         val scope = scope ?: return
         viewJobs[seat.index]?.cancel()
         viewJobs[seat.index] = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             controller.updatesOf(seat).collect {
+                val done = if (it.stage == Stage.PLAYING) it.roundNumber - 1 else it.roundNumber
+                viewedRounds.update { m -> if ((m[seat.index] ?: 0) >= done) m else m + (seat.index to done) }
                 evaluatePause()
                 awaitConfirmed(stateSeq.get())
                 sendView(seat, it)

@@ -1,5 +1,6 @@
 package com.gtranca.ui.online
 
+import androidx.lifecycle.viewModelScope
 import com.gtranca.ai.Difficulty
 import com.gtranca.engine.play
 import com.gtranca.engine.viewFor
@@ -42,7 +43,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -289,6 +292,8 @@ class OnlineDealGuessMortoIntegrationTest {
                     resolvedSeen.shouldBeTrue()
                     sawClosedPromptBeforeResolution.shouldBeFalse()
                     mainScope.cancel()
+                    // O ViewModel também: uma espera dele viva depois do resetMain acorda sem Main e derruba o teste às vezes.
+                    vm.viewModelScope.coroutineContext.job.cancelAndJoin()
                 }
             }
         } finally {

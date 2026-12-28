@@ -2,10 +2,12 @@ package com.gtranca.net
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * Uma conexão confiável sobre o [LocalTransport] (§16.5): numera o que sai, guarda o que ainda não foi confirmado e o
@@ -15,6 +17,26 @@ import kotlinx.coroutines.sync.withLock
  * (nada roda com a conexão parada) e desistem depois de [maxResends] tentativas (a queda é avisada pelo transporte).
  *
  * Todas as funções `...Locked` exigem a [lock] da sessão dona; os temporizadores a tomam sozinhos.
+ *
+ * **Envio físico fora da trava da sessão (§16.15, achado numa investigação de regressão, 26/12/2026):** o
+ * [transport] pode demorar segundos de verdade (o Nearby serializa as chamadas do serviço do Google) — por isso
+ * [transmit] e [control] só **enfileiram** os bytes em [outbox] (operação local, instantânea) em vez de chamar
+ * [LocalTransport.send] na hora; um único consumidor por enlace ([sender]) drena a fila numa corrotina própria, sem
+ * nunca tomar o [lock] da sessão. Isso preserva a ordem de **saída** deste enlace (um consumidor só); a ordem de
+ * **chegada** já tolera reordenação (o lado de quem recebe reordena pela sequência, [SequencedLink]), então um envio
+ * lento aqui nunca prende o laço único de eventos da sessão nem os outros enlaces (era a causa da tela travar ao
+ * iniciar o jogo com todos já conectados: `HostSession.beginPlan` mandava `GameStarted` a cada convidado, um de cada
+ * vez, com a trava da sessão presa até cada envio voltar do Nearby).
+ *
+ * **[close] não espera nada (achado numa 2ª investigação de regressão, no mesmo dia):** a 1ª versão desta correção
+ * fazia [close] suspender até a fila esvaziar (`sender.join()`), para a recusa final de uma sessão não se perder —
+ * mas isso tirou a garantia de ordem entre "a última mensagem saiu" e "a conexão caiu" que o chamador original
+ * (`transport.send` síncrono) dava de graça, e um teste pego ao vivo mostrou que esperar um `Job` que mora no mesmo
+ * `Mutex`/`Dispatcher` de teste trava às vezes (corrida, não determinística). Por isso [close] agora só fecha
+ * [outbox] **sem cancelar [sender]**: quem chama nunca mais espera nada, e [sender] continua sozinho, fora da trava,
+ * até a fila esvaziar — só então ele mesmo chama [LocalTransport.disconnect] (por isso quem chama [close] não deve
+ * mais desconectar o transporte na sequência: a ordem "mensagem final antes da queda" passa a ser **sempre**
+ * verdadeira, porque as duas coisas são passos consecutivos da mesma corrotina).
  */
 class ReliableLink(
     val endpoint: EndpointId,
@@ -47,6 +69,27 @@ class ReliableLink(
     private var resends = 0
     private var closed = false
     private var requested: Long? = null
+
+    /** Mensagem na fila de saída; o conteúdo pode ser trocado enquanto ela não saiu ([supersedeLocked]). */
+    private class Outgoing(val seq: Long, @Volatile var payload: Payload, val ack: Long)
+
+    /** Fila de saída deste enlace; só [sender] a consome. Nunca registra cartas nem tokens. */
+    private val outbox = Channel<Outgoing>(Channel.UNLIMITED)
+
+    /** O que está em [outbox] e ainda não começou a sair. */
+    private val waiting = ConcurrentLinkedQueue<Outgoing>()
+
+    /**
+     * Único consumidor da fila: o envio físico corre aqui, nunca sob a trava da sessão. Ao esvaziar de vez (fila
+     * fechada por [close] e drenada), desconecta sozinho — depois, nunca antes, de tentar tudo que tinha para sair.
+     */
+    private val sender: Job = scope.launch {
+        for (item in outbox) {
+            waiting.remove(item)
+            runCatching { transport.send(endpoint, codec.encode(item.seq, item.payload, item.ack)) }
+        }
+        runCatching { transport.disconnect(endpoint) }
+    }
 
     /** Tudo o que foi enviado já foi confirmado pelo outro lado (exige a [lock]). */
     val allConfirmed: Boolean get() = unacked.isEmpty()
@@ -92,12 +135,28 @@ class ReliableLink(
         if (!closed) control(payload)
     }
 
-    /** Encerra a conexão: nada mais sai nem é reenviado. */
+    /**
+     * Encerra a conexão para a sessão: nada mais sai nem é reenviado. **Não espera nada** (instantâneo, como antes):
+     * só fecha [outbox] para novos itens — o que já estava na fila ainda sai, e só depois disso [sender] desconecta o
+     * transporte sozinho (ele, não quem chama [close], agora é dono do [LocalTransport.disconnect] deste enlace: por
+     * isso quem chamava `transport.disconnect(link.endpoint)` logo depois de [close] não deve mais chamá-lo).
+     */
     fun close() {
+        if (closed) return
         closed = true
         ackJob?.cancel()
         resendJob?.cancel()
         unacked.clear()
+        outbox.close()
+    }
+
+    /**
+     * Troca por [replacement] toda mensagem ainda não confirmada, na fila ou à espera de reenvio, que atende a [stale]:
+     * o que deixou de valer não sai mais. A numeração não muda, então o outro lado não fica com uma lacuna na sequência.
+     */
+    fun supersedeLocked(replacement: Payload, stale: (Payload) -> Boolean) {
+        waiting.forEach { if (stale(it.payload)) it.payload = replacement }
+        for (i in unacked.indices) if (stale(unacked[i].second)) unacked[i] = unacked[i].first to replacement
     }
 
     private fun confirm(ack: Long) {
@@ -115,14 +174,21 @@ class ReliableLink(
         }
     }
 
-    private suspend fun transmit(seq: Long, payload: Payload) {
+    /** Só enfileira (instantâneo, local): o envio físico é do [sender], fora da trava de quem chamou. */
+    private fun transmit(seq: Long, payload: Payload) {
         ackSent = link.lastInOrder
-        transport.send(endpoint, codec.encode(seq, payload, ackSent))
+        enqueue(Outgoing(seq, payload, ackSent))
     }
 
-    private suspend fun control(payload: Payload) {
+    /** Só enfileira (instantâneo, local): o envio físico é do [sender], fora da trava de quem chamou. */
+    private fun control(payload: Payload) {
         ackSent = link.lastInOrder
-        transport.send(endpoint, codec.encode(0, payload, ackSent))
+        enqueue(Outgoing(0, payload, ackSent))
+    }
+
+    private fun enqueue(item: Outgoing) {
+        waiting.add(item)
+        if (!outbox.trySend(item).isSuccess) waiting.remove(item)
     }
 
     private fun armAck() {

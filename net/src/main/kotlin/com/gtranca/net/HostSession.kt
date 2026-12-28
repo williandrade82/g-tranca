@@ -460,16 +460,14 @@ class HostSession(
             sinceAdvert += ENTRY_POLL_MILLIS
             if (sinceAdvert >= ADVERT_REASSERT_MILLIS) {
                 sinceAdvert = 0
-                // §16.2, §16.15 enquanto falta recrutado, a mesa continua no ar (uma falha do rádio não a apaga).
-                mutex.withLock {
-                    if (!started && !closed) {
-                        log("table advertised (reassert)")
-                        runCatching { transport.advertise(advertLocked()) }
-                    }
-                }
+                // §16.2, §16.15 enquanto falta recrutado, a mesa continua no ar (uma falha do rádio não a apaga);
+                // melhor-esforço, fora da trava (a chamada ao Nearby pode demorar, §16.15: não prende o laço de
+                // eventos nem quem está esperando o anfitrião enquanto isso, achado numa investigação de 26/12/2026).
+                val advert = mutex.withLock { if (!started && !closed) advertLocked() else null }
+                if (advert != null) scope.launch { log("table advertised (reassert)"); runCatching { transport.advertise(advert) } }
             }
         }
-        val seats = mutex.withLock {
+        val (seats, advert) = mutex.withLock {
             if (started || closed) return
             val random = kotlin.random.Random(plan.seed)
             val used = plan.layout.usedPersonas.toMutableSet()
@@ -493,11 +491,16 @@ class HostSession(
             pending.values.toList().forEach { closePendingLocked(it) }
             refreshSuccessorsLocked()
             publishRosterLocked(broadcast = false)
-            advertiseLocked()
+            // §16.15 a reanunciação ("jogo em andamento") é melhor-esforço (ver abaixo, fora da trava): o início do
+            // jogo nunca espera a chamada ao Nearby terminar (achado numa investigação de regressão, 26/12/2026: a
+            // tela do anfitrião e de todos os convidados ficava travada por alguns segundos exatamente aqui).
+            val advert = advertLocked()
+            advertising = true
             broadcastLocked(GameStarted(_roster.value, robots))
-            guestSeats()
+            (guestSeats() to advert)
         }
         _gameStart.value = seats
+        scope.launch { log("table advertised (game start)"); runCatching { transport.advertise(advert) } }
     }
 
     /** Envia a vista do [seat] **só** ao convidado conectado nele (§16.4). */
@@ -681,7 +684,7 @@ class HostSession(
     suspend fun goOffline(): Map<Seat, Int> {
         val (remote, links) = mutex.withLock {
             val seats = members.values.filter { it.info.id != hostId && it.info.seat != null }.associate { it.info.seat!! to it.info.id }
-            successorIds.forEach { members[it]?.link?.sendLocked(SuccessorDrop) }
+            successorIds.forEach { id -> members[id]?.link?.let { dropSuccessorLocked(it) } }
             broadcastLocked(TableClosed(CloseReason.HOST_OFFLINE))
             seats to members.values.mapNotNull { it.link }
         }
@@ -701,8 +704,9 @@ class HostSession(
     private suspend fun entryHelloLocked(p: Pending, hello: Hello, key: String) {
         val member = members.values.firstOrNull { it.inviteKey == key && it.info.id != hostId }
             ?: return refuseLocked(p, refusalMessage(RefusalReason.OUT_OF_RANGE), RefusalReason.OUT_OF_RANGE)
-        // Mesma chave em outra conexão: a nova assume.
-        member.link?.let { old -> old.close(); transport.disconnect(old.endpoint) }
+        // Mesma chave em outra conexão: a nova assume. §16.15 close() não desconecta mais na hora: quem drena a fila
+        // de saída da conexão antiga (vazia aqui) é quem desconecta, sozinho, depois (ReliableLink).
+        member.link?.let { old -> old.close() }
         pending.remove(p.link.endpoint)
         member.link = p.link
         member.ready = false
@@ -746,7 +750,7 @@ class HostSession(
 
     /** §16.10 o escolhido na passagem do cargo não confirmou: descarta o estado (se não for sucessor). */
     suspend fun dropHandOverState(playerId: Int) {
-        mutex.withLock { if (playerId !in successorIds) members[playerId]?.link?.sendLocked(SuccessorDrop) }
+        mutex.withLock { if (playerId !in successorIds) members[playerId]?.link?.let { dropSuccessorLocked(it) } }
     }
 
     /** §16.10 quem foi marcado indisponível confirmou o estado mais recente: volta a contar como sucessor. */
@@ -816,7 +820,7 @@ class HostSession(
     suspend fun handOver(newHostId: Int) {
         mutex.withLock {
             // §16.10 os demais sucessores descartam o estado completo.
-            successorIds.filter { it != newHostId }.forEach { members[it]?.link?.sendLocked(SuccessorDrop) }
+            successorIds.filter { it != newHostId }.forEach { id -> members[id]?.link?.let { dropSuccessorLocked(it) } }
             members[newHostId]?.link?.sendLocked(BecomeHost)
             broadcastLocked(TableNotice(NoticeKind.HOST_CHANGED, members[newHostId]?.info?.seat, newHostId))
         }
@@ -836,8 +840,10 @@ class HostSession(
             _resultsPending.value = false
             if (advertising) transport.stopAdvertising()
             advertising = false
-            members.values.forEach { m -> m.link?.let { it.close(); transport.disconnect(it.endpoint) }; m.link = null }
-            pending.values.forEach { it.link.close(); transport.disconnect(it.link.endpoint) }
+            // §16.15 close() só fecha a fila de saída; quem desconecta depois é o próprio enlace, sozinho, quando
+            // esvaziar (nunca antes de tentar a última mensagem).
+            members.values.forEach { m -> m.link?.close(); m.link = null }
+            pending.values.forEach { it.link.close() }
             pending.clear()
         }
         watcher?.cancel()
@@ -981,10 +987,10 @@ class HostSession(
         pending.remove(p.link.endpoint)
         // §16.5 sessão duplicada: a conexão nova assume; a antiga recebe só o aviso de encerramento (para não tentar voltar
         // nem assumir como sucessor) e é fechada.
+        // §16.15 close() só fecha a fila: o enlace antigo desconecta sozinho depois de tentar o Rejected acima.
         member.link?.let { old ->
             old.sendLocked(Rejected(REPLACED_MESSAGE))
             old.close()
-            transport.disconnect(old.endpoint)
         }
         member.link = p.link
         // §16.9 quem desistiu e volta (o anfitrião aguardou) joga de novo no assento e recupera a aposta (o jogo
@@ -1067,7 +1073,7 @@ class HostSession(
         val seat = member.info.seat ?: return
         if (!started || member.info.resigned || game?.resign(seat) != true) return
         updateLocked(member) { it.copy(resigned = true, connected = false) }
-        member.link?.let { it.close(); transport.disconnect(it.endpoint) }
+        member.link?.let { discardQueuedStateLocked(it); it.close() }
         member.link = null
         refreshSuccessorsLocked()
         publishRosterLocked(broadcast = true)
@@ -1116,16 +1122,26 @@ class HostSession(
             .map { it.info.id }
         successorIds = next
         _successors.value = next
-        (old - next.toSet()).forEach { id -> members[id]?.link?.sendLocked(SuccessorDrop) }
+        (old - next.toSet()).forEach { id -> members[id]?.link?.let { dropSuccessorLocked(it) } }
     }
+
+    /**
+     * §16.4, §16.10 quem deixou de ser sucessor descarta o estado completo, e o estado que ainda estava na fila de saída
+     * (§16.15) não sai mais: sem isto, um envio lento entregaria as cartas de todos a quem já não é sucessor.
+     */
+    private suspend fun dropSuccessorLocked(link: ReliableLink) {
+        discardQueuedStateLocked(link)
+        link.sendLocked(SuccessorDrop)
+    }
+
+    private fun discardQueuedStateLocked(link: ReliableLink) = link.supersedeLocked(SuccessorDrop) { it is SuccessorState }
 
     private suspend fun removeMemberLocked(member: Member, disconnect: Boolean) {
         members.remove(member.info.id)
         _photos.value = _photos.value - member.info.id
-        member.link?.let { link ->
-            link.close()
-            if (disconnect) transport.disconnect(link.endpoint)
-        }
+        // §16.15 close() fecha a fila de saída; o próprio enlace desconecta sozinho depois de esvaziá-la (o
+        // parâmetro [disconnect] continua por compatibilidade, mas os chamadores de hoje sempre pedem `true`).
+        if (disconnect) member.link?.let { discardQueuedStateLocked(it); it.close() }
         member.link = null
         refreshSuccessorsLocked()
         publishRosterLocked(broadcast = true)
@@ -1140,9 +1156,9 @@ class HostSession(
     private suspend fun closePendingLocked(p: Pending) {
         pending.remove(p.link.endpoint)
         p.request?.let { r -> _joinRequests.value = _joinRequests.value.filter { it.requestId != r.requestId } }
-        // A recusa sai antes da desconexão (o transporte entrega em ordem).
+        // §16.15 a recusa sai antes da desconexão: close() só fecha a fila, e o enlace mesmo desconecta sozinho
+        // depois de tentar o que tinha para sair (nunca antes).
         p.link.close()
-        transport.disconnect(p.link.endpoint)
     }
 
     private fun advertLocked(): TableAdvert {
