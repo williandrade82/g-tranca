@@ -180,6 +180,16 @@ class MemoryNetwork {
     /** Pontas que veem a busca mas cujas conexões falham (rádio instável). */
     private val jammed = mutableSetOf<EndpointId>()
 
+    /** §16.15 atraso artificial (testes) antes do envio físico de [id]: imita um transporte real lento ou preso. */
+    private val sendDelayMillis = mutableMapOf<EndpointId, Long>()
+
+    /** O envio físico de [id] (não o recebimento) passa a demorar [millis] antes de entregar. */
+    fun delaySend(id: EndpointId, millis: Long) {
+        sendDelayMillis[id] = millis
+    }
+
+    internal fun sendDelayFor(id: EndpointId): Long = sendDelayMillis[id] ?: 0L
+
     /** As conexões da ponta [id] falham (ela continua vendo as mesas) até [unjam]. */
     @Synchronized
     fun jam(id: EndpointId) { jammed += id }
@@ -318,7 +328,10 @@ class MemoryTransport internal constructor(private val network: MemoryNetwork, v
 
     override suspend fun connect(advert: TableAdvert): EndpointId = network.connect(id, advert)
 
-    override suspend fun send(endpoint: EndpointId, bytes: ByteArray) = network.send(id, endpoint, bytes)
+    override suspend fun send(endpoint: EndpointId, bytes: ByteArray) {
+        network.sendDelayFor(id).takeIf { it > 0 }?.let { kotlinx.coroutines.delay(it) }
+        network.send(id, endpoint, bytes)
+    }
 
     override suspend fun disconnect(endpoint: EndpointId) = network.disconnect(id, endpoint)
 

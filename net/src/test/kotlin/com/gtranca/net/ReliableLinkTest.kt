@@ -4,7 +4,12 @@ import com.gtranca.engine.RuleSet
 import com.gtranca.engine.model.GameMode
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 
@@ -67,5 +72,29 @@ class ReliableLinkTest {
         val before = sentToGuest
         advanceUntilIdle()
         sentToGuest shouldBe before
+    }
+
+    @Test
+    fun `§16_10 §16_15 o que deixou de valer enquanto esperava na fila nao sai mais, nem no reenvio`() = runTest {
+        val network = MemoryNetwork()
+        val sent = mutableListOf<String?>()
+        network.tap = { d -> sent += typeOf(d); listOf(d) }
+        val a = network.transport()
+        val b = network.transport()
+        b.advertise(TableAdvert("m", "Mesa", "Bia", hostId = 1))
+        val endpoint = a.connect(a.discover().first().single())
+        val lock = Mutex()
+        val scope = sessionScope
+        val link = ReliableLink(endpoint, a, ProtocolCodec(), scope, lock)
+        network.delaySend(a.id, 5_000)
+        // O 1º envio prende a fila; o 2º (que faz o papel do estado completo, §16.4) perde a validade enquanto espera.
+        lock.withLock { link.sendLocked(Ready); link.sendLocked(BecomeHost) }
+        runCurrent()
+        lock.withLock { link.supersedeLocked(SuccessorDrop) { it is BecomeHost } }
+        advanceUntilIdle()
+        sent.contains("Ready") shouldBe true
+        sent.contains("SuccessorDrop") shouldBe true
+        sent.contains("BecomeHost") shouldBe false
+        scope.cancel()
     }
 }

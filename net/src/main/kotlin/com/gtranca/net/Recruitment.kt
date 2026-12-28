@@ -147,10 +147,10 @@ class Recruitment(
                 val key = peerKey[ep]
                 links.remove(ep)
                 lastHeard.remove(ep)
+                // §16.15 close() só fecha a fila de saída; o enlace desconecta sozinho quando esvaziar.
                 link.close()
                 key?.let { transport.forgetPresence(it) }
                 lostLocked(ep, link)
-                scope.launch { runCatching { transport.disconnect(ep) } }
             } else {
                 link.controlLocked(RecruitPing)
             }
@@ -749,8 +749,8 @@ class Recruitment(
         peerKey.remove(l.endpoint)
         publishFreeLocked()
         photoSent -= l.endpoint
+        // §16.15 close() só fecha a fila de saída; o enlace desconecta sozinho quando esvaziar.
         l.close()
-        scope.launch { runCatching { transport.disconnect(l.endpoint) } }
     }
 
     /** O inÃ­cio se perdeu: a mesa do recrutador apareceu com a minha chave em `invited`. */
@@ -979,11 +979,11 @@ class Recruitment(
             log("rec hello ${k(hello.key)} rejected recruiting=${l != null}")
             return
         }
+        // §16.15 close() só fecha a fila de saída; o enlace antigo desconecta sozinho quando esvaziar.
         links.entries.filter { peerKey[it.key] == hello.key && it.value !== link }.forEach { (ep, old) ->
             old.close()
             links.remove(ep)
             peerKey.remove(ep)
-            scope.launch { runCatching { transport.disconnect(ep) } }
         }
         peerKey[link.endpoint] = hello.key
         sendPhotoOnceLocked(link)
@@ -1094,6 +1094,7 @@ class Recruitment(
             delay(POLL_MILLIS)
             waited += POLL_MILLIS
         }
+        // §16.15 close() só fecha a fila de saída; cada enlace desconecta sozinho quando esvaziar.
         mutex.withLock {
             sent.forEach { link ->
                 link.close()
@@ -1103,7 +1104,6 @@ class Recruitment(
                 if (link === outLink) outLink = null
             }
         }
-        sent.forEach { runCatching { transport.disconnect(it.endpoint) } }
     }
 
     private object AdvertCodecLimits {

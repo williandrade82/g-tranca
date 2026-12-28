@@ -572,9 +572,9 @@ class GuestSession(
         when (val decoded = codec.decode(bytes)) {
             is Decoded.VersionMismatch -> {
                 _status.value = GuestStatus.Refused(versionMismatchMessage(decoded.remoteVersion, codec.version))
+                // §16.15 close() só fecha a fila; o enlace desconecta sozinho quando esvaziar.
                 current.close()
                 link = null
-                transport.disconnect(current.endpoint)
             }
             Decoded.Malformed -> Unit
             is Decoded.Ok -> current.receiveLocked(decoded.envelope).also { payloads ->

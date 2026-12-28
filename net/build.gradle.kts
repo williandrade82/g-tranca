@@ -1,3 +1,5 @@
+import java.time.Duration
+
 // Multijogador local (§16): protocolo, sessão e transporte em memória. Kotlin/JVM puro; depende só do motor.
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -24,4 +26,6 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // Um laço no relógio virtual não pode prender o Gradle para sempre (a suíte leva cerca de 1,5 min).
+    timeout = Duration.ofMinutes(10)
 }
