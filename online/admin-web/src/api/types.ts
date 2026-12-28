@@ -141,7 +141,7 @@ export type TempoDeJogada = 'INDETERMINADO' | 'UM_MINUTO' | 'CINCO_MINUTOS' | 'Q
 export type Punicao = 'SEM_PUNICAO' | 'PERDE_APOSTA'
 export type Visibilidade = 'PRIVADA' | 'PUBLICA'
 export type BotLevel = 'FACIL' | 'MEDIO' | 'DIFICIL'
-export type BotProfile = 'JOVEM' | 'SOBRIO' | 'ALTERNATIVO' | 'ATLETA'
+export type BotProfile = 'JOVEM' | 'CIENTISTA' | 'SOBRIO' | 'COLECIONADORA' | 'ALTERNATIVO' | 'MISTERIOSA' | 'ATLETA' | 'ROQUEIRA'
 export type SeatKind = 'VAGO' | 'HUMANO' | 'ROBO'
 
 /** Espelha `com.gtranca.online.contracts.TableRules`: regras e critérios da mesa, imutáveis depois de iniciar. */

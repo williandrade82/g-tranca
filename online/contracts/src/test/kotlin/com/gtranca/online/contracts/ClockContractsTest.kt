@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test
 class ClockContractsTest {
     @Test
     fun `18_8 o protocolo esta em 4 e a versao antiga e recusada com a mensagem em pt-BR`() {
-        ONLINE_PROTOCOL_VERSION shouldBe 4
+        ONLINE_PROTOCOL_VERSION shouldBe 5
         checkProtocolVersion(1) shouldBe VersionCheck.Incompatible("Atualize o aplicativo")
     }
 

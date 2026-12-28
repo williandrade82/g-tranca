@@ -90,6 +90,10 @@ internal fun BotProfile.style(): PlayStyle = when (this) {
     BotProfile.SOBRIO -> PlayStyle.SOBRIO
     BotProfile.ALTERNATIVO -> PlayStyle.OUSADO
     BotProfile.ATLETA -> PlayStyle.AGRESSIVO
+    BotProfile.CIENTISTA -> PlayStyle.DEFENSIVO
+    BotProfile.COLECIONADORA -> PlayStyle.PERFECCIONISTA
+    BotProfile.ROQUEIRA -> PlayStyle.VELOCISTA
+    BotProfile.MISTERIOSA -> PlayStyle.DISSIMULADO
 }
 
 internal fun BotLevel.difficulty(): Difficulty = when (this) {
@@ -1296,6 +1300,10 @@ class MatchSession(
             BotProfile.SOBRIO -> "Domino"
             BotProfile.ALTERNATIVO -> "Zen"
             BotProfile.ATLETA -> "Turbo"
+            BotProfile.CIENTISTA -> "Pixel"
+            BotProfile.COLECIONADORA -> "Dama"
+            BotProfile.ROQUEIRA -> "Faísca"
+            BotProfile.MISTERIOSA -> "Luna"
         }
     }
 }

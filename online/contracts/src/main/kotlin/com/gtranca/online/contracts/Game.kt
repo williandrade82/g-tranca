@@ -75,7 +75,7 @@ enum class GameEndReason {
 
 /** Perfis de robo (§14.5). */
 @Serializable
-enum class BotProfile { JOVEM, SOBRIO, ALTERNATIVO, ATLETA }
+enum class BotProfile { JOVEM, CIENTISTA, SOBRIO, COLECIONADORA, ALTERNATIVO, MISTERIOSA, ATLETA, ROQUEIRA }
 
 /** Nivel dos robos (§14.5): Facil = Iniciante, Medio = Maduro, Dificil = Senior. */
 @Serializable
