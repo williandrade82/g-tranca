@@ -4,8 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -365,7 +363,7 @@ private fun TableCard(table: TableView, myId: String, self: Persona, photos: Map
 private fun OnlineRobotRow(seated: Set<BotProfile>, picked: BotProfile?, level: BotLevel, onTap: (BotProfile) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(stringResource(R.string.selection_robots), style = MaterialTheme.typography.titleSmall, color = GColors.Champagne)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        com.gtranca.ui.persona.RobotGrid {
             BotProfile.entries.forEach { profile ->
                 val isSeated = profile in seated
                 val character = robotCharacter(profile, level)

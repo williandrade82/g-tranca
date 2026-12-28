@@ -183,12 +183,12 @@ private fun ColumnScope.SelectionContent(
     MultiplayerBlock(vm, ui, wifi, free, myKey, photos, onRefresh)
 }
 
-/** A lista horizontal dos 8 robôs: foto de apresentação em círculo e o nome embaixo; esmaecido quando já sentado. */
+/** A lista dos 8 robôs, em linhas centralizadas: foto de apresentação em círculo e o nome embaixo; esmaecido quando já sentado. */
 @Composable
 private fun RobotRow(used: Set<String>, picked: String?, level: BotLevel, onTap: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().tourTarget("robot-row"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(stringResource(R.string.selection_robots), style = MaterialTheme.typography.titleSmall, color = GColors.Champagne)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        com.gtranca.ui.persona.RobotGrid {
             BotProfile.entries.forEach { profile ->
                 val seated = profile.code in used
                 val description = stringResource(if (seated) R.string.a11y_robot_seated else R.string.a11y_robot_available, profile.botName)
