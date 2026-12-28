@@ -50,6 +50,11 @@ class PersonaGeneratorTest {
         BotProfile.SOBRIO.botName shouldBe "Domino"
         BotProfile.ATLETA.botName shouldBe "Turbo"
         BotProfile.ALTERNATIVO.botName shouldBe "Zen"
+        BotProfile.CIENTISTA.botName shouldBe "Pixel"
+        BotProfile.COLECIONADORA.botName shouldBe "Dama"
+        BotProfile.ROQUEIRA.botName shouldBe "Faísca"
+        BotProfile.MISTERIOSA.botName shouldBe "Luna"
+        BotProfile.entries.map { it.botName }.shouldBeUnique()
         repeat(100) { seed ->
             PersonaGenerator.opponents(seed.toLong(), 4, Difficulty.FACIL).forEach { persona ->
                 persona.firstName shouldBe persona.character!!.profile.botName
@@ -85,9 +90,10 @@ class PersonaGeneratorTest {
     }
 
     @Test
-    fun `§14_5 quatro perfis e quantidade invalida`() {
-        BotProfile.entries.map { it.code } shouldBe listOf("jovem", "sobrio", "alternativo", "atleta")
-        PersonaGenerator.opponents(1, 4, Difficulty.MEDIO).map { it.character!!.profile }.toSet() shouldBe BotProfile.entries.toSet()
+    fun `§14_5 oito perfis e quantidade invalida`() {
+        BotProfile.entries.map { it.code } shouldBe 
+            listOf("jovem", "cientista", "sobrio", "colecionadora", "alternativo", "misteriosa", "atleta", "roqueira")
+        PersonaGenerator.opponents(1, 8, Difficulty.MEDIO).map { it.character!!.profile }.toSet() shouldBe BotProfile.entries.toSet()
         assertThrows<IllegalArgumentException> { PersonaGenerator.opponents(1, BotProfile.entries.size + 1, Difficulty.MEDIO) }
         PersonaGenerator.opponents(1, 0, Difficulty.MEDIO) shouldBe emptyList()
     }
@@ -98,6 +104,10 @@ class PersonaGeneratorTest {
         BotProfile.SOBRIO.style shouldBe PlayStyle.SOBRIO
         BotProfile.ALTERNATIVO.style shouldBe PlayStyle.OUSADO
         BotProfile.ATLETA.style shouldBe PlayStyle.AGRESSIVO
+        BotProfile.CIENTISTA.style shouldBe PlayStyle.DEFENSIVO
+        BotProfile.COLECIONADORA.style shouldBe PlayStyle.PERFECCIONISTA
+        BotProfile.ROQUEIRA.style shouldBe PlayStyle.VELOCISTA
+        BotProfile.MISTERIOSA.style shouldBe PlayStyle.DISSIMULADO
         BotProfile.entries.map { it.style }.shouldBeUnique()
     }
 

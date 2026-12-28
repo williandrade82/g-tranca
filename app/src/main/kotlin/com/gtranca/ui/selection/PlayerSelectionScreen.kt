@@ -75,7 +75,7 @@ internal fun selectionHintRes(sel: Selection?, layout: com.gtranca.net.TableLayo
 }
 
 /**
- * *Seleção de jogadores* (docs/telas.md 3.3): a mesa de lugares, a lista dos 4 robôs, o bloco Multiplayer com os jogadores
+ * *Seleção de jogadores* (docs/telas.md 3.3): a mesa de lugares, a lista dos 8 robôs, o bloco Multiplayer com os jogadores
  * próximos livres, "Completar com robôs" e "Começar Partida". As opções (3.2) aparecem só como resumo. Escolher um item
  * da lista e um lugar (em qualquer ordem) coloca ou chama; dois lugares trocam; um lugar ocupado e um item da lista
  * retiram quem estava no lugar.
@@ -183,7 +183,7 @@ private fun ColumnScope.SelectionContent(
     MultiplayerBlock(vm, ui, wifi, free, myKey, photos, onRefresh)
 }
 
-/** A lista horizontal dos 4 robôs: foto de apresentação em círculo e o nome embaixo; esmaecido quando já sentado. */
+/** A lista horizontal dos 8 robôs: foto de apresentação em círculo e o nome embaixo; esmaecido quando já sentado. */
 @Composable
 private fun RobotRow(used: Set<String>, picked: String?, level: BotLevel, onTap: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().tourTarget("robot-row"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {

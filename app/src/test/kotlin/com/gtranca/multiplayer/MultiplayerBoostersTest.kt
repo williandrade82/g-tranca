@@ -24,11 +24,11 @@ import org.junit.jupiter.api.Test
 class MultiplayerBoostersTest {
 
     @Test
-    fun `§17_3 a versao do protocolo subiu para 23`() {
-        // §17.3 (11/12/2026) protocolo 23 (UpdateBoosters, mensagem nova): este teste não é sobre boosters além
+    fun `§17_3 a versao do protocolo subiu para 24`() {
+        // §14.5 (28/12/2026) protocolo 24 (quatro códigos de robô novos); 23 foi o UpdateBoosters (§17.3): este teste não é sobre boosters além
         // disso, só fixa o número para flagrar qualquer bump futuro sem o commit correspondente de documentação/plano.
         // Era "§3.1 ... subiu para 22" antes desta correção (SeatView.dealStyle); renomeado para o número atual.
-        PROTOCOL_VERSION shouldBe 23
+        PROTOCOL_VERSION shouldBe 24
     }
 
     @Test

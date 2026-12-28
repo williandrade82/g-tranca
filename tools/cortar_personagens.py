@@ -68,6 +68,28 @@ def split_figures(sheet):
     return {POSES[q]: ndimage.binary_dilation(m, iterations=3) & (alpha > 0) for q, m in masks.items()}
 
 
+# robos-com-cartas-2.png: uma figura por quadrante, com as cartas na mão (a imagem do assento na mesa de jogo, 256x256).
+CARDS_SHEET = "robos-com-cartas-2.png"
+CARDS = {"apresentacao": "colecionadora", "vencedor": "roqueira", "perdedor": "cientista", "pensador": "misteriosa"}
+
+
+def cut_cards():
+    """Recorte quadrado encostado no fundo e à direita (rosto e cartas inteiros; sobra de cabelo ou capa sai à esquerda)."""
+    sheet = clean_alpha(Image.open(os.path.join(SRC, CARDS_SHEET)).convert("RGBA"))
+    rgba = np.array(sheet)
+    for quadrant, mask in split_figures(sheet).items():
+        ys, xs = np.nonzero(mask)
+        x1, y0, y1 = xs.max() + 1, ys.min(), ys.max() + 1
+        side = min(x1 - xs.min(), int((y1 - y0) * 1.1))
+        figure = rgba.copy()
+        figure[~mask] = 0
+        out = Image.new("RGBA", (side, side))
+        out.paste(Image.fromarray(figure).crop((x1 - side, max(y1 - side, 0), x1, y1)), (0, max(side - y1, 0)))
+        out.resize((SMALL, SMALL), Image.LANCZOS).save(
+            os.path.join(OUT, f"char_{CARDS[quadrant]}_cartas.webp"), "WEBP", quality=88, method=4)
+    return len(CARDS)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     total = 0
@@ -122,6 +144,7 @@ def main():
             out.save(os.path.join(OUT, name), "WEBP", quality=88, method=4)
             total += 1
         print(profile, level, "ok", flush=True)
+    total += cut_cards()
     print(total, "imagens")
 
 

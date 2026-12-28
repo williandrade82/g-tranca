@@ -21,7 +21,7 @@ enum class Pose(val code: String) {
 @DrawableRes
 fun characterRes(character: BotCharacter, pose: Pose): Int = IMAGES.getValue(Triple(character.profile, character.level, pose))
 
-/** Todas as combinações com imagem (48), para os testes conferirem a cobertura. */
+/** Todas as combinações com imagem (96), para os testes conferirem a cobertura. */
 internal val IMAGES: Map<Triple<BotProfile, BotLevel, Pose>, Int> = mapOf(
         Triple(BotProfile.JOVEM, BotLevel.INICIANTE, Pose.APRESENTACAO) to R.drawable.char_jovem_iniciante_apresentacao,
         Triple(BotProfile.JOVEM, BotLevel.INICIANTE, Pose.VENCEDOR) to R.drawable.char_jovem_iniciante_vencedor,
@@ -71,6 +71,54 @@ internal val IMAGES: Map<Triple<BotProfile, BotLevel, Pose>, Int> = mapOf(
         Triple(BotProfile.ATLETA, BotLevel.SENIOR, Pose.VENCEDOR) to R.drawable.char_atleta_senior_vencedor,
         Triple(BotProfile.ATLETA, BotLevel.SENIOR, Pose.PERDEDOR) to R.drawable.char_atleta_senior_perdedor,
         Triple(BotProfile.ATLETA, BotLevel.SENIOR, Pose.PENSADOR) to R.drawable.char_atleta_senior_pensador,
+        Triple(BotProfile.CIENTISTA, BotLevel.INICIANTE, Pose.APRESENTACAO) to R.drawable.char_cientista_iniciante_apresentacao,
+        Triple(BotProfile.CIENTISTA, BotLevel.INICIANTE, Pose.VENCEDOR) to R.drawable.char_cientista_iniciante_vencedor,
+        Triple(BotProfile.CIENTISTA, BotLevel.INICIANTE, Pose.PERDEDOR) to R.drawable.char_cientista_iniciante_perdedor,
+        Triple(BotProfile.CIENTISTA, BotLevel.INICIANTE, Pose.PENSADOR) to R.drawable.char_cientista_iniciante_pensador,
+        Triple(BotProfile.CIENTISTA, BotLevel.MADURO, Pose.APRESENTACAO) to R.drawable.char_cientista_maduro_apresentacao,
+        Triple(BotProfile.CIENTISTA, BotLevel.MADURO, Pose.VENCEDOR) to R.drawable.char_cientista_maduro_vencedor,
+        Triple(BotProfile.CIENTISTA, BotLevel.MADURO, Pose.PERDEDOR) to R.drawable.char_cientista_maduro_perdedor,
+        Triple(BotProfile.CIENTISTA, BotLevel.MADURO, Pose.PENSADOR) to R.drawable.char_cientista_maduro_pensador,
+        Triple(BotProfile.CIENTISTA, BotLevel.SENIOR, Pose.APRESENTACAO) to R.drawable.char_cientista_senior_apresentacao,
+        Triple(BotProfile.CIENTISTA, BotLevel.SENIOR, Pose.VENCEDOR) to R.drawable.char_cientista_senior_vencedor,
+        Triple(BotProfile.CIENTISTA, BotLevel.SENIOR, Pose.PERDEDOR) to R.drawable.char_cientista_senior_perdedor,
+        Triple(BotProfile.CIENTISTA, BotLevel.SENIOR, Pose.PENSADOR) to R.drawable.char_cientista_senior_pensador,
+        Triple(BotProfile.COLECIONADORA, BotLevel.INICIANTE, Pose.APRESENTACAO) to R.drawable.char_colecionadora_iniciante_apresentacao,
+        Triple(BotProfile.COLECIONADORA, BotLevel.INICIANTE, Pose.VENCEDOR) to R.drawable.char_colecionadora_iniciante_vencedor,
+        Triple(BotProfile.COLECIONADORA, BotLevel.INICIANTE, Pose.PERDEDOR) to R.drawable.char_colecionadora_iniciante_perdedor,
+        Triple(BotProfile.COLECIONADORA, BotLevel.INICIANTE, Pose.PENSADOR) to R.drawable.char_colecionadora_iniciante_pensador,
+        Triple(BotProfile.COLECIONADORA, BotLevel.MADURO, Pose.APRESENTACAO) to R.drawable.char_colecionadora_maduro_apresentacao,
+        Triple(BotProfile.COLECIONADORA, BotLevel.MADURO, Pose.VENCEDOR) to R.drawable.char_colecionadora_maduro_vencedor,
+        Triple(BotProfile.COLECIONADORA, BotLevel.MADURO, Pose.PERDEDOR) to R.drawable.char_colecionadora_maduro_perdedor,
+        Triple(BotProfile.COLECIONADORA, BotLevel.MADURO, Pose.PENSADOR) to R.drawable.char_colecionadora_maduro_pensador,
+        Triple(BotProfile.COLECIONADORA, BotLevel.SENIOR, Pose.APRESENTACAO) to R.drawable.char_colecionadora_senior_apresentacao,
+        Triple(BotProfile.COLECIONADORA, BotLevel.SENIOR, Pose.VENCEDOR) to R.drawable.char_colecionadora_senior_vencedor,
+        Triple(BotProfile.COLECIONADORA, BotLevel.SENIOR, Pose.PERDEDOR) to R.drawable.char_colecionadora_senior_perdedor,
+        Triple(BotProfile.COLECIONADORA, BotLevel.SENIOR, Pose.PENSADOR) to R.drawable.char_colecionadora_senior_pensador,
+        Triple(BotProfile.ROQUEIRA, BotLevel.INICIANTE, Pose.APRESENTACAO) to R.drawable.char_roqueira_iniciante_apresentacao,
+        Triple(BotProfile.ROQUEIRA, BotLevel.INICIANTE, Pose.VENCEDOR) to R.drawable.char_roqueira_iniciante_vencedor,
+        Triple(BotProfile.ROQUEIRA, BotLevel.INICIANTE, Pose.PERDEDOR) to R.drawable.char_roqueira_iniciante_perdedor,
+        Triple(BotProfile.ROQUEIRA, BotLevel.INICIANTE, Pose.PENSADOR) to R.drawable.char_roqueira_iniciante_pensador,
+        Triple(BotProfile.ROQUEIRA, BotLevel.MADURO, Pose.APRESENTACAO) to R.drawable.char_roqueira_maduro_apresentacao,
+        Triple(BotProfile.ROQUEIRA, BotLevel.MADURO, Pose.VENCEDOR) to R.drawable.char_roqueira_maduro_vencedor,
+        Triple(BotProfile.ROQUEIRA, BotLevel.MADURO, Pose.PERDEDOR) to R.drawable.char_roqueira_maduro_perdedor,
+        Triple(BotProfile.ROQUEIRA, BotLevel.MADURO, Pose.PENSADOR) to R.drawable.char_roqueira_maduro_pensador,
+        Triple(BotProfile.ROQUEIRA, BotLevel.SENIOR, Pose.APRESENTACAO) to R.drawable.char_roqueira_senior_apresentacao,
+        Triple(BotProfile.ROQUEIRA, BotLevel.SENIOR, Pose.VENCEDOR) to R.drawable.char_roqueira_senior_vencedor,
+        Triple(BotProfile.ROQUEIRA, BotLevel.SENIOR, Pose.PERDEDOR) to R.drawable.char_roqueira_senior_perdedor,
+        Triple(BotProfile.ROQUEIRA, BotLevel.SENIOR, Pose.PENSADOR) to R.drawable.char_roqueira_senior_pensador,
+        Triple(BotProfile.MISTERIOSA, BotLevel.INICIANTE, Pose.APRESENTACAO) to R.drawable.char_misteriosa_iniciante_apresentacao,
+        Triple(BotProfile.MISTERIOSA, BotLevel.INICIANTE, Pose.VENCEDOR) to R.drawable.char_misteriosa_iniciante_vencedor,
+        Triple(BotProfile.MISTERIOSA, BotLevel.INICIANTE, Pose.PERDEDOR) to R.drawable.char_misteriosa_iniciante_perdedor,
+        Triple(BotProfile.MISTERIOSA, BotLevel.INICIANTE, Pose.PENSADOR) to R.drawable.char_misteriosa_iniciante_pensador,
+        Triple(BotProfile.MISTERIOSA, BotLevel.MADURO, Pose.APRESENTACAO) to R.drawable.char_misteriosa_maduro_apresentacao,
+        Triple(BotProfile.MISTERIOSA, BotLevel.MADURO, Pose.VENCEDOR) to R.drawable.char_misteriosa_maduro_vencedor,
+        Triple(BotProfile.MISTERIOSA, BotLevel.MADURO, Pose.PERDEDOR) to R.drawable.char_misteriosa_maduro_perdedor,
+        Triple(BotProfile.MISTERIOSA, BotLevel.MADURO, Pose.PENSADOR) to R.drawable.char_misteriosa_maduro_pensador,
+        Triple(BotProfile.MISTERIOSA, BotLevel.SENIOR, Pose.APRESENTACAO) to R.drawable.char_misteriosa_senior_apresentacao,
+        Triple(BotProfile.MISTERIOSA, BotLevel.SENIOR, Pose.VENCEDOR) to R.drawable.char_misteriosa_senior_vencedor,
+        Triple(BotProfile.MISTERIOSA, BotLevel.SENIOR, Pose.PERDEDOR) to R.drawable.char_misteriosa_senior_perdedor,
+        Triple(BotProfile.MISTERIOSA, BotLevel.SENIOR, Pose.PENSADOR) to R.drawable.char_misteriosa_senior_pensador,
 )
 
 /**
@@ -83,7 +131,7 @@ fun avatarRes(character: BotCharacter, pose: Pose): Int {
     return if (pose == Pose.PENSADOR) characterRes(character, pose) else FACES.getValue(Triple(character.profile, character.level, pose))
 }
 
-/** Rostos quadrados do vencedor e do perdedor (24), para os testes conferirem a cobertura. */
+/** Rostos quadrados do vencedor e do perdedor (48), para os testes conferirem a cobertura. */
 internal val FACES: Map<Triple<BotProfile, BotLevel, Pose>, Int> = mapOf(
         Triple(BotProfile.JOVEM, BotLevel.INICIANTE, Pose.VENCEDOR) to R.drawable.char_jovem_iniciante_vencedor_av,
         Triple(BotProfile.JOVEM, BotLevel.INICIANTE, Pose.PERDEDOR) to R.drawable.char_jovem_iniciante_perdedor_av,
@@ -109,6 +157,30 @@ internal val FACES: Map<Triple<BotProfile, BotLevel, Pose>, Int> = mapOf(
         Triple(BotProfile.ATLETA, BotLevel.MADURO, Pose.PERDEDOR) to R.drawable.char_atleta_maduro_perdedor_av,
         Triple(BotProfile.ATLETA, BotLevel.SENIOR, Pose.VENCEDOR) to R.drawable.char_atleta_senior_vencedor_av,
         Triple(BotProfile.ATLETA, BotLevel.SENIOR, Pose.PERDEDOR) to R.drawable.char_atleta_senior_perdedor_av,
+        Triple(BotProfile.CIENTISTA, BotLevel.INICIANTE, Pose.VENCEDOR) to R.drawable.char_cientista_iniciante_vencedor_av,
+        Triple(BotProfile.CIENTISTA, BotLevel.INICIANTE, Pose.PERDEDOR) to R.drawable.char_cientista_iniciante_perdedor_av,
+        Triple(BotProfile.CIENTISTA, BotLevel.MADURO, Pose.VENCEDOR) to R.drawable.char_cientista_maduro_vencedor_av,
+        Triple(BotProfile.CIENTISTA, BotLevel.MADURO, Pose.PERDEDOR) to R.drawable.char_cientista_maduro_perdedor_av,
+        Triple(BotProfile.CIENTISTA, BotLevel.SENIOR, Pose.VENCEDOR) to R.drawable.char_cientista_senior_vencedor_av,
+        Triple(BotProfile.CIENTISTA, BotLevel.SENIOR, Pose.PERDEDOR) to R.drawable.char_cientista_senior_perdedor_av,
+        Triple(BotProfile.COLECIONADORA, BotLevel.INICIANTE, Pose.VENCEDOR) to R.drawable.char_colecionadora_iniciante_vencedor_av,
+        Triple(BotProfile.COLECIONADORA, BotLevel.INICIANTE, Pose.PERDEDOR) to R.drawable.char_colecionadora_iniciante_perdedor_av,
+        Triple(BotProfile.COLECIONADORA, BotLevel.MADURO, Pose.VENCEDOR) to R.drawable.char_colecionadora_maduro_vencedor_av,
+        Triple(BotProfile.COLECIONADORA, BotLevel.MADURO, Pose.PERDEDOR) to R.drawable.char_colecionadora_maduro_perdedor_av,
+        Triple(BotProfile.COLECIONADORA, BotLevel.SENIOR, Pose.VENCEDOR) to R.drawable.char_colecionadora_senior_vencedor_av,
+        Triple(BotProfile.COLECIONADORA, BotLevel.SENIOR, Pose.PERDEDOR) to R.drawable.char_colecionadora_senior_perdedor_av,
+        Triple(BotProfile.ROQUEIRA, BotLevel.INICIANTE, Pose.VENCEDOR) to R.drawable.char_roqueira_iniciante_vencedor_av,
+        Triple(BotProfile.ROQUEIRA, BotLevel.INICIANTE, Pose.PERDEDOR) to R.drawable.char_roqueira_iniciante_perdedor_av,
+        Triple(BotProfile.ROQUEIRA, BotLevel.MADURO, Pose.VENCEDOR) to R.drawable.char_roqueira_maduro_vencedor_av,
+        Triple(BotProfile.ROQUEIRA, BotLevel.MADURO, Pose.PERDEDOR) to R.drawable.char_roqueira_maduro_perdedor_av,
+        Triple(BotProfile.ROQUEIRA, BotLevel.SENIOR, Pose.VENCEDOR) to R.drawable.char_roqueira_senior_vencedor_av,
+        Triple(BotProfile.ROQUEIRA, BotLevel.SENIOR, Pose.PERDEDOR) to R.drawable.char_roqueira_senior_perdedor_av,
+        Triple(BotProfile.MISTERIOSA, BotLevel.INICIANTE, Pose.VENCEDOR) to R.drawable.char_misteriosa_iniciante_vencedor_av,
+        Triple(BotProfile.MISTERIOSA, BotLevel.INICIANTE, Pose.PERDEDOR) to R.drawable.char_misteriosa_iniciante_perdedor_av,
+        Triple(BotProfile.MISTERIOSA, BotLevel.MADURO, Pose.VENCEDOR) to R.drawable.char_misteriosa_maduro_vencedor_av,
+        Triple(BotProfile.MISTERIOSA, BotLevel.MADURO, Pose.PERDEDOR) to R.drawable.char_misteriosa_maduro_perdedor_av,
+        Triple(BotProfile.MISTERIOSA, BotLevel.SENIOR, Pose.VENCEDOR) to R.drawable.char_misteriosa_senior_vencedor_av,
+        Triple(BotProfile.MISTERIOSA, BotLevel.SENIOR, Pose.PERDEDOR) to R.drawable.char_misteriosa_senior_perdedor_av,
 )
 
 /**
@@ -118,10 +190,14 @@ internal val FACES: Map<Triple<BotProfile, BotLevel, Pose>, Int> = mapOf(
 @DrawableRes
 fun cardsRes(profile: BotProfile): Int = CARDS.getValue(profile)
 
-/** Imagens com as cartas na mão (4), uma por perfil, para os testes conferirem a cobertura. */
+/** Imagens com as cartas na mão (8), uma por perfil, para os testes conferirem a cobertura. */
 internal val CARDS: Map<BotProfile, Int> = mapOf(
     BotProfile.JOVEM to R.drawable.char_jovem_cartas,
     BotProfile.SOBRIO to R.drawable.char_sobrio_cartas,
     BotProfile.ALTERNATIVO to R.drawable.char_alternativo_cartas,
     BotProfile.ATLETA to R.drawable.char_atleta_cartas,
+    BotProfile.CIENTISTA to R.drawable.char_cientista_cartas,
+    BotProfile.COLECIONADORA to R.drawable.char_colecionadora_cartas,
+    BotProfile.ROQUEIRA to R.drawable.char_roqueira_cartas,
+    BotProfile.MISTERIOSA to R.drawable.char_misteriosa_cartas,
 )
