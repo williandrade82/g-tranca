@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * §14.5 as 48 imagens dos personagens existem com o tamanho e o peso combinados (576x384 nas poses grandes, 256x256 no
+ * §14.5 as 96 imagens dos personagens existem com o tamanho e o peso combinados (576x384 nas poses grandes, 256x256 no
  * pensador). A conferência visual (cor da pele, recorte, fundo) está em `tools/conferir_personagens.py`.
  */
 class CharacterAssetsTest {
@@ -85,7 +85,7 @@ class CharacterAssetsTest {
     fun `§14_5 peso das imagens dentro do orcamento`() {
         val sizes = dir.listFiles { f -> f.name.startsWith("char_") }.orEmpty().map { it.length() }
         (sizes.max() / 1024).toInt() shouldBeLessThan 150
-        (sizes.sum() / 1024).toInt() shouldBeLessThan 4_096
+        (sizes.sum() / 1024).toInt() shouldBeLessThan 8_192
     }
 
     @Test

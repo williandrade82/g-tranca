@@ -268,6 +268,11 @@ fun AppNavHost() {
     // §18.5: dentro do online (3.21, docs/telas-app.md) o saldo do topo é o ONLINE, mostrado na própria tela — a
     // faixa global aqui é a carteira LOCAL e mostraria o número errado.
     val onOnlineWallet = entry?.destination?.let { it.hasRoute<com.gtranca.ui.online.OnlineHomeRoute>() } == true
+    val onHome = entry?.destination?.hasRoute<HomeRoute>() == true
+    // §14.1 sem nome no perfil: boas-vindas no lugar do Início (o único botão abre o Perfil).
+    val welcome by remember(data) {
+        data.settings.settings.map { com.gtranca.game.PlayerProfile.needsWelcome(it.profileId) }.catch { emit(false) }
+    }.collectAsStateWithLifecycle(null)
     // Alcançabilidade do servidor online (§18, pedido 19/12/2026): sonda a cada minuto, gate do botão "Jogar online"
     // (Início) e do grupo online do Inventário. Só enquanto o online está ligado (BuildConfig.ONLINE_ENABLED) — nada
     // de sondar o servidor a cada minuto por um recurso que nem aparece na tela.
@@ -296,7 +301,14 @@ fun AppNavHost() {
             },
     ) {
     androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
-    if (!onGame && !onOnlineWallet) {
+    if (onHome && welcome == false) {
+        // Início: a faixa do saldo é a barra de título, com Perfil e Meu inventário (docs/telas-app.md 0).
+        com.gtranca.ui.home.HomeTitleBar(
+            onProfile = { navController.navigateFromHome(ProfileRoute) },
+            onInventory = { navController.navigateFromHome(InventoryRoute()) },
+            androidx.compose.ui.Modifier.background(com.gtranca.ui.theme.GColors.Midnight).statusBarsPadding(),
+        )
+    } else if (!onGame && !onOnlineWallet) {
         com.gtranca.ui.theme.CoinBalanceBar(androidx.compose.ui.Modifier.background(com.gtranca.ui.theme.GColors.Midnight).statusBarsPadding())
     } else if (onOnlineWallet) {
         // Sem a faixa (o saldo aqui é o da carteira ONLINE, mostrado dentro da própria tela): ainda precisa reservar
@@ -322,10 +334,6 @@ fun AppNavHost() {
         popExitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(if (motion) 250 else 0)) },
     ) {
         composable<HomeRoute> {
-            // §14.1 sem nome no perfil: boas-vindas no lugar do Início (o único botão abre o Perfil).
-            val welcome by remember(data) {
-                data.settings.settings.map { com.gtranca.game.PlayerProfile.needsWelcome(it.profileId) }.catch { emit(false) }
-            }.collectAsStateWithLifecycle(null)
             when (welcome) {
                 null -> Unit
                 true -> com.gtranca.ui.home.WelcomeScreen { navController.navigateFromHome(ProfileRoute) }
@@ -335,8 +343,6 @@ fun AppNavHost() {
                 onContinue = { navController.navigateFromHome(GameRoute.RESUME) },
                 onContinueSession = { navController.navigateFromHome(RejoinRoute) },
                 onStats = { navController.navigateFromHome(StatsRoute) },
-                onInventory = { navController.navigateFromHome(InventoryRoute()) },
-                onProfile = { navController.navigateFromHome(ProfileRoute) },
                 onPlayOnline = { navController.navigateFromHome(com.gtranca.ui.online.OnlineHomeRoute) },
             )
             }

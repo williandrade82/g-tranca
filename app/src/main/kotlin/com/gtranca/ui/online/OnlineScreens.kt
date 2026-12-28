@@ -4,8 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -104,6 +102,7 @@ fun OnlineProblem.textRes(): Int = when (this) {
     OnlineProblem.NOT_HOST -> R.string.online_problem_not_host
     OnlineProblem.EMPTY_SEATS -> R.string.online_problem_empty_seats
     OnlineProblem.INVALID_SEAT -> R.string.online_problem_invalid_seat
+    OnlineProblem.ROBOT_UNAVAILABLE -> R.string.online_problem_robot_unavailable
     OnlineProblem.INVALID_REQUEST -> R.string.online_problem_invalid_request
     OnlineProblem.RATE_LIMIT -> R.string.online_problem_rate_limit
     OnlineProblem.GAME_UNAVAILABLE -> R.string.online_problem_game_unavailable
@@ -365,7 +364,7 @@ private fun TableCard(table: TableView, myId: String, self: Persona, photos: Map
 private fun OnlineRobotRow(seated: Set<BotProfile>, picked: BotProfile?, level: BotLevel, onTap: (BotProfile) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(stringResource(R.string.selection_robots), style = MaterialTheme.typography.titleSmall, color = GColors.Champagne)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        com.gtranca.ui.persona.RobotGrid {
             BotProfile.entries.forEach { profile ->
                 val isSeated = profile in seated
                 val character = robotCharacter(profile, level)

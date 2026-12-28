@@ -27,8 +27,10 @@ import kotlinx.serialization.Serializable
  * Versão do protocolo do multijogador local (§16.1). Aparelhos com versões diferentes **não jogam juntos**: quem recebe
  * uma mensagem de outra versão recusa com [VERSION_MISMATCH_MESSAGE]. Suba a versão a cada mudança incompatível das
  * mensagens.
+ *
+ * 24 (28/12/2026, §14.5): quatro códigos de robô novos; um aparelho antigo não os conhece e mostraria outro robô no lugar.
  */
-const val PROTOCOL_VERSION: Int = 23
+const val PROTOCOL_VERSION: Int = 24
 
 /** §16.1 texto mostrado a quem tenta jogar com outra versão (sem saber as versões). */
 const val VERSION_MISMATCH_MESSAGE: String =

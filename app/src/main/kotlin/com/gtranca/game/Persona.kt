@@ -5,15 +5,19 @@ import com.gtranca.ai.PlayStyle
 import com.gtranca.engine.model.GameMode
 
 /**
- * §14.5 os 4 perfis de robô dos jogadores virtuais; [botName] é o nome único e fixo do robô (o mesmo em qualquer nível),
+ * §14.5 os 8 perfis de robô dos jogadores virtuais (na ordem da lista de robôs, alternando os masculinos e as femininas); [botName] é o nome único e fixo do robô (o mesmo em qualquer nível),
  * [style] o estilo de jogo do perfil (preferências sobre o nível). [firstNames] é o conjunto de nomes que o sorteio
  * antigo usava; fica guardado, com os sobrenomes de [PersonaGenerator.surnames], para os jogadores online futuros.
  */
 enum class BotProfile(val code: String, val style: PlayStyle, val botName: String, val firstNames: List<String>) {
     JOVEM("jovem", PlayStyle.SAGAZ, "Bolt", listOf("Davi", "Enzo", "Théo", "Lucas", "Gabriel", "Miguel", "Caio", "Vitor", "Heitor", "Nicolas")),
+    CIENTISTA("cientista", PlayStyle.DEFENSIVO, "Pixel", listOf("Marina", "Clara", "Beatriz", "Laura", "Alice", "Sofia", "Helena", "Luísa", "Cecília", "Manuela")),
     SOBRIO("sobrio", PlayStyle.SOBRIO, "Domino", listOf("Henrique", "Eduardo", "Augusto", "Fernando", "Roberto", "Ricardo", "Antônio", "Marcos", "Alberto", "Sérgio")),
+    COLECIONADORA("colecionadora", PlayStyle.PERFECCIONISTA, "Dama", listOf("Teresa", "Regina", "Vera", "Lúcia", "Márcia", "Sônia", "Célia", "Rosana", "Eliane", "Marta")),
     ALTERNATIVO("alternativo", PlayStyle.OUSADO, "Zen", listOf("Ariel", "Caetano", "Dandara", "Jaci", "Íris", "Raul", "Naiara", "Gil", "Lia", "Ravi")),
+    MISTERIOSA("misteriosa", PlayStyle.DISSIMULADO, "Luna", listOf("Yara", "Aurora", "Flora", "Jade", "Stella", "Celeste", "Selena", "Ísis", "Pérola", "Maya")),
     ATLETA("atleta", PlayStyle.AGRESSIVO, "Turbo", listOf("Marcelo", "Rodrigo", "Thiago", "Leandro", "Maurício", "Alexandre", "Diego", "Fábio", "Rogério", "Wagner")),
+    ROQUEIRA("roqueira", PlayStyle.VELOCISTA, "Faísca", listOf("Rita", "Bárbara", "Carla", "Débora", "Janaína", "Paula", "Renata", "Vanessa", "Viviane", "Tatiana")),
 }
 
 /** §14.5 nível do personagem, ligado à dificuldade escolhida; [stars] é a insígnia (1 a 3 estrelas). */
@@ -28,7 +32,7 @@ enum class BotLevel(val code: String, val stars: Int, val difficulty: Difficulty
     }
 }
 
-/** §14.5 personagem de um jogador virtual: perfil de robô e nível (12 combinações, cada uma com as suas imagens). */
+/** §14.5 personagem de um jogador virtual: perfil de robô e nível (24 combinações, cada uma com as suas imagens). */
 data class BotCharacter(val profile: BotProfile, val level: BotLevel)
 
 /**

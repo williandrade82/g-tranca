@@ -12,6 +12,10 @@ fun BotProfile.tagRes(): Int = when (this) {
     BotProfile.SOBRIO -> R.string.char_sobrio_tag
     BotProfile.ALTERNATIVO -> R.string.char_alternativo_tag
     BotProfile.ATLETA -> R.string.char_atleta_tag
+    BotProfile.CIENTISTA -> R.string.char_cientista_tag
+    BotProfile.COLECIONADORA -> R.string.char_colecionadora_tag
+    BotProfile.ROQUEIRA -> R.string.char_roqueira_tag
+    BotProfile.MISTERIOSA -> R.string.char_misteriosa_tag
 }
 
 /** §14.5 bordão do robô, texto decorativo sob o seu retrato. */
@@ -21,6 +25,10 @@ fun BotProfile.mottoRes(): Int = when (this) {
     BotProfile.SOBRIO -> R.string.char_sobrio_motto
     BotProfile.ALTERNATIVO -> R.string.char_alternativo_motto
     BotProfile.ATLETA -> R.string.char_atleta_motto
+    BotProfile.CIENTISTA -> R.string.char_cientista_motto
+    BotProfile.COLECIONADORA -> R.string.char_colecionadora_motto
+    BotProfile.ROQUEIRA -> R.string.char_roqueira_motto
+    BotProfile.MISTERIOSA -> R.string.char_misteriosa_motto
 }
 
 /** §14.5 texto de apresentação do perfil, no painel de seleção de mesas. */
@@ -30,6 +38,10 @@ fun BotProfile.pitchRes(): Int = when (this) {
     BotProfile.SOBRIO -> R.string.char_sobrio_pitch
     BotProfile.ALTERNATIVO -> R.string.char_alternativo_pitch
     BotProfile.ATLETA -> R.string.char_atleta_pitch
+    BotProfile.CIENTISTA -> R.string.char_cientista_pitch
+    BotProfile.COLECIONADORA -> R.string.char_colecionadora_pitch
+    BotProfile.ROQUEIRA -> R.string.char_roqueira_pitch
+    BotProfile.MISTERIOSA -> R.string.char_misteriosa_pitch
 }
 
 /** §14.5 nome do nível (Iniciante, Maduro, Sênior). */

@@ -105,7 +105,6 @@ import com.gtranca.engine.model.Card
 import com.gtranca.engine.model.GameMode
 
 /** Início: "Continuar" o jogo salvo ou "Novo jogo", que abre as mesas disponíveis (§14.4). */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
@@ -113,8 +112,6 @@ fun HomeScreen(
     onContinue: () -> Unit = {},
     onContinueSession: () -> Unit = {},
     onStats: () -> Unit = {},
-    onInventory: () -> Unit = {},
-    onProfile: () -> Unit = {},
     onPlayOnline: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -151,41 +148,35 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .heightIn(min = maxHeight)
-                .padding(horizontal = Spacing.xl, vertical = Spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(Spacing.lg, Alignment.CenterVertically),
+                .padding(horizontal = Spacing.xl, vertical = Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Brasão da coroa e, abaixo, os quatro robôs atrás da mesa de cartas (a mesa cobre a base deles).
+            // Brasão da coroa e, abaixo, os oito robôs atrás da mesa de cartas (a mesa cobre a base deles).
             Image(
                 painterResource(R.drawable.home_crest),
                 contentDescription = null,
-                modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth(0.55f).aspectRatio(640f / 298f).testTag("home-crest").homeCrest(motion),
+                modifier = Modifier.widthIn(max = 220.dp).fillMaxWidth(0.45f).aspectRatio(640f / 298f).testTag("home-crest").homeCrest(motion),
                 contentScale = ContentScale.Fit,
             )
-            Box(Modifier.widthIn(max = 560.dp).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                Image(
-                    painterResource(R.drawable.home_all_bots),
-                    contentDescription = stringResource(R.string.home_bots_description),
-                    modifier = Modifier.fillMaxWidth().aspectRatio(900f / 508f).testTag("home-bots").homeBots(motion),
-                    contentScale = ContentScale.Fit,
-                )
-                // A mesa começa a ~75% da altura dos robôs e é um pouco mais larga que eles.
-                BoxWithConstraints(Modifier.matchParentSize()) {
+            // A cena passa das margens do conteúdo (os oito robôs precisam da largura): robôs em 3:2 e a mesa cobrindo só a base.
+            BoxWithConstraints(Modifier.widthIn(max = 560.dp).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                val sceneWidth = maxWidth + Spacing.xl
+                Box(Modifier.requiredWidth(sceneWidth).height(sceneWidth * SCENE_HEIGHT), contentAlignment = Alignment.TopCenter) {
+                    Image(
+                        painterResource(R.drawable.home_all_bots),
+                        contentDescription = stringResource(R.string.home_bots_description),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(BOTS_RATIO).testTag("home-bots").homeBots(motion),
+                        contentScale = ContentScale.Fit,
+                    )
                     Image(
                         painterResource(R.drawable.home_table),
                         contentDescription = null,
-                        modifier = Modifier
-                            .requiredWidth(maxWidth * 1.1f)
-                            .aspectRatio(1080f / 316f)
-                            .offset(y = maxHeight * 0.75f)
-                            .testTag("home-table")
-                            .homeTable(motion),
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().aspectRatio(TABLE_RATIO).testTag("home-table").homeTable(motion),
                         contentScale = ContentScale.Fit,
                     )
                 }
             }
-            // Espaço da parte da mesa que passa da caixa dos robôs.
-            Spacer(Modifier.height(48.dp))
             Column(Modifier.homeEnter(motion, 0.5f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 LogoTitle(stringResource(R.string.home_title))
                 Text(
@@ -285,31 +276,15 @@ fun HomeScreen(
             }
         }
         }
-            // Barra inferior fixa (fora da rolagem): Perfil, Inventário e Estatísticas; a versão, discreta, logo abaixo.
-            // Em telas estreitas os botões não cabem numa linha só: o painel quebra para a segunda linha (cantos
-            // arredondados em vez de cápsula, que ficaria distorcida com duas linhas).
-            val barShape = RoundedCornerShape(Corner.xl)
-            androidx.compose.foundation.layout.FlowRow(
-                modifier = Modifier
+            // Barra inferior fixa (fora da rolagem): Estatísticas; a versão, discreta, logo abaixo. Perfil e Meu inventário
+            // ficam na barra de título, ao lado do saldo ([HomeTitleBar]).
+            Row(
+                Modifier
                     .align(Alignment.CenterHorizontally)
-                    .widthIn(max = 420.dp)
                     .padding(top = Spacing.sm)
-                    .background(GColors.Midnight.copy(alpha = 0.6f), barShape)
-                    .border(1.dp, GColors.Gold.copy(alpha = 0.4f), barShape)
-                    .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    .background(GColors.Midnight.copy(alpha = 0.6f), CircleShape)
+                    .border(1.dp, GColors.Gold.copy(alpha = 0.4f), CircleShape),
             ) {
-                GButton(onProfile, Modifier.heightIn(min = 48.dp).testTag("profile"), kind = GButtonKind.Text) {
-                    ProfileGlyph(GColors.Gold)
-                    Spacer(Modifier.width(Spacing.sm))
-                    Text(stringResource(R.string.home_profile))
-                }
-                GButton(onInventory, Modifier.heightIn(min = 48.dp).testTag("inventory"), kind = GButtonKind.Text) {
-                    com.gtranca.ui.inventory.InventoryIcon(GColors.Gold)
-                    Spacer(Modifier.width(Spacing.sm))
-                    Text(stringResource(R.string.home_inventory), maxLines = 1)
-                }
                 GButton(onStats, Modifier.heightIn(min = 48.dp).testTag("stats"), kind = GButtonKind.Text) {
                     StatsIcon(GColors.Gold)
                     Spacer(Modifier.width(Spacing.sm))
@@ -386,6 +361,37 @@ fun HomeScreen(
             onDismiss = viewModel::onDismissNewGame,
             onDismissRequest = viewModel::onDismissNewGame,
         )
+    }
+}
+
+/** Proporções da cena do Início: robôs e mesa (largura ÷ altura) e a altura da cena em relação à largura. */
+private const val BOTS_RATIO = 1.5f
+private const val TABLE_RATIO = 1080f / 316f
+private const val SCENE_HEIGHT = 0.85f
+
+/** Barra de título do Início (docs/telas-app.md 0): Perfil à esquerda, o saldo no centro e Meu inventário à direita. */
+@Composable
+fun HomeTitleBar(onProfile: () -> Unit, onInventory: () -> Unit, modifier: Modifier = Modifier) {
+    com.gtranca.ui.theme.CoinBalanceBar(
+        modifier,
+        start = {
+            TitleBarButton(onProfile, stringResource(R.string.home_profile), "profile") { ProfileGlyph(GColors.Gold) }
+        },
+        end = {
+            TitleBarButton(onInventory, stringResource(R.string.home_inventory), "inventory") { com.gtranca.ui.inventory.InventoryIcon(GColors.Gold, size = 20.dp) }
+        },
+    )
+}
+
+@Composable
+private fun TitleBarButton(onClick: () -> Unit, label: String, tag: String, icon: @Composable () -> Unit) {
+    GButton(
+        onClick, Modifier.heightIn(min = 48.dp).testTag(tag), kind = GButtonKind.Text,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Spacing.sm),
+    ) {
+        icon()
+        Spacer(Modifier.width(6.dp))
+        com.gtranca.ui.theme.FitText(label, MaterialTheme.typography.labelLarge, Modifier.weight(1f, fill = false), minFontSp = 10)
     }
 }
 

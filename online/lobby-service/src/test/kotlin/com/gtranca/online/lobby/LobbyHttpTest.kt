@@ -6,6 +6,7 @@ import com.gtranca.online.contracts.CreateGuestRequest
 import com.gtranca.online.contracts.CreateTableRequest
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.GuestIdentity
+import com.gtranca.online.contracts.MIN_ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.PROTOCOL_HEADER
 import com.gtranca.online.contracts.PlaceRobotRequest
@@ -162,7 +163,7 @@ class LobbyHttpTest {
 
     @Test
     fun `18_8 versao ausente ou diferente e recusada com mensagem em pt-BR`() = withApp {
-        val old = client.call(HttpMethod.Post, "/api/lobby/guests", body = """{"name":"A"}""", version = ONLINE_PROTOCOL_VERSION - 1)
+        val old = client.call(HttpMethod.Post, "/api/lobby/guests", body = """{"name":"A"}""", version = MIN_ONLINE_PROTOCOL_VERSION - 1)
         old.status shouldBe HttpStatusCode.UpgradeRequired
         json.decodeFromString<ApiError>(old.bodyAsText()).message shouldBe "Atualize o aplicativo"
         val newer = client.call(HttpMethod.Post, "/api/lobby/guests", body = """{"name":"A"}""", version = ONLINE_PROTOCOL_VERSION + 1)
@@ -249,7 +250,7 @@ class LobbyHttpTest {
             client.request("/api/lobby/tables") { method = HttpMethod.Get; signed("GET", "/api/lobby/tables", "outro")(); header(HttpHeaders.Authorization, "Bearer ${ana.token}") }.status shouldBe HttpStatusCode.Unauthorized
             client.request("/api/lobby/tables") { method = HttpMethod.Get; signed("GET", "/api/lobby/tables", ana.token, at = now - 5 * 60_000L - 1)() }.status shouldBe HttpStatusCode.Unauthorized
             // versao antiga recebe "Atualize o aplicativo" e nao "app nao reconhecido"
-            client.call(HttpMethod.Get, "/api/lobby/tables", ana.token, version = ONLINE_PROTOCOL_VERSION - 1).error() shouldBe ErrorCode.VERSAO_INCOMPATIVEL
+            client.call(HttpMethod.Get, "/api/lobby/tables", ana.token, version = MIN_ONLINE_PROTOCOL_VERSION - 1).error() shouldBe ErrorCode.VERSAO_INCOMPATIVEL
         }
     }
 

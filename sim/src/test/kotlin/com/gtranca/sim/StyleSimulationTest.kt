@@ -41,7 +41,7 @@ class StyleSimulationTest {
 
     @Test
     fun `§14_5 o Dificil com estilo tambem so joga jogadas legais`() {
-        for (style in listOf("sobrio", "agressivo")) {
+        for (style in listOf("sobrio", "agressivo", "defensivo", "perfeccionista", "velocista", "dissimulado")) {
             val config = SimConfig(games = 1, seed = 5, target = 200, sides = listOf("dificil:$style", "medio"), hardIterations = 5, checkInvariants = true)
             Simulator(config).runGame(5).failure shouldBe null
         }
@@ -94,7 +94,7 @@ class StyleSimulationTest {
                 o.count { it.winner?.index == 1 } - o.count { it.winner?.index == 0 }
             }
         }
-        // soma sobre as 25 combinações: o Maduro lidera com folga (cada combinação isolada tem pouca amostra)
+        // soma sobre todas as combinações: o Maduro lidera com folga (cada combinação isolada tem pouca amostra)
         (outcomes.sum() > 0) shouldBe true
     }
 }

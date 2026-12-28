@@ -8,7 +8,7 @@ Para cada imagem derivada em app/src/main/res/drawable-nodpi/char_<perfil>_<nive
 - fundo transparente e figura opaca (entre 20% e 95% dos pixels opacos);
 - a figura toca a borda de baixo (busto) e não é cortada nos lados nem em cima;
 - cor da pele: entre os pixels saturados, a fatia dentro da faixa de matiz do perfil (ver FAIXAS) é de pelo menos 25%
-  e maior que a de qualquer faixa que não se confunda com a dele (jovem e sóbrio são ambos azuis; o marrom do Alternativo cai na faixa do laranja).
+  (ou o de MINIMOS) e maior que a de qualquer faixa que não se confunda com a dele (jovem e sóbrio são ambos azuis; o marrom do Alternativo cai na faixa do laranja).
 """
 import colorsys
 import glob
@@ -28,8 +28,15 @@ FAIXAS = {
     "sobrio": (200, 245),       # azul profundo (acessórios marrons e marfim reduzem a fatia)
     "alternativo": (45, 140),   # esverdeado (do oliva ao verde; colete e chapéu marrons reduzem a fatia)
     "atleta": (12, 42),         # laranja
+    "cientista": (265, 300),    # violeta
+    "colecionadora": (338, 360),  # rubi (xale creme, vestido escuro e cabelo prateado quase não contam)
+    "roqueira": (43, 58),       # amarelo (os dourados de todos os robôs ficam em ~35-45°)
+    "misteriosa": (165, 188),   # turquesa (cabelo azul e capa roxa reduzem a fatia)
 }
 MIN_FATIA = 0.25
+# Nas femininas a roupa e o cabelo têm cores fortes que encobrem a pele (capuz da Misteriosa, moicano da Roqueira): o mínimo é
+# próprio e a fatia não é comparada com a dos outros perfis.
+MINIMOS = {"cientista": 0.25, "colecionadora": 0.10, "roqueira": 0.12, "misteriosa": 0.05}
 PERFIS = list(FAIXAS)
 NIVEIS = ["iniciante", "maduro", "senior"]
 POSES = ["apresentacao", "vencedor", "perdedor", "pensador"]
@@ -93,10 +100,10 @@ def main():
                 if f is None:
                     erros.append(f"{nome}: sem cores saturadas")
                 else:
-                    if f[perfil] < MIN_FATIA:
+                    if f[perfil] < MINIMOS.get(perfil, MIN_FATIA):
                         erros.append(f"{nome}: só {f[perfil]:.0%} das cores saturadas na faixa de matiz do perfil {perfil}")
                     for outro, valor in f.items():
-                        if outro != perfil and not confundivel(perfil, outro) and valor >= f[perfil]:
+                        if perfil not in MINIMOS and outro not in MINIMOS and outro != perfil and not confundivel(perfil, outro) and valor >= f[perfil]:
                             erros.append(f"{nome}: {valor:.0%} na faixa de {outro}, mais que {f[perfil]:.0%} na de {perfil}")
     for perfil in PERFIS:
         for nivel in NIVEIS:

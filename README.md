@@ -7,7 +7,7 @@ Jogo de **Tranca** (família Canastra) para Android. O jogo contra os robôs fun
 ## O que o jogo oferece
 
 - **Individual:** você contra um jogador virtual. **Duplas:** você e um parceiro virtual contra uma dupla virtual.
-- **Robôs com personalidade:** quatro perfis em três níveis de dificuldade (fácil, médio e difícil), sorteados ao formar a mesa, cada um com nome, avatar e poses.
+- **Robôs com personalidade:** oito perfis em três níveis de dificuldade (fácil, médio e difícil), sorteados ao formar a mesa, cada um com nome, avatar e poses.
 - **Regras flexíveis por mesa:** pontuação-alvo, 3 vermelhos, perfis de regras (definition.md §14).
 - **Moedas e apostas locais**, inventário, **loja de boosters** e presente diário (§14.6, §17).
 - **Multijogador local:** até 4 jogadores em celulares próximos, sem internet (Nearby), com anfitrião, reconexão e sucessão (§16).

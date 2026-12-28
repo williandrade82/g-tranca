@@ -14,10 +14,13 @@ import com.gtranca.game.HardEvalMonitor
 import com.gtranca.game.NO_DEAL_GUESS
 import com.gtranca.game.Stage
 import com.gtranca.game.TableDriver
+import com.gtranca.game.WriteQueue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -105,6 +108,8 @@ class MultiplayerXpTest {
             multiplayer = true,
             animationMillis = 0,
             persistence = persistence,
+            // A fila padrão grava em Dispatchers.IO (thread real): advanceUntilIdle não a espera.
+            writes = WriteQueue(CoroutineScope(dispatcher + Job())),
         )
         advanceUntilIdle()
         // Semente com 3 vermelho na mão do humano no início da 1ª vez: este `vm` é uma instância nova (mesma

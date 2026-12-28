@@ -11,9 +11,9 @@ import org.junit.jupiter.api.Test
 class CharacterImagesTest {
 
     @Test
-    fun `§14_5 as 48 imagens existem, uma para cada perfil, nivel e pose`() {
+    fun `§14_5 as 96 imagens existem, uma para cada perfil, nivel e pose`() {
         IMAGES.size shouldBe BotProfile.entries.size * BotLevel.entries.size * Pose.entries.size
-        IMAGES.size shouldBe 48
+        IMAGES.size shouldBe 96
         IMAGES.values.toList().shouldBeUnique()
         FACES.size shouldBe BotProfile.entries.size * BotLevel.entries.size * 2
         (IMAGES.values + FACES.values).shouldBeUnique()

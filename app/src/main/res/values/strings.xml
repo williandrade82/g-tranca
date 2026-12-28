@@ -4,7 +4,7 @@
 
     <!-- Início -->
     <string name="home_title">TRANCA-BOT</string>
-    <string name="home_bots_description">Os quatro robôs do Tranca-Bot, abraçados e sorrindo</string>
+    <string name="home_bots_description">Os oito robôs do Tranca-Bot, juntos e sorrindo</string>
     <string name="brand_name">TRANCA-BOT</string>
     <string name="home_title_tagline">Um jogo de tranca robotizado pra jogar entre família</string>
     <string name="home_mode">Modo</string>
@@ -201,6 +201,18 @@
     <string name="char_sobrio_motto">“Cada carta tem seu propósito.”</string>
     <string name="char_alternativo_motto">“Calma parceiro! A próxima carta pode mudar tudo!”</string>
     <string name="char_atleta_motto">“Agora é pra valer!”</string>
+    <string name="char_cientista_tag">Precavida e calculista</string>
+    <string name="char_cientista_pitch">Calcula cada descarte: não entrega nada de bandeja para quem joga depois dela.</string>
+    <string name="char_cientista_motto">“Eu já calculei essa jogada!”</string>
+    <string name="char_colecionadora_tag">Elegante e perfeccionista</string>
+    <string name="char_colecionadora_pitch">Quer canastra limpa: guarda o coringa e prefere caprichar no jogo a bater correndo.</string>
+    <string name="char_colecionadora_motto">“Canastra boa é canastra limpa, meu bem.”</string>
+    <string name="char_roqueira_tag">Elétrica e impaciente</string>
+    <string name="char_roqueira_pitch">Mão curta e pé na estrada: foge do lixo, gasta o coringa e bate num piscar de olhos.</string>
+    <string name="char_roqueira_motto">“Pisquei, bati!”</string>
+    <string name="char_misteriosa_tag">Enigmática e paciente</string>
+    <string name="char_misteriosa_pitch">Esconde o jogo: baixa pouco, descarta sem dar pistas e surpreende no fim.</string>
+    <string name="char_misteriosa_motto">“Você só vê o que eu quero mostrar...”</string>
     <string name="coins_balance">Seu saldo: %1$d moedas</string>
     <string name="table_pot_desc">Em jogo nesta mesa: %1$d moedas</string>
     <string name="stake_line">Aposta: %1$d moedas</string>
@@ -1006,6 +1018,7 @@
     <string name="online_problem_not_host">Só o anfitrião pode fazer isso.</string>
     <string name="online_problem_empty_seats">Preencha todos os lugares (com jogadores ou robôs) para iniciar.</string>
     <string name="online_problem_invalid_seat">Esse lugar não pode ser alterado.</string>
+    <string name="online_problem_robot_unavailable">Alguém nesta mesa usa uma versão antiga do app, sem esse robô. Escolha Bolt, Domino, Turbo ou Zen.</string>
     <string name="online_problem_invalid_request">O servidor não aceitou esta mesa. Revise as opções.</string>
     <string name="online_problem_rate_limit">Servidor ocupado. Tente de novo em instantes.</string>
     <string name="online_problem_game_unavailable">Não foi possível iniciar a partida agora. A mesa continua aberta; tente de novo.</string>
