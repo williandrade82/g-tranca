@@ -1,6 +1,6 @@
 # Ficha da loja (Google Play)
 
-Revisado em 20/12/2026 para o **primeiro lançamento**: conta **pessoal** no Play Console ("Funny 'n Play
+Revisado em 28/12/2026 (oito robôs, versão 0.897); escrito para o **primeiro lançamento**: conta **pessoal** no Play Console ("Funny 'n Play
 Entertainment"), app **gratuito, sem anúncios e sem compras no app**, com os modos contra robôs, multijogador
 local e **online**. A monetização (combos de moedas e vídeo premiado, só no online) entra numa atualização futura, já na conta
 da empresa; quando isso acontecer, revisar as seções "Anúncios", "Compras no app", "Segurança dos dados" e a
@@ -31,7 +31,7 @@ Jogue **Tranca**, o clássico da família da Canastra, do Buraco e do Biriba, qu
 
 **Contra os robôs, sem internet**
 • Individual: você contra um robô. Duplas: você e um robô parceiro contra uma dupla de robôs.
-• Quatro robôs com nome, rosto e jeito próprio de jogar, em três níveis: Iniciante, Maduro e Sênior.
+• Oito robôs com nome, rosto e jeito próprio de jogar, em três níveis: Iniciante, Maduro e Sênior.
 
 **Com a família, na mesma sala**
 • Multijogador local: até 4 celulares próximos jogam na mesma mesa, sem internet (Wi-Fi e Bluetooth direto
@@ -130,7 +130,16 @@ local vão direto entre os celulares, sem servidor):
 - 4 a 8 capturas de tela de celular, na ordem: Início, mesa individual, mesa em duplas, multijogador local,
   loja/inventário, estatísticas (XP). Usar as mais recentes de [`../assets/telas/`](../assets/telas/).
 
-## Notas da versão para o teste fechado
+## Notas da versão (até 500 caracteres)
+
+### 0.897 (código 1097, 28/12/2026)
+
+Quatro robôs novas chegaram à mesa: Pixel, Dama, Faísca e Luna, cada uma com seu jeito de jogar!
+• Tela de início renovada, com os oito robôs
+• Perfil e inventário mais fáceis de achar
+• Correções no multijogador local: Bluetooth desligado e tela travada ao iniciar
+
+### Primeira versão do teste fechado
 
 Primeira versão de teste do Tranca-Bot! Jogue contra os robôs ou com a família por perto e conte o que achou:
 travamentos, regras estranhas e o que poderia ser mais fácil. Mantenha o app instalado e jogue um pouco todos os
