@@ -190,6 +190,9 @@ enum class ErrorCode {
      * app até ganhar um braço lá.
      */
     SERVICO_INDISPONIVEL,
+
+    /** §18.8: o robo escolhido nao existe no app de alguem sentado na mesa. So chega a quem conhece os robos novos. */
+    ROBO_INDISPONIVEL,
 }
 
 @Serializable

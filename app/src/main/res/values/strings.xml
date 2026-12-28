@@ -1017,6 +1017,7 @@
     <string name="online_problem_not_host">Só o anfitrião pode fazer isso.</string>
     <string name="online_problem_empty_seats">Preencha todos os lugares (com jogadores ou robôs) para iniciar.</string>
     <string name="online_problem_invalid_seat">Esse lugar não pode ser alterado.</string>
+    <string name="online_problem_robot_unavailable">Alguém nesta mesa usa uma versão antiga do app, sem esse robô. Escolha Bolt, Domino, Turbo ou Zen.</string>
     <string name="online_problem_invalid_request">O servidor não aceitou esta mesa. Revise as opções.</string>
     <string name="online_problem_rate_limit">Servidor ocupado. Tente de novo em instantes.</string>
     <string name="online_problem_game_unavailable">Não foi possível iniciar a partida agora. A mesa continua aberta; tente de novo.</string>

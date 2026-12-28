@@ -28,6 +28,9 @@ enum class OnlineProblem {
     NOT_HOST,
     EMPTY_SEATS,
     INVALID_SEAT,
+
+    /** §18.8: o robô escolhido não existe no app (antigo) de alguém da mesa. */
+    ROBOT_UNAVAILABLE,
     INVALID_REQUEST,
     RATE_LIMIT,
     GAME_UNAVAILABLE,
@@ -75,6 +78,7 @@ fun OnlineException.toProblem(): OnlineProblem = when (kind) {
         ErrorCode.SEM_PERMISSAO -> OnlineProblem.NOT_HOST
         ErrorCode.LUGARES_VAGOS -> OnlineProblem.EMPTY_SEATS
         ErrorCode.LUGAR_INVALIDO -> OnlineProblem.INVALID_SEAT
+        ErrorCode.ROBO_INDISPONIVEL -> OnlineProblem.ROBOT_UNAVAILABLE
         ErrorCode.REQUISICAO_INVALIDA, ErrorCode.CORPO_GRANDE_DEMAIS, ErrorCode.MENSAGEM_INVALIDA -> OnlineProblem.INVALID_REQUEST
         ErrorCode.LIMITE_DE_TAXA -> OnlineProblem.RATE_LIMIT
         ErrorCode.PARTIDA_INDISPONIVEL -> OnlineProblem.GAME_UNAVAILABLE

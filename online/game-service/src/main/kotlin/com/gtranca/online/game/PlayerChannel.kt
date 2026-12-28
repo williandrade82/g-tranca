@@ -12,6 +12,7 @@ import com.gtranca.online.contracts.PROTOCOL_HEADER
 import com.gtranca.online.contracts.ServerMessage
 import com.gtranca.online.contracts.VersionCheck
 import com.gtranca.online.contracts.checkProtocolVersion
+import com.gtranca.online.contracts.forProtocol
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
@@ -40,7 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 
-private class Handshake(val session: MatchSession, val seat: Int, val guestId: String)
+private class Handshake(val session: MatchSession, val seat: Int, val guestId: String, val version: Int)
 
 private val HandshakeKey = AttributeKey<Handshake>("gtranca.handshake")
 
@@ -99,8 +100,9 @@ private suspend fun ApplicationCall.refuse(status: HttpStatusCode, code: ErrorCo
     respond(status, ApiError(code, message))
 }
 
-private suspend fun DefaultWebSocketSession.sendMessage(message: ServerMessage) {
-    send(Frame.Text(OnlineJson.encodeToString(ServerMessage.serializer(), message)))
+/** §18.8: cada conexao recebe as mensagens na [version] do seu app. */
+private suspend fun DefaultWebSocketSession.sendMessage(message: ServerMessage, version: Int) {
+    send(Frame.Text(OnlineJson.encodeToString(ServerMessage.serializer(), message.forProtocol(version, MatchSession::robotName))))
 }
 
 /**
@@ -176,7 +178,7 @@ fun Application.playerChannelModule(deps: GameDeps) {
                     call.refuse(HttpStatusCode.Forbidden, ErrorCode.SEM_PERMISSAO, "Você não está nesta mesa.")
                     return@onCall
                 }
-                call.attributes.put(HandshakeKey, Handshake(session, seat, guest.guestId))
+                call.attributes.put(HandshakeKey, Handshake(session, seat, guest.guestId, remote))
             } })
 
             // Pedido comum (sem upgrade) na mesma rota: o handshake acima ja o validou; so avisa que e um canal WebSocket.
@@ -190,11 +192,11 @@ fun Application.playerChannelModule(deps: GameDeps) {
                 when (hs.session.attach(hs.guestId, link)) {
                     is AttachResult.Ok -> Unit
                     AttachResult.Abandoned -> {
-                        sendMessage(GameError(ErrorCode.ASSENTO_ABANDONADO, "Você desistiu: um robô assumiu o seu lugar."))
+                        sendMessage(GameError(ErrorCode.ASSENTO_ABANDONADO, "Você desistiu: um robô assumiu o seu lugar."), hs.version)
                         return@webSocket close(CloseReason(1008, "Assento abandonado"))
                     }
                     AttachResult.Closed -> {
-                        sendMessage(GameError(ErrorCode.MESA_INEXISTENTE, "Partida encerrada."))
+                        sendMessage(GameError(ErrorCode.MESA_INEXISTENTE, "Partida encerrada."), hs.version)
                         return@webSocket close(CloseReason(1001, "Partida encerrada"))
                     }
                 }
@@ -202,7 +204,7 @@ fun Application.playerChannelModule(deps: GameDeps) {
                 // Escritor: o ator da partida so entrega em [link]; quem escreve no socket e esta coroutine.
                 val writer = launch {
                     try {
-                        for (message in link.messages) sendMessage(message)
+                        for (message in link.messages) sendMessage(message, hs.version)
                         link.closeInfo?.let { close(CloseReason(it.code.toShort(), it.reason)) }
                     } catch (e: CancellationException) {
                         throw e

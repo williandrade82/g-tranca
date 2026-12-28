@@ -45,6 +45,9 @@ import com.gtranca.online.contracts.JoinRequest
 import com.gtranca.online.contracts.LobbyLimits
 import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.PROTOCOL_HEADER
+import com.gtranca.online.contracts.forProtocol
+import com.gtranca.online.contracts.TableView
+import com.gtranca.online.contracts.MIN_ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.ServerInfo
 import com.gtranca.online.contracts.TableId
 import com.gtranca.online.contracts.TableInviteRequest
@@ -286,6 +289,12 @@ private suspend inline fun <reified T> ApplicationCall.respondJson(value: T, sta
     respondText(json.encodeToString(value), ContentType.Application.Json, status)
 }
 
+/** §18.8: toda mesa enviada ao APP sai na versao que ele declarou (o console de gerenciamento recebe a original). */
+private suspend fun ApplicationCall.respondTable(table: TableView, status: HttpStatusCode = HttpStatusCode.OK) =
+    respondJson(table.forProtocol(appVersion()), status)
+
+private fun ApplicationCall.appVersion(): Int = request.headers[PROTOCOL_HEADER]?.toIntOrNull() ?: MIN_ONLINE_PROTOCOL_VERSION
+
 /** Le o corpo com teto de tamanho (mesmo sem Content-Length) e decodifica. */
 private suspend inline fun <reified T> ApplicationCall.receiveLimited(): T {
     val max = LobbyLimits.MAX_BODY_BYTES
@@ -302,7 +311,7 @@ private suspend inline fun <reified T> ApplicationCall.receiveLimited(): T {
 }
 
 /** §18.8: toda chamada de /api/lobby declara a versao do protocolo. */
-private fun ApplicationCall.checkVersion() {
+private fun ApplicationCall.checkVersion(): Int {
     val remote = request.headers[PROTOCOL_HEADER]?.toIntOrNull()
         ?: lobbyError(ErrorCode.VERSAO_INCOMPATIVEL, "Atualize o aplicativo", 426)
     when (val r = checkProtocolVersion(remote)) {
@@ -310,6 +319,7 @@ private fun ApplicationCall.checkVersion() {
         is VersionCheck.Incompatible ->
             lobbyError(ErrorCode.VERSAO_INCOMPATIVEL, r.message, if (remote < ONLINE_PROTOCOL_VERSION) 426 else 503)
     }
+    return remote
 }
 
 private fun ApplicationCall.bearer(): String? =
@@ -371,8 +381,9 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 }
                 // §18.2: so o aplicativo oficial. Versao diferente segue para a recusa "Atualize o aplicativo" (§18.8).
                 val key = deps.appKey
-                val sameVersion = call.request.headers[PROTOCOL_HEADER]?.toIntOrNull() == ONLINE_PROTOCOL_VERSION
-                if (key != null && sameVersion && path.startsWith("/api/lobby") &&
+                // Toda versao ACEITA precisa da assinatura (nunca so a atual: a antiga entraria sem ela).
+                val accepted = call.request.headers[PROTOCOL_HEADER]?.toIntOrNull()?.let { checkProtocolVersion(it) } == VersionCheck.Compatible
+                if (key != null && accepted && path.startsWith("/api/lobby") &&
                     !AppSignature.verify(
                         key, call.request.httpMethod.value, call.request.path(), call.request.headers[AppSignature.TIME_HEADER],
                         call.request.headers[AppSignature.SIGNATURE_HEADER], call.bearer(), deps.clock(),
@@ -396,13 +407,14 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
 
     suspend fun ApplicationCall.guarded(authenticated: Boolean = true, block: suspend (Guest) -> Unit) {
         try {
-            checkVersion()
+            val version = checkVersion()
             val guest = if (authenticated) {
                 (bearer()?.let(deps.guests::authenticate))
                     ?: lobbyError(ErrorCode.NAO_AUTENTICADO, "Entre novamente.", 401)
             } else {
                 Guest("", "")
             }
+            if (authenticated) deps.service.seenVersion(guest.id, version)
             block(guest)
         } catch (e: LobbyException) {
             respondError(e)
@@ -630,7 +642,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         }
         // §18.9: aceita um convite de mesa entrando pela MESMA regra de corrida de join() (§18.2).
         post("/api/lobby/friends/invites/{id}/accept") {
-            call.guarded { guest -> call.respondJson(service.acceptInvite(guest, call.parameters["id"].orEmpty())) }
+            call.guarded { guest -> call.respondTable(service.acceptInvite(guest, call.parameters["id"].orEmpty())) }
         }
 
         // Fase 5 (docs/plano-xp.md): nivel de desempenho no SERVIDOR (so Jogos online verificados; nunca soma com
@@ -666,15 +678,15 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         post("/api/lobby/tables") {
             call.guarded { guest ->
                 val req = call.receiveLimited<CreateTableRequest>()
-                call.respondJson(service.createTable(guest, req.rules), HttpStatusCode.Created)
+                call.respondTable(service.createTable(guest, req.rules), HttpStatusCode.Created)
             }
         }
         // §18.2: todas as mesas do servidor e quantos jogadores estao online.
         get("/api/lobby/tables") {
-            call.guarded { _ -> call.respondJson(service.list(deps.onlinePlayerIds().size)) }
+            call.guarded { _ -> call.respondJson(service.list(deps.onlinePlayerIds().size).forProtocol(call.appVersion())) }
         }
         get("/api/lobby/tables/{id}") {
-            call.guarded { guest -> call.respondJson(service.get(guest, call.parameters["id"].orEmpty())) }
+            call.guarded { guest -> call.respondTable(service.get(guest, call.parameters["id"].orEmpty())) }
         }
         delete("/api/lobby/tables/{id}") {
             call.guarded { guest ->
@@ -689,7 +701,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                         lobbyError(ErrorCode.PARTIDA_INDISPONIVEL, "Não foi possível encerrar a partida agora. Tente de novo.", 503)
                     }
                 }
-                call.respondJson(service.close(guest, id))
+                call.respondTable(service.close(guest, id))
             }
         }
         post("/api/lobby/tables/{id}/join") {
@@ -716,40 +728,40 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                         }
                     }
                 }
-                call.respondJson(service.join(guest, id, req.seat))
+                call.respondTable(service.join(guest, id, req.seat))
             }
         }
         post("/api/lobby/tables/{id}/move") {
             call.guarded { guest ->
                 val seat = call.receiveLimited<JoinRequest>().seat
                     ?: lobbyError(ErrorCode.LUGAR_INVALIDO, "Escolha um lugar.", 400)
-                call.respondJson(service.move(guest, call.parameters["id"].orEmpty(), seat))
+                call.respondTable(service.move(guest, call.parameters["id"].orEmpty(), seat))
             }
         }
         // 3.23: sortear robos nos lugares livres e trocar lugares, antes do jogo (so o anfitriao).
         post("/api/lobby/tables/{id}/robots") {
-            call.guarded { guest -> call.respondJson(service.fillRobots(guest, call.parameters["id"].orEmpty())) }
+            call.guarded { guest -> call.respondTable(service.fillRobots(guest, call.parameters["id"].orEmpty())) }
         }
         post("/api/lobby/tables/{id}/swap") {
             call.guarded { guest ->
                 val req = call.receiveLimited<SwapSeatsRequest>()
-                call.respondJson(service.swapSeats(guest, call.parameters["id"].orEmpty(), req.from, req.to))
+                call.respondTable(service.swapSeats(guest, call.parameters["id"].orEmpty(), req.from, req.to))
             }
         }
         // 3.23 (pedido 20/12/2026): colocar um robo escolhido (nao sorteado) num lugar VAGO.
         post("/api/lobby/tables/{id}/robot") {
             call.guarded { guest ->
                 val req = call.receiveLimited<PlaceRobotRequest>()
-                call.respondJson(service.placeRobot(guest, call.parameters["id"].orEmpty(), req.seat, req.profile))
+                call.respondTable(service.placeRobot(guest, call.parameters["id"].orEmpty(), req.seat, req.profile))
             }
         }
         post("/api/lobby/tables/{id}/leave") {
-            call.guarded { guest -> call.respondJson(service.leave(guest, call.parameters["id"].orEmpty())) }
+            call.guarded { guest -> call.respondTable(service.leave(guest, call.parameters["id"].orEmpty())) }
         }
         post("/api/lobby/tables/{id}/host") {
             call.guarded { guest ->
                 val req = call.receiveLimited<PassHostRequest>()
-                call.respondJson(service.passHost(guest, call.parameters["id"].orEmpty(), req.seat))
+                call.respondTable(service.passHost(guest, call.parameters["id"].orEmpty(), req.seat))
             }
         }
         // §18.9 (fase 4): convidar um amigo para um lugar livre desta mesa. A amizade e conferida aqui (o
@@ -762,12 +774,12 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                     lobbyError(ErrorCode.SEM_PERMISSAO, "Só pode convidar quem é seu amigo.", 403)
                 }
                 val toName = deps.friendAccountName(req.toAccountId)
-                call.respondJson(service.sendInvite(guest, call.parameters["id"].orEmpty(), req.seat, req.toAccountId, toName))
+                call.respondTable(service.sendInvite(guest, call.parameters["id"].orEmpty(), req.seat, req.toAccountId, toName))
             }
         }
         post("/api/lobby/tables/{id}/seats/{n}/remove") {
             call.guarded { guest ->
-                call.respondJson(service.removeHuman(guest, call.parameters["id"].orEmpty(), call.seatParam()))
+                call.respondTable(service.removeHuman(guest, call.parameters["id"].orEmpty(), call.seatParam()))
             }
         }
         post("/api/lobby/tables/{id}/start") {
@@ -776,7 +788,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 val gateway = deps.gateway
                 if (gateway == null) {
                     service.beginStart(guest, id)
-                    call.respondJson(service.commitStart(id))
+                    call.respondTable(service.commitStart(id))
                 } else {
                     // §18.3: pede a partida ao game-service (rede interna) ANTES de marcar EM_JOGO. Falhou = mesa ABERTA.
                     val plan = service.beginStart(guest, id)
@@ -792,7 +804,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                         }
                         val view = service.commitStart(id)
                         committed = true
-                        call.respondJson(view)
+                        call.respondTable(view)
                     } finally {
                         if (!committed) service.abortStart(id)
                     }

@@ -4,6 +4,12 @@ import com.gtranca.online.contracts.AdminStatsDto
 import com.gtranca.online.contracts.AdminTableSummary
 import com.gtranca.online.contracts.BotLevel
 import com.gtranca.online.contracts.BotProfile
+import com.gtranca.online.contracts.EIGHT_ROBOTS_PROTOCOL_VERSION
+import com.gtranca.online.contracts.MIN_ONLINE_PROTOCOL_VERSION
+import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
+import com.gtranca.online.contracts.knownBy
+import com.gtranca.online.contracts.knownRobots
+import java.util.concurrent.ConcurrentHashMap
 import com.gtranca.online.contracts.CreateMatchRequest
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.LobbyLimits
@@ -65,6 +71,30 @@ class LobbyService(
     private val lock = Any()
 
     private fun Table.toView() = toView(photoVersion)
+
+    /**
+     * §18.8: quem usou por ultimo um app que so conhece os robos originais. So em memoria: depois de um reinicio, o
+     * proximo pedido de cada um (a sala consulta a cada poucos segundos) refaz a lista.
+     */
+    private val olderApps = ConcurrentHashMap.newKeySet<String>()
+
+    /** Cada pedido autenticado informa a versao do app de quem o fez. */
+    fun seenVersion(guestId: String, version: Int) {
+        if (version >= EIGHT_ROBOTS_PROTOCOL_VERSION) olderApps.remove(guestId) else olderApps.add(guestId)
+    }
+
+    /** §18.8: a menor versao entre os humanos sentados: os robos da mesa precisam existir nela. */
+    private fun Table.robotsVersion(): Int =
+        if (humanIds().any { it in olderApps }) MIN_ONLINE_PROTOCOL_VERSION else ONLINE_PROTOCOL_VERSION
+
+    /** Antes do jogo, troca os robos que alguem da mesa nao conhece; durante o inicio e em jogo a mesa nao muda. */
+    private fun Table.withKnownRobots(): Table {
+        if (state != TableState.ABERTA || starting) return this
+        val current = seats.map { (it as? Seat.Robo)?.profile }
+        val known = current.knownRobots(robotsVersion())
+        if (known == current) return this
+        return copy(seats = seats.mapIndexed { i, s -> if (s is Seat.Robo) s.copy(profile = known[i]!!) else s })
+    }
 
     /** Quando abrir a proxima mesa por tempo (`null` = sem contagem). */
     private var nextOpenAt: Long? = null
@@ -234,6 +264,9 @@ class LobbyService(
         if (t.seats[seat] !is Seat.Vago) lobbyError(ErrorCode.MESA_CHEIA, "Esse lugar já está ocupado.", 409)
         if (t.seats.any { it is Seat.Robo && it.profile == profile }) {
             lobbyError(ErrorCode.LUGAR_INVALIDO, "Esse robô já está sentado nesta mesa.", 409)
+        }
+        if (!profile.knownBy(t.robotsVersion())) {
+            lobbyError(ErrorCode.ROBO_INDISPONIVEL, "Alguém nesta mesa usa uma versão antiga do app, sem esse robô. Escolha Bolt, Domino, Turbo ou Zen.", 409)
         }
         t.withSeat(seat, Seat.Robo(profile, t.rules.robotLevel))
     }
@@ -560,7 +593,7 @@ class LobbyService(
     private fun mutate(rawId: String, f: (Table) -> Table): TableView = synchronized(lock) {
         maintainLocked()
         val table = store.update(idOf(rawId)) { t ->
-            val next = f(t)
+            val next = f(t).withKnownRobots()
             if (next === t) t else next.touched(clock())
         } ?: missing()
         maintainLocked()
@@ -598,7 +631,9 @@ class LobbyService(
     /** Robos nos lugares VAGO, com personagens diferentes dos robos ja sentados (§14.5, 3.23). */
     private fun Table.fillVacant(): Table {
         val used = seats.filterIsInstance<Seat.Robo>().map { it.profile }.toSet()
-        val profiles = (BotProfile.entries.filter { it !in used }.shuffled(random) + BotProfile.entries.shuffled(random)).iterator()
+        val version = robotsVersion()
+        val known = BotProfile.entries.filter { it.knownBy(version) }
+        val profiles = (known.filter { it !in used }.shuffled(random) + known.shuffled(random)).iterator()
         return copy(seats = seats.map { s -> if (s is Seat.Vago) Seat.Robo(profiles.next(), rules.robotLevel) else s })
     }
 

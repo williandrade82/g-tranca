@@ -952,6 +952,9 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 
 ### **18.8. Versões**
 - O protocolo online tem **versão**. App e servidor de versões incompatíveis recusam a conexão com a mensagem "Atualize o aplicativo" (ou "servidor em manutenção"), sem afetar o jogo offline.
+- **Versões aceitas juntas (28/12/2026):** o servidor pode aceitar mais de uma versão. Hoje aceita a **4** (só os quatro robôs originais: Bolt, Domino, Turbo e Zen) e a **5** (os oito robôs, §14.5). O **servidor é atualizado antes** do aplicativo: o app novo num servidor antigo recebe "servidor em manutenção".
+- **Mesa com alguém no app antigo** (versão 4) só usa os quatro robôs originais: o sorteio só tira deles, escolher um dos novos é recusado com aviso, e um robô novo já sentado é trocado por um original quando essa pessoa entra na mesa. Nas mesas de que ela não participa, o app antigo mostra um robô original no lugar do novo.
+- O robô que assume o lugar de quem abandonou (§18.4) é sempre um dos originais que ainda não estão na mesa.
 
 ### **18.9. Amigos e presença (fase 4, decisões de 18/11/2026)**
 - **Só conta por e-mail:** a lista de amigos pertence à **conta** (`E_`, §18.1); o **convidado** não tem amigos (consistente com a carteira dele não migrar sozinha, §18.5).

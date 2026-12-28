@@ -102,6 +102,7 @@ fun OnlineProblem.textRes(): Int = when (this) {
     OnlineProblem.NOT_HOST -> R.string.online_problem_not_host
     OnlineProblem.EMPTY_SEATS -> R.string.online_problem_empty_seats
     OnlineProblem.INVALID_SEAT -> R.string.online_problem_invalid_seat
+    OnlineProblem.ROBOT_UNAVAILABLE -> R.string.online_problem_robot_unavailable
     OnlineProblem.INVALID_REQUEST -> R.string.online_problem_invalid_request
     OnlineProblem.RATE_LIMIT -> R.string.online_problem_rate_limit
     OnlineProblem.GAME_UNAVAILABLE -> R.string.online_problem_game_unavailable

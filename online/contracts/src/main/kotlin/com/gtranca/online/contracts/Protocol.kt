@@ -20,9 +20,13 @@ import kotlinx.serialization.Serializable
  * chega certa por `hand`/`handSizes`) — mesmo raciocinio do `shuffleCount`: so cosmetico pro lado que recebe,
  * padrao ONE_BY_ONE e nunca quebra nada; servidor ou app desatualizado so anima a distribuicao no estilo errado.
  * 5 (28/12/2026, §14.5): quatro perfis de robo novos em `BotProfile` (CIENTISTA, COLECIONADORA, ROQUEIRA, MISTERIOSA). Um
- * app ou servidor antigo nao decodifica esses valores, entao servidor e APK precisam subir juntos.
+ * app antigo nao decodifica esses valores; o servidor aceita os dois ([MIN_ONLINE_PROTOCOL_VERSION]) e nunca os envia a
+ * quem fala a 4 (ver `Compat.kt`). O servidor sobe ANTES do APK.
  */
 const val ONLINE_PROTOCOL_VERSION: Int = 5
+
+/** §18.8: a versao mais antiga que o servidor ainda aceita. */
+const val MIN_ONLINE_PROTOCOL_VERSION: Int = 4
 
 /** Resposta de GET /health. */
 @Serializable
@@ -41,9 +45,13 @@ sealed interface VersionCheck {
     data class Incompatible(val message: String) : VersionCheck
 }
 
-/** Mensagens em pt-BR de §18.8. */
-fun checkProtocolVersion(remote: Int, local: Int = ONLINE_PROTOCOL_VERSION): VersionCheck = when {
-    remote == local -> VersionCheck.Compatible
-    remote < local -> VersionCheck.Incompatible("Atualize o aplicativo")
+/** Mensagens em pt-BR de §18.8. Do lado do servidor: aceita de [oldest] ate [local]. */
+fun checkProtocolVersion(
+    remote: Int,
+    local: Int = ONLINE_PROTOCOL_VERSION,
+    oldest: Int = MIN_ONLINE_PROTOCOL_VERSION,
+): VersionCheck = when {
+    remote in oldest..local -> VersionCheck.Compatible
+    remote < oldest -> VersionCheck.Incompatible("Atualize o aplicativo")
     else -> VersionCheck.Incompatible("Servidor em manutenção")
 }

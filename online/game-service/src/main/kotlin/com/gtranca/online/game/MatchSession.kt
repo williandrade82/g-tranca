@@ -42,6 +42,7 @@ import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.GameEndReason
 import com.gtranca.online.contracts.GameError
 import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
+import com.gtranca.online.contracts.ORIGINAL_ROBOTS
 import com.gtranca.online.contracts.OnlineSeatView
 import com.gtranca.online.contracts.PlayAction
 import com.gtranca.online.contracts.Punicao
@@ -824,7 +825,8 @@ class MatchSession(
             return
         }
         val used = slots.filterIsInstance<Slot.Robot>().map { it.profile }.toSet()
-        val profile = BotProfile.entries.firstOrNull { it !in used } ?: BotProfile.entries[seat % BotProfile.entries.size]
+        // §18.8: um original, que o app de qualquer jogador da mesa conhece.
+        val profile = ORIGINAL_ROBOTS.firstOrNull { it !in used } ?: ORIGINAL_ROBOTS[seat % ORIGINAL_ROBOTS.size]
         slots[seat] = Slot.Robot(profile, table.robotLevel, human.guestId)
         bots[seat] = newBot(seat, profile, table.robotLevel)
         link?.let {
