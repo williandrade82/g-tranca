@@ -69,7 +69,7 @@ class GmsNearbyApi(context: Context) : NearbyApi {
 
     override suspend fun requestConnection(localInfo: ByteArray, endpointId: String, callback: ConnectionCallback) {
         val options = ConnectionOptions.Builder()
-            .setConnectionType(ConnectionType.NON_DISRUPTIVE).setDisruptiveUpgrade(false).setLowPower(LOW_POWER).build()
+            .setConnectionType(ConnectionType.NON_DISRUPTIVE).setDisruptiveUpgrade(false).setLowPower(CONNECT_LOW_POWER).build()
         try {
             client.requestConnection(localInfo, endpointId, lifecycle(callback), options).await()
         } catch (e: com.google.android.gms.common.api.ApiException) {
@@ -111,6 +111,12 @@ class GmsNearbyApi(context: Context) : NearbyApi {
          * desligado: os anúncios têm até 100 bytes e o BLE de baixa potência pode não os levar inteiros.
          */
         const val LOW_POWER: Boolean = false
+
+        /**
+         * §16.15 o pedido de conexão usa só o BLE: o Bluetooth clássico leva de 3 a 9 s para abrir, e aplicativos de acessórios
+         * (Alexa) reagem a ele fazendo o Android pedir pareamento (docs/recrutamento.md).
+         */
+        const val CONNECT_LOW_POWER: Boolean = true
     }
 }
 
