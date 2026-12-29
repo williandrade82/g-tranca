@@ -1,4 +1,4 @@
-"""Gera a foto de perfil e os 9 posts do kit do Instagram a partir das artes e fontes do próprio jogo.
+"""Gera a foto de perfil, os 18 posts e o story de suspense do kit do Instagram a partir das artes e fontes do próprio jogo.
 
 Uso: py -3 docs/instagram/fonte/gerar.py [02 perfil ...]   (sem argumentos, gera tudo; Pillow, numpy, scipy e Google Chrome necessários)
 Os textos dos posts ficam em main(). Os HTML e recortes intermediários vão para uma pasta temporária.
@@ -107,6 +107,19 @@ def bot(name, sheet, title, quote, style_line, bg, ink, size, width):
            f"body{{background:{bg}}}")
 
 
+# (folha, escala, x do rosto na página, x do rosto dentro do recorte em cada pose); de trás para a frente
+ELAS = [("06 - colecionadora - senior", 1.32, 190, {"apresentacao": 254, "vencedor": 216}),
+        ("08 - misteriosa - senior", 1.25, 865, {"apresentacao": 254, "vencedor": 400}),
+        ("05 - cientista - senior", 0.82, 455, {"apresentacao": 276, "vencedor": 254}),
+        ("07 - roqueira - senior", 0.86, 705, {"apresentacao": 196, "vencedor": 190})]
+
+
+def quarteto(pose, base, effect="drop-shadow(0 10px 18px #0007)"):
+    """As quatro robôs juntas, todas apoiadas na faixa de baixo (`base` é a altura dela): Dama e Luna atrás, maiores."""
+    return "".join(f'<img src="{figure(sheet, pose)}" style="zoom:{scale};left:{(x - face[pose] * scale) / scale:.0f}px;'
+                   f'bottom:{base / scale:.1f}px;filter:{effect}">' for sheet, scale, x, face in ELAS)
+
+
 def main():
     draw = RES / "drawable-nodpi"
     render("perfil", f"""<div class=rays></div><img src="{uri(ROOT / 'design/icone/emblema.png')}" style="width:650px;left:215px;top:195px;filter:drop-shadow(0 16px 26px #0008)">""",
@@ -173,6 +186,76 @@ def main():
 
     bot("09-conheca-zen", "04 - alternativo - senior", "ZEN", "Calma parceiro! A próxima carta pode mudar tudo!",
         "Ousado: procura sentido oculto em cada descarte.", "radial-gradient(circle at 50% 46%,#8ad8ca,#2f9a8c)", "#3b2410", 430, 940)
+
+    faixa = "left:0;right:0;bottom:0;height:350px;background:#081634"
+    texto = "left:80px;right:80px;bottom:0;height:350px;display:flex;flex-direction:column;justify-content:center;gap:18px"
+    azul = "body{background:radial-gradient(circle at 50% 46%,#8fd0f7,#3f8fd0)}"
+    feltro = "body{background:radial-gradient(circle at 50% 40%,#17664f,#0F4A3A 55%,#08291F)}"
+
+    render("10-elas-chegaram", f"""<div class=rays></div>
+<h1 class=c style="top:70px;font-size:104px;color:#081634">Elas chegaram<br>à mesa</h1>
+{quarteto('apresentacao', 350)}
+<div style="{faixa}"></div><div class=c style="{texto}">
+<div class=gold style="font:700 54px/1.2 Poppins">Pixel, Dama, Faísca e Luna</div>
+<div>Quatro robôs novas no Tranca-Bot,<br>cada uma com seu jeito de jogar.</div></div>""", azul)
+
+    bot("11-conheca-pixel", "05 - cientista - senior", "PIXEL", "Eu já calculei essa jogada!",
+        "Defensiva: não descarta o que ajuda você.", "radial-gradient(circle at 50% 46%,#ffe08a,#efb52b)", "#4A1D80", 330, 900)
+
+    bot("12-conheca-dama", "06 - colecionadora - senior", "DAMA", "Canastra boa é canastra limpa, meu bem.",
+        "Perfeccionista: guarda o coringa e não tem pressa.", "radial-gradient(circle at 50% 46%,#f8d9d6,#dd9aa0)", "#6B1022", 300, 900)
+
+    passo = "left:90px;right:90px;display:flex;gap:36px;align-items:flex-start"
+    render("13-pegue-o-morto", f"""<h1 style="top:92px">Não esqueça o morto</h1>
+<div style="left:90px;right:90px;top:312px">São 11 cartas fechadas. Cada lado pode pegar um morto por partida.</div>
+<div style="{passo};top:480px;flex-direction:column;gap:8px"><b style="font-size:54px;line-height:1.15">Baixou a mão toda?</b>
+<div>Pega o morto e <b class=gold>continua jogando</b>.</div></div>
+<div style="{passo};top:710px;flex-direction:column;gap:8px"><b style="font-size:54px;line-height:1.15">Descartou a última carta?</b>
+<div>Pega o morto e só usa <b class=gold>na próxima vez</b>.</div></div>
+<div style="{passo};top:940px;flex-direction:column;gap:8px"><b style="font-size:54px;line-height:1.15">Não pegou?</b>
+<div class=gold style="font:700 82px/1.2 Poppins">−100 pontos</div><div>no fim da partida.</div></div>
+<div style="left:90px;top:1222px;font-size:30px;color:#cfe3d8">Tranca-Bot, regra Clássica</div>""", feltro)
+
+    bot("14-conheca-faisca", "07 - roqueira - senior", "FAÍSCA", "Pisquei, bati!",
+        "Velocista: mão curta e muita pressa de bater.", "radial-gradient(circle at 50% 46%,#8f5be8,#43198f)", "#FFD230", 262, 730)
+
+    itens = [("Morto", "Seu lado já pegou o morto, ou não há mais nenhum disponível."),
+             ("Canastra", "Seu lado tem pelo menos uma na mesa. Limpa ou suja."),
+             ("Mão vazia", "Você baixou tudo ou descartou a última carta.")]
+    lista = "".join(f"""<div style="{passo};top:{440 + i * 212}px"><div style="flex:none;width:104px;height:104px;border-radius:50%;background:#F5C542;color:#081634;font:700 58px/104px Poppins;text-align:center">{i + 1}</div>
+<div><b style="font-size:52px;line-height:1.15">{t}</b><br>{d}</div></div>""" for i, (t, d) in enumerate(itens))
+    render("15-posso-bater", f"""<h1 style="top:92px;font-size:100px">Posso bater?</h1>
+<div style="left:90px;right:90px;top:234px">Só com as três condições. E quem bate leva <b class=gold>+100 pontos</b>.</div>{lista}
+<div style="left:90px;top:1222px;font-size:30px;color:#cfe3d8">Tranca-Bot, regra Clássica</div>""", feltro)
+
+    bot("16-conheca-luna", "08 - misteriosa - senior", "LUNA", "Você só vê o que eu quero mostrar...",
+        "Dissimulada: segura o jogo e abre tudo de uma vez.", "radial-gradient(circle at 50% 46%,#e3e7f8,#97a3d2)", "#1B2460", 350, 850)
+
+    render("17-monte-a-sua-dupla", f"""<div class=rays></div>
+<h1 class=c style="top:78px;font-size:100px">Com quem você faz dupla?</h1>
+<img src="{uri(ROOT / 'docs/personagens/todos-os-robos-8.png')}" style="width:1060px;left:10px;bottom:300px;filter:drop-shadow(0 14px 24px #0007)">
+<div style="{faixa};height:300px"></div><div class=c style="{texto};height:300px">
+<div class=gold style="font:700 54px/1.2 Poppins">8 robôs, 8 jeitos de jogar</div>
+<div>Escolha o parceiro e os adversários.</div></div>""",
+           "body{background:radial-gradient(circle at 50% 46%,#2F5FD6,#14307F 75%)}")
+
+    render("18-dia-da-mulher", f"""<div class=rays></div>
+<h1 class=c style="top:70px;font-size:92px;color:#6B1022">Toda família tem uma craque</h1>
+{quarteto('vencedor', 350)}
+<div style="{faixa};background:#6B1022"></div><div class=c style="{texto}">
+<div style="font:600 50px/1.25 Poppins">Quem é a da sua mesa?</div>
+<div class=gold>8 de março, Dia Internacional da Mulher</div></div>""",
+           "body{background:radial-gradient(circle at 50% 46%,#fbe6c4,#efbf86)}.rays{background:repeating-conic-gradient(from 0deg at 50% 46%,#ffffff40 0 7.5deg,transparent 7.5deg 15deg)}")
+
+    (KIT / "stories").mkdir(exist_ok=True)
+    render("story-quem-vem-ai", f"""<div class=rays></div>
+<h1 class=c style="top:400px;font-size:116px;white-space:nowrap">Quem vem aí?</h1>
+{quarteto('apresentacao', 620, 'brightness(0) drop-shadow(0 0 5px #F5C542)')}
+<div style="left:0;right:0;bottom:0;height:620px;background:#081634"></div>
+<div class=c style="left:80px;right:80px;top:1370px"><div class=gold style="font:700 58px/1.25 Poppins">Tem gente nova<br>chegando à mesa</div>
+<div style="margin-top:18px;font-size:44px">Segunda, 04/01, às 9h</div></div>""",
+           "body{height:1920px;background:radial-gradient(circle at 50% 46%,#2F5FD6,#14307F 75%)}", (1080, 1920),
+           KIT / "stories" / "quem-vem-ai.png")
 
 
 if __name__ == "__main__":

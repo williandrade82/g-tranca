@@ -1,6 +1,6 @@
 # Kit de lançamento do Instagram
 
-Nada daqui foi publicado. As regras citadas seguem o [definition.md](../../definition.md) (perfil Clássica), e os nomes, estilos e
+Situação em 28/12/2026: posts 1 a 3 publicados; posts 4 a 9 programados (não alterar legendas nem artes). Posts 10 a 18: prontos, ainda por programar. As regras citadas seguem o [definition.md](../../definition.md) (perfil Clássica), e os nomes, estilos e
 bordões dos robôs vêm da seção 14.5.
 
 ## Perfil
@@ -209,39 +209,239 @@ Agora você conhece os quatro. Com quem você faria dupla: Bolt, Domino, Turbo o
 
 Texto alternativo: Zen, robô verde de chapéu de palha e colar de contas, de braços abertos.
 
-## Calendário de 4 semanas
+## Posts da segunda fase: as novas robôs
 
-Começa na segunda, 4 de janeiro de 2027. Se atrasar, mantenha a ordem e os intervalos. O horário das 19h é um ponto de partida: depois
-de duas semanas, ajuste pelo que o próprio Instagram mostrar sobre os seguidores.
+### 10. Elas chegaram à mesa
 
-| Semana | Dia | Feed | Stories |
+Arte: [10-elas-chegaram.png](posts/10-elas-chegaram.png)
+
+```text
+Elas chegaram à mesa. 👑
+
+O pedido veio de quem está testando o jogo: faltavam mulheres nesta mesa. Faltavam mesmo.
+
+Conheça as novas robôs do Tranca-Bot:
+🧪 Pixel, a que já fez as contas
+💎 Dama, a que só quer canastra limpa
+🔥 Faísca, a que bate antes de você piscar
+🌙 Luna, a que ninguém consegue ler
+
+Elas se juntam a Bolt, Domino, Turbo e Zen. Nos próximos posts, você conhece uma por uma.
+
+Só pela cara, qual delas você não ia querer como adversária? 👇
+
+#tranca #jogodetranca #canastra #jogosdecartas #trancabot
+```
+
+Texto alternativo: As quatro robôs novas do Tranca-Bot juntas, Dama e Luna atrás, Pixel e Faísca à frente, sob o título "Elas chegaram à mesa".
+
+### 11. Conheça a Pixel
+
+Arte: [11-conheca-pixel.png](posts/11-conheca-pixel.png)
+
+```text
+Esta é a Pixel. 🧪
+
+Antes de descartar, ela pensa em quem joga depois. Segura a carta que ajudaria você e só pega o lixo quando compensa. O ponto fraco? Demora a montar o próprio jogo.
+
+Bordão: "Eu já calculei essa jogada!"
+
+Você também segura carta só para não ajudar o adversário? 😏
+
+#tranca #jogodetranca #jogosdecartas #personagens #trancabot
+```
+
+Texto alternativo: Pixel, robô de pele violeta, cabelo roxo curto e jaleco branco, ajeitando os óculos com um dedo.
+
+### 12. Conheça a Dama
+
+Arte: [12-conheca-dama.png](posts/12-conheca-dama.png)
+
+```text
+Com licença, a Dama chegou. 💎
+
+Ela joga por pontos, não por pressa. Guarda o coringa para não sujar canastra e prefere completar o jogo a bater logo. Só não gosta de surpresa: uma batida rápida pode pegar a Dama desprevenida.
+
+Bordão: "Canastra boa é canastra limpa, meu bem."
+
+Marque aquela pessoa da família que tem horror a canastra suja. 👇
+
+#tranca #jogodetranca #canastra #personagens #trancabot
+```
+
+Texto alternativo: Dama, robô de pele rubi, coque prateado, tiara, xale bordado e luvas, com uma das mãos estendida.
+
+### 13. Não esqueça o morto
+
+Arte: [13-pegue-o-morto.png](posts/13-pegue-o-morto.png)
+
+```text
+Deixar o morto na mesa custa caro: −100 pontos. 😬
+
+O morto são 11 cartas fechadas, e cada lado pode pegar um por partida. Tem dois jeitos:
+
+🃏 Baixou todas as cartas da mão? Você pega o morto na hora e continua jogando.
+🃏 Descartou a última carta? Você pega o morto, mas só joga com ele na próxima vez.
+
+Em dupla, quem ficar sem cartas primeiro pega o morto pelos dois.
+
+Salve para lembrar na próxima partida. E conta: você corre para o morto ou deixa para o parceiro?
+
+(Regra Clássica do Tranca-Bot.)
+
+#tranca #jogodetranca #comojogar #canastra #trancabot
+```
+
+Texto alternativo: Quadro verde explicando o morto. Baixou a mão toda: pega e continua jogando. Descartou a última carta: usa na próxima vez. Não pegou: −100 pontos.
+
+### 14. Conheça a Faísca
+
+Arte: [14-conheca-faisca.png](posts/14-conheca-faisca.png)
+
+```text
+Pisquei, bati! 🔥
+
+A Faísca não gosta de mão cheia. Prefere comprar do monte a carregar o lixo, usa o coringa sem dó, corre para o morto e bate assim que pode. O preço da pressa: ela faz poucos pontos por partida.
+
+Turbo, a concorrência chegou.
+
+Quem bate primeiro: a Faísca ou o Turbo? 👇
+
+#tranca #jogodetranca #jogosdecartas #personagens #trancabot
+```
+
+Texto alternativo: Faísca, robô de pele amarela, moicano vermelho, raio pintado no rosto e jaqueta preta, apontando para a frente.
+
+### 15. Posso bater?
+
+Arte: [15-posso-bater.png](posts/15-posso-bater.png)
+
+```text
+Ficou sem cartas? Calma, ainda não é batida. ✋
+
+Para bater, precisa das três:
+1️⃣ Seu lado já pegou o morto, ou não há mais nenhum disponível
+2️⃣ Seu lado tem pelo menos uma canastra na mesa, limpa ou suja
+3️⃣ Você baixou tudo ou descartou a última carta
+
+Quem bate encerra a partida e leva +100 pontos.
+
+Na sua casa precisa de canastra limpa para bater? Conta aqui. 👇
+
+(Regra Clássica do Tranca-Bot. Nas regras Paulista e Super Tranca do jogo, a canastra tem que ser limpa.)
+
+#tranca #jogodetranca #comojogar #canastra #trancabot
+```
+
+Texto alternativo: Quadro verde "Posso bater?" com três condições: morto, canastra na mesa e mão vazia. Quem bate leva +100 pontos.
+
+### 16. Conheça a Luna
+
+Arte: [16-conheca-luna.png](posts/16-conheca-luna.png)
+
+```text
+Shhh. A Luna está jogando. 🌙
+
+Ela baixa pouco e tarde, e os descartes dela são difíceis de ler. Você acha que ela está sem jogo, até que abre quase tudo de uma vez. O risco: se alguém bate antes, ela fica com a mão cheia.
+
+Bordão: "Você só vê o que eu quero mostrar..."
+
+Agora você conhece as quatro. Pixel, Dama, Faísca ou Luna: qual joga igual a você?
+
+#tranca #jogodetranca #jogosdecartas #personagens #trancabot
+```
+
+Texto alternativo: Luna, robô de pele turquesa, cabelo azul longo e capa estrelada, com o dedo sobre os lábios em sinal de segredo.
+
+### 17. Com quem você faz dupla?
+
+Arte: [17-monte-a-sua-dupla.png](posts/17-monte-a-sua-dupla.png)
+
+```text
+Oito robôs, uma vaga ao seu lado. Quem senta? 👇
+
+⚡ Bolt: lê o que você descarta
+🎩 Domino: sem pressa, só descarte seguro
+💪 Turbo: pressiona do começo ao fim
+🍃 Zen: arrisca e muda de plano
+🧪 Pixel: não entrega nada ao adversário
+💎 Dama: guarda o coringa e busca a limpa
+🔥 Faísca: corre para bater
+🌙 Luna: esconde o jogo até o fim
+
+No Tranca-Bot, você escolhe o parceiro e os adversários.
+
+Comente a sua dupla e a dupla que você quer enfrentar.
+
+#tranca #jogodetranca #jogosdecartas #jogosandroid #trancabot
+```
+
+Texto alternativo: Os oito robôs do Tranca-Bot juntos, sob o título "Com quem você faz dupla?".
+
+### 18. Toda família tem uma craque
+
+Arte: [18-dia-da-mulher.png](posts/18-dia-da-mulher.png)
+
+```text
+Toda família tem uma craque da tranca. 👑
+
+A que ensinou as regras. A que conta os pontos de cabeça. A que diz "hoje eu só vou olhar" e ganha a noite inteira.
+
+Hoje o post é dela. Marque a craque da sua mesa e conte uma jogada que ninguém esqueceu. 👇
+
+Feliz Dia Internacional da Mulher!
+
+#tranca #jogodetranca #diadamulher #jogoemfamilia #trancabot
+```
+
+Texto alternativo: Dama, Luna, Pixel e Faísca comemorando, sob o título "Toda família tem uma craque". Dia Internacional da Mulher.
+
+## Story de suspense
+
+Arte de 1080 × 1920: [quem-vem-ai.png](stories/quem-vem-ai.png), com as silhuetas das quatro. A imagem traz a data do anúncio
+("Segunda, 04/01, às 9h"): se o post 10 mudar de dia, gere o story de novo. Ao publicar, use a figurinha de contagem regressiva.
+
+## Calendário
+
+Um post por dia, às 9h. A segunda fase começa no dia seguinte ao último post já programado. O post 18 tem data fixa.
+
+| Dia | Feed, 9h | Stories | Situação |
 |---|---|---|---|
-| 1 | Seg 04/01 | Posts 1, 3 e 2, nesta ordem. Fixar o 2 | |
-| 1 | Ter 05/01 | | Divulgar o perfil para família, amigos e grupos |
-| 1 | Sáb 09/01, 19h | Post 4 (canastra) | Enquete: "Limpa ou suja?" |
-| 2 | Seg 11/01 | | Convite para testar, com o link |
-| 2 | Qua 13/01, 19h | Post 5 (Domino) | Repostar o post |
-| 2 | Sáb 16/01, 19h | Post 6 (família) | Pergunta: "Quem não pode faltar na sua mesa?" |
-| 3 | Seg 18/01 | | Bastidor: um trecho curto do jogo gravado no celular |
-| 3 | Qua 20/01, 19h | Post 7 (Turbo) | Enquete: "Bater logo ou esperar?" |
-| 3 | Sáb 23/01, 19h | Post 8 (os 3) | Quiz: "O que o 3 preto faz?" |
-| 4 | Seg 25/01 | | Convite para testar, com o link |
-| 4 | Qua 27/01, 19h | Post 9 (Zen) | Enquete com os quatro robôs |
-| 4 | Sáb 30/01 | | Agradecer aos testadores e mostrar uma melhoria que veio deles |
+| Até 28/12/2026 | Posts 1, 2 e 3 (Bolt). Fixar o 2 | | Publicados |
+| Ter 29/12/2026 | Post 4 (canastra) | Enquete: "Limpa ou suja?" | Programado |
+| Qua 30/12/2026 | Post 5 (Domino) | Repostar o post | Programado |
+| Qui 31/12/2026 | Post 6 (família) | Pergunta: "Quem não pode faltar na sua mesa?" | Programado |
+| Sex 01/01/2027 | Post 7 (Turbo) | Enquete: "Bater logo ou esperar?" | Programado |
+| Sáb 02/01/2027 | Post 8 (os 3) | Quiz: "O que o 3 preto faz?" | Programado |
+| Dom 03/01/2027 | Post 9 (Zen) | À noite: "Quem vem aí?", com contagem regressiva | Programado (story a publicar) |
+| Seg 04/01/2027 | Post 10 (elas chegaram). Fixar junto com o 2 | Repostar o post | A programar |
+| Ter 05/01/2027 | Post 11 (Pixel) | Enquete: "Você segura carta para não ajudar?" | A programar |
+| Qua 06/01/2027 | Post 12 (Dama) | Enquete: "Sujar a canastra: jamais ou depende?" | A programar |
+| Qui 07/01/2027 | Post 13 (morto) | Quiz: "Quanto custa não pegar o morto?" (100 pontos) | A programar |
+| Sex 08/01/2027 | Post 14 (Faísca) | Enquete: "Quem bate primeiro: Faísca ou Turbo?" | A programar |
+| Sáb 09/01/2027 | Post 15 (batida) | Quiz: "Sem canastra, pode bater?" (não) | A programar |
+| Dom 10/01/2027 | Post 16 (Luna) | Enquete com as quatro robôs | A programar |
+| Seg 11/01/2027 | Post 17 (duplas) | Pergunta: "Qual é a sua dupla?" | A programar |
+| Seg 08/03/2027 | Post 18 (Dia da Mulher) | Repostar o post e as respostas, com autorização | A programar |
 
-**No fim das 4 semanas, olhe:** inscrições de testadores, toques no link da bio, e salvamentos e envios por post. Repita o formato que
+**Versão com as robôs:** publicada no teste fechado em 28/12/2026. Enviar o e-mail pedindo a atualização antes do post 10 (04/01).
+
+## O que medir
+
+**No fim de cada fase, olhe:** inscrições de testadores, toques no link da bio, e salvamentos e envios por post. Repita o formato que
 tiver mais salvamentos e envios.
 
 ## Cuidados
 
 - Use "moedas do jogo", nunca "aposta" ou "ganhe dinheiro". As moedas são virtuais e não valem dinheiro.
 - Só diga "baixe agora" depois que o app estiver público na Google Play.
+- Conte que as robôs vieram de um pedido de testadores, mas não cite nomes sem autorização.
 - Peça autorização antes de repostar foto ou depoimento de testador.
 
 ## Alterar as artes
 
 Os textos das imagens ficam em [fonte/gerar.py](fonte/gerar.py). Depois de editar, gere só o post alterado pelo número
-(sem número, gera todos):
+(sem número, gera todos; `story` gera o story de suspense):
 
 ```powershell
 py -3 docs/instagram/fonte/gerar.py 02
