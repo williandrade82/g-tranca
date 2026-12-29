@@ -1,6 +1,6 @@
 # Política de privacidade — Tranca-Bot
 
-Última atualização: 28 de dezembro de 2026
+Última atualização: 29 de dezembro de 2026
 
 O **Tranca-Bot** é um jogo de cartas para Android publicado por **Funny 'n Play Entertainment**. Contra os robôs
 e no **multijogador local** (até 4 celulares próximos, sem internet) ele funciona **totalmente offline**: nada
@@ -66,9 +66,35 @@ servidor, e para isso o app envia e o servidor guarda:
 você joga; seus amigos veem também seu nível de XP no ranking. E-mail, senha, carteira e registros técnicos
 nunca são mostrados a outros jogadores.
 
-**Para que usamos:** só para o modo online funcionar (entrar na conta, montar as mesas, guardar moedas e
-progresso) e para mantê-lo seguro. Não vendemos nem compartilhamos esses dados com terceiros e não os usamos
-para publicidade. A comunicação entre o app e o servidor é criptografada (HTTPS).
+**Para que usamos:** para o modo online funcionar (entrar na conta, montar as mesas, guardar moedas e
+progresso), para mantê-lo seguro e, só com o nome e o e-mail de quem tem conta por e-mail, para mandar avisos e
+novidades do jogo (veja "E-mails que enviamos"). Não vendemos esses dados, não os usamos para propaganda de
+terceiros e não os compartilhamos, a não ser com o provedor que entrega os nossos e-mails. A comunicação entre o app e o servidor é criptografada (HTTPS).
+
+<a id="emails"></a>
+
+## E-mails que enviamos
+
+Podemos mandar e-mails para:
+
+- **quem tem conta online por e-mail:** avisos e novidades do próprio Tranca-Bot, como versões novas, mudanças no
+  jogo e manutenção do servidor;
+- **quem se inscreveu como testador:** só mensagens sobre o teste (convite, versões novas para testar, pedidos de
+  opinião e o encerramento do teste).
+
+Conta de convidado não tem e-mail e não recebe nada. Não mandamos propaganda de outras empresas.
+
+**Como parar de receber:** todo e-mail desses traz o link **Sair da lista de e-mails**. Abra o link e confirme no
+botão: você não recebe mais nenhum desses envios, e sua conta, o jogo e o teste continuam normalmente. Se
+preferir, peça pelo contato no fim desta página. Ainda podemos responder às mensagens que você nos mandar.
+
+**Dados usados:** só o seu **nome** e o seu **e-mail**. Eles passam pelo provedor de e-mail que contratamos para
+entregar as mensagens, que pode ter servidores fora do Brasil e guardar registros da entrega pelo prazo dele. Não
+colocamos nos e-mails nenhum recurso para saber se você abriu a mensagem ou clicou em algo.
+
+**Por quanto tempo:** o histórico de quem recebeu cada envio, com nome e e-mail, é apagado **30 dias** depois que
+o envio termina. Para o link de saída funcionar e a sua escolha continuar valendo, guardamos sem prazo um código
+gerado a partir do e-mail, que não mostra o endereço, e a data em que você saiu da lista.
 
 <a id="excluir-conta"></a>
 
@@ -84,7 +110,8 @@ qualquer momento, sem precisar do app:
 
 O que é excluído: a conta, o e-mail e a senha, o nome e a foto no servidor, a carteira, o inventário, o
 histórico de moedas e de partidas, o XP online e as amizades. O que pode ficar por mais tempo: os registros
-técnicos de acesso, pelo prazo limitado descrito acima, por segurança e prevenção de fraudes. Os dados do jogo
+técnicos de acesso, pelo prazo limitado descrito acima, por segurança e prevenção de fraudes; e, se você recebeu
+e-mails nossos, o histórico do envio e o código da lista de saída, como explicado em "E-mails que enviamos". Os dados do jogo
 offline ficam no seu celular e não são afetados (para apagá-los, veja "Como apagar seus dados").
 
 No app, o link **Excluir minha conta**, na tela Jogar online, abre esta seção.
@@ -100,8 +127,10 @@ esses dados. Os dados do modo online ficam no servidor: para apagá-los, peça a
 Antes do lançamento, quem quiser testar o Tranca-Bot pode se inscrever na página
 **www.funnyandplay.com.br/testadores**. Ali pedimos só o **nome completo** e o **e-mail da conta Google** usada
 na Play Store. Usamos esses dados apenas para incluir o e-mail na lista de testadores da Google Play (a Google
-precisa dele para liberar o teste), mandar o convite do teste e falar com você sobre ele. Eles ficam no nosso
-servidor, não são vendidos nem usados para propaganda, e só a equipe do jogo tem acesso. Para sair do teste e
+precisa dele para liberar o teste), mandar o convite do teste e falar com você sobre ele (veja "E-mails que
+enviamos"). Eles ficam no nosso servidor, não são vendidos nem usados para propaganda, e só a equipe do jogo tem
+acesso; além da Google, só o provedor que entrega os nossos e-mails os recebe. Para parar só os e-mails, use o
+link **Sair da lista de e-mails**. Para sair do teste e
 apagar a inscrição, mande um e-mail para **contato@funnyandplay.com.br** ou **contato@trancabot.funnyandplay.com.br**; apagamos em até **30 dias**. Os
 registros técnicos de acesso da página seguem o mesmo prazo limitado do modo online.
 
@@ -112,9 +141,10 @@ criança, escreva para o contato abaixo que nós a excluímos.
 
 ## Seus direitos (LGPD)
 
-Pela Lei Geral de Proteção de Dados (LGPD), você pode pedir para saber quais dados do modo online temos sobre
-você, corrigi-los ou excluí-los. Fora do modo online não guardamos dados seus. Para qualquer pedido ou dúvida
-sobre privacidade, fale com a gente pelo contato abaixo.
+Pela Lei Geral de Proteção de Dados (LGPD), você pode pedir para saber quais dados temos sobre você (do
+modo online, da inscrição de testador e dos e-mails enviados), corrigi-los ou excluí-los, e pode recusar os nossos
+e-mails. Quem só joga offline ou no multijogador local, sem inscrição de testador, não tem dados guardados com a
+gente. Para qualquer pedido ou dúvida sobre privacidade, fale com a gente pelo contato abaixo.
 
 ## Alterações
 
