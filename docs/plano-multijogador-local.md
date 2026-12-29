@@ -7,7 +7,7 @@ robôs **não mudam**; o multijogador é uma opção nova na tela de mesas dispo
 ## Objetivo
 Uma mesa **criada sempre com 4 assentos** (duplas) em que 1 a 4 pessoas jogam, cada uma no seu celular, e os assentos vagos têm robôs. **Exceção (mesa reduzida):** com apenas um jogador conectado, o anfitrião pode **excluir duas posições**, e a mesa passa a ser de 2 assentos (individual); ver "Mesa reduzida". Um celular é o
 **anfitrião** (autoridade: roda o `GameController` e o `:core-engine`); os demais são **convidados**. Sem internet: Nearby Connections
-(`P2P_STAR`).
+(`P2P_CLUSTER` desde 29/12/2026, antes `P2P_STAR`; ver `docs/recrutamento.md`, "Conexões de espera").
 
 ## Restrições (do pedido; não reabrir)
 - Convidado só envia a `Action` pretendida e eventos de sala; o anfitrião valida com `legalActions`, aplica com `apply()` e transmite.
