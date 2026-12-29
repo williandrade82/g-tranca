@@ -1,0 +1,195 @@
+package com.gtranca.online.admin
+
+import com.gtranca.online.contracts.ErrorCode
+import com.gtranca.online.contracts.Health
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.response.header
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.put
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.slf4j.LoggerFactory
+
+private val log = LoggerFactory.getLogger("admin.gateway")
+
+private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+private fun SessionMember.actor() = Actor(id, email)
+private fun ApplicationCall.id() = parameters["id"]?.toLongOrNull() ?: adminError(ErrorCode.REQUISICAO_INVALIDA, "Identificador inválido.", 400)
+private fun ApplicationCall.limit() =
+    request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, AdminLimits.MAX_PAGE_SIZE) ?: AdminLimits.DEFAULT_PAGE_SIZE
+private fun ApplicationCall.offset() = request.queryParameters["offset"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+
+/** Comunicacao por e-mail (Sec18.7): /admin/email/... (console) e /sair (publica). */
+internal fun Route.emailRoutes(deps: AdminDeps) {
+    val store = deps.emailStore
+
+    get("/admin/email/status") { call.authenticated(deps, Role.LEITOR) { call.respondJson(io { store.status() }) } }
+
+    get("/admin/email/settings") {
+        call.authenticated(deps, Role.ADMINISTRADOR) { call.respondJson(EmailSettingsResponse(io { store.settings() })) }
+    }
+    put("/admin/email/settings") {
+        call.authenticated(deps, Role.ADMINISTRADOR) { member ->
+            val req = call.receiveLimited<UpdateEmailSettingsRequest>()
+            call.respondJson(EmailSettingsResponse(io { store.saveSettings(req, member.actor()) }))
+        }
+    }
+
+    // So para o proprio e-mail de quem esta logado: esta rota nao pode virar um jeito de escrever para qualquer um.
+    post("/admin/email/test") {
+        call.authenticated(deps, Role.OPERADOR) { member ->
+            val req = call.receiveLimited<EmailTestRequest>()
+            val template = req.templateId?.let { id ->
+                io { store.template(id) } ?: adminError(ErrorCode.REQUISICAO_INVALIDA, "Modelo não encontrado.", 404)
+            }
+            val result = try {
+                io {
+                    deps.emailWorker.sendTest(
+                        Recipient(member.email, "Maria (teste)"),
+                        template?.let { "[Teste] ${it.subject}" } ?: "Teste do servidor de e-mail do Tranca-Bot",
+                        template?.body ?: "Olá!\n\nSe você está lendo isto, o servidor de e-mail do console está funcionando.",
+                    )
+                }
+            } catch (e: MailConnectionException) {
+                adminError(ErrorCode.SERVICO_INDISPONIVEL, e.message.orEmpty(), 502)
+            }
+            when (result) {
+                SendResult.Sent -> call.respondJson(EmailTestResponse(member.email))
+                is SendResult.Rejected -> adminError(ErrorCode.REQUISICAO_INVALIDA, result.error, 409)
+                is SendResult.Deferred -> adminError(ErrorCode.SERVICO_INDISPONIVEL, result.error, 502)
+                is SendResult.Unknown -> adminError(ErrorCode.SERVICO_INDISPONIVEL, result.error, 502)
+            }
+        }
+    }
+
+    get("/admin/email/templates") {
+        call.authenticated(deps, Role.LEITOR) {
+            val (total, items) = io { store.templates(call.limit(), call.offset()) }
+            call.respondJson(EmailTemplatesPage(items, total, call.limit(), call.offset()))
+        }
+    }
+    post("/admin/email/templates") {
+        call.authenticated(deps, Role.OPERADOR) { member ->
+            val req = call.receiveLimited<SaveEmailTemplateRequest>(EmailLimits.MAX_REQUEST_BYTES)
+            call.respondJson(io { store.saveTemplate(null, req, member.actor()) }, HttpStatusCode.Created)
+        }
+    }
+    put("/admin/email/templates/{id}") {
+        call.authenticated(deps, Role.OPERADOR) { member ->
+            val id = call.id()
+            val req = call.receiveLimited<SaveEmailTemplateRequest>(EmailLimits.MAX_REQUEST_BYTES)
+            call.respondJson(io { store.saveTemplate(id, req, member.actor()) })
+        }
+    }
+    delete("/admin/email/templates/{id}") {
+        call.authenticated(deps, Role.OPERADOR) { member ->
+            val id = call.id()
+            val req = call.receiveLimited<AccountActionRequest>()
+            validateReason(req.reason)
+            io { store.deleteTemplate(id, req.reason, member.actor()) }
+            call.respondJson(Health())
+        }
+    }
+    post("/admin/email/preview") {
+        call.authenticated(deps, Role.LEITOR) {
+            val req = call.receiveLimited<EmailPreviewRequest>(EmailLimits.MAX_REQUEST_BYTES)
+            EmailTemplateRenderer.validate(req.subject, req.body)
+            val url = EmailWorker.unsubscribeUrl(io { store.settings() }?.publicUrl ?: "https://exemplo.com.br", "exemplo")
+            val mail = EmailTemplateRenderer.render(req.subject, req.body, Recipient("maria@exemplo.com", "Maria da Silva"), url)
+            call.respondJson(EmailPreviewResponse(mail.subject, mail.text))
+        }
+    }
+
+    get("/admin/email/audience") {
+        call.authenticated(deps, Role.LEITOR) {
+            val group = EmailGroup.entries.find { it.name == call.request.queryParameters["group"] }
+                ?: adminError(ErrorCode.REQUISICAO_INVALIDA, "Grupo inválido.", 400)
+            val members = try {
+                io { deps.emailAudience.members(group) }
+            } catch (e: LobbyAdminGatewayException) {
+                log.warn("lobby-service indisponivel (GET /admin/email/audience): {}", e.message)
+                adminError(ErrorCode.SERVICO_INDISPONIVEL, "Contas e testadores indisponíveis agora. Tente de novo.", 503)
+            }
+            call.respondJson(EmailAudienceResponse(members.size, io { store.unsubscribedCount(members.map { it.email }) }))
+        }
+    }
+
+    get("/admin/email/campaigns") {
+        call.authenticated(deps, Role.LEITOR) {
+            val (total, items) = io { store.listCampaigns(call.limit(), call.offset()) }
+            call.respondJson(CampaignsPage(items, total, call.limit(), call.offset()))
+        }
+    }
+    get("/admin/email/campaigns/{id}") {
+        call.authenticated(deps, Role.LEITOR) {
+            val id = call.id()
+            val campaign = io { store.campaign(id) } ?: adminError(ErrorCode.REQUISICAO_INVALIDA, "Envio não encontrado.", 404)
+            val (total, items) = io { store.recipients(id, call.limit(), call.offset()) }
+            call.respondJson(CampaignDetailResponse(campaign, items, total, call.limit(), call.offset()))
+        }
+    }
+    // So administrador: um clique aqui escreve para todos os jogadores.
+    post("/admin/email/campaigns") {
+        call.authenticated(deps, Role.ADMINISTRADOR) { member ->
+            val req = call.receiveLimited<CreateCampaignRequest>()
+            validateOperationId(req.operationId)
+            call.respondJson(io { store.schedule(req, member.actor()) }, HttpStatusCode.Created)
+        }
+    }
+    post("/admin/email/campaigns/{id}/cancel") {
+        call.authenticated(deps, Role.OPERADOR) { member ->
+            val id = call.id()
+            val req = call.receiveLimited<AccountActionRequest>()
+            validateReason(req.reason)
+            call.respondJson(io { store.cancel(id, req.reason, member.actor()) })
+        }
+    }
+
+    // Publicas, sem login: o token do link identifica o endereco. GET so mostra o botao (antivirus e programas de
+    // e-mail abrem links sozinhos); quem descadastra e o POST, do botao ou do "cancelar inscricao" do programa de
+    // e-mail (RFC 8058). A pagina nunca mostra o e-mail nem diz se ele tem conta.
+    suspend fun ApplicationCall.unsubscribePage(confirm: Boolean) {
+        val token = request.queryParameters["t"].orEmpty()
+        val valid = Regex("[A-Za-z0-9_-]{20,64}").matches(token)
+        when {
+            !deps.unsubscribeLimiter.allow("sair") ->
+                respondPage(HttpStatusCode.TooManyRequests, "Muitos acessos agora", "<p>Tente de novo em um minuto.</p>")
+            !valid || !io { if (confirm) store.unsubscribe(token) else store.knowsToken(token) } -> respondPage(
+                HttpStatusCode.NotFound, "Link inválido",
+                "<p>Este link não é válido. Abra de novo o link que está no fim do e-mail ou escreva para contato@funnyandplay.com.br.</p>",
+            )
+            confirm -> respondPage(
+                HttpStatusCode.OK, "Pronto, você saiu da lista",
+                "<p>Você não vai mais receber nossos e-mails. Sua conta e o jogo continuam funcionando normalmente.</p>",
+            )
+            else -> respondPage(
+                HttpStatusCode.OK, "Sair da lista de e-mails",
+                "<p>Quer parar de receber os e-mails do Tranca-Bot?</p>" +
+                    "<form method=\"post\" action=\"/sair?t=$token\"><button type=\"submit\">Sair da lista</button></form>",
+            )
+        }
+    }
+    get("/sair") { call.unsubscribePage(confirm = false) }
+    post("/sair") { call.unsubscribePage(confirm = true) }
+}
+
+private suspend fun ApplicationCall.respondPage(status: HttpStatusCode, title: String, content: String) {
+    response.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+    response.header("Referrer-Policy", "no-referrer")
+    response.header("X-Robots-Tag", "noindex")
+    respondText(
+        """<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>$title | Tranca-Bot</title>
+<style>body{margin:0;font:18px/1.5 system-ui,sans-serif;background:#14307F;color:#081634}main{max-width:480px;margin:10vh auto;padding:32px;
+background:#F5EFE3;border-radius:12px}h1{font-size:26px;line-height:1.2;margin:0 0 16px}button{font:inherit;font-weight:600;padding:12px 24px;border:0;
+border-radius:8px;background:#14307F;color:#fff;cursor:pointer}button:focus-visible{outline:3px solid #F5C542}</style></head>
+<body><main><h1>$title</h1>$content</main></body></html>""",
+        ContentType.Text.Html, status,
+    )
+}

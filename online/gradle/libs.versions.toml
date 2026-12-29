@@ -12,6 +12,8 @@ hikari = "6.2.1"
 flyway = "10.21.0"
 embeddedPostgres = "2.1.0"
 bcrypt = "0.10.2"
+angusMail = "2.0.5"
+greenmail = "2.1.19"
 
 [libraries]
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
@@ -43,6 +45,8 @@ flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
 flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
 embedded-postgres = { module = "io.zonky.test:embedded-postgres", version.ref = "embeddedPostgres" }
 bcrypt = { module = "at.favre.lib:bcrypt", version.ref = "bcrypt" }
+angus-mail = { module = "org.eclipse.angus:angus-mail", version.ref = "angusMail" }
+greenmail = { module = "com.icegreen:greenmail", version.ref = "greenmail" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
