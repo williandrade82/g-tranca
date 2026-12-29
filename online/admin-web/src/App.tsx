@@ -12,6 +12,10 @@ import { TeamList } from './pages/TeamList'
 import { AuditList } from './pages/AuditList'
 import { ShopConfig } from './pages/ShopConfig'
 import { PreviewTestersList } from './pages/PreviewTestersList'
+import { EmailTemplates } from './pages/EmailTemplates'
+import { EmailCampaigns } from './pages/EmailCampaigns'
+import { EmailCampaignDetail } from './pages/EmailCampaignDetail'
+import { EmailSettings } from './pages/EmailSettings'
 
 export function App() {
   return (
@@ -79,6 +83,38 @@ export function App() {
           element={
             <ProtectedRoute>
               <PreviewTestersList />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/comunicacao/modelos"
+          element={
+            <ProtectedRoute>
+              <EmailTemplates />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/comunicacao/envios"
+          element={
+            <ProtectedRoute>
+              <EmailCampaigns />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/comunicacao/envios/:id"
+          element={
+            <ProtectedRoute>
+              <EmailCampaignDetail />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/comunicacao/configuracao"
+          element={
+            <ProtectedRoute>
+              <EmailSettings />
             </ProtectedRoute>
           }
         />

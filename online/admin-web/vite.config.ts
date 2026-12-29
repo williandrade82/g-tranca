@@ -30,6 +30,12 @@ export default defineConfig({
         changeOrigin: false,
         xfwd: true,
       },
+      // Pagina publica "Sair da lista" dos e-mails (Sec18.7); so o caminho exato.
+      '^/sair(\\?|$)': {
+        target: process.env.ADMIN_API_URL ?? 'http://localhost:8080',
+        changeOrigin: false,
+        xfwd: true,
+      },
     },
   },
   test: {

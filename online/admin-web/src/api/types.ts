@@ -394,3 +394,113 @@ export interface UpdatePreviewTesterRequest {
   reason?: string
   operationId?: string
 }
+
+// ---------- Comunicação por e-mail (§18.7, docs/telas-admin-web.md) ----------
+
+export type MailSecurity = 'STARTTLS' | 'SSL_TLS' | 'NENHUMA'
+export type EmailGroup =
+  | 'JOGADORES'
+  | 'TESTADORES'
+  | 'TESTADORES_PENDENTES'
+  | 'TESTADORES_CADASTRADOS'
+  | 'TESTADORES_VERIFICAR'
+  | 'TODOS'
+export type CampaignStatus = 'AGENDADO' | 'ENVIANDO' | 'CONCLUIDO' | 'CANCELADO'
+export type RecipientStatus = 'PENDENTE' | 'ENVIANDO' | 'ENVIADO' | 'FALHOU' | 'DESCADASTRADO'
+
+/** GET /admin/email/status (leitor+). */
+export interface EmailStatus {
+  configured: boolean
+  enabled: boolean
+  dailyLimit: number
+  sentLast24h: number
+  pausedUntilMs: number | null
+  lastError: string | null
+  lastErrorMs: number | null
+}
+
+/** A senha nunca vem do servidor: só `passwordSet`. */
+export interface EmailSettings {
+  host: string
+  port: number
+  security: MailSecurity
+  username: string
+  passwordSet: boolean
+  fromName: string
+  fromEmail: string
+  replyTo: string
+  dailyLimit: number
+  intervalSeconds: number
+  publicUrl: string
+  enabled: boolean
+}
+
+/** GET e PUT /admin/email/settings (administrador). */
+export interface EmailSettingsResponse {
+  settings: EmailSettings | null
+}
+
+/** Sem `password`, o servidor mantém a senha gravada. */
+export type UpdateEmailSettingsRequest = Omit<EmailSettings, 'passwordSet'> & { password?: string }
+
+export interface EmailTemplate {
+  id: number
+  name: string
+  subject: string
+  body: string
+  createdMs: number
+  updatedMs: number
+}
+
+export interface EmailTemplatesPage {
+  items: EmailTemplate[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export interface EmailPreview {
+  subject: string
+  text: string
+}
+
+export interface EmailAudience {
+  total: number
+  unsubscribed: number
+}
+
+export interface Campaign {
+  id: number
+  templateName: string
+  group: EmailGroup
+  scheduledMs: number
+  status: CampaignStatus
+  createdBy: string
+  createdMs: number
+  startedMs: number | null
+  finishedMs: number | null
+  counts: Partial<Record<RecipientStatus, number>>
+}
+
+export interface CampaignsPage {
+  items: Campaign[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export interface CampaignRecipient {
+  email: string
+  name: string
+  status: RecipientStatus
+  error: string | null
+  updatedMs: number
+}
+
+export interface CampaignDetail {
+  campaign: Campaign
+  recipients: CampaignRecipient[]
+  total: number
+  limit: number
+  offset: number
+}
