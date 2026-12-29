@@ -111,9 +111,9 @@ local vão direto entre os celulares, sem servidor):
 - **Dados coletados** (todos para **Funcionalidade do app** e **Gerenciamento de conta**; os marcados também para
   **Prevenção de fraudes, segurança e conformidade**):
   - Informações pessoais › **Nome** (o nome de exibição do perfil): obrigatório para o online. Marcar também
-    **Comunicações do desenvolvedor** (vai na saudação dos e-mails).
+    **Mensagens do desenvolvedor** (vai na saudação dos e-mails).
   - Informações pessoais › **Endereço de e-mail**: opcional (só quem cria conta por e-mail). Marcar também
-    **Comunicações do desenvolvedor** (avisos e novidades do jogo, com link para sair da lista; desde 29/12/2026).
+    **Mensagens do desenvolvedor** (avisos e novidades do jogo, com link para sair da lista; desde 29/12/2026).
   - Informações pessoais › **IDs do usuário** (id da conta, inclusive convidado): obrigatório; também segurança.
   - Fotos e vídeos › **Fotos** (foto de perfil): opcional (só se o jogador escolheu uma foto).
   - Atividade no app › **Interações com o app** e **Outras ações** (mesas, partidas, XP, carteira e compras com
@@ -122,6 +122,24 @@ local vão direto entre os celulares, sem servidor):
 - Conferir se nenhuma biblioteca coleta dados: o Nearby Connections (Google Play services) está no app; ler a
   seção dele na [lista de SDKs do Google](https://developers.google.com/android/guides/play-services-sdks-data-safety)
   antes de responder.
+
+## Permissões de localização (declaração do Play Console)
+
+Obrigatória a partir de 27/01/2027 para quem pede `ACCESS_FINE_LOCATION`. Marcar só **Dispositivos por perto**. Vale
+para a versão que pede localização só até o Android 12 (API 32); enviar depois de publicá-la. Texto do motivo:
+
+> O Tranca-Bot é um jogo de cartas com multijogador local: até 4 celulares próximos jogam na mesma mesa, sem internet
+> e sem servidor. Para achar os outros celulares por Bluetooth e Wi-Fi, usamos o Nearby Connections, do Google Play
+> services. A permissão é declarada com maxSdkVersion 32: do Android 13 em diante o app não pede localização.
+>
+> Por que ACCESS_COARSE_LOCATION não é suficiente: no Android 10 a 12L, o Nearby Connections exige
+> ACCESS_FINE_LOCATION para procurar aparelhos próximos. Sem ela, a busca é recusada e o multijogador local não funciona.
+>
+> Por que o botão de localização não é suficiente: ele serve para o app obter a posição do usuário uma única vez. Não
+> precisamos da posição, e sim de encontrar aparelhos próximos e manter a conexão durante a partida.
+>
+> O app não lê, não guarda e não envia a localização do usuário. A permissão é pedida só quando a pessoa entra no
+> multijogador local, e não há acesso em segundo plano. Os outros modos do jogo funcionam sem ela.
 
 ## Acesso ao app (para a revisão do Google)
 
