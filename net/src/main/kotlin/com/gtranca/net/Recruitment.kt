@@ -1,5 +1,6 @@
 package com.gtranca.net
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -293,9 +294,35 @@ class Recruitment(
                 runCatching { transport.advertisePresence(advert) }
             }
         }
-        launch { transport.discoverPresence().collect { list -> mutex.withLock { presencesLocked(list) } } }
-        launch { transport.discover().collect { list -> mutex.withLock { tablesLocked(list) } } }
-        transport.events.collect { handle(it) }
+        launch { keepSearching("presence") { transport.discoverPresence().collect { list -> mutex.withLock { presencesLocked(list) } } } }
+        launch { keepSearching("tables") { transport.discover().collect { list -> mutex.withLock { tablesLocked(list) } } } }
+        transport.events.collect { event ->
+            // §16.15 um erro numa mensagem não pode calar o recrutamento inteiro.
+            try {
+                handle(event)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("rec event failed ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** §16.15 a busca que não liga (serviço do Google ocupado) é tentada de novo: a falha nunca encerra o recrutamento. */
+    private suspend fun keepSearching(what: String, search: suspend () -> Unit) {
+        var failures = 0
+        while (true) {
+            try {
+                search()
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val wait = SEARCH_RETRY_MILLIS[minOf(failures++, SEARCH_RETRY_MILLIS.lastIndex)]
+                log("rec search $what failed ${e.message?.take(40)}: retry in $wait ms")
+                delay(wait)
+            }
+        }
     }
 
     /** VersÃ£o do Ãºltimo convite que o usuÃ¡rio jÃ¡ respondeu (por recrutador): o reenvio dele nÃ£o reabre o modal. */
@@ -1291,6 +1318,9 @@ class Recruitment(
 
         /** Â§16.15 confirmaÃ§Ãµes antes de desconectar: no ComeÃ§ar Partida e ao fechar / desligar o Wi-Fi. */
         const val START_CONFIRM_MILLIS: Long = 2_000
+
+        /** §16.15 espera antes de religar a busca que falhou (a última se repete). */
+        val SEARCH_RETRY_MILLIS: List<Long> = listOf(2_000, 4_000, 8_000)
         const val CLOSE_CONFIRM_MILLIS: Long = 500
         const val POLL_MILLIS: Long = 50
 

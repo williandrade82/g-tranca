@@ -118,6 +118,8 @@ jogador está `Chamado` ou `Recrutado`; recusa/saída/remoção o limpam.
 
 **Conexão sem Bluetooth clássico (29/12/2026, em teste nos aparelhos):** o pedido de conexão usa `lowPower = true`, para o Nearby conectar por BLE. No log de um Moto g86 (Android 17), o Bluetooth clássico levou de 3,3 a 8,7 s só para abrir (busca de serviços e segurança). Além disso, com o aplicativo Amazon Alexa instalado, ele consultava os serviços do outro celular e o Android tentava ligar o compartilhamento de internet por Bluetooth, o que abria um pedido de **pareamento** e parava a conexão por até 40 s. Com o Alexa parado, o pedido não apareceu mais. O jogo nunca precisa de pareamento.
 
+**Segundo caminho:** depois de duas falhas seguidas com o mesmo aparelho, a terceira tentativa sai sem o `lowPower` (o Nearby pode usar o Wi-Fi da casa ou, em último caso, o Bluetooth clássico); se ela também falhar, o ciclo recomeça. Uma conexão feita zera a conta. Só nesse caso o pedido de pareamento ainda pode aparecer.
+
 `HostSession` recebe o **plano de lugares** (`TablePlan`): o layout (humano = Recrutado com a chave de presença; robô com a persona),
 as personas possíveis e a semente. Cada recrutado entra com `GuestSession.join(tableId, inviteKey)` e já fica no lugar
 planejado (`Welcome` com `started = false`) e responde `Ready` (**protocolo versão 16**; o anfitrião conta o recrutado como presente só com ele). Enquanto algum recrutado não confirmou, o anfitrião reafirma o anúncio da mesa a cada 2 s. Entre `plan` e `sendStart` o `shutdown` da presença só se marca como fechado (nada de `RecruitBye` nem de fechar conexões); `sendStart` manda o início, o `RecruitBye` só aos que não são recrutados, espera até 2 s e fecha. O recrutado ignora o `RecruitBye` do próprio recrutador enquanto `Joined`; com a conexão caída mantém a busca viva (`holdSearch`) durante os 8 s e faz uma última olhada nos anúncios de mesa antes de virar `Free`. Quem procura a mesa (`GuestSession.join`) repete a busca (rajada de recomeços dentro do orçamento de §16.15) e a conexão por até 30 s, com espera crescente; a falha final é tipada (`NOT_FOUND`, `CONNECT_FAILED`, `TIMEOUT`) e cada tipo tem o seu texto no modal *Mesa encerrada*. Ao abrir (`HostSession.open`), a sessão espera `prepareMillis`
@@ -162,6 +164,17 @@ espera: ele segue o caminho do "início perdido", pelo **anúncio da mesa**.
 | pedido de conexão em andamento | a busca não reinicia até ele terminar (as conexões já abertas não são afetadas) |
 
 Cada remoção registra o motivo no log de depuração.
+
+**Falha do serviço do Google nunca encerra o recrutamento (29/12/2026).** Num Moto g84 o Nearby demorou mais que o prazo ao
+religar o Wi-Fi do jogo: a busca e o anúncio falharam uma vez, ninguém tentou de novo e a tela seguiu vazia até reiniciar o jogo.
+Agora:
+
+- **busca que não liga:** nova tentativa em 2, 4 e depois a cada 8 s, enquanto o Wi-Fi do jogo estiver ligado;
+- **anúncio que não sai:** nova tentativa em 1, 2, 4 e depois a cada 8 s com o anúncio mais recente; um anúncio novo ou uma parada
+  cancela a tentativa pendente;
+- depois de uma falha, a busca é parada no serviço antes de tentar de novo, e "já está buscando" (8002) para e liga outra vez: o
+  pedido que estourou o prazo pode ter completado depois;
+- erro ao tratar uma mensagem recebida é registrado e a leitura das seguintes continua.
 
 ## Fotos
 

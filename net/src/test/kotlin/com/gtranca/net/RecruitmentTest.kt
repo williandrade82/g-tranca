@@ -1009,4 +1009,33 @@ class RecruitmentTest {
         }
         stopAll()
     }
+
+    @Test
+    fun `§16_15 busca que falha ao ligar e tentada de novo e o recrutamento continua vivo`() = runTest {
+        val net = MemoryNetwork()
+        val bia = device(net, "kb", "Bia")
+        val real = net.transport()
+        var failures = 3
+        val flaky = object : LocalTransport by real {
+            override fun discoverPresence() = kotlinx.coroutines.flow.flow {
+                if (failures-- > 0) error("Tempo esgotado: startDiscovery")
+                real.discoverPresence().collect { emit(it) }
+            }
+        }
+        val logs = mutableListOf<String>()
+        val scope = sessionScope
+        scopes += scope
+        val ana = Recruitment(flaky, scope, "ka", "Ana", null, log = { logs += it }, clock = { testScheduler.currentTime })
+        scope.launch { ana.run() }
+        runCurrent()
+        ana.openTable(rulesDuplas, "Ana")
+        advanceTimeBy(15_000) // 2 + 4 + 8 s
+        runCurrent()
+        logs.count { it.startsWith("rec search presence failed") } shouldBe 3
+        ana.free.value.map { it.key } shouldBe listOf("kb")
+        ana.call(2, ana.free.value.single()) shouldBe true
+        runCurrent()
+        bia.r.status.value.shouldBeInstanceOf<RecruitStatus.Invited>()
+        stopAll()
+    }
 }

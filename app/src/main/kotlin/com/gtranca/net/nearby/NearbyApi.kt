@@ -10,7 +10,8 @@ interface NearbyApi {
     fun stopAdvertising()
     suspend fun startDiscovery(callback: DiscoveryCallback)
     fun stopDiscovery()
-    suspend fun requestConnection(localInfo: ByteArray, endpointId: String, callback: ConnectionCallback)
+    /** [lowPower]: só o BLE (rápido e sem pareamento); `false` deixa o Nearby escolher o meio (§16.15, segundo caminho). */
+    suspend fun requestConnection(localInfo: ByteArray, endpointId: String, callback: ConnectionCallback, lowPower: Boolean)
     suspend fun acceptConnection(endpointId: String, onBytes: (endpointId: String, bytes: ByteArray) -> Unit)
     suspend fun sendBytes(endpointId: String, bytes: ByteArray)
 

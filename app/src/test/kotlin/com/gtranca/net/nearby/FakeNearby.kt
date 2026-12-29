@@ -67,11 +67,19 @@ class FakeNearbyApi(private val network: FakeNearbyNetwork, val id: String) : Ne
 
     /** Quando (relógio do teste) cada pedido de conexão começou. */
     val requestConnectionAt = mutableListOf<Long>()
+    val requestLowPower = mutableListOf<Boolean>()
+
+    /** O BLE do outro aparelho recusa as conexões (visto num Moto g84). */
+    var failLowPower = false
     var nowMillis: () -> Long = { 0L }
 
     override suspend fun startAdvertising(endpointInfo: ByteArray, callback: ConnectionCallback) {
         if (startAdvertisingDelayMillis > 0) kotlinx.coroutines.delay(startAdvertisingDelayMillis)
         check(advertInfo == null) { "STATUS_ALREADY_ADVERTISING" }
+        if (failNextAdvertisingStarts > 0) {
+            failNextAdvertisingStarts--
+            error("STATUS_RADIO_ERROR")
+        }
         advertiseStarts++
         advertInfo = endpointInfo
         advertCallback = callback
@@ -84,6 +92,9 @@ class FakeNearbyApi(private val network: FakeNearbyNetwork, val id: String) : Ne
         advertInfo = null
         if (!network.silentStop) network.withdraw(this)
     }
+
+    /** Quantos dos próximos anúncios falham ao sair. */
+    var failNextAdvertisingStarts = 0
 
     /** Quantas das próximas buscas falham ao ligar (rádio recusando). */
     var failNextDiscoveryStarts = 0
@@ -105,8 +116,10 @@ class FakeNearbyApi(private val network: FakeNearbyNetwork, val id: String) : Ne
         discovery = null
     }
 
-    override suspend fun requestConnection(localInfo: ByteArray, endpointId: String, callback: ConnectionCallback) {
+    override suspend fun requestConnection(localInfo: ByteArray, endpointId: String, callback: ConnectionCallback, lowPower: Boolean) {
         requestConnectionAt += nowMillis()
+        requestLowPower += lowPower
+        if (failLowPower && lowPower) error("STATUS_ENDPOINT_IO_ERROR")
         if (endpointId in network.deadEndpoints) throw EndpointUnknownException("STATUS_ENDPOINT_UNKNOWN")
         if (requestConnectionDelayMillis > 0) kotlinx.coroutines.delay(requestConnectionDelayMillis)
         val target = network.nodes[endpointId] ?: error("STATUS_ENDPOINT_UNKNOWN")

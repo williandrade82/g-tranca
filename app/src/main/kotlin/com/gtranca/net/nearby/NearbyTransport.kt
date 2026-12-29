@@ -224,6 +224,19 @@ class NearbyTransport(
     private val adLock = Mutex()
     private var advertised: ByteArray? = null
 
+    /** §16.15 nova tentativa do anúncio que falhou (exige [adLock]); [adRetryPresence] diz se é a presença ou a mesa. */
+    private var adRetry: Job? = null
+    private var adRetryPresence = false
+
+    private fun cancelAdRetryLocked(presence: Boolean) {
+        if (adRetryPresence != presence) return
+        adRetry?.cancel()
+        adRetry = null
+    }
+
+    /** §16.15 falhas seguidas de conexão por endpoint: a cada [LOW_POWER_TRIES] só com BLE, uma pelo meio que o Nearby escolher. */
+    private val connectFailures = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
     /** Quando o anúncio mudou pela última vez: o pedido de conexão espera a calma depois de uma troca ([ADVERT_SETTLE_MILLIS]). */
     @Volatile
     private var lastAdvertChangeAt = Long.MIN_VALUE / 2
@@ -333,8 +346,11 @@ class NearbyTransport(
     override suspend fun advertisePresence(presence: PresenceAdvert) =
         advertiseBytes(AdvertCodec.encodePresence(presence), presence = true)
 
-    private suspend fun advertiseBytes(bytes: ByteArray, presence: Boolean) {
+    private suspend fun advertiseBytes(bytes: ByteArray, presence: Boolean, attempt: Int = 0) {
         adLock.withLock {
+            // Pedido novo: vale ele, não a nova tentativa do anterior (que é quem chama quando attempt > 0).
+            if (attempt == 0) adRetry?.cancel()
+            adRetry = null
             val current = advertised
             if (current != null && current.contentEquals(bytes)) return
             // §16.2, §16.15 a mesa do jogo tem prioridade: a presença nunca a substitui (só o fim da mesa libera o anúncio).
@@ -352,7 +368,14 @@ class NearbyTransport(
             } catch (e: Exception) {
                 // Sem resposta no prazo: pede a parada do que ficou pendente no serviço, para o próximo anúncio começar limpo.
                 runCatching { api.stopAdvertising() }
-                // Falha do rádio não fecha o app nem derruba a mesa: as conexões seguem e o próximo anúncio tenta de novo.
+                // Falha do rádio não fecha o app nem derruba a mesa: as conexões seguem e o mesmo anúncio é tentado de novo.
+                val wait = AD_RETRY_MILLIS[minOf(attempt, AD_RETRY_MILLIS.lastIndex)]
+                log("advertise failed ${e.message?.take(40)}: retry in $wait ms")
+                adRetryPresence = presence
+                adRetry = scope.launch {
+                    delay(wait)
+                    advertiseBytes(bytes, presence, attempt + 1)
+                }
                 return
             }
             advertised = bytes
@@ -370,6 +393,7 @@ class NearbyTransport(
      */
     override suspend fun stopPresence(announceLeaving: Boolean) {
         val leaving = adLock.withLock {
+            cancelAdRetryLocked(presence = true)
             val current = advertised
             if (current == null || !advertisingPresence) return
             if (!announceLeaving) {
@@ -400,6 +424,7 @@ class NearbyTransport(
 
     private suspend fun stopKind(presence: Boolean) {
         adLock.withLock {
+            cancelAdRetryLocked(presence)
             if (advertised == null || advertisingPresence != presence) return
             api.stopAdvertising()
             advertised = null
@@ -468,6 +493,7 @@ class NearbyTransport(
                     throw e
                 } catch (e: Exception) {
                     discovering = false
+                    runCatching { api.stopDiscovery() } // o pedido pode completar depois do prazo
                     log("restart failed ${e.message?.take(40)} (no sweep)")
                     null
                 }
@@ -556,6 +582,7 @@ class NearbyTransport(
                 call("startDiscovery", discoveryTimeoutMillis) { api.startDiscovery(discoveryCallback) }
                 recordStartLocked()
             } catch (e: Exception) {
+                runCatching { api.stopDiscovery() } // o pedido pode completar depois do prazo
                 subscribers-- // a busca não começou: quem pediu recebe o erro e não fica contado
                 throw e
             }
@@ -598,10 +625,14 @@ class NearbyTransport(
     )
 
     private suspend fun connectTo(endpointId: String): EndpointId = try {
-        connectEndpoint(endpointId).also { log("connect ok") }
+        connectEndpoint(endpointId).also {
+            connectFailures.remove(endpointId)
+            log("connect ok")
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
+        connectFailures.merge(endpointId, 1, Int::plus)
         log("connect failed ${(e.cause?.message ?: e.message)?.take(40)}")
         throw e
     }
@@ -628,11 +659,13 @@ class NearbyTransport(
     private suspend fun requestEndpoint(endpointId: String, waiting: CompletableDeferred<Boolean>, gone: CompletableDeferred<Unit>): EndpointId {
         val settle = ADVERT_SETTLE_MILLIS - (now() - lastAdvertChangeAt)
         if (settle > 0) delay(settle)
+        val lowPower = (connectFailures[endpointId] ?: 0) % (LOW_POWER_TRIES + 1) < LOW_POWER_TRIES
+        if (!lowPower) log("connect via any medium")
         try {
             // O pedido pode demorar (o serviço está ocupado) e ainda assim completar: o prazo é o da conexão, não o das outras chamadas.
             // §16.2 se o anúncio for substituído no meio, larga este pedido: o jogador já está em outro endpoint.
             val requested = coroutineScope {
-                val request = async { call("requestConnection", connectTimeoutMillis) { api.requestConnection(LOCAL_INFO, endpointId, connectionCallback) } }
+                val request = async { call("requestConnection", connectTimeoutMillis) { api.requestConnection(LOCAL_INFO, endpointId, connectionCallback, lowPower) } }
                 select {
                     request.onAwait { true }
                     gone.onAwait { false }
@@ -712,6 +745,13 @@ class NearbyTransport(
 
     companion object {
         const val WARM_UP_MILLIS: Long = 3_000
+
+        /** §16.15 espera antes de tentar de novo o anúncio que falhou (a última se repete). */
+        val AD_RETRY_MILLIS: List<Long> = listOf(1_000, 2_000, 4_000, 8_000)
+
+        /** §16.15 pedidos de conexão só com BLE antes de deixar o Nearby escolher outro meio. */
+        const val LOW_POWER_TRIES: Int = 2
+
         const val LINGER_MILLIS: Long = 10_000
         const val CONNECT_TIMEOUT_MILLIS: Long = 20_000
 

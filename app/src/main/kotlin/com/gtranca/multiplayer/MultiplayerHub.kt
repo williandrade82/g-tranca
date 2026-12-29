@@ -136,7 +136,7 @@ object MultiplayerHub {
                     clock = { System.nanoTime() / 1_000_000 },
                 )
                 recRef = rec
-                val running = launch { runCatching { rec.run() } }
+                val running = launch { runCatching { rec.run() }.onFailure { if (it !is kotlinx.coroutines.CancellationException) debugLog("rec run ended ${it.javaClass.simpleName}") } }
                 recruiting = running
                 _recruitment.value = rec
                 try {

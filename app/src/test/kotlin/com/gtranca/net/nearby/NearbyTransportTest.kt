@@ -773,4 +773,73 @@ class NearbyTransportTest {
         advanceTimeBy(3_000)
         (guestApi.discoveryStarts > 1) shouldBe true // o pedido segue preso, mas a busca já recomeçou
     }
+
+    @Test
+    fun `§16_15 anuncio que falhou e tentado de novo sozinho, com o conteudo mais recente`() = runTest {
+        val (api, me) = node()
+        api.failNextAdvertisingStarts = 2
+        me.advertisePresence(com.gtranca.net.PresenceAdvert("kbia", "Bia"))
+        api.advertInfo shouldBe null
+        me.advertisePresence(com.gtranca.net.PresenceAdvert("kbia", "Bia", free = true)) // também falha; a tentativa anterior é descartada
+        advanceTimeBy(1_100)
+        runCurrent()
+        AdvertCodec.decodePresence(api.advertInfo!!)?.free shouldBe true
+        advanceTimeBy(30_000)
+        runCurrent()
+        api.advertiseStarts shouldBe 1
+    }
+
+    @Test
+    fun `§16_15 parar a presenca cancela a nova tentativa do anuncio que falhou`() = runTest {
+        val (api, me) = node()
+        api.failNextAdvertisingStarts = 1
+        me.advertisePresence(com.gtranca.net.PresenceAdvert("kbia", "Bia"))
+        me.stopPresence()
+        advanceTimeBy(30_000)
+        runCurrent()
+        api.advertInfo shouldBe null
+        api.advertiseStarts shouldBe 0
+    }
+
+    @Test
+    fun `§16_15 depois de duas falhas so com BLE a terceira conexao usa qualquer meio`() = runTest {
+        val (_, host) = node()
+        val (api, me) = node()
+        val bia = com.gtranca.net.PresenceAdvert("kbia", "Bia")
+        host.advertisePresence(bia)
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) { me.discoverPresence().collect { } }
+        runCurrent()
+        api.failLowPower = true
+        repeat(2) { shouldThrow<IllegalStateException> { me.connectPresence(bia) } }
+        val endpoint = me.connectPresence(bia)
+        api.requestLowPower shouldContainExactly listOf(true, true, false)
+        // Conectou: a conta zera e a próxima volta ao BLE.
+        me.disconnect(endpoint)
+        shouldThrow<IllegalStateException> { me.connectPresence(bia) }
+        api.requestLowPower.last() shouldBe true
+    }
+
+    @Test
+    fun `§16_2 §16_15 servico do Google lento ao ligar - o recrutamento se recupera sozinho e os dois se conectam`() = runTest {
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job(backgroundScope.coroutineContext[Job]))
+        val clock = { testScheduler.currentTime }
+        val (slowApi, slow) = node()
+        val (_, other) = node()
+        slowApi.startDiscoveryDelayMillis = 30_000
+        slowApi.startAdvertisingDelayMillis = 30_000
+        val a = com.gtranca.net.Recruitment(slow, scope, "ka", "Ana", null, clock = clock)
+        val b = com.gtranca.net.Recruitment(other, scope, "kb", "Bia", null, clock = clock)
+        listOf(a, b).forEach { r -> scope.launch { r.run() }; scope.launch { r.setFree(true) } }
+        advanceTimeBy(20_000) // a busca (8 s) e o anúncio (5 s) já estouraram o prazo
+        runCurrent()
+        b.free.value.map { it.key } shouldBe emptyList()
+        slowApi.startDiscoveryDelayMillis = 0
+        slowApi.startAdvertisingDelayMillis = 0
+        advanceTimeBy(30_000)
+        runCurrent()
+        a.free.value.map { it.key } shouldBe listOf("kb")
+        b.free.value.map { it.key } shouldBe listOf("ka")
+        a.connected.value.isNotEmpty() shouldBe true
+        scope.cancel()
+    }
 }
