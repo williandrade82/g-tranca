@@ -728,4 +728,49 @@ class NearbyTransportTest {
         lists.drop(1).none { it.isEmpty() } shouldBe true // a lista nunca esvaziou
         lists.last() shouldBe listOf(bia)
     }
+
+    @Test
+    fun `§16_2 §16_15 pedido a um anuncio ja substituido e largado na hora e o jogador e achado no endpoint novo`() = runTest {
+        val (hostApi, host) = node()
+        val (guestApi, guest) = node()
+        val ana = com.gtranca.net.PresenceAdvert("kkkkkk", "Ana", hosting = true)
+        network.silentStop = true
+        host.advertisePresence(ana)
+        val seen = mutableListOf<List<com.gtranca.net.PresenceAdvert>>()
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) { guest.discoverPresence().collect { seen += it } }
+        runCurrent()
+        guestApi.requestConnectionDelayMillis = 15_000 // o serviço insiste num anúncio que vai morrer
+        var failedAt = -1L
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) {
+            runCatching { guest.connectPresence(ana) }.onFailure { failedAt = testScheduler.currentTime }
+        }
+        advanceTimeBy(1_000)
+        runCurrent()
+        // O mesmo jogador reaparece com outro endpoint (reanunciou).
+        val (_, again) = node()
+        hostApi.advertInfo = null
+        again.advertisePresence(ana)
+        runCurrent()
+        failedAt shouldBe 1_000L
+        guestApi.requestConnectionDelayMillis = 0
+        guest.connectPresence(ana).value shouldBe "n3"
+    }
+
+    @Test
+    fun `§16_15 pedido de conexao preso adia o recomeco da busca por no maximo 8 s`() = runTest {
+        val (_, host) = node()
+        val (guestApi, guest) = node()
+        val ana = com.gtranca.net.PresenceAdvert("kkkkkk", "Ana", hosting = true)
+        host.advertisePresence(ana)
+        guest.setActiveMode(true)
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) { guest.discoverPresence().collect { } }
+        runCurrent()
+        advanceTimeBy(6_000)
+        guestApi.requestConnectionDelayMillis = 19_000
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) { runCatching { guest.connectPresence(ana) } }
+        advanceTimeBy(7_000)
+        guestApi.discoveryStarts shouldBe 1 // adiado
+        advanceTimeBy(3_000)
+        (guestApi.discoveryStarts > 1) shouldBe true // o pedido segue preso, mas a busca já recomeçou
+    }
 }

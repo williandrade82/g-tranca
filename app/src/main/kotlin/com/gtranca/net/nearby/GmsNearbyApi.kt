@@ -22,7 +22,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** [NearbyApi] real: Nearby Connections do Google Play Services, estratégia `P2P_STAR` (1 anfitrião + até 3 convidados). */
+/** [NearbyApi] real: Nearby Connections do Google Play Services, estratégia `P2P_CLUSTER` (§16.2: malha, cada aparelho abre e aceita
+ * várias conexões; todos os aparelhos precisam usar a mesma estratégia para se enxergar). */
 class GmsNearbyApi(context: Context) : NearbyApi {
     private val client: ConnectionsClient = Nearby.getConnectionsClient(context.applicationContext)
 
@@ -36,7 +37,7 @@ class GmsNearbyApi(context: Context) : NearbyApi {
     }
 
     override suspend fun startAdvertising(endpointInfo: ByteArray, callback: ConnectionCallback) {
-        val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_STAR)
+        val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER)
             .setConnectionType(ConnectionType.NON_DISRUPTIVE).setDisruptiveUpgrade(false).setLowPower(LOW_POWER).build()
         try {
             client.startAdvertising(endpointInfo, SERVICE_ID, lifecycle(callback), options).await()
@@ -51,7 +52,7 @@ class GmsNearbyApi(context: Context) : NearbyApi {
     override fun stopAdvertising() = client.stopAdvertising()
 
     override suspend fun startDiscovery(callback: DiscoveryCallback) {
-        val options = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_STAR).setLowPower(LOW_POWER).build()
+        val options = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).setLowPower(LOW_POWER).build()
         client.startDiscovery(
             SERVICE_ID,
             object : EndpointDiscoveryCallback() {

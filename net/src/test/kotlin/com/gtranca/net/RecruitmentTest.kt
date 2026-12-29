@@ -33,6 +33,11 @@ class RecruitmentTest {
         val photos: PresencePhotos,
     )
 
+    private val scopes = mutableListOf<CoroutineScope>()
+
+    /** Todos os aparelhos param: dois ligados trocam o batimento de §16.15 para sempre no relógio virtual. */
+    private fun stopAll() = scopes.forEach { it.cancel() }
+
     private fun TestScope.device(
         network: MemoryNetwork,
         key: String,
@@ -48,6 +53,7 @@ class RecruitmentTest {
         val photos = PresencePhotos(t, key, photo, reserved = { rec?.ownsEndpoint(it) == true })
         val r = Recruitment(t, scope, key, name, photos, canAfford = canAfford, log = { logs += it }, clock = { testScheduler.currentTime })
         rec = r
+        scopes += scope
         val events = mutableListOf<RecruitEvent>()
         val notices = mutableListOf<RecruitNotice>()
         scope.launch { r.run() }
@@ -90,7 +96,7 @@ class RecruitmentTest {
         caio.r.recruiters.value.map { it.key } shouldBe listOf("ka")
         ana.r.free.value.map { it.key }.toSet() shouldBe setOf("kb", "kc")
         fora.r.recruiters.value.map { it.key } shouldBe listOf("ka")
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -117,7 +123,7 @@ class RecruitmentTest {
         advanceTimeBy(20_000)
         runCurrent()
         bia.r.status.value.shouldBeInstanceOf<RecruitStatus.Invited>() // ainda dentro dos 25 s
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -131,7 +137,7 @@ class RecruitmentTest {
         bia.table.layout.relationOf(bia.you) shouldBe SeatRelation.OPPONENT
         val caio = others[1].r.status.value as RecruitStatus.Invited
         caio.table.layout.relationOf(caio.you) shouldBe SeatRelation.OPPONENT
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -171,7 +177,7 @@ class RecruitmentTest {
         ana.r.call(1, ana.presenceOf("kb")) shouldBe true
         runCurrent()
         (bia.r.status.value as RecruitStatus.Invited).you shouldBe 1
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -189,7 +195,7 @@ class RecruitmentTest {
         bia.events.single() shouldBe RecruitEvent.Refused("Ana", RefusalReason.INSUFFICIENT_BALANCE)
         ana.notices.single().reason shouldBe RefusalReason.INSUFFICIENT_BALANCE
         ana.r.layout.value!!.slots[2] shouldBe Slot.Vacant
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -220,7 +226,7 @@ class RecruitmentTest {
         ana.notices.single() shouldBe RecruitNotice("kb", "Bia", refused = false, reason = null)
         ana.r.layout.value!!.slots[2] shouldBe Slot.Vacant
         sent.forEach { it.bytes.decodeToString() shouldNotContain "token" }
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -250,7 +256,7 @@ class RecruitmentTest {
         caio.r.status.value shouldBe RecruitStatus.Free
         caio.events.single() shouldBe RecruitEvent.Removed("Ana")
         ana.r.removeSeat(0) shouldBe false
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -272,7 +278,7 @@ class RecruitmentTest {
         runCurrent()
         ana.logs.count { it.startsWith("rec seats v=") && "send" in it } shouldBe 1
         (bia.r.status.value as RecruitStatus.Joined).table.layout.robots shouldBe mapOf(1 to "zen", 3 to "bolt")
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -305,7 +311,7 @@ class RecruitmentTest {
         advanceTimeBy(ReliableLink.RESEND_AFTER_MILLIS * 3)
         runCurrent()
         (bia.r.status.value as RecruitStatus.Joined).table.layout.robots shouldBe mapOf(1 to "bolt", 3 to "zen")
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -327,7 +333,7 @@ class RecruitmentTest {
         ana.r.layout.value.shouldBeNull() // sempre VAGO ao abrir de novo
         ana.r.openTable(rulesDuplas, "Ana")
         ana.r.layout.value!!.slots.drop(1).all { it == Slot.Vacant } shouldBe true
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -350,7 +356,7 @@ class RecruitmentTest {
         advanceTimeBy(Recruitment.REJOIN_MILLIS * 2)
         runCurrent()
         bia.events shouldBe emptyList()
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -374,7 +380,7 @@ class RecruitmentTest {
         bia.events.single() shouldBe RecruitEvent.Closed("Ana")
         ana.notices.single().reason shouldBe RefusalReason.OUT_OF_RANGE
         ana.r.layout.value!!.slots[2] shouldBe Slot.Vacant
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -398,7 +404,7 @@ class RecruitmentTest {
         runCurrent()
         plan.layout.robots shouldBe robots // os robôs do início são exatamente os da tela
         bia.events.single() shouldBe RecruitEvent.Start("mesa1", "kb", PREPARE_MILLIS)
-        ana.scope.cancel()
+        stopAll()
     }
 
     /**
@@ -434,7 +440,7 @@ class RecruitmentTest {
         runCurrent()
         ana.r.start("mesa1", TEST_PERSONAS, 1).shouldNotBeNull()
         ana.logs.any { it.startsWith("heartbeat dead") } shouldBe false
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -506,6 +512,7 @@ class RecruitmentTest {
         host.open(sessionScope)
         runCurrent()
         bia.events shouldBe listOf(RecruitEvent.Start("mesa1", "kb", PREPARE_MILLIS))
+        stopAll()
     }
 
     /** §16.7 livre (tela 1) que acha a própria chave no anúncio de uma partida em andamento é avisado, uma vez só. */
@@ -560,7 +567,7 @@ class RecruitmentTest {
         ana.r.call(1, ana.presenceOf("kb"))
         runCurrent()
         bia.r.status.value.shouldBeInstanceOf<RecruitStatus.Invited>()
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -577,7 +584,7 @@ class RecruitmentTest {
         ana.logs.none { it.startsWith("rec connected") || it.startsWith("rec standby") } shouldBe true
         caio.logs.none { it.startsWith("rec connected") || it.startsWith("rec standby") } shouldBe true
         ana.r.free.value shouldBe emptyList()
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -606,7 +613,7 @@ class RecruitmentTest {
             .forEach { it.bytes.decodeToString() shouldNotContain "key-caio-456" }
         sent.filter { it.to == caio.transport.id && ("recruitSync" in it.bytes.decodeToString() || "recruitInvite" in it.bytes.decodeToString()) }
             .forEach { it.bytes.decodeToString() shouldNotContain "key-bia-123" }
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -634,7 +641,7 @@ class RecruitmentTest {
         ana.r.call(1, ana.presenceOf("kb")) shouldBe true
         runCurrent()
         (bia.r.status.value as RecruitStatus.Invited).remainingMillis(bia.r.nowMillis()) shouldBe INVITE_TIMEOUT_MILLIS
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -652,7 +659,7 @@ class RecruitmentTest {
         ana.r.layout.value!!.slots[2] shouldBe Slot.Recruited("kb", "Bia")
         ana.notices.shouldNotBeNull()
         bia.events shouldBe emptyList()
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -671,7 +678,7 @@ class RecruitmentTest {
         runCurrent()
         ana.r.layout.value!!.slots[2] shouldBe Slot.Vacant
         ana.notices.last().reason shouldBe RefusalReason.NO_RESPONSE
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -685,7 +692,7 @@ class RecruitmentTest {
         runCurrent()
         ana.logs.any { it.startsWith("heartbeat dead") } shouldBe true
         ana.r.free.value shouldBe emptyList()
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -706,7 +713,7 @@ class RecruitmentTest {
         advanceTimeBy(Recruitment.DEAD_AFTER_MILLIS + Recruitment.HEARTBEAT_MILLIS * 2)
         runCurrent()
         ana.r.free.value shouldBe emptyList()
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -719,7 +726,7 @@ class RecruitmentTest {
         runCurrent()
         ana.r.free.value shouldBe emptyList()
         ana.logs.any { it.startsWith("rec bye kb") } shouldBe true
-        ana.scope.cancel()
+        stopAll()
     }
 
     /** Segura as mensagens entre os dois aparelhos por [millis] (jitter do rádio) e as entrega depois, em ordem. */
@@ -753,7 +760,7 @@ class RecruitmentTest {
         ana.logs.none { it.startsWith("heartbeat dead") } shouldBe true
         bia.logs.none { it.startsWith("heartbeat dead") } shouldBe true
         ana.r.layout.value!!.slots[2].shouldBeInstanceOf<Slot.Called>()
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -773,7 +780,7 @@ class RecruitmentTest {
         runCurrent()
         states.none { it == RecruitStatus.Free } shouldBe true
         ana.r.layout.value!!.slots[2] shouldBe Slot.Recruited("kb", "Bia")
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -802,7 +809,7 @@ class RecruitmentTest {
         advanceTimeBy(2)
         runCurrent()
         bia.r.status.value shouldBe RecruitStatus.Free
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -827,7 +834,7 @@ class RecruitmentTest {
         advanceTimeBy(3_000)
         runCurrent()
         bia.r.status.value shouldBe RecruitStatus.Free
-        ana.scope.cancel()
+        stopAll()
     }
 
     @Test
@@ -851,6 +858,155 @@ class RecruitmentTest {
         bia.r.recruiters.value shouldBe emptyList()
         bia.r.free.value.map { it.key } shouldBe listOf("ka") // volta à lista do outro
         ana.r.free.value.map { it.key } shouldBe listOf("kb")
-        ana.scope.cancel()
+        stopAll()
+    }
+
+    private fun TestScope.settle(millis: Long = 0) { if (millis > 0) advanceTimeBy(millis); runCurrent() }
+
+    @Test
+    fun `§16_2 dois livres se conectam ja na tela 1, uma vez so, e o convite sai na hora sem nova conexao`() = runTest {
+        val net = MemoryNetwork()
+        val ana = device(net, "ka", "Ana")
+        val bia = device(net, "kb", "Bia")
+        settle()
+        ana.r.connected.value shouldBe setOf("kb")
+        bia.r.connected.value shouldBe setOf("ka")
+        bia.logs.none { it.startsWith("rec connected") } shouldBe true // só a menor chave conecta
+        ana.r.setFree(false) // passa à tela 2 (a tela 1 fecha antes de a mesa abrir)
+        settle(300)
+        ana.r.openTable(rulesDuplas, "Ana")
+        settle(Recruitment.IDLE_GRACE_MILLIS * 2)
+        ana.r.connected.value shouldBe setOf("kb") // a mesma conexão
+        val at = currentTime
+        ana.r.call(2, ana.r.free.value.single()) shouldBe true
+        settle()
+        currentTime shouldBe at
+        bia.r.status.value.shouldBeInstanceOf<RecruitStatus.Invited>()
+        ana.logs.count { it.startsWith("rec connected") } shouldBe 1
+        stopAll()
+    }
+
+    @Test
+    fun `§16_2 chamar quem ainda nao conectou nao troca o anuncio e o convite sai quando a conexao abre`() = runTest {
+        val net = MemoryNetwork()
+        val bia = device(net, "kb", "Bia")
+        net.jam(bia.transport.id) // a Bia não consegue abrir conexões
+        val ana = device(net, "ka", "Ana", free = false)
+        ana.r.openTable(rulesDuplas, "Ana")
+        settle()
+        ana.r.connected.value shouldBe emptySet()
+        val before = bia.presenceOf("ka")
+        ana.r.call(2, ana.presenceOf("kb")) shouldBe true
+        settle(2_000)
+        bia.presenceOf("ka") shouldBe before // o anúncio é o mesmo
+        bia.r.status.value shouldBe RecruitStatus.Free
+        net.unjam(bia.transport.id)
+        settle(5_000)
+        val invited = bia.r.status.value.shouldBeInstanceOf<RecruitStatus.Invited>()
+        (invited.remainingMillis(bia.r.nowMillis()) < INVITE_TIMEOUT_MILLIS) shouldBe true // o prazo conta desde o toque
+        stopAll()
+    }
+
+    @Test
+    fun `§16_2 §16_15 quem nao abre primeiro tenta depois de 10 s, e o recrutador entrega o convite pela conexao que abriu`() = runTest {
+        val net = MemoryNetwork()
+        val bia = device(net, "kb", "Bia")
+        net.jam(bia.transport.id)
+        val ana = device(net, "ka", "Ana", free = false)
+        ana.r.openTable(rulesDuplas, "Ana")
+        settle()
+        ana.r.call(2, ana.presenceOf("kb")) shouldBe true
+        settle(Recruitment.FALLBACK_MILLIS - 1)
+        bia.r.status.value shouldBe RecruitStatus.Free
+        settle(2)
+        bia.r.status.value.shouldBeInstanceOf<RecruitStatus.Invited>().hostName shouldBe "Ana"
+        bia.r.accept() shouldBe true
+        settle()
+        ana.r.layout.value!!.slots[2] shouldBe Slot.Recruited("kb", "Bia")
+        stopAll()
+    }
+
+    @Test
+    fun `§16_2 o estado vai pela conexao - recrutando, livre e Recrutado valem sem a busca reler o anuncio`() = runTest {
+        val net = MemoryNetwork()
+        val ana = device(net, "ka", "Ana")
+        val bia = device(net, "kb", "Bia")
+        val caio = device(net, "kc", "Caio")
+        settle()
+        // A partir daqui ninguém mais acha ninguém pela busca: só as conexões contam.
+        listOf(ana, bia, caio).forEach { d -> listOf("ka", "kb", "kc").forEach { d.transport.forgetPresence(it) } }
+        settle()
+        ana.r.openTable(rulesDuplas, "Ana")
+        caio.r.openTable(rulesDuplas, "Caio")
+        settle()
+        bia.r.recruiters.value.map { it.key }.toSet() shouldBe setOf("ka", "kc")
+        ana.r.free.value.map { it.key } shouldBe listOf("kb")
+        ana.r.call(1, ana.r.free.value.single()) shouldBe true
+        settle()
+        caio.r.free.value.single().recruitedBy shouldBe "ka"
+        bia.r.refuse()
+        settle()
+        caio.r.free.value.single().recruitedBy shouldBe null
+        stopAll()
+    }
+
+    @Test
+    fun `§16_2 dois recrutadores chamam o mesmo jogador ao mesmo tempo - o segundo e recusado na hora`() = runTest {
+        val net = MemoryNetwork()
+        val ana = device(net, "ka", "Ana")
+        val bia = device(net, "kb", "Bia")
+        val caio = device(net, "kc", "Caio")
+        settle()
+        ana.r.openTable(rulesDuplas, "Ana")
+        caio.r.openTable(rulesDuplas, "Caio")
+        settle()
+        ana.r.call(2, ana.r.free.value.single()) shouldBe true
+        caio.r.call(2, caio.r.free.value.single()) shouldBe true // o estado novo da Bia ainda não chegou
+        settle()
+        bia.r.status.value.shouldBeInstanceOf<RecruitStatus.Invited>().hostName shouldBe "Ana"
+        caio.notices.single().reason shouldBe RefusalReason.BUSY
+        caio.r.layout.value!!.slots[2] shouldBe Slot.Vacant
+        ana.r.layout.value!!.slots[2] shouldBe Slot.Called("kb", "Bia")
+        stopAll()
+    }
+
+    @Test
+    fun `§16_2 sair das telas 1 e 2 larga as conexoes depois de 1 s e tira o jogador das listas`() = runTest {
+        val net = MemoryNetwork()
+        val ana = device(net, "ka", "Ana")
+        val bia = device(net, "kb", "Bia")
+        settle()
+        bia.r.setFree(false)
+        settle(Recruitment.IDLE_GRACE_MILLIS - 1)
+        ana.r.connected.value shouldBe setOf("kb")
+        settle(2)
+        ana.r.connected.value shouldBe emptySet()
+        ana.r.free.value shouldBe emptyList()
+        settle(60_000)
+        ana.logs.count { it.startsWith("rec connected") } shouldBe 1 // não insiste com quem saiu
+        stopAll()
+    }
+
+    @Test
+    fun `§16_2 mesa de quatro - todos conectados na tela 1, abre, fecha e reabre, e os convites valem de novo`() = runTest {
+        val net = MemoryNetwork()
+        val all = listOf("ka" to "Ana", "kb" to "Bia", "kc" to "Caio", "kd" to "Duda").map { (k, n) -> device(net, k, n) }
+        settle()
+        all.forEach { it.r.connected.value.size shouldBe 3 }
+        val ana = all[0]
+        repeat(2) {
+            ana.r.setFree(false)
+            ana.r.openTable(rulesDuplas, "Ana")
+            settle()
+            listOf("kb", "kc", "kd").forEachIndexed { i, k -> ana.r.call(i + 1, ana.r.free.value.first { it.key == k }) shouldBe true }
+            settle()
+            all.drop(1).forEach { it.r.status.value.shouldBeInstanceOf<RecruitStatus.Invited>(); it.r.refuse() }
+            settle()
+            ana.r.closeHosting()
+            ana.r.setFree(true)
+            settle(2_000)
+            all.forEach { it.r.connected.value.size shouldBe 3 }
+        }
+        stopAll()
     }
 }

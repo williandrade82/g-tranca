@@ -29,8 +29,9 @@ import kotlinx.serialization.Serializable
  * mensagens.
  *
  * 24 (28/12/2026, §14.5): quatro códigos de robô novos; um aparelho antigo não os conhece e mostraria outro robô no lugar.
+ * 25 (29/12/2026, §16.2): conexão de espera entre livres e estado do jogador por mensagem ([RecruitState]).
  */
-const val PROTOCOL_VERSION: Int = 24
+const val PROTOCOL_VERSION: Int = 25
 
 /** §16.1 texto mostrado a quem tenta jogar com outra versão (sem saber as versões). */
 const val VERSION_MISMATCH_MESSAGE: String =
@@ -294,6 +295,14 @@ data class RecruitSync(val version: Long, val table: RecruitTable, val you: Int)
 data class RecruitHello(val key: String, val name: String, val rejoin: Boolean = false) : Payload
 
 /**
+ * §16.2 o estado de quem envia, pela conexão de espera (logo depois do [RecruitHello] e a cada mudança): vale mais que o
+ * anúncio de presença, que o outro só relê quando a busca recomeça. Os mesmos dados do anúncio, nada além.
+ */
+@Serializable
+@SerialName("recruitState")
+data class RecruitState(val name: String, val free: Boolean, val hosting: Boolean, val recruitedBy: String? = null) : Payload
+
+/**
  * §16.2 convite imediato do recrutador, sem prazo (a resposta é [RecruitReply]): a mesa ([table], com aposta, tipo e título
  * da regra) e o lugar [you] do chamado (a posição, Parceiro ou Adversário, vem de [TableLayout.relationOf]).
  */
@@ -408,11 +417,15 @@ enum class RefusalReason {
 
     /** §16.2, §16.15 o chamado não respondeu ao convite em 25 s: vale como recusa. */
     NO_RESPONSE,
+
+    /** §16.2 já estava chamado ou recrutado por outro jogador quando o convite chegou: recusa automática. */
+    BUSY,
 }
 
 /** §16.2 texto em pt-BR do motivo (o mesmo nos dois lados). */
 fun refusalMessage(reason: RefusalReason): String = when (reason) {
     RefusalReason.INVITE_REFUSED -> "Recusou o convite."
+    RefusalReason.BUSY -> "Já foi chamado por outro jogador."
     RefusalReason.INSUFFICIENT_BALANCE -> "Saldo insuficiente."
     RefusalReason.OUT_OF_RANGE -> "Fora do alcance."
     RefusalReason.HOST_REFUSED -> "O anfitrião recusou."

@@ -2,6 +2,7 @@ package com.gtranca.net
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -146,7 +147,6 @@ class Recruitment(
                 log("heartbeat dead ${k(peerKey[ep] ?: "??")} silent=${now - (lastHeard[ep] ?: now)} ms")
                 val key = peerKey[ep]
                 links.remove(ep)
-                lastHeard.remove(ep)
                 // §16.15 close() só fecha a fila de saída; o enlace desconecta sozinho quando esvaziar.
                 link.close()
                 key?.let { transport.forgetPresence(it) }
@@ -175,22 +175,44 @@ class Recruitment(
      */
     val free: StateFlow<List<PresenceAdvert>> = _free.asStateFlow()
 
-    /** §16.2 nome de quem chegou pela conexão de espera (por chave): listado como livre antes de a busca achá-lo. */
-    private val standbyNames = mutableMapOf<String, String>()
+    private val _connected = MutableStateFlow<Set<String>>(emptySet())
+
+    /** §16.2 chaves dos jogadores com a conexão de espera aberta: o convite a eles é imediato (os demais: "Conectando..."). */
+    val connected: StateFlow<Set<String>> = _connected.asStateFlow()
+
+    /** §16.2 último estado que cada conexão contou ([RecruitState]) e o último que este aparelho contou a ela. */
+    private val peerState = mutableMapOf<EndpointId, RecruitState>()
+    private val toldState = mutableMapOf<EndpointId, RecruitState>()
+
+    /** Nome de quem chegou pela conexão antes de contar o estado. */
+    private val helloNames = mutableMapOf<EndpointId, String>()
+
+    /** Avisaram que saíram ([RecruitBye]) e a conexão ainda não fechou: fora das listas. */
+    private val leavingPeers = mutableSetOf<EndpointId>()
 
     /**
-     * §16.2 publica os livres: os achados pela busca mais quem está na conexão de espera e a busca ainda não viu (o
-     * recrutador o vê assim que ele conecta). Quem só estava pela espera sai quando a conexão cai.
+     * §16.2 os jogadores conhecidos: os achados pela busca, com o estado que a conexão contou valendo mais que o anúncio
+     * (que só se atualiza quando a busca recomeça), e quem conectou antes de a busca o achar.
      */
-    private fun publishFreeLocked() {
-        val scanned = presences.filter { it.free && !it.hosting && !it.leaving && it.key != myKey }
-        val seen = presences.map { it.key }.toSet()
-        val linked = peerKey.values.toSet()
-        standbyNames.keys.retainAll(linked)
-        val extra = if (!recruiting()) emptyList() else standbyNames
-            .filterKeys { it !in seen && it != myKey }
-            .map { (key, name) -> PresenceAdvert(key, name, free = true) }
-        _free.value = scanned + extra
+    private fun knownLocked(): List<PresenceAdvert> {
+        val byKey = presences.associateByTo(linkedMapOf()) { it.key }
+        peerKey.forEach { (endpoint, key) ->
+            val state = peerState[endpoint]
+            when {
+                endpoint in leavingPeers -> byKey.remove(key)
+                state != null -> byKey[key] = PresenceAdvert(key, state.name, recruitedBy = state.recruitedBy, hosting = state.hosting, free = state.free)
+                key !in byKey -> helloNames[endpoint]?.let { byKey[key] = PresenceAdvert(key, it, free = true) }
+            }
+        }
+        return byKey.values.filter { it.key != myKey && !it.leaving }
+    }
+
+    /** §16.2 publica os livres, os recrutadores e quem já está conectado. */
+    private fun publishLocked() {
+        val known = knownLocked()
+        _free.value = known.filter { it.free && !it.hosting }
+        _recruiters.value = known.filter { it.hosting }
+        _connected.value = peerKey.values.toSet()
     }
 
     // ---- recrutador ---------------------------------------------------------------------------------------------
@@ -204,7 +226,8 @@ class Recruitment(
     private var rules: TableRules? = null
     private var hostDisplayName: String = ""
     private var layoutState: TableLayout? = null
-    private var version = 0L
+    /** Começa no relógio: uma instância nova (mesma chave de presença) nunca repete versões já respondidas pelos outros. */
+    private var version = clock()
     private var debounceJob: Job? = null
 
     private val _layout = MutableStateFlow<TableLayout?>(null)
@@ -227,9 +250,6 @@ class Recruitment(
 
     /** Â§16.2 avisos ao chamado/recrutado e o inÃ­cio. */
     val events: SharedFlow<RecruitEvent> = _events.asSharedFlow()
-
-    /** ConexÃ£o que este aparelho abriu a um recrutador (espera, convite ou reingresso). */
-    private var outLink: ReliableLink? = null
 
     /** ConexÃ£o que trouxe o convite: vale para aceite, lugares, saÃ­da e inÃ­cio. */
     private var hostLink: ReliableLink? = null
@@ -267,6 +287,12 @@ class Recruitment(
     /** Anuncia a presenÃ§a e atende o recrutamento atÃ© ser cancelado. */
     suspend fun run() = coroutineScope {
         mutex.withLock { advertiseLocked() }
+        launch {
+            for (ignored in advertSignal) {
+                val advert = mutex.withLock { wantedAdvert.takeIf { !yielded && !closed } } ?: continue
+                runCatching { transport.advertisePresence(advert) }
+            }
+        }
         launch { transport.discoverPresence().collect { list -> mutex.withLock { presencesLocked(list) } } }
         launch { transport.discover().collect { list -> mutex.withLock { tablesLocked(list) } } }
         transport.events.collect { handle(it) }
@@ -280,7 +306,12 @@ class Recruitment(
         val from = _status.value
         if (from::class == to::class && from !is RecruitStatus.Invited && from !is RecruitStatus.Joined) return
         _status.value = to
-        if (to == RecruitStatus.Free) awaitingStart = false
+        if (to == RecruitStatus.Free) {
+            awaitingStart = false
+            // A conexão com o recrutador continua, agora como espera comum.
+            hostLink = null
+            hostKey = null
+        }
         if (from::class != to::class) log("rec state ${from::class.simpleName}->${to::class.simpleName}${if (reason.isEmpty()) "" else " reason=$reason"}")
         if (to !is RecruitStatus.Invited) {
             inviteTimer?.cancel()
@@ -290,21 +321,31 @@ class Recruitment(
 
     private fun pinned(): Set<String> = remotes.keys + listOfNotNull(hostKey)
 
+    /** §16.15 o anúncio a publicar: quem publica é [run], fora da trava, para um anúncio lento não segurar convites nem toques. */
+    private var wantedAdvert: PresenceAdvert? = null
+    private val advertSignal = Channel<Unit>(Channel.CONFLATED)
+
     private suspend fun advertiseLocked() {
         transport.setActiveMode(!closed && (freeFlag || recruiting()))
+        if (closed) return
         // §16.2, §16.15 a mesa do jogo já tem o anúncio (ou está para ter): a presença nunca anuncia por cima dela.
         if (yielded) {
             log("rec presence advert skipped (table has priority)")
             return
         }
         val recruitedBy = if (_status.value == RecruitStatus.Free) null else hostKey
-        val inviting = remotes.values.filter { it.link == null }.map { it.key }.take(AdvertCodecLimits.MAX_INVITED)
-        runCatching {
-            transport.pinPresence(pinned())
-            transport.advertisePresence(
-                PresenceAdvert(myKey, myName, recruitedBy = recruitedBy, inviting = inviting, hosting = recruiting(), free = isFree()),
-            )
-        }
+        runCatching { transport.pinPresence(pinned()) }
+        // §16.2 o anúncio nunca diz quem foi chamado: trocá-lo derrubaria a conexão que está abrindo com o próprio chamado.
+        wantedAdvert = PresenceAdvert(myKey, myName, recruitedBy = recruitedBy, hosting = recruiting(), free = isFree())
+        advertSignal.trySend(Unit)
+        links.values.toList().forEach { tellStateLocked(it) }
+    }
+
+    /** §16.2 conta o estado deste aparelho ao outro lado de [link], se mudou desde a última vez. */
+    private suspend fun tellStateLocked(link: ReliableLink) {
+        if (link.endpoint !in peerKey) return
+        val state = RecruitState(myName, isFree(), recruiting(), if (_status.value == RecruitStatus.Free) null else hostKey)
+        if (toldState.put(link.endpoint, state) != state) link.sendLocked(state)
     }
 
     /** Â§16.2, Â§16.15 "atualizar": rajada de busca de 5 s a cada 1 s (os toques repetidos durante a rajada sÃ£o ignorados). */
@@ -328,10 +369,37 @@ class Recruitment(
             if (freeFlag == on) return
             freeFlag = on
             log("rec free=$on")
-            advertiseLocked()
-            evaluateContactLocked()
+            idleJob?.cancel()
+            if (on) {
+                advertiseLocked()
+                evaluateContactLocked()
+            } else {
+                goIdleLaterLocked()
+            }
         }
     }
+
+    private var idleJob: Job? = null
+
+    /**
+     * §16.2, §16.15 o jogador saiu das telas 1 e 2: deixa de estar livre e larga as conexões de espera, mas só depois de
+     * [IDLE_GRACE_MILLIS], porque ao passar da tela 1 para a 2 (e de volta) elas têm de continuar abertas.
+     */
+    private fun goIdleLaterLocked() {
+        idleJob?.cancel()
+        idleJob = scope.launch {
+            delay(IDLE_GRACE_MILLIS)
+            mutex.withLock {
+                if (closed || yielded || freeFlag || recruiting()) return@withLock
+                log("rec idle: standby links dropped")
+                advertiseLocked()
+                links.values.filter { it !== hostLink }.forEach { dropLinkLocked(it) }
+            }
+        }
+    }
+
+    /** Este aparelho está nas telas 1 ou 2 (ou acabou de sair delas): aceita conexões de espera. */
+    private fun openToPeersLocked() = !closed && !yielded && (freeFlag || recruiting() || idleJob?.isActive == true)
 
     // ---- API do recrutador --------------------------------------------------------------------------------------
 
@@ -344,12 +412,14 @@ class Recruitment(
             if (_status.value != RecruitStatus.Free) return
             this.rules = rules
             hostDisplayName = hostName
-            version = 0
             layoutState = TableLayout.initial(rules.mode)
             _layout.value = layoutState
             log("rec table open mode=${rules.mode}")
-            outLink?.let { dropLinkLocked(it) }
+            // §16.2 as conexões já abertas com os livres continuam: o convite a eles sai na hora.
+            idleJob?.cancel()
             advertiseLocked()
+            publishLocked()
+            evaluateContactLocked()
         }
     }
 
@@ -417,7 +487,7 @@ class Recruitment(
             syncOthersLocked(except = presence.key)
             advertiseLocked()
         } else {
-            log("rec call ${k(presence.key)} no link: advert fallback")
+            log("rec call ${k(presence.key)} not connected yet: invite waits for the link")
             changedLocked(immediate = true)
         }
         true
@@ -529,9 +599,9 @@ class Recruitment(
 
     /** Â§16.2 o recrutador voltou Ã  tela 1, saiu ou desligou o Wi-Fi: chamados tÃªm o convite cancelado; recrutados, "Mesa encerrada". */
     suspend fun closeHosting() {
-        val all = mutex.withLock {
+        mutex.withLock {
             if (yielded) return
-            if (layoutState == null && remotes.isEmpty() && links.isEmpty()) return
+            if (layoutState == null && remotes.isEmpty()) return
             debounceJob?.cancel()
             remotes.values.forEach { r ->
                 val recruited = layoutState?.slots?.any { it is Slot.Recruited && it.key == r.key } == true
@@ -539,17 +609,16 @@ class Recruitment(
                 r.absentJob?.cancel()
                 r.graceJob?.cancel()
             }
-            // Conexões de espera que não são chamadas nem recrutadas: ficam sabendo na hora que o recrutador fechou a mesa.
-            val remoteLinks = remotes.values.mapNotNull { it.link }.toSet()
-            links.values.filter { it !== hostLink && it !in remoteLinks }.forEach { it.sendLocked(RecruitBye(myKey)) }
             remotes.clear()
             layoutState = null
             _layout.value = null
             log("rec table closed")
+            // §16.2 as conexões continuam abertas (o jogador voltou à tela 1): o estado novo tira este recrutador das listas.
             advertiseLocked()
-            links.values.filter { it !== hostLink }
+            publishLocked()
+            if (!closed && !freeFlag) goIdleLaterLocked()
+            evaluateContactLocked()
         }
-        closeAfterConfirm(all, CLOSE_CONFIRM_MILLIS)
     }
 
     /** Larga tudo (Wi-Fi do jogo desligado ou o aparelho entrou numa mesa/jogo): encerra o recrutamento nos dois papÃ©is. */
@@ -570,11 +639,13 @@ class Recruitment(
         val rest = mutex.withLock {
             contacting?.cancel()
             rejoinJob?.cancel()
+            idleJob?.cancel()
+            cooling.values.forEach { it.cancel() }
+            cooling.clear()
             val l = hostLink
             if (l != null && _status.value is RecruitStatus.Joined) l.sendLocked(RecruitLeave(null))
             val all = links.values.toList()
             hostLink = null
-            outLink = null
             hostKey = null
             _status.value = RecruitStatus.Free
             all
@@ -625,14 +696,27 @@ class Recruitment(
 
     // ---- descoberta ---------------------------------------------------------------------------------------------
 
-    /** Devo me ligar a [host]? SÃ³ quem estÃ¡ livre, e a um recrutador (ou a quem me lista em `inviting`). */
-    private fun wants(host: PresenceAdvert): Boolean = !closed && !host.leaving && host.key != myKey && !recruiting() &&
-        (myKey in host.inviting || (host.hosting && freeFlag))
+    /** §16.2 interessa a conexão de espera com [other]? Entre recrutadores, nunca. */
+    private fun wants(other: PresenceAdvert): Boolean {
+        val takenByOther = other.recruitedBy != null && other.recruitedBy != myKey
+        return when {
+            closed || other.leaving || other.key == myKey -> false
+            recruiting() -> other.free && !other.hosting && !takenByOther
+            myKey in other.inviting -> true
+            !freeFlag -> false
+            other.hosting -> true
+            else -> other.free && !takenByOther && freeLinksLocked() < MAX_FREE_LINKS
+        }
+    }
+
+    private fun freeLinksLocked() = peerKey.keys.count { peerState[it]?.hosting != true }
+
+    /** §16.2 quem abre a conexão: o livre com o recrutador; entre dois livres, a menor chave. O outro só depois de [FALLBACK_MILLIS]. */
+    private fun opensFirst(other: PresenceAdvert): Boolean = !recruiting() && (other.hosting || myKey in other.inviting || myKey < other.key)
 
     private suspend fun presencesLocked(list: List<PresenceAdvert>) {
         presences = list.associateBy { it.key }.values.toList()
-        _recruiters.value = presences.filter { it.hosting && !it.leaving && it.key != myKey }
-        publishFreeLocked()
+        publishLocked()
         val keys = presences.map { it.key }.toSet()
         // Recrutador: chamado sem conexÃ£o que sumiu da busca por 10 s volta a VAGO ("fora do alcance").
         remotes.values.forEach { r ->
@@ -667,90 +751,144 @@ class Recruitment(
         changedLocked(immediate = true)
     }
 
-    /** Chamado/recrutado: conecta ao recrutador; larga a espera de quem parou de recrutar. */
+    /** Jogadores que esperam para uma nova tentativa (falha) ou a vez do lado que não abre primeiro. */
+    private val cooling = mutableMapOf<String, Job>()
+    private val attempts = mutableMapOf<String, Int>()
+
+    /** Lado que não abre primeiro: à espera do outro (`false`) ou já pode tentar (`true`). */
+    private val fallback = mutableMapOf<String, Boolean>()
+
+    private fun coolLocked(key: String, millis: Long) {
+        cooling.remove(key)?.cancel()
+        cooling[key] = scope.launch {
+            delay(millis)
+            mutex.withLock {
+                cooling.remove(key)
+                if (key in fallback) fallback[key] = true
+                evaluateContactLocked()
+            }
+        }
+    }
+
+    /** §16.2 abre a próxima conexão de espera (uma tentativa por vez): reingresso, chamado, recrutador e, por fim, livre. */
     private suspend fun evaluateContactLocked() {
-        // §16.15 depois do início (plano, envio ou recebimento) o aparelho vai para a mesa do jogo: não procura mais recrutador.
-        if (closed || yielded || recruiting()) return
-        if (!freeFlag && _status.value == RecruitStatus.Free) {
-            outLink?.let { dropLinkLocked(it) }
+        // §16.15 depois do início (plano, envio ou recebimento) o aparelho vai para a mesa do jogo: não procura mais ninguém.
+        if (closed || yielded) return
+        val known = knownLocked()
+        val keys = known.map { it.key }.toSet()
+        (cooling.keys + attempts.keys + fallback.keys).filter { it !in keys }.forEach { forgetContactLocked(it) }
+        val linked = peerKey.values.toSet()
+        if (_status.value is RecruitStatus.Joined) {
+            if (contacting != null || hostLink != null || awaitingStart) return
+            known.firstOrNull { it.key == hostKey && it.key !in cooling }?.let { startContactLocked(it.key, rejoin = true) }
             return
         }
-        val status = _status.value
-        val out = outLink
-        if (out != null) {
-            val peer = peerKey[out.endpoint]
-            val host = presences.firstOrNull { it.key == peer }
-            if (status == RecruitStatus.Free && out !== hostLink && host != null && !wants(host)) {
-                log("rec standby dropped: host not recruiting")
-                dropLinkLocked(out)
-            } else if (status == RecruitStatus.Free && out !== hostLink) {
-                val inviter = presences.firstOrNull { myKey in it.inviting && it.key != peer && !it.leaving }
-                if (inviter != null) {
-                    log("rec standby switch to ${k(inviter.key)}")
-                    dropLinkLocked(out)
-                }
+        val ready = known.filter { it.key !in linked && wants(it) }.filter { other ->
+            if (opensFirst(other)) {
+                // Virou recrutador (ou eu fiquei livre) enquanto eu esperava por ele: a vez agora é minha.
+                if (fallback.remove(other.key) == false) cooling.remove(other.key)?.cancel()
+            } else if (other.key !in fallback) {
+                fallback[other.key] = false
+                coolLocked(other.key, FALLBACK_MILLIS)
             }
-            if (outLink != null) return
+            other.key !in cooling
         }
         if (contacting != null) return
-        val rejoin = status is RecruitStatus.Joined
-        if (rejoin && awaitingStart) return
-        val target = if (rejoin) {
-            if (hostLink != null) return
-            hostKey?.let { id -> presences.firstOrNull { it.key == id } }
-        } else {
-            if (hostLink != null) return
-            presences.firstOrNull { myKey in it.inviting && !it.leaving } ?: presences.filter { wants(it) }.minByOrNull { it.key }
-        } ?: return
-        startContactLocked(target.key, rejoin)
+        // Com um convite na tela, o rádio só trabalha para a conexão de quem convidou.
+        if (_status.value is RecruitStatus.Invited) {
+            ready.firstOrNull { it.key == hostKey }?.let { startContactLocked(it.key, rejoin = false) }
+            return
+        }
+        ready.minWithOrNull(
+            compareBy({ if (it.key == hostKey || it.key in remotes || myKey in it.inviting) 0 else if (it.hosting) 1 else 2 }, { it.key }),
+        )?.let { startContactLocked(it.key, rejoin = false) }
     }
 
-    private fun startContactLocked(host: String, rejoin: Boolean) {
+    private fun forgetContactLocked(key: String) {
+        cooling.remove(key)?.cancel()
+        attempts.remove(key)
+        fallback.remove(key)
+    }
+
+    private fun startContactLocked(key: String, rejoin: Boolean) {
         contacting = scope.launch {
-            var attempt = 0
-            while (true) {
-                val presence = mutex.withLock {
-                    presences.firstOrNull { it.key == host }
-                        ?.takeIf { !closed && !yielded && outLink == null && !recruiting() && (rejoin || wants(it)) }
-                }
-                if (presence == null) break
-                val endpoint = runCatching { transport.connectPresence(presence) }.getOrElse { log("rec connect failed ${it.message?.take(40)}"); null }
-                if (endpoint != null) {
-                    mutex.withLock {
-                        val link = links[endpoint] ?: ReliableLink(endpoint, transport, codec, scope, mutex).also { links[endpoint] = it }
-                        lastHeard[endpoint] = clock()
-                        ensureHeartbeatLocked()
-                        outLink = link
-                        peerKey[endpoint] = host
-                        if (rejoin) {
-                            hostLink = link
-                            hostKey = host
-                            rejoinJob?.cancel()
-                        }
-                        link.sendLocked(RecruitHello(myKey, myName, rejoin))
-                        sendPhotoOnceLocked(link)
-                        log("rec connected to ${k(host)} rejoin=$rejoin")
-                    }
-                    break
-                }
-                delay(CONTACT_BACKOFF_MILLIS[minOf(attempt++, CONTACT_BACKOFF_MILLIS.lastIndex)])
+            val started = clock()
+            val presence = mutex.withLock { presences.firstOrNull { it.key == key } }
+            val endpoint = presence?.let {
+                runCatching { transport.connectPresence(it) }.getOrElse { e -> log("rec connect failed ${e.message?.take(40)} after ${clock() - started} ms"); null }
             }
-            mutex.withLock { contacting = null }
+            mutex.withLock {
+                contacting = null
+                if (endpoint != null) {
+                    openedLocked(endpoint, key, rejoin, clock() - started)
+                } else {
+                    val n = attempts[key] ?: 0
+                    attempts[key] = n + 1
+                    coolLocked(key, CONTACT_BACKOFF_MILLIS[minOf(n, CONTACT_BACKOFF_MILLIS.lastIndex)])
+                }
+                evaluateContactLocked()
+            }
         }
     }
 
-    private suspend fun dropLinkLocked(l: ReliableLink) {
-        if (outLink === l) outLink = null
-        if (hostLink === l) {
-            hostLink = null
-            if (_status.value == RecruitStatus.Free) hostKey = null
+    /** §16.2 este aparelho abriu a conexão com [key]: apresenta-se e, se for o recrutador que o chamou, entrega o convite. */
+    private suspend fun openedLocked(endpoint: EndpointId, key: String, rejoin: Boolean, tookMillis: Long) {
+        // Os dois lados tentaram ao mesmo tempo e o outro já se apresentou por aqui.
+        if (!rejoin && peerKey[endpoint] == key) return
+        val link = links[endpoint] ?: ReliableLink(endpoint, transport, codec, scope, mutex).also { links[endpoint] = it }
+        if (!rejoin && !openToPeersLocked()) {
+            dropLinkLocked(link)
+            return
         }
-        links.remove(l.endpoint)
-        peerKey.remove(l.endpoint)
-        publishFreeLocked()
-        photoSent -= l.endpoint
-        // §16.15 close() só fecha a fila de saída; o enlace desconecta sozinho quando esvaziar.
+        bindLocked(link, key)
+        if (rejoin) {
+            hostLink = link
+            hostKey = key
+            rejoinJob?.cancel()
+        }
+        link.sendLocked(RecruitHello(myKey, myName, rejoin))
+        tellStateLocked(link)
+        sendPhotoOnceLocked(link)
+        log("rec connected to ${k(key)} rejoin=$rejoin in $tookMillis ms")
+        publishLocked()
+        attachRemoteLocked(link, key)
+    }
+
+    /** [link] passa a ser **a** conexão com [key]: uma anterior com o mesmo jogador é substituída. */
+    private fun bindLocked(link: ReliableLink, key: String) {
+        links.entries.filter { peerKey[it.key] == key && it.value !== link }.forEach { (_, old) ->
+            if (hostLink === old) hostLink = link
+            unlinkLocked(old)
+        }
+        peerKey[link.endpoint] = key
+        lastHeard[link.endpoint] = clock()
+        forgetContactLocked(key)
+        ensureHeartbeatLocked()
+    }
+
+    /** Esquece a conexão e a fecha (§16.15 [ReliableLink.close] desconecta sozinho quando a fila de saída esvaziar). */
+    private fun unlinkLocked(l: ReliableLink) {
+        if (links[l.endpoint] === l) {
+            links.remove(l.endpoint)
+            clearPeerLocked(l.endpoint)
+        }
         l.close()
+    }
+
+    private fun clearPeerLocked(endpoint: EndpointId) {
+        peerKey.remove(endpoint)
+        peerState.remove(endpoint)
+        toldState.remove(endpoint)
+        helloNames.remove(endpoint)
+        leavingPeers.remove(endpoint)
+        lastHeard.remove(endpoint)
+        photoSent -= endpoint
+    }
+
+    private fun dropLinkLocked(l: ReliableLink) {
+        if (hostLink === l) hostLink = null
+        unlinkLocked(l)
+        publishLocked()
     }
 
     /** O inÃ­cio se perdeu: a mesa do recrutador apareceu com a minha chave em `invited`. */
@@ -777,9 +915,10 @@ class Recruitment(
         rejoinJob?.cancel()
         yielded = true
         log("rec start received")
+        val link = hostLink
         transition(RecruitStatus.Free)
         _events.tryEmit(RecruitEvent.Start(tableId, myKey, prepareMillis))
-        hostLink?.let { dropLinkLocked(it) }
+        link?.let { dropLinkLocked(it) }
     }
 
     // ---- eventos ------------------------------------------------------------------------------------------------
@@ -861,7 +1000,13 @@ class Recruitment(
                     log("rec invite resent: kept deadline, remaining=${current.remainingMillis(clock())} ms")
                     return
                 }
-                if (current != RecruitStatus.Free || recruiting()) return
+                if (current is RecruitStatus.Joined && hostKey == host) return
+                if (current != RecruitStatus.Free || recruiting()) {
+                    // §16.2 já chamado ou recrutado por outro (ou recrutando): recusa sozinho, para o lugar não ficar preso 25 s.
+                    log("rec invite auto-refused: busy")
+                    link.sendLocked(RecruitReply(myKey, false, RefusalReason.BUSY))
+                    return
+                }
                 if (payload.version <= (answeredVersion[host] ?: 0)) {
                     log("rec invite ignored: already answered v=${payload.version}")
                     return
@@ -944,6 +1089,12 @@ class Recruitment(
             }
             // ---- os dois ----
             RecruitPing -> link.controlLocked(RecruitPong)
+            is RecruitState -> {
+                if (link.endpoint !in peerKey) return
+                peerState[link.endpoint] = payload
+                publishLocked()
+                evaluateContactLocked()
+            }
             RecruitPong -> Unit
             is RecruitBye -> {
                 // §16.15 o recrutador que me recrutou não sai da mesa por aviso de saída: o fim vem como RecruitEnd; o início, como RecruitStart.
@@ -953,6 +1104,8 @@ class Recruitment(
                 }
                 log("rec bye ${k(payload.key)}")
                 transport.forgetPresence(payload.key)
+                leavingPeers += link.endpoint
+                publishLocked()
                 // Quem estava na minha mesa e saiu de propÃ³sito: o lugar volta a VAGO na hora.
                 if (layoutState?.seatOf(payload.key) != null) {
                     val r = remotes[payload.key]
@@ -972,53 +1125,59 @@ class Recruitment(
 
     /** Recrutador: um jogador prÃ³ximo conectou (espera, convite pendente pela reserva ou reingresso). */
     private suspend fun helloLocked(link: ReliableLink, hello: RecruitHello) {
-        val l = layoutState
-        val inLayout = l?.seatOf(hello.key)
-        if (inLayout == null && (l == null || peerKey.size >= MAX_STANDBY)) {
+        val inLayout = layoutState?.seatOf(hello.key)
+        val others = peerKey.values.toSet() - hello.key
+        if (inLayout == null && (hello.rejoin || !openToPeersLocked() || others.size >= MAX_STANDBY)) {
             link.sendLocked(RecruitEnd(RecruitEndReason.CANCELLED))
-            log("rec hello ${k(hello.key)} rejected recruiting=${l != null}")
+            log("rec hello ${k(hello.key)} rejected rejoin=${hello.rejoin} links=${others.size}")
+            // Quem reingressa fecha a conexão sozinho depois de ler a resposta.
+            if (!hello.rejoin) dropLinkLocked(link)
             return
         }
-        // §16.15 close() só fecha a fila de saída; o enlace antigo desconecta sozinho quando esvaziar.
-        links.entries.filter { peerKey[it.key] == hello.key && it.value !== link }.forEach { (ep, old) ->
-            old.close()
-            links.remove(ep)
-            peerKey.remove(ep)
-        }
-        peerKey[link.endpoint] = hello.key
+        bindLocked(link, hello.key)
+        helloNames[link.endpoint] = hello.name
+        tellStateLocked(link)
         sendPhotoOnceLocked(link)
-        if (inLayout == null) {
-            // §16.2 o jogador livre entra na lista já com a conexão de espera (sem esperar a busca do recrutador).
-            if (!hello.rejoin) standbyNames[hello.key] = hello.name
-            publishFreeLocked()
-            log("rec standby ${k(hello.key)}")
-            return
-        }
-        val r = remotes[hello.key] ?: return
+        // §16.2 o jogador livre entra na lista já com a conexão de espera (sem esperar a busca do recrutador).
+        publishLocked()
+        log("rec standby ${k(hello.key)}")
+        remotes[hello.key]?.let { r -> r.name = hello.name.ifBlank { r.name } }
+        attachRemoteLocked(link, hello.key)
+        evaluateContactLocked()
+    }
+
+    /** Recrutador: [key] está nos lugares e a conexão com ele abriu: entrega o convite pendente ou, no reingresso, os lugares. */
+    private suspend fun attachRemoteLocked(link: ReliableLink, key: String) {
+        val l = layoutState ?: return
+        val seat = l.seatOf(key) ?: return
+        val r = remotes[key] ?: return
+        if (r.link === link) return
         r.link = link
         r.graceJob?.cancel()
         r.graceJob = null
-        r.name = hello.name.ifBlank { r.name }
         r.absentJob?.cancel()
         r.absentJob = null
-        val table = tableFor(hello.key)!!
-        if (l.slots[inLayout] is Slot.Called) {
+        val table = tableFor(key)!!
+        if (l.slots[seat] is Slot.Called) {
             val remaining = (INVITE_TIMEOUT_MILLIS - (clock() - r.calledAt)).coerceAtLeast(0)
-            link.sendLocked(RecruitInvite(version, table, inLayout, remaining))
+            link.sendLocked(RecruitInvite(version, table, seat, remaining))
             log("rec invite sent after hello in ${clock() - r.calledAt} ms")
         } else {
             version++
-            link.sendLocked(RecruitSync(version, table, inLayout))
-            log("rec rejoin ${k(hello.key)}")
+            link.sendLocked(RecruitSync(version, table, seat))
+            log("rec rejoin ${k(key)}")
         }
         advertiseLocked()
     }
 
     /** A conexÃ£o caiu: o recrutador dÃ¡ o prazo de reingresso a quem aceitou; o chamado/recrutado tenta voltar. */
     private suspend fun lostLocked(endpoint: EndpointId, link: ReliableLink) {
-        peerKey.remove(endpoint)
-        publishFreeLocked()
-        photoSent -= endpoint
+        val key = peerKey[endpoint]
+        val knew = endpoint in peerState
+        clearPeerLocked(endpoint)
+        publishLocked()
+        // Espera comum que caiu: respira antes de tentar de novo (mais, se o outro lado nem chegou a responder: recusou).
+        if (key != null && link !== hostLink && key !in remotes) coolLocked(key, if (knew) LOST_RETRY_MILLIS else CONTACT_BACKOFF_MILLIS.last())
         remotes.values.firstOrNull { it.link === link }?.let { r ->
             r.link = null
             val recruited = layoutState?.slots?.any { it is Slot.Recruited && it.key == r.key } == true
@@ -1034,11 +1193,10 @@ class Recruitment(
                     }
                 }
             } else {
-                log("rec called ${k(r.key)} link lost: advert fallback")
+                log("rec called ${k(r.key)} link lost: waiting for the link")
                 advertiseLocked()
             }
         }
-        if (link === outLink) outLink = null
         if (link === hostLink) {
             hostLink = null
             when (val s = _status.value) {
@@ -1083,8 +1241,8 @@ class Recruitment(
                 }
                 RecruitStatus.Free -> hostKey = null
             }
-            evaluateContactLocked()
         }
+        evaluateContactLocked()
     }
 
     /** Espera a confirmaÃ§Ã£o (atÃ© [maxMillis]) e desconecta. */
@@ -1097,22 +1255,27 @@ class Recruitment(
         // §16.15 close() só fecha a fila de saída; cada enlace desconecta sozinho quando esvaziar.
         mutex.withLock {
             sent.forEach { link ->
-                link.close()
-                links.remove(link.endpoint)
-                peerKey.remove(link.endpoint)
                 if (link === hostLink) hostLink = null
-                if (link === outLink) outLink = null
+                unlinkLocked(link)
             }
         }
-    }
-
-    private object AdvertCodecLimits {
-        const val MAX_INVITED: Int = 3
     }
 
     companion object {
         /** ConexÃµes de espera aceitas alÃ©m dos chamados (limite de rÃ¡dio). */
         const val MAX_STANDBY: Int = 6
+
+        /** §16.2 conexões que um livre abre com outros livres (a mesa tem no máximo 4 pessoas). */
+        const val MAX_FREE_LINKS: Int = 3
+
+        /** §16.2, §16.15 o lado que não abre primeiro só tenta se a conexão não veio neste prazo. */
+        const val FALLBACK_MILLIS: Long = 10_000
+
+        /** §16.2, §16.15 fora das telas 1 e 2 por este tempo, o jogador larga as conexões de espera. */
+        const val IDLE_GRACE_MILLIS: Long = 1_000
+
+        /** §16.15 espera comum que caiu: tempo até a nova tentativa. */
+        const val LOST_RETRY_MILLIS: Long = 1_000
 
         /** Â§16.15 os lugares sÃ³ vÃ£o aos chamados/recrutados 0,3 s depois da Ãºltima mudanÃ§a (convite e resposta nÃ£o esperam). */
         const val SYNC_DEBOUNCE_MILLIS: Long = 300

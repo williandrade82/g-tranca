@@ -52,7 +52,7 @@ object MultiplayerAccess {
 
     /**
      * O rádio de Bluetooth está desligado (achado numa investigação de regressão, 26/12/2026: a estratégia
-     * `P2P_STAR` usada aqui depende do Bluetooth para anunciar e procurar aparelhos — [GmsNearbyApi.LOW_POWER] é
+     * `P2P_CLUSTER` usada aqui depende do Bluetooth para anunciar e procurar aparelhos — [GmsNearbyApi.LOW_POWER] é
      * `false`, mas isso só troca a potência do BLE, não tira a dependência dele; o Wi-Fi só entra depois, na troca de
      * bytes. Sem isso aqui, `startAdvertising`/`startDiscovery` falhavam em silêncio (só no log de debug) e, como
      * nada observava o adaptador, ligar o Bluetooth depois não adiantava sem reiniciar o app).
@@ -75,7 +75,7 @@ object MultiplayerAccess {
     }
 
     /**
-     * O transporte real (Nearby `P2P_STAR`). Um por modo multijogador: [NearbyTransport.close] ao sair. Chame só depois
+     * O transporte real (Nearby `P2P_CLUSTER`). Um por modo multijogador: [NearbyTransport.close] ao sair. Chame só depois
      * de [check] devolver `null`.
      */
     fun transport(context: Context, scope: CoroutineScope): NearbyTransport = NearbyTransport(

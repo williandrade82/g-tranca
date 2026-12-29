@@ -274,27 +274,37 @@ class EntryReliabilityTest {
     }
 
     @Test
-    fun `§16_2 §16_15 ao fechar a mesa o recrutador avisa a saida as conexoes de espera e elas o tiram da lista na hora`() = runTest {
+    fun `§16_2 §16_15 ao fechar a mesa o recrutador conta o estado novo as conexoes de espera, que continuam, e sai da lista na hora`() = runTest {
         val network = MemoryNetwork()
         val byes = mutableListOf<String>()
         network.tap = { d ->
             (ProtocolCodec().decode(d.bytes) as? Decoded.Ok)?.envelope?.p?.let { if (it is RecruitBye) byes += it.key }
             listOf(d)
         }
+        val scope = sessionScope
         val anaT = network.transport()
-        val ana = Recruitment(anaT, sessionScope, "ka", "Ana", PresencePhotos(anaT, "ka", null), canAfford = { true }, clock = { testScheduler.currentTime })
-        sessionScope.launch { ana.run() }
+        val ana = Recruitment(anaT, scope, "ka", "Ana", PresencePhotos(anaT, "ka", null), canAfford = { true }, clock = { testScheduler.currentTime })
+        scope.launch { ana.run() }
         val biaT = network.transport()
-        val bia = Recruitment(biaT, sessionScope, "kb", "Bia", PresencePhotos(biaT, "kb", null), canAfford = { true }, clock = { testScheduler.currentTime })
-        sessionScope.launch { bia.run() }
-        sessionScope.launch { bia.setFree(true) }
+        val bia = Recruitment(biaT, scope, "kb", "Bia", PresencePhotos(biaT, "kb", null), canAfford = { true }, clock = { testScheduler.currentTime })
+        scope.launch { bia.run() }
+        scope.launch { bia.setFree(true) }
         runCurrent()
         ana.openTable(testRules(GameMode.INDIVIDUAL), "Ana")
         runCurrent()
-        byes.isEmpty() shouldBe true
+        bia.recruiters.value.map { it.key } shouldBe listOf("ka")
         ana.closeHosting()
+        ana.setFree(true) // voltou à tela 1
+        runCurrent()
+        bia.recruiters.value shouldBe emptyList()
+        bia.connected.value shouldBe setOf("ka")
+        byes shouldBe emptyList()
+        // Quem sai de vez (Wi-Fi do jogo desligado) continua avisando a saída.
+        ana.shutdown()
         runCurrent()
         byes shouldBe listOf("ka")
+        bia.free.value shouldBe emptyList()
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
 
     private fun TablePlan?.shouldNotBeNullPlan(): TablePlan = this ?: error("plano ausente")

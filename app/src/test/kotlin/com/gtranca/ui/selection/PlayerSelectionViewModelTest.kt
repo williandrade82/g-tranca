@@ -313,4 +313,14 @@ class PlayerSelectionViewModelTest {
         seatAt(bounds, Offset(50f, 250f)) shouldBe 0
         seatAt(bounds, Offset(120f, 150f)).shouldBeNull()
     }
+
+    @Test
+    fun `§16_2 Conectando aparece so para quem ainda nao tem a conexao aberta e pode ser chamado por mim`() {
+        val bia = PresenceAdvert("kb", "Bia", free = true)
+        isConnecting(bia, null, emptySet(), "ka") shouldBe true
+        isConnecting(bia, Slot.Called("kb", "Bia"), emptySet(), "ka") shouldBe true
+        isConnecting(bia, null, setOf("kb"), "ka") shouldBe false
+        isConnecting(bia, Slot.Recruited("kb", "Bia"), emptySet(), "ka") shouldBe false
+        isConnecting(bia.copy(recruitedBy = "kc"), null, emptySet(), "ka") shouldBe false
+    }
 }

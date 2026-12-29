@@ -232,7 +232,7 @@ fun WifiButton(on: Boolean, onToggle: () -> Unit, tag: String = "tables-wifi") {
 
 /**
  * §16.2 "Jogadores recrutando": os outros jogadores que estão na *Seleção de jogadores* (sem o próprio), só informativa:
- * tocar não faz nada. A foto aparece como inicial (limitação do `P2P_STAR`).
+ * tocar não faz nada. A foto aparece quando a conexão com ele abre (§16.2); antes, a inicial.
  */
 @Composable
 private fun RecruitersList(recruiters: List<com.gtranca.net.PresenceAdvert>, onRefresh: () -> Unit) {
