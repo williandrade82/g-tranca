@@ -1032,7 +1032,7 @@
 
     <!-- 3.22 Conta online: entrar ou criar conta por e-mail e senha (§18.1) -->
     <string name="online_account_title">Conta online</string>
-    <string name="online_account_offline_hint">O jogo offline continua sem conta. A conta é só para o jogo online (§18).</string>
+    <string name="online_account_offline_hint">O jogo offline continua sem conta. A conta é para o jogo online (§18). Também podemos mandar avisos e novidades do jogo para esse e-mail; dá para sair da lista quando quiser.</string>
     <string name="online_account_email">E-mail</string>
     <string name="online_account_password">Senha</string>
     <string name="online_account_password_hint">Mínimo de %1$d caracteres.</string>

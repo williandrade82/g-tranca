@@ -10,9 +10,11 @@ da empresa; quando isso acontecer, revisar as seções "Anúncios", "Compras no 
 > online** (§18) aparece também no release. Por isso o app tem o link **Excluir minha conta** (exigência do Google
 > Play para apps que criam conta) e a política e a Segurança dos dados descrevem o que vai para o servidor.
 >
-> **Pedido de exclusão de conta:** chega por e-mail (funnyandplay.br@gmail.com) com o e-mail ou o ID da conta; a
+> **Pedido de exclusão de conta:** chega por e-mail (contato@funnyandplay.com.br ou contato@trancabot.funnyandplay.com.br, os endereços da política) com o e-mail ou o ID da conta; a
 > política promete excluir em até **30 dias**. Ainda não há botão de exclusão no console de gerenciamento: até
-> existir, o operador apaga a conta direto no banco (lobby-service e economy-service). Responder e cumprir o prazo
+> existir, o operador apaga a conta direto no banco (lobby-service e economy-service). Antes, confira na console, em
+> **Comunicação › Envios**, se há envio em andamento com a pessoa na fila: a lista já foi fechada e ela ainda
+> receberia (cancele o envio ou espere terminar). O histórico dos envios se apaga sozinho em 30 dias. Responder e cumprir o prazo
 > é obrigação real, não só texto.
 
 ## Nome do app (até 30 caracteres)
@@ -101,14 +103,17 @@ servidor, e você pode pedir a exclusão a qualquer momento. Sem anúncios.
 Com o online no primeiro lançamento (o offline e o multijogador local não coletam nada; o nome e a foto da mesa
 local vão direto entre os celulares, sem servidor):
 
-- **Coleta ou compartilha dados?** Coleta: **sim**. Compartilha com terceiros: **não**.
+- **Coleta ou compartilha dados?** Coleta: **sim**. Compartilha com terceiros: **não** (o provedor que entrega os
+  nossos e-mails só presta serviço para nós, o que o formulário do Google não conta como compartilhamento).
 - **Criptografados em trânsito?** **Sim** (HTTPS/WSS).
 - **Os usuários podem pedir a exclusão dos dados?** **Sim.** URL de exclusão de conta (campo próprio no Console):
   `https://www.funnyandplay.com.br/politica-de-privacidade#excluir-conta`.
 - **Dados coletados** (todos para **Funcionalidade do app** e **Gerenciamento de conta**; os marcados também para
   **Prevenção de fraudes, segurança e conformidade**):
-  - Informações pessoais › **Nome** (o nome de exibição do perfil): obrigatório para o online.
-  - Informações pessoais › **Endereço de e-mail**: opcional (só quem cria conta por e-mail).
+  - Informações pessoais › **Nome** (o nome de exibição do perfil): obrigatório para o online. Marcar também
+    **Comunicações do desenvolvedor** (vai na saudação dos e-mails).
+  - Informações pessoais › **Endereço de e-mail**: opcional (só quem cria conta por e-mail). Marcar também
+    **Comunicações do desenvolvedor** (avisos e novidades do jogo, com link para sair da lista; desde 29/12/2026).
   - Informações pessoais › **IDs do usuário** (id da conta, inclusive convidado): obrigatório; também segurança.
   - Fotos e vídeos › **Fotos** (foto de perfil): opcional (só se o jogador escolheu uma foto).
   - Atividade no app › **Interações com o app** e **Outras ações** (mesas, partidas, XP, carteira e compras com

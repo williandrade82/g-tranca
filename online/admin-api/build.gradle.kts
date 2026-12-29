@@ -26,6 +26,8 @@ dependencies {
     implementation(libs.flyway.core)
     implementation(libs.flyway.postgresql)
     implementation(libs.bcrypt)
+    // Sec18.7 "Comunicacao por e-mail": cliente SMTP (Jakarta Mail).
+    implementation(libs.angus.mail)
     runtimeOnly(libs.logback.classic)
 
     testImplementation(platform(libs.junit.bom))
@@ -33,6 +35,7 @@ dependencies {
     testImplementation(libs.kotest.assertions.core)
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.embedded.postgres)
+    testImplementation(libs.greenmail)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 

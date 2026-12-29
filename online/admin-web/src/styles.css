@@ -325,3 +325,67 @@ table.accounts-tabela td {
   font: inherit;
   box-sizing: border-box;
 }
+
+/* Comunicação por e-mail */
+.sub-abas {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.sub-abas a {
+  color: var(--cor-destaque);
+  padding: 0.25rem 0;
+}
+
+.sub-abas a.active {
+  color: var(--cor-texto);
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 2px solid var(--cor-destaque);
+}
+
+.campo select,
+.campo textarea {
+  padding: 0.5rem;
+  border: 1px solid #888;
+  border-radius: 4px;
+  font: inherit;
+}
+
+.accounts-page section .dialogo-botoes button[type='submit'] {
+  width: auto;
+  padding: 0.4rem 1.25rem;
+}
+
+.campo-linha {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.texto-email {
+  min-height: 16rem;
+}
+
+.previa-email {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  background: var(--cor-fundo);
+  border-radius: 4px;
+  padding: 1rem;
+}
+
+.detalhe-erro {
+  display: block;
+  color: var(--cor-erro);
+  overflow-wrap: anywhere;
+}
+
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--cor-destaque);
+  outline-offset: 2px;
+}

@@ -949,6 +949,12 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 - Toda ação do operador é **registrada** (quem, quando, o quê e por quê) e o registro **não se altera**.
 - **Bloquear conta** (decisão de 03/11/2026): impede a conta de **logar de novo** e de **entrar em mesa nova**; não afeta uma partida já em andamento (quem está jogando segue até o fim, mesmo bloqueado durante o jogo — o bloqueio só vale a partir da próxima vez que a conta tentar entrar). Desbloquear reverte, sem efeito retroativo.
 - **Encerrar sessões** é uma ação **independente** do bloqueio: invalida os tokens válidos da conta (força logar de novo), sem impedir logins futuros. Útil, por exemplo, quando se suspeita de um token roubado sem banir o jogador.
+- **Comunicação por e-mail** (pedido de 29/12/2026): o console guarda **modelos** de e-mail (com o nome e o e-mail do destinatário como variáveis), **agenda** o envio de um modelo a um **grupo** (jogadores com conta de e-mail, testadores ou todos) e envia sozinho na hora marcada.
+  - **Sair da lista:** todo e-mail leva um link próprio de cada destinatário. Quem sai **não recebe mais nenhum envio**, de nenhum grupo. Abrir o link mostra um botão de confirmação (programas de e-mail abrem links sozinhos; só abrir não descadastra).
+  - **Limite diário:** nunca saem mais e-mails do que o limite configurado em **24 horas corridas** (mais seguro que o dia do calendário; os testes também contam). O que não couber continua sozinho quando houver vaga.
+  - **Nunca em dobro:** cada endereço recebe no máximo uma vez por envio. Se o servidor cair no meio e não der para saber se um e-mail saiu, ele **não** é repetido.
+  - **O que cada grupo recebe** (29/12/2026, o mesmo que a política de privacidade promete): **jogadores** recebem avisos e novidades do próprio Tranca-Bot; **testadores**, só mensagens sobre o teste. Nunca propaganda de terceiros. Quem escreve o e-mail é responsável por isso: o console lembra a regra ao escolher o grupo, mas não lê o texto.
+  - **Papéis:** operador cria modelos e cancela envios; só o **administrador** agenda e configura o servidor de e-mail.
 
 ### **18.8. Versões**
 - O protocolo online tem **versão**. App e servidor de versões incompatíveis recusam a conexão com a mensagem "Atualize o aplicativo" (ou "servidor em manutenção"), sem afetar o jogo offline.

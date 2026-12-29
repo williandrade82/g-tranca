@@ -54,6 +54,11 @@ saude de lobby/game/economy-service porque o admin-api ja vem configurado, neste
 `LOBBY_SERVICE_HEALTH_URL`/`GAME_SERVICE_HEALTH_URL`/`ECONOMY_SERVICE_HEALTH_URL` apontando para o
 `/health` de cada um pela rede interna.
 
+**Comunicacao por e-mail (Sec18.7):** o servidor SMTP se configura pela tela **Comunicacao > Configuracao** (nada no
+`.env`); o envio nasce desligado. A senha SMTP fica cifrada no banco com uma chave derivada do `ADMIN_INTERNAL_SECRET`:
+sem ele nao da para gravar a senha e, se ele mudar, e preciso digita-la de novo na tela. O link "Sair da lista"
+(`/sair`) e a unica pagina do admin-api publicada pelo `edge` (porta 8080).
+
 **`ADMIN_INTERNAL_SECRET` (Sec18.7, Painel e tela Contas): preencha no `.env` com um valor PROPRIO,
 diferente do `INTERNAL_SECRET`.** Sem ele (ou se for igual ao `INTERNAL_SECRET`), o lobby-service e o
 economy-service desligam as rotas `/internal/admin/...` (aviso no log deles) e o admin-api fica sem numeros

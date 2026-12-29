@@ -52,7 +52,9 @@ import org.slf4j.LoggerFactory
 
 const val SERVICE_NAME = "admin-api"
 
-private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+/** Usado tambem por [emailRoutes] (EmailRoutes.kt), por meio de [respondJson] e [receiveLimited]. */
+internal val httpJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+private val json = httpJson
 
 /** Falhas ao chamar lobby/economy-service pelas rotas de leitura (Sec18.7): nunca o segredo, so a mensagem. */
 private val gatewayLog = LoggerFactory.getLogger("admin.gateway")
@@ -146,7 +148,9 @@ fun main() {
         lokiUrl = System.getenv("LOKI_URL")?.takeIf { it.isNotBlank() },
         lobbyAdmin = lobbyAdmin,
         economyAdmin = economyAdmin,
+        mailSecret = adminInternalSecret,
     )
+    deps.emailWorker.start()
     embeddedServer(Netty, port = port, host = "0.0.0.0") { adminModule(deps) }.start(wait = true)
 }
 
@@ -169,7 +173,18 @@ class AdminDeps(
     val economyAdmin: EconomyAdminGateway? = null,
     /** Auditoria das acoes sobre conta (bloquear/desbloquear/encerrar sessoes): mesmo banco da Equipe, ver [AuditLog]. */
     val auditLog: AuditLog = AuditLog(store.db, clock),
+    /** Comunicacao por e-mail (Sec18.7). [mailSecret] cifra a senha SMTP no banco; `null` = nao da para gravar senha. */
+    mailSecret: String? = null,
+    val mailSender: MailSender = SmtpMailSender(),
+    /** Pausa entre um e-mail e outro (substituida nos testes). */
+    val mailSleep: (Long) -> Unit = Thread::sleep,
 ) {
+    val emailStore = EmailStore(store.db, auditLog, mailSecret?.let(::SecretBox), clock)
+    val emailAudience = EmailAudience(lobbyAdmin)
+    val emailWorker = EmailWorker(emailStore, emailAudience, mailSender, clock, mailSleep)
+
+    /** Pagina publica /sair: teto global, so contra abuso (o token e aleatorio, nao da para adivinhar). */
+    val unsubscribeLimiter = RateLimiter(600, clock = clock)
     val ipLimiter = RateLimiter(ipLimitPerMinute, clock = clock)
     val loginAttempts = FailedLoginLimiter(loginAttemptLimit, loginLockoutMinutes * 60_000L, clock)
 }
@@ -202,22 +217,21 @@ private fun ApplicationCall.clientIp(trustForwarded: Boolean): String {
     return request.local.remoteAddress
 }
 
-private suspend fun ApplicationCall.respondError(e: AdminException) {
+internal suspend fun ApplicationCall.respondError(e: AdminException) {
     respondText(json.encodeToString(e.toApiError()), ContentType.Application.Json, HttpStatusCode.fromValue(e.status))
 }
 
-private suspend inline fun <reified T> ApplicationCall.respondJson(value: T, status: HttpStatusCode = HttpStatusCode.OK) {
-    respondText(json.encodeToString(value), ContentType.Application.Json, status)
+internal suspend inline fun <reified T> ApplicationCall.respondJson(value: T, status: HttpStatusCode = HttpStatusCode.OK) {
+    respondText(httpJson.encodeToString(value), ContentType.Application.Json, status)
 }
 
 /** Le o corpo com teto de tamanho (mesmo sem Content-Length) e decodifica. */
-private suspend inline fun <reified T> ApplicationCall.receiveLimited(): T {
-    val max = AdminLimits.MAX_BODY_BYTES
+internal suspend inline fun <reified T> ApplicationCall.receiveLimited(max: Int = AdminLimits.MAX_BODY_BYTES): T {
     if ((request.contentLength() ?: 0L) > max) adminError(ErrorCode.CORPO_GRANDE_DEMAIS, "Mensagem grande demais.", 413)
     val bytes = receiveChannel().readRemaining(max + 1L).readByteArray()
     if (bytes.size > max) adminError(ErrorCode.CORPO_GRANDE_DEMAIS, "Mensagem grande demais.", 413)
     return try {
-        json.decodeFromString<T>(if (bytes.isEmpty()) "{}" else bytes.decodeToString())
+        httpJson.decodeFromString<T>(if (bytes.isEmpty()) "{}" else bytes.decodeToString())
     } catch (e: Exception) {
         adminError(ErrorCode.REQUISICAO_INVALIDA, "Mensagem inválida.", 400)
     }
@@ -225,6 +239,18 @@ private suspend inline fun <reified T> ApplicationCall.receiveLimited(): T {
 
 private fun ApplicationCall.bearer(): String? =
     request.headers[HttpHeaders.Authorization]?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")?.trim()
+
+/** Exige sessao valida e papel [minRole] ou maior; qualquer [AdminException] vira a resposta de erro. */
+internal suspend fun ApplicationCall.authenticated(deps: AdminDeps, minRole: Role, block: suspend (SessionMember) -> Unit) {
+    try {
+        val token = bearer() ?: adminError(ErrorCode.NAO_AUTENTICADO, "Entre novamente.", 401)
+        val member = deps.sessions.authenticate(token) ?: adminError(ErrorCode.NAO_AUTENTICADO, "Entre novamente.", 401)
+        if (!member.role.atLeast(minRole)) adminError(ErrorCode.SEM_PERMISSAO, "Seu papel não permite esta ação.", 403)
+        block(member)
+    } catch (e: AdminException) {
+        respondError(e)
+    }
+}
 
 fun Application.adminModule(deps: AdminDeps) {
     // Log de acesso: metodo, caminho, status, IP. NUNCA o cabecalho Authorization (nem o token, nem parte dele).
@@ -272,20 +298,13 @@ fun Application.adminModule(deps: AdminDeps) {
         },
     )
 
-    suspend fun ApplicationCall.authenticated(minRole: Role, block: suspend (SessionMember) -> Unit) {
-        try {
-            val token = bearer() ?: adminError(ErrorCode.NAO_AUTENTICADO, "Entre novamente.", 401)
-            val member = deps.sessions.authenticate(token) ?: adminError(ErrorCode.NAO_AUTENTICADO, "Entre novamente.", 401)
-            if (!member.role.atLeast(minRole)) adminError(ErrorCode.SEM_PERMISSAO, "Seu papel não permite esta ação.", 403)
-            block(member)
-        } catch (e: AdminException) {
-            respondError(e)
-        }
-    }
+    suspend fun ApplicationCall.authenticated(minRole: Role, block: suspend (SessionMember) -> Unit) =
+        authenticated(deps, minRole, block)
 
     routing {
         get("/health") { call.respondJson(Health()) }
         get("/info") { call.respondJson(ServerInfo(SERVICE_NAME)) }
+        emailRoutes(deps)
 
         // Sec18.7: entra-se com e-mail e senha; erro de login nunca revela se o e-mail existe.
         post("/admin/login") {
