@@ -126,8 +126,8 @@ local; o resultado em moedas é calculado pelo anfitrião e enviado a cada um.
 `minSdk` é 26, então há três faixas (lista a confirmar na documentação):
 - **API 26–30:** `ACCESS_FINE_LOCATION` + `ACCESS_COARSE_LOCATION` (e as de Wi-Fi/Bluetooth normais, sem pedir); localização do sistema ligada.
 - **API 31–32:** `BLUETOOTH_ADVERTISE`, `BLUETOOTH_CONNECT`, `BLUETOOTH_SCAN` mais a localização (a busca por Wi-Fi ainda a exige); localização do sistema ligada.
-- **API 33+:** as de Bluetooth acima mais `NEARBY_WIFI_DEVICES` (com `neverForLocation`); localização deixa de ser necessária.
-- `BLUETOOTH_SCAN` com `neverForLocation`, como no exemplo do Google (29/12/2026; antes ia sem a marca, e em 21/10/2026 o Nearby recusou a busca no Android 13+ com o erro 8034, o que levou a pedir a localização em todas as versões). A localização voltou a parar na API 32 (`maxSdkVersion`), para atender à regra de localização exata do Google Play. **A confirmar com dois celulares, um deles com Android 13+.** Implementado em `NearbyPermissions` (etapa 5).
+- **API 33+:** as de Bluetooth acima mais `NEARBY_WIFI_DEVICES` (com `neverForLocation`); e também a localização (ver abaixo).
+- `BLUETOOTH_SCAN` **sem** `neverForLocation` e localização pedida em **todas** as versões. Sem a localização, o Nearby recusou a busca no Android 13+ (erro 8034, 21/10/2026). Em 29/12/2026 testamos o exemplo do Google (`neverForLocation` e localização só até a API 32, APK 6510c64f): em celulares reais o recrutamento piorou, o Android passou a pedir pareamento e a conexão falhou por tempo; foi desfeito. O Android avisa que a marca esconde parte dos resultados da busca. Não repetir sem um teste novo em aparelhos. Implementado em `NearbyPermissions` (etapa 5).
 Pedidas **só** ao ligar o botão de Wi-Fi ou ao criar mesa, com uma explicação antes ("para achar mesas por perto; nada sai do aparelho e não
 usa internet"). Recusa = o modo fica desligado e o app segue offline normal.
 

@@ -125,15 +125,17 @@ local vão direto entre os celulares, sem servidor):
 
 ## Permissões de localização (declaração do Play Console)
 
-Obrigatória a partir de 27/01/2027 para quem pede `ACCESS_FINE_LOCATION`. Marcar só **Dispositivos por perto**. Vale
-para a versão que pede localização só até o Android 12 (API 32); enviar depois de publicá-la. Texto do motivo:
+Obrigatória a partir de 27/01/2027 para quem pede `ACCESS_FINE_LOCATION`. Marcar só **Dispositivos por perto**.
+Risco: o Google descreve essa opção para apps destinados ao Android 11 ou anterior, então pode recusar. Texto do motivo:
 
 > O Tranca-Bot é um jogo de cartas com multijogador local: até 4 celulares próximos jogam na mesma mesa, sem internet
 > e sem servidor. Para achar os outros celulares por Bluetooth e Wi-Fi, usamos o Nearby Connections, do Google Play
-> services. A permissão é declarada com maxSdkVersion 32: do Android 13 em diante o app não pede localização.
+> services.
 >
 > Por que ACCESS_COARSE_LOCATION não é suficiente: no Android 10 a 12L, o Nearby Connections exige
 > ACCESS_FINE_LOCATION para procurar aparelhos próximos. Sem ela, a busca é recusada e o multijogador local não funciona.
+> No Android 13 ou mais novo, testamos em aparelhos reais retirar a localização e usar neverForLocation: a busca ficou
+> instável, o sistema passou a pedir pareamento e as conexões falharam por tempo.
 >
 > Por que o botão de localização não é suficiente: ele serve para o app obter a posição do usuário uma única vez. Não
 > precisamos da posição, e sim de encontrar aparelhos próximos e manter a conexão durante a partida.

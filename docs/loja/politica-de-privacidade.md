@@ -39,8 +39,8 @@ As permissões abaixo são pedidas só quando você liga o multijogador:
 - **Wi-Fi e Bluetooth** (`ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`, `BLUETOOTH_SCAN`, `BLUETOOTH_ADVERTISE`,
   `BLUETOOTH_CONNECT`, `NEARBY_WIFI_DEVICES` e, em Android antigo, `BLUETOOTH`/`BLUETOOTH_ADMIN`): para anunciar e
   achar mesas próximas e trocar as jogadas entre os celulares da mesa.
-- **Localização** (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`): pedida só no Android 12 ou mais antigo, que
-  a exige para a busca por Bluetooth e Wi-Fi funcionar. O app **não lê, não guarda e não envia** a sua localização.
+- **Localização** (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`): a busca de celulares próximos por
+  Bluetooth e Wi-Fi só funciona bem com essa permissão. O app **não lê, não guarda e não envia** a sua localização.
 - **Rede local** (`ACCESS_LOCAL_NETWORK`): mesma finalidade, exigida pelo Android recente.
 - **Internet** (`INTERNET`): usada só pelo modo online. Nos modos contra robôs e multijogador local o app não
   usa a internet.
