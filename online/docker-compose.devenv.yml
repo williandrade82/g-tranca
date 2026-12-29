@@ -21,6 +21,9 @@ name: gtranca-devenv
 services:
   postgres:
     image: postgres:17.11
+    # Sem init o Postgres e o PID 1 e adota processos orfaos: um pg_isready interrompido (codigo 2) parecia
+    # queda de um processo do banco e derrubava todas as conexoes (273 vezes de 25/11 a 29/12/2026).
+    init: true
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-gtranca}
       POSTGRES_DB: ${POSTGRES_DB:-gtranca}
@@ -32,7 +35,7 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-gtranca}"]
       interval: 5s
-      timeout: 3s
+      timeout: 10s # acima dos 3 s do proprio pg_isready: ele termina sozinho, sem virar orfao
       retries: 10
 
   backend:
