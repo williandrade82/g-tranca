@@ -17,10 +17,12 @@ class NearbyPermissionsTest {
             NearbyPermissions.FINE_LOCATION, NearbyPermissions.COARSE_LOCATION,
         )
         NearbyPermissions.required(33) shouldContain NearbyPermissions.NEARBY_WIFI_DEVICES
-        // Celular real com Android 13+: o Nearby recusou a busca com 8034 MISSING_PERMISSION_ACCESS_COARSE_LOCATION.
-        NearbyPermissions.required(33) shouldContain NearbyPermissions.COARSE_LOCATION
-        NearbyPermissions.required(36) shouldContain NearbyPermissions.FINE_LOCATION
-        NearbyPermissions.required(37) shouldContain NearbyPermissions.COARSE_LOCATION
+        // Google Play, localização exata: do Android 13 em diante o app não pede localização (o manifesto também para na 32).
+        for (sdk in 33..37) {
+            NearbyPermissions.required(sdk) shouldNotContain NearbyPermissions.COARSE_LOCATION
+            NearbyPermissions.required(sdk) shouldNotContain NearbyPermissions.FINE_LOCATION
+            NearbyPermissions.required(sdk) shouldContain NearbyPermissions.BLUETOOTH_SCAN
+        }
         NearbyPermissions.required(36) shouldNotContain NearbyPermissions.ACCESS_LOCAL_NETWORK
         NearbyPermissions.required(37) shouldContain NearbyPermissions.ACCESS_LOCAL_NETWORK
         NearbyPermissions.needsLocationOn(32) shouldBe true

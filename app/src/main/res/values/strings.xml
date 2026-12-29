@@ -685,7 +685,7 @@
 
     <!-- Multijogador local: acesso ao Nearby (§16) -->
     <string name="mp_access_title">Jogar com quem está perto</string>
-    <string name="mp_access_explain">Para achar mesas e jogadores por perto, o Tranca-Bot usa o Bluetooth e o Wi-Fi do aparelho, e o Android também pede a localização para essa busca (nada é rastreado). Não usa internet e nada sai daqui além da partida, só para os celulares da mesa. O Android vai pedir a sua permissão a seguir.</string>
+    <string name="mp_access_explain">Para achar mesas e jogadores por perto, o Tranca-Bot usa o Bluetooth e o Wi-Fi do aparelho. No Android 12 ou mais antigo, o sistema também pede a localização para essa busca (nada é rastreado). Não usa internet e nada sai daqui além da partida, só para os celulares da mesa. O Android vai pedir a sua permissão a seguir.</string>
     <string name="mp_access_denied">Sem essa permissão não dá para achar outros celulares. Você pode tentar de novo ou liberar em Configurações > Apps > Tranca-Bot > Permissões. O jogo contra os robôs continua normal.</string>
     <string name="mp_access_location_off">Neste Android a busca por aparelhos só funciona com a localização ligada. Ligue a localização e toque em Tentar de novo. Nada é rastreado: ela só libera a busca por perto.</string>
     <string name="mp_access_bluetooth_off">A busca por aparelhos por perto precisa do Bluetooth ligado (o Wi-Fi sozinho não basta). Ligue o Bluetooth; o jogo continua assim que ele ligar.</string>
