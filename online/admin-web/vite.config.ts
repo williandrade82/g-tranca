@@ -21,6 +21,9 @@ export default defineConfig({
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
+      // O Cloudflare guarda .css/.js e troca o "no-cache" do Vite por 4 horas de validade: a tela nova
+      // aparecia com o estilo antigo. Com "no-store" ele nao guarda nada do dev server.
+      'Cache-Control': 'no-store',
     },
     proxy: {
       // Como o "location /admin/" do nginx.conf: Host original preservado (changeOrigin false) e
