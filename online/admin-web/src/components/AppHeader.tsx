@@ -1,14 +1,69 @@
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useSession } from '../auth/SessionContext'
 
-/** Cabecalho comum das telas autenticadas (Sec18.7): navegacao entre Painel/Contas/Mesas/Migrações/Loja/Testadores/Comunicação/Auditoria
- * (e Equipe, so para administrador), sessao e Sair. */
+/** Cabeçalho comum das telas autenticadas (§18.7): menu sanduíche à esquerda, título, sessão e Sair. */
 export function AppHeader({ title }: { title: string }) {
   const { session, logout } = useSession()
   const { pathname } = useLocation()
   const isAdmin = session?.role === 'ADMINISTRADOR'
+  const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (open) menu.current?.querySelector<HTMLElement>('a.active, a')?.focus()
+  }, [open])
+
+  function close() {
+    setOpen(false)
+    button.current?.focus()
+  }
+
   return (
     <header className="app-header">
+      {/* O menu e o botão ficam juntos: Esc fecha, e sair deles com o Tab também. */}
+      <div
+        onKeyDown={(e) => {
+          if (open && e.key === 'Escape') close()
+        }}
+        onBlur={(e) => {
+          if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+        }}
+      >
+        <button
+          ref={button}
+          type="button"
+          className="menu-botao"
+          aria-label={open ? 'Fechar menu' : 'Abrir menu'}
+          aria-expanded={open}
+          aria-controls="menu-principal"
+          onClick={() => setOpen(!open)}
+        >
+          <span aria-hidden="true">{open ? '✕' : '☰'}</span>
+        </button>
+        {open && (
+          <>
+            <div className="menu-fundo" onClick={close} />
+            <nav ref={menu} id="menu-principal" className="menu-lateral" aria-label="Navegação principal" onClick={() => setOpen(false)}>
+              <NavLink to="/" end>
+                Painel
+              </NavLink>
+              <NavLink to="/contas">Contas</NavLink>
+              <NavLink to="/mesas">Mesas</NavLink>
+              <NavLink to="/migracoes">Migrações</NavLink>
+              <NavLink to="/loja">Loja</NavLink>
+              <NavLink to="/testadores">Testadores</NavLink>
+              <NavLink to="/comunicacao/modelos" className={pathname.startsWith('/comunicacao') ? 'active' : undefined}>
+                Comunicação
+              </NavLink>
+              <NavLink to="/auditoria">Auditoria</NavLink>
+              {/* §18.7: só administrador cadastra/altera/remove a equipe; leitor e operador nem veem o link. */}
+              {isAdmin && <NavLink to="/equipe">Equipe</NavLink>}
+            </nav>
+          </>
+        )}
+      </div>
       <div className="app-header-top">
         <h1>{title}</h1>
         <div className="app-header-session">
@@ -20,22 +75,6 @@ export function AppHeader({ title }: { title: string }) {
           </button>
         </div>
       </div>
-      <nav aria-label="Navegação principal">
-        <NavLink to="/" end>
-          Painel
-        </NavLink>
-        <NavLink to="/contas">Contas</NavLink>
-        <NavLink to="/mesas">Mesas</NavLink>
-        <NavLink to="/migracoes">Migrações</NavLink>
-        <NavLink to="/loja">Loja</NavLink>
-        <NavLink to="/testadores">Testadores</NavLink>
-        <NavLink to="/comunicacao/modelos" className={pathname.startsWith('/comunicacao') ? 'active' : undefined}>
-          Comunicação
-        </NavLink>
-        <NavLink to="/auditoria">Auditoria</NavLink>
-        {/* Sec18.7: so administrador cadastra/altera/remove a equipe - leitor e operador nem veem o link. */}
-        {isAdmin && <NavLink to="/equipe">Equipe</NavLink>}
-      </nav>
     </header>
   )
 }

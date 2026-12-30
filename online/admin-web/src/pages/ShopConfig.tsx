@@ -29,7 +29,7 @@ const OFFER_FIELD = /^oferta-(\d+)-(preco|quantidade)$/
  * três boosters, cada um em três pacotes - §17.10/Shop.OFFERS), por isso o rótulo junta o índice da tabela de
  * ofertas acima com o booster, pra dar pra achar a linha certa.
  */
-function labelField(field: string, offers: AdminShopOfferConfigDto[]): string {
+export function labelField(field: string, offers: AdminShopOfferConfigDto[]): string {
   const match = OFFER_FIELD.exec(field)
   if (!match) return field === 'ganho-diario' ? 'Ganho diário' : field
   const index = Number(match[1])

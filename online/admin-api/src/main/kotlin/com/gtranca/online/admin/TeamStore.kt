@@ -56,6 +56,13 @@ class TeamStore(
         items to total
     }
 
+    /** Quantos membros ha em cada papel (Painel). */
+    fun countByRole(): Map<Role, Int> = db.connection.use { c ->
+        c.prepareStatement("SELECT papel, count(*) FROM admin.membro GROUP BY papel").use { st ->
+            st.executeQuery().use { rs -> buildMap { while (rs.next()) put(Role.valueOf(rs.getString(1)), rs.getInt(2)) } }
+        }
+    }
+
     /** Sec18.7 "nao ha autocadastro": so quem ja e administrador chega aqui (conferido na rota). */
     fun create(rawEmail: String, rawPassword: String, role: Role, actor: Actor, reason: String, operationId: String?): TeamMember =
         withIdempotentRetry(operationId, ::findAuditResult) {

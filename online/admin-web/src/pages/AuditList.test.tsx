@@ -70,6 +70,8 @@ describe('AuditList (Sec18.7, docs/telas-admin-web.md: auditoria - quem, quando,
     expect(screen.getByText('admin@exemplo.com')).toBeInTheDocument()
     expect(screen.getByText('ana@exemplo.com')).toBeInTheDocument()
     expect(screen.getByText('Comportamento abusivo')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir menu' }))
+    expect(screen.getByRole('link', { name: 'Contas' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Equipe' })).not.toBeInTheDocument()
 
     const [url] = vi.mocked(fetch).mock.calls[0]

@@ -5,7 +5,7 @@ import { ApiRequestError, type AccountKind, type AccountsPageResponse } from '..
 import { useSession } from '../auth/SessionContext'
 import { AppHeader } from '../components/AppHeader'
 
-const KIND_LABEL: Record<AccountKind, string> = {
+export const KIND_LABEL: Record<AccountKind, string> = {
   CONVIDADO: 'Convidado',
   GOOGLE: 'Google',
   EMAIL: 'E-mail e senha',

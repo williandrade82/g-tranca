@@ -42,25 +42,6 @@ enum class ServiceStatusLevel { VERDE, AMARELO, VERMELHO }
 data class ServiceHealthInfo(val name: String, val status: ServiceStatusLevel, val latencyMs: Long? = null)
 
 /**
- * GET /admin/dashboard (leitor+): tela Painel (docs/telas-admin-web.md).
- *
- * [playersOnline], [tablesOpen], [tablesInGame] e [matchesEndedLastHour] vem de `GET /internal/admin/stats` do
- * lobby-service. Ficam nulos se `LOBBY_SERVICE_URL`/`ADMIN_INTERNAL_SECRET` nao estiverem configurados ou se o
- * lobby-service nao responder (ver `admin.gateway` no log); o admin-web mostra "indisponivel" nesse caso, nunca
- * um numero inventado.
- */
-@Serializable
-data class DashboardResponse(
-    val services: List<ServiceHealthInfo>,
-    val playersOnline: Int? = null,
-    val tablesOpen: Int? = null,
-    val tablesInGame: Int? = null,
-    val matchesEndedLastHour: Int? = null,
-    val grafanaUrl: String? = null,
-    val lokiUrl: String? = null,
-)
-
-/**
  * GET /admin/accounts?q=&limit=&offset= (leitor+): tela Contas (docs/telas-admin-web.md), busca agregada do
  * lobby-service. Mesmo formato de paginacao de [TeamListResponse] ([items]/[total]/[limit]/[offset]); reusa
  * [AdminAccountSummary] de `online/contracts` (nao duplica o tipo).
@@ -145,6 +126,9 @@ data class AuditEntryResponse(
     val reason: String,
     val detail: String?,
 )
+
+internal fun AuditLog.Entry.toResponse() =
+    AuditEntryResponse(id, operationId, whenMs, actorEmail, action, targetId, targetEmail, reason, detail)
 
 @Serializable
 data class AuditPageResponse(val items: List<AuditEntryResponse>, val total: Int, val limit: Int, val offset: Int)
