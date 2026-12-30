@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,6 +76,10 @@ internal fun selectionHintRes(sel: Selection?, layout: com.gtranca.net.TableLayo
     is Selection.Robot, is Selection.Player -> R.string.selection_hint_seat_for
 }
 
+/** §16.2 a conexão com este jogador ainda não abriu: ele pode ser chamado, mas o convite só sai quando ela abrir. */
+internal fun isConnecting(who: PresenceAdvert, slot: Slot?, connected: Set<String>, myKey: String?): Boolean =
+    who.key !in connected && slot !is Slot.Recruited && (who.recruitedBy == null || who.recruitedBy == myKey)
+
 /**
  * *Seleção de jogadores* (docs/telas.md 3.3): a mesa de lugares, a lista dos 8 robôs, o bloco Multiplayer com os jogadores
  * próximos livres, "Completar com robôs" e "Começar Partida". As opções (3.2) aparecem só como resumo. Escolher um item
@@ -81,6 +87,7 @@ internal fun selectionHintRes(sel: Selection?, layout: com.gtranca.net.TableLayo
  * retiram quem estava no lugar.
  *
  * @param free jogadores próximos livres (com o Wi-Fi do jogo ligado); `recruitedBy` de outro recrutador = "Recrutado".
+ * @param connected chaves de quem já tem a conexão aberta (§16.2): os outros livres levam o aviso "Conectando...".
  * @param myKey chave de presença deste aparelho (para distinguir "recrutado por mim" de "recrutado por outro").
  * @param photos fotos dos jogadores próximos por chave (já vazio se o jogador não quer vê-las).
  * @param starting a camada "Prepare-se!" está na tela (Começar Partida tocado): nada mais responde.
@@ -92,6 +99,7 @@ fun PlayerSelectionScreen(
     hostName: String,
     wifi: WifiControl?,
     free: List<PresenceAdvert>,
+    connected: Set<String>,
     myKey: String?,
     photos: Map<String, ByteArray>,
     starting: Boolean,
@@ -130,7 +138,7 @@ fun PlayerSelectionScreen(
                     .clickable(remember { MutableInteractionSource() }, indication = null, enabled = !starting) { vm.onClear() },
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                SelectionContent(vm, ui, self, hostName, level, wifi, free, myKey, photos, starting, onRefresh)
+                SelectionContent(vm, ui, self, hostName, level, wifi, free, connected, myKey, photos, starting, onRefresh)
             }
         }
     }
@@ -145,6 +153,7 @@ private fun ColumnScope.SelectionContent(
     level: BotLevel,
     wifi: WifiControl?,
     free: List<PresenceAdvert>,
+    connected: Set<String>,
     myKey: String?,
     photos: Map<String, ByteArray>,
     starting: Boolean,
@@ -180,7 +189,7 @@ private fun ColumnScope.SelectionContent(
         minFontSp = 10,
     )
     RobotRow(ui.layout.usedPersonas, (sel as? Selection.Robot)?.persona, level, vm::onRobotTap)
-    MultiplayerBlock(vm, ui, wifi, free, myKey, photos, onRefresh)
+    MultiplayerBlock(vm, ui, wifi, free, connected, myKey, photos, onRefresh)
 }
 
 /** A lista dos 8 robôs, em linhas centralizadas: foto de apresentação em círculo e o nome embaixo; esmaecido quando já sentado. */
@@ -216,6 +225,7 @@ private fun MultiplayerBlock(
     ui: SelectionUi,
     wifi: WifiControl?,
     free: List<PresenceAdvert>,
+    connected: Set<String>,
     myKey: String?,
     photos: Map<String, ByteArray>,
     onRefresh: () -> Unit,
@@ -243,6 +253,7 @@ private fun MultiplayerBlock(
                 val seat = ui.layout.seatOf(who.key)
                 val slot = seat?.let { ui.layout.slots[it] }
                 val elsewhere = slot == null && who.recruitedBy != null && who.recruitedBy != myKey
+                val connecting = isConnecting(who, slot, connected, myKey)
                 val seal = when {
                     slot is Slot.Called -> Seal.CALLED
                     slot is Slot.Recruited -> Seal.RECRUITED
@@ -253,6 +264,7 @@ private fun MultiplayerBlock(
                     slot is Slot.Called -> stringResource(R.string.a11y_called, who.name)
                     slot is Slot.Recruited -> stringResource(R.string.a11y_recruited, who.name)
                     elsewhere -> stringResource(R.string.a11y_recruited_elsewhere, who.name)
+                    connecting -> stringResource(R.string.a11y_player_connecting, who.name)
                     else -> stringResource(R.string.a11y_player_available, who.name)
                 }
                 val persona = Persona(who.name, color = who.key.hashCode().mod(Persona.COLORS), photoBytes = photos[who.key])
@@ -271,6 +283,14 @@ private fun MultiplayerBlock(
                         calledAt = (slot as? Slot.Called)?.let { ui.calledAt[it.key] },
                     ) { PersonaAvatar(persona, 56.dp) }
                     Text(who.name, style = MaterialTheme.typography.bodySmall, color = GColors.Champagne, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                    if (connecting) {
+                        FitText(
+                            stringResource(R.string.selection_connecting),
+                            MaterialTheme.typography.labelSmall.copy(color = GColors.Steel, textAlign = TextAlign.Center),
+                            Modifier.fillMaxWidth().testTag("nearby-connecting-${who.key}"),
+                            minFontSp = 8,
+                        )
+                    }
                 }
             }
         }
@@ -280,9 +300,11 @@ private fun MultiplayerBlock(
 /**
  * A camada "Prepare-se! O jogo vai começar!" (docs/telas.md 4): sobre a **própria tela**, que fica esmaecida ao fundo; a
  * imagem centralizada entra com leve escala e fade (sem movimento com as animações do sistema desligadas); engole os toques.
+ *
+ * @param waiting a partida em rede ainda está abrindo: mostra embaixo que falta os jogadores entrarem na mesa.
  */
 @Composable
-fun GetReadyOverlay(modifier: Modifier = Modifier) {
+fun GetReadyOverlay(modifier: Modifier = Modifier, waiting: Boolean = false) {
     val motion = rememberMotionEnabled()
     val enter = remember { Animatable(if (motion) 0f else 1f) }
     LaunchedEffect(motion) { if (motion) enter.animateTo(1f, tween(300)) }
@@ -308,5 +330,20 @@ fun GetReadyOverlay(modifier: Modifier = Modifier) {
                 },
             contentScale = ContentScale.FillWidth,
         )
+        if (waiting) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(Spacing.lg).padding(bottom = 72.dp).testTag("get-ready-waiting"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
+                CircularProgressIndicator(color = Color.White)
+                Text(
+                    stringResource(R.string.mp_get_ready_waiting),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
 }

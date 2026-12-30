@@ -9,7 +9,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,12 +23,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * [LocalTransport] sobre o Nearby Connections (`P2P_STAR`, §16): o anfitrião anuncia a mesa, os convidados procuram e
+ * [LocalTransport] sobre o Nearby Connections (`P2P_CLUSTER`, §16): o anfitrião anuncia a mesa, os convidados procuram e
  * conectam, e os bytes do protocolo vão como payload BYTES. Identidade é o token do protocolo, nunca o endpoint (§16.5):
  * toda conexão pedida é aceita aqui e a sessão recusa quem não deve entrar.
  *
@@ -55,6 +58,7 @@ class NearbyTransport(
     private val warmUpMillis: Long = WARM_UP_MILLIS,
     private val lingerMillis: Long = LINGER_MILLIS,
     private val connectTimeoutMillis: Long = CONNECT_TIMEOUT_MILLIS,
+    private val lowPowerTimeoutMillis: Long = LOW_POWER_TIMEOUT_MILLIS,
     /** Relógio do aquecimento da busca (o virtual nos testes). */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val refreshMillis: Long = PRESENCE_REFRESH_MILLIS,
@@ -201,11 +205,41 @@ class NearbyTransport(
     private val connected = mutableSetOf<String>()
     private val pending = mutableMapOf<String, CompletableDeferred<Boolean>>()
 
+    /** Quando cada pedido de conexão em andamento começou: ele só adia o recomeço da busca por [BUSY_HOLD_MILLIS]. */
+    private val pendingSince = mutableMapOf<String, Long>()
+
+    /** §16.2 completa quando o anúncio do endpoint foi substituído por um novo antes de o pedido ser atendido. */
+    private val replaced = mutableMapOf<String, CompletableDeferred<Unit>>()
+
+    /** Pedidos que o outro lado já atendeu: vão até o fim, mesmo que o anúncio mude. */
+    private val initiated = mutableSetOf<String>()
+
+    /** §16.2 [stale] já não existem (o jogador reanunciou): larga na hora os pedidos a eles que ninguém atendeu. */
+    private fun abandon(stale: Set<String>) = synchronized(lock) {
+        stale.filter { it !in initiated }.forEach { replaced[it]?.complete(Unit) }
+    }
+
     private val control = Mutex()
 
     /** Trava do anúncio (estado de [advertised]): separada da da busca, para um anúncio lento do Nearby não segurar a busca nem a entrada na mesa. */
     private val adLock = Mutex()
     private var advertised: ByteArray? = null
+
+    /** §16.15 nova tentativa do anúncio que falhou (exige [adLock]); [adRetryPresence] diz se é a presença ou a mesa. */
+    private var adRetry: Job? = null
+    private var adRetryPresence = false
+
+    private fun cancelAdRetryLocked(presence: Boolean) {
+        if (adRetryPresence != presence) return
+        adRetry?.cancel()
+        adRetry = null
+    }
+
+    /** §16.15 quando a última conexão com cada endpoint terminou: o serviço pode segurá-la (e recusar outra) por [OLD_LINK_HOLD_MILLIS]. */
+    private val closedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** §16.15 falhas seguidas de conexão por endpoint: a cada [LOW_POWER_TRIES] só com BLE, uma pelo meio que o Nearby escolher. */
+    private val connectFailures = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     /** Quando o anúncio mudou pela última vez: o pedido de conexão espera a calma depois de uma troca ([ADVERT_SETTLE_MILLIS]). */
     @Volatile
@@ -230,6 +264,7 @@ class NearbyTransport(
 
     private val connectionCallback = object : ConnectionCallback {
         override fun onInitiated(endpointId: String) {
+            synchronized(lock) { if (endpointId in pending) initiated += endpointId }
             scope.launch {
                 runCatching { call("acceptConnection") { api.acceptConnection(endpointId) { id, bytes -> inbox.trySend(TransportEvent.Received(EndpointId(id), bytes)) } } }
                     .onFailure { synchronized(lock) { pending.remove(endpointId) }?.complete(false) }
@@ -274,6 +309,7 @@ class NearbyTransport(
                     stale.forEach { lostJobs.remove(it)?.cancel() }
                 }
                 foundPresence.update { (it - stale) + (endpointId to presence) }
+                abandon(stale)
                 return
             }
             val advert = AdvertCodec.decode(endpointInfo) ?: return
@@ -303,7 +339,10 @@ class NearbyTransport(
 
     private fun dropped(endpointId: String) {
         val was = synchronized(lock) { connected.remove(endpointId) }
-        if (was) inbox.trySend(TransportEvent.Disconnected(EndpointId(endpointId)))
+        if (was) {
+            closedAt[endpointId] = now()
+            inbox.trySend(TransportEvent.Disconnected(EndpointId(endpointId)))
+        }
     }
 
     // ---- anúncio ----------------------------------------------------------------------------------------------------
@@ -314,8 +353,11 @@ class NearbyTransport(
     override suspend fun advertisePresence(presence: PresenceAdvert) =
         advertiseBytes(AdvertCodec.encodePresence(presence), presence = true)
 
-    private suspend fun advertiseBytes(bytes: ByteArray, presence: Boolean) {
+    private suspend fun advertiseBytes(bytes: ByteArray, presence: Boolean, attempt: Int = 0) {
         adLock.withLock {
+            // Pedido novo: vale ele, não a nova tentativa do anterior (que é quem chama quando attempt > 0).
+            if (attempt == 0) adRetry?.cancel()
+            adRetry = null
             val current = advertised
             if (current != null && current.contentEquals(bytes)) return
             // §16.2, §16.15 a mesa do jogo tem prioridade: a presença nunca a substitui (só o fim da mesa libera o anúncio).
@@ -333,7 +375,14 @@ class NearbyTransport(
             } catch (e: Exception) {
                 // Sem resposta no prazo: pede a parada do que ficou pendente no serviço, para o próximo anúncio começar limpo.
                 runCatching { api.stopAdvertising() }
-                // Falha do rádio não fecha o app nem derruba a mesa: as conexões seguem e o próximo anúncio tenta de novo.
+                // Falha do rádio não fecha o app nem derruba a mesa: as conexões seguem e o mesmo anúncio é tentado de novo.
+                val wait = AD_RETRY_MILLIS[minOf(attempt, AD_RETRY_MILLIS.lastIndex)]
+                log("advertise failed ${e.message?.take(40)}: retry in $wait ms")
+                adRetryPresence = presence
+                adRetry = scope.launch {
+                    delay(wait)
+                    advertiseBytes(bytes, presence, attempt + 1)
+                }
                 return
             }
             advertised = bytes
@@ -351,6 +400,7 @@ class NearbyTransport(
      */
     override suspend fun stopPresence(announceLeaving: Boolean) {
         val leaving = adLock.withLock {
+            cancelAdRetryLocked(presence = true)
             val current = advertised
             if (current == null || !advertisingPresence) return
             if (!announceLeaving) {
@@ -381,6 +431,7 @@ class NearbyTransport(
 
     private suspend fun stopKind(presence: Boolean) {
         adLock.withLock {
+            cancelAdRetryLocked(presence)
             if (advertised == null || advertisingPresence != presence) return
             api.stopAdvertising()
             advertised = null
@@ -449,6 +500,7 @@ class NearbyTransport(
                     throw e
                 } catch (e: Exception) {
                     discovering = false
+                    runCatching { api.stopDiscovery() } // o pedido pode completar depois do prazo
                     log("restart failed ${e.message?.take(40)} (no sweep)")
                     null
                 }
@@ -518,7 +570,11 @@ class NearbyTransport(
     private fun presenceConnectionBusy(): Boolean {
         val presenceEndpoints = foundPresence.value.keys
         // Com a busca pedida para entrar numa mesa, qualquer conexão pendente (a da mesa) também adia o recomeço.
-        return synchronized(lock) { pending.keys.any { it in presenceEndpoints } || (searchHolds > 0 && pending.isNotEmpty()) }
+        // Só por [BUSY_HOLD_MILLIS]: o jogador pode ter reanunciado, e o endpoint novo só aparece quando a busca recomeça.
+        return synchronized(lock) {
+            val fresh = pending.keys.filter { now() - (pendingSince[it] ?: 0) < BUSY_HOLD_MILLIS }
+            fresh.any { it in presenceEndpoints } || (searchHolds > 0 && fresh.isNotEmpty())
+        }
     }
 
     /** Liga a busca se preciso; devolve quando ela foi ligada (para o aquecimento). */
@@ -533,6 +589,7 @@ class NearbyTransport(
                 call("startDiscovery", discoveryTimeoutMillis) { api.startDiscovery(discoveryCallback) }
                 recordStartLocked()
             } catch (e: Exception) {
+                runCatching { api.stopDiscovery() } // o pedido pode completar depois do prazo
                 subscribers-- // a busca não começou: quem pediu recebe o erro e não fica contado
                 throw e
             }
@@ -564,10 +621,27 @@ class NearbyTransport(
 
     // ---- conexão e bytes -------------------------------------------------------------------------------------------
 
-    override suspend fun connect(advert: TableAdvert): EndpointId = connectTo(
-        found.value.entries.lastOrNull { it.value.tableId == advert.tableId && it.value.hostId == advert.hostId }?.key
-            ?: error("Mesa não encontrada"),
-    )
+    override suspend fun connect(advert: TableAdvert): EndpointId {
+        val endpointId = found.value.entries.lastOrNull { it.value.tableId == advert.tableId && it.value.hostId == advert.hostId }?.key
+            ?: error("Mesa não encontrada")
+        awaitOldLinkClosed(endpointId)
+        return connectTo(endpointId)
+    }
+
+    /**
+     * §16.15 a conexão do recrutamento com o anfitrião ainda está fechando (o enlace desconecta sozinho depois do último
+     * envio): usá-la para a mesa daria uma conexão que cai em seguida. Espera o fim; se não vier, fecha à força.
+     */
+    private suspend fun awaitOldLinkClosed(endpointId: String) {
+        val open = { synchronized(lock) { endpointId in connected } }
+        if (!open()) return
+        log("table connect waits for the old link")
+        val closed = withTimeoutOrNull(OLD_LINK_CLOSE_MILLIS) { while (open()) delay(OLD_LINK_POLL_MILLIS) } != null
+        if (!closed) {
+            log("old link still open: closing")
+            disconnect(EndpointId(endpointId))
+        }
+    }
 
     /** §16.2 conexão curta com um jogador próximo (pedido da foto). */
     override suspend fun connectPresence(presence: PresenceAdvert): EndpointId = connectTo(
@@ -575,34 +649,81 @@ class NearbyTransport(
     )
 
     private suspend fun connectTo(endpointId: String): EndpointId = try {
-        connectEndpoint(endpointId).also { log("connect ok") }
+        connectEndpoint(endpointId).also {
+            connectFailures.remove(endpointId)
+            closedAt.remove(endpointId)
+            log("connect ok")
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        log("connect failed ${(e.cause?.message ?: e.message)?.take(40)}")
+        // Recusa enquanto o serviço ainda segura a conexão anterior: não é defeito do meio.
+        val oldLink = e.cause !is ApiTimeoutException && closedAt[endpointId]?.let { now() - it < OLD_LINK_HOLD_MILLIS } == true
+        if (!oldLink) connectFailures.merge(endpointId, 1, Int::plus)
+        log("connect failed ${(e.cause?.message ?: e.message)?.take(40)}${if (oldLink) " (old link closing)" else ""}")
         throw e
     }
 
     private suspend fun connectEndpoint(endpointId: String): EndpointId {
+        val gone = CompletableDeferred<Unit>()
         val waiting = synchronized(lock) {
             if (endpointId in connected) return EndpointId(endpointId)
+            pendingSince[endpointId] = now()
+            replaced[endpointId] = gone
             pending.getOrPut(endpointId) { CompletableDeferred() }
         }
+        try {
+            return requestEndpoint(endpointId, waiting, gone)
+        } finally {
+            synchronized(lock) {
+                pendingSince.remove(endpointId)
+                replaced.remove(endpointId)
+                initiated.remove(endpointId)
+            }
+        }
+    }
+
+    private suspend fun requestEndpoint(endpointId: String, waiting: CompletableDeferred<Boolean>, gone: CompletableDeferred<Unit>): EndpointId {
         val settle = ADVERT_SETTLE_MILLIS - (now() - lastAdvertChangeAt)
         if (settle > 0) delay(settle)
+        val lowPower = (connectFailures[endpointId] ?: 0) % (LOW_POWER_TRIES + 1) < LOW_POWER_TRIES
+        if (!lowPower) log("connect via any medium")
+        val requestTimeout = if (lowPower) lowPowerTimeoutMillis else connectTimeoutMillis
         try {
             // O pedido pode demorar (o serviço está ocupado) e ainda assim completar: o prazo é o da conexão, não o das outras chamadas.
-            call("requestConnection", connectTimeoutMillis) { api.requestConnection(LOCAL_INFO, endpointId, connectionCallback) }
+            // §16.2 se o anúncio for substituído no meio, larga este pedido: o jogador já está em outro endpoint.
+            val requested = coroutineScope {
+                val request = async { call("requestConnection", requestTimeout) { api.requestConnection(LOCAL_INFO, endpointId, connectionCallback, lowPower) } }
+                select {
+                    request.onAwait { true }
+                    gone.onAwait { false }
+                }.also { if (!it) request.cancel() }
+            }
+            if (!requested) {
+                api.disconnect(endpointId)
+                error("anuncio substituido")
+            }
             if (synchronized(lock) { endpointId in connected }) {
                 synchronized(lock) { pending.remove(endpointId) }
                 return EndpointId(endpointId)
             }
         } catch (e: Exception) {
-            synchronized(lock) { pending.remove(endpointId) }
-            if (e is EndpointUnknownException) endpointGone(endpointId)
-            throw IllegalStateException("Falha ao conectar", e)
+            // Prazo estourado, mas o outro lado já respondeu: espera o resultado em vez de derrubar.
+            val answered = e is ApiTimeoutException && synchronized(lock) { endpointId in initiated || endpointId in connected }
+            if (!answered) {
+                synchronized(lock) { pending.remove(endpointId) }
+                // §16.15 sem cancelar, o serviço insiste no pedido por dezenas de segundos e não atende mais nada.
+                if (e is ApiTimeoutException) runCatching { api.disconnect(endpointId) }
+                if (e is EndpointUnknownException) endpointGone(endpointId)
+                throw IllegalStateException("Falha ao conectar", e)
+            }
         }
-        val ok = withTimeoutOrNull(connectTimeoutMillis) { waiting.await() } ?: false
+        val ok = withTimeoutOrNull(RESULT_TIMEOUT_MILLIS) {
+            select {
+                waiting.onAwait { it }
+                gone.onAwait { false }
+            }
+        } ?: false
         if (!ok) {
             synchronized(lock) { pending.remove(endpointId) }
             api.disconnect(endpointId)
@@ -652,14 +773,37 @@ class NearbyTransport(
             return result
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
             log("api timeout $name ${now() - started} ms")
-            throw IllegalStateException("Tempo esgotado: $name", e)
+            throw ApiTimeoutException("Tempo esgotado: $name", e)
         }
     }
 
     companion object {
         const val WARM_UP_MILLIS: Long = 3_000
+
+        /** §16.15 espera antes de tentar de novo o anúncio que falhou (a última se repete). */
+        val AD_RETRY_MILLIS: List<Long> = listOf(1_000, 2_000, 4_000, 8_000)
+
+        /** §16.15 pedidos de conexão só com BLE antes de deixar o Nearby escolher outro meio. */
+        const val LOW_POWER_TRIES: Int = 1
+
+        /** §16.15 prazo do pedido só com BLE; estourado, ele é cancelado no serviço. */
+        const val LOW_POWER_TIMEOUT_MILLIS: Long = 6_500
+
+        /** §16.15 o serviço segura a conexão encerrada por até 10 s, e nesse tempo recusa o mesmo aparelho. */
+        const val OLD_LINK_HOLD_MILLIS: Long = 12_000
+
+        /** §16.15 espera pelo fim da conexão do recrutamento antes de abrir a da mesa (acima do prazo de um envio). */
+        const val OLD_LINK_CLOSE_MILLIS: Long = 3_500
+        private const val OLD_LINK_POLL_MILLIS: Long = 25
+
         const val LINGER_MILLIS: Long = 10_000
         const val CONNECT_TIMEOUT_MILLIS: Long = 20_000
+
+        /** §16.15 pedido atendido pelo serviço: prazo para os dois lados aceitarem. */
+        const val RESULT_TIMEOUT_MILLIS: Long = 10_000
+
+        /** §16.15 um pedido de conexão em andamento adia o recomeço da busca por no máximo este tempo. */
+        const val BUSY_HOLD_MILLIS: Long = 8_000
 
         /** §16.15 prazo de cada chamada ao Nearby. */
         const val API_TIMEOUT_MILLIS: Long = 5_000
@@ -720,3 +864,6 @@ class NearbyTransport(
         private val LOCAL_INFO = byteArrayOf(1)
     }
 }
+
+/** §16.15 uma chamada ao Nearby passou do prazo (o serviço pode ainda estar ocupado com ela). */
+private class ApiTimeoutException(message: String, cause: Throwable) : IllegalStateException(message, cause)

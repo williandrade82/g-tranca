@@ -703,6 +703,7 @@
     <string name="mp_seat_vacant">VAGO</string>
     <string name="recruit_balance_table">Saldo insuficiente para esta mesa.</string>
     <string name="mp_get_ready">Prepare-se! O jogo vai começar!</string>
+    <string name="mp_get_ready_waiting">Esperando os jogadores entrarem na mesa…</string>
     <string name="mp_not_found">Mesa não encontrada por perto.</string>
     <string name="mp_connect_failed">Não foi possível conectar à mesa. Aproxime os celulares e tente de novo.</string>
     <string name="mp_join_timeout">A mesa não respondeu a tempo. Tente de novo.</string>
@@ -839,6 +840,10 @@
     <string name="selection_robots">Robôs</string>
     <string name="selection_multiplayer">Multiplayer</string>
     <string name="selection_nobody_free">Ninguém livre por perto</string>
+    <string name="selection_connecting">Conectando…</string>
+    <string name="a11y_player_connecting">%1$s, jogador, conectando</string>
+    <string name="recruit_busy">%1$s já foi chamado por outro jogador</string>
+    <string name="mp_refusal_busy">Já foi chamado por outro jogador.</string>
     <string name="selection_start">Começar Partida</string>
     <string name="selection_fill_robots">Sortear robôs / Começar Partida</string>
     <string name="selection_cannot_call">Não deu para chamar esse jogador</string>

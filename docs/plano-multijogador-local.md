@@ -7,7 +7,7 @@ robôs **não mudam**; o multijogador é uma opção nova na tela de mesas dispo
 ## Objetivo
 Uma mesa **criada sempre com 4 assentos** (duplas) em que 1 a 4 pessoas jogam, cada uma no seu celular, e os assentos vagos têm robôs. **Exceção (mesa reduzida):** com apenas um jogador conectado, o anfitrião pode **excluir duas posições**, e a mesa passa a ser de 2 assentos (individual); ver "Mesa reduzida". Um celular é o
 **anfitrião** (autoridade: roda o `GameController` e o `:core-engine`); os demais são **convidados**. Sem internet: Nearby Connections
-(`P2P_STAR`).
+(`P2P_CLUSTER` desde 29/12/2026, antes `P2P_STAR`; ver `docs/recrutamento.md`, "Conexões de espera").
 
 ## Restrições (do pedido; não reabrir)
 - Convidado só envia a `Action` pretendida e eventos de sala; o anfitrião valida com `legalActions`, aplica com `apply()` e transmite.
@@ -126,8 +126,8 @@ local; o resultado em moedas é calculado pelo anfitrião e enviado a cada um.
 `minSdk` é 26, então há três faixas (lista a confirmar na documentação):
 - **API 26–30:** `ACCESS_FINE_LOCATION` + `ACCESS_COARSE_LOCATION` (e as de Wi-Fi/Bluetooth normais, sem pedir); localização do sistema ligada.
 - **API 31–32:** `BLUETOOTH_ADVERTISE`, `BLUETOOTH_CONNECT`, `BLUETOOTH_SCAN` mais a localização (a busca por Wi-Fi ainda a exige); localização do sistema ligada.
-- **API 33+:** as de Bluetooth acima mais `NEARBY_WIFI_DEVICES` (com `neverForLocation`); localização deixa de ser necessária.
-- `BLUETOOTH_SCAN` sem `neverForLocation` (a marca pode esconder resultados de busca). Implementado em `NearbyPermissions` (etapa 5).
+- **API 33+:** as de Bluetooth acima mais `NEARBY_WIFI_DEVICES` (com `neverForLocation`); e também a localização (ver abaixo).
+- `BLUETOOTH_SCAN` **sem** `neverForLocation` e localização pedida em **todas** as versões. Sem a localização, o Nearby recusou a busca no Android 13+ (erro 8034, 21/10/2026). Em 29/12/2026 testamos o exemplo do Google (`neverForLocation` e localização só até a API 32, APK 6510c64f): em celulares reais o recrutamento piorou, o Android passou a pedir pareamento e a conexão falhou por tempo; foi desfeito. O Android avisa que a marca esconde parte dos resultados da busca. Não repetir sem um teste novo em aparelhos. Implementado em `NearbyPermissions` (etapa 5).
 Pedidas **só** ao ligar o botão de Wi-Fi ou ao criar mesa, com uma explicação antes ("para achar mesas por perto; nada sai do aparelho e não
 usa internet"). Recusa = o modo fica desligado e o app segue offline normal.
 

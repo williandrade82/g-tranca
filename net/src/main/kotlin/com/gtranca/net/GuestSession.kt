@@ -328,6 +328,7 @@ class GuestSession(
         }
         // §16.2 recrutado: o anfitrião tem de responder (Welcome ou recusa); sem resposta a entrada falha por TIMEOUT.
         if (inviteKey != null) {
+            replyWatch?.cancel()
             replyWatch = scope.launch {
                 delay(replyWaitMillis)
                 mutex.withLock {
@@ -343,6 +344,18 @@ class GuestSession(
     }
 
     private var replyWatch: Job? = null
+
+    /** §16.15 entradas refeitas porque a conexão caiu antes da resposta do anfitrião. */
+    private var entryRetries = 0
+    private var entryRetry: Job? = null
+
+    private suspend fun retryEntry() {
+        try {
+            locateAndConnect(requestedSeat)
+        } catch (e: JoinFailure) {
+            mutex.withLock { if (_status.value == GuestStatus.Connecting) _status.value = GuestStatus.Failed(e.kind) }
+        }
+    }
 
     /** §16.2 chave de presença com que este aparelho foi recrutado (vai no [Hello]). */
     private var inviteKey: String? = null
@@ -466,6 +479,7 @@ class GuestSession(
             link?.close()
             link = null
         }
+        entryRetry?.cancel()
         collector?.cancel()
     }
 
@@ -507,6 +521,15 @@ class GuestSession(
                 scope.launch { reconnect() }
             }
             GuestStatus.WaitingApproval -> scope.launch { reconnect() }
+            // §16.2, §16.15 o recrutado caiu antes da resposta do anfitrião (que ainda espera por ele): entra de novo.
+            GuestStatus.Connecting -> if (inviteKey != null && token == null && entryRetries < MAX_ENTRY_RETRIES) {
+                entryRetries++
+                log("entry lost before the reply: retry $entryRetries")
+                replyWatch?.cancel()
+                entryRetry = scope.launch { retryEntry() }
+            } else {
+                _status.value = GuestStatus.Closed
+            }
             is GuestStatus.Refused, is GuestStatus.TableEnded, GuestStatus.Resigned, GuestStatus.TakingOver -> Unit
             else -> _status.value = GuestStatus.Closed
         }
@@ -707,6 +730,9 @@ class GuestSession(
     }
 
     companion object {
+        /** §16.15 vezes que o recrutado refaz a entrada quando a conexão cai antes da resposta. */
+        const val MAX_ENTRY_RETRIES: Int = 3
+
         /** §16.15 mesa sumida da busca para o 1º sucessor assumir (o 2º: o dobro). */
         const val SUCCESSOR_GRACE_MILLIS: Long = 3_000
 

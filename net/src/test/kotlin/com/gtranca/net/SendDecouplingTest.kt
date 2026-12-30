@@ -4,6 +4,7 @@ import com.gtranca.engine.model.GameMode
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -48,5 +49,25 @@ class SendDecouplingTest {
         advanceUntilIdle()
         ana.roster.value.map { it.name } shouldContainExactly listOf("Anfitrião", "Ana Maria", "Bia Maria")
         bia.roster.value.map { it.name } shouldContainExactly listOf("Anfitrião", "Ana Maria", "Bia Maria")
+    }
+
+    @Test
+    fun `§16_15 o Pronto do recrutado nao espera a mesa ser reanunciada`() = runTest {
+        val network = MemoryNetwork()
+        val real = network.transport()
+        // Anunciar demora 2,4 s, como no rádio real.
+        val slow = object : LocalTransport by real {
+            override suspend fun advertise(advert: TableAdvert) {
+                delay(2_400)
+                real.advertise(advert)
+            }
+        }
+        val host = HostSession(slow, "m", testRules(GameMode.DUPLAS), "Anfitrião", plan = planFor(GameMode.DUPLAS, mapOf(1 to "Ana")))
+        host.open(sessionScope)
+        val ana = GuestSession(network.transport(), "Ana").also { it.join(sessionScope, "m", inviteKey = "k1") }
+        // Só o "Prepare-se!" (1,5 s) e a conferência seguinte, sem os 2,4 s do anúncio.
+        advanceTimeBy(2_000)
+        ana.status.value shouldBe GuestStatus.Playing
+        advanceUntilIdle()
     }
 }

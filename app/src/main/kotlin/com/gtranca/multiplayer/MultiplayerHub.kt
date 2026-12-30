@@ -136,7 +136,7 @@ object MultiplayerHub {
                     clock = { System.nanoTime() / 1_000_000 },
                 )
                 recRef = rec
-                val running = launch { runCatching { rec.run() } }
+                val running = launch { runCatching { rec.run() }.onFailure { if (it !is kotlinx.coroutines.CancellationException) debugLog("rec run ended ${it.javaClass.simpleName}") } }
                 recruiting = running
                 _recruitment.value = rec
                 try {
@@ -173,7 +173,8 @@ object MultiplayerHub {
             _joining.value = false
         } finally {
             _joining.value = false
-            withContext(NonCancellable) { runCatching { t.stopPresence() } }
+            // §16.15 com uma mesa aberta, o anúncio dela vem em seguida: "saindo" só atrasaria o início (~2,4 s no rádio real).
+            withContext(NonCancellable) { runCatching { t.stopPresence(announceLeaving = _table.value == null) } }
         }
     }
 

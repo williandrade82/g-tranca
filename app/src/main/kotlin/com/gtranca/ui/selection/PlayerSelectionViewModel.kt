@@ -126,9 +126,20 @@ class PlayerSelectionViewModel(
         recruiter = r
     }
 
+    /** A partida está começando: os lugares ficam como estão até ela abrir ([beginMatch]). */
+    private var beginning = false
+
+    /**
+     * §16.2 a partida em rede vai começar: o recrutamento é encerrado para dar lugar à mesa do jogo, e isso não é o Wi-Fi
+     * desligado — os recrutados continuam nos lugares da tela.
+     */
+    fun beginMatch() {
+        beginning = true
+    }
+
     /** §16.2 o Wi-Fi do jogo desligou: chamados e recrutados saem dos lugares (VAGO); os robôs ficam. */
     fun detach() {
-        if (recruiter == null) return
+        if (recruiter == null || beginning) return
         recruiter = null
         val kept = layout.slots.map { if (it.remoteKey() != null) Slot.Vacant else it }
         setLayout(TableLayout(layout.mode, kept))

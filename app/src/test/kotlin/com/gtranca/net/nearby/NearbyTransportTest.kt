@@ -145,7 +145,7 @@ class NearbyTransportTest {
     }
 
     @Test
-    fun `§16_15 pedido de conexao lento (12 s) nao estoura em 5 s - o prazo e o da conexao`() = runTest {
+    fun `§16_15 pedido so com BLE preso e cancelado em 6,5 s e o seguinte, por qualquer meio, pode levar 12 s`() = runTest {
         val (_, host) = node()
         val (guestApi, guest) = node()
         host.advertise(advert)
@@ -153,8 +153,15 @@ class NearbyTransportTest {
         events(host)
         val found = guest.discover().first { it.isNotEmpty() }
         var connected: EndpointId? = null
-        backgroundScope.launch(StandardTestDispatcher(testScheduler)) { connected = guest.connect(found.single()) }
-        advanceTimeBy(13_000)
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) {
+            runCatching { guest.connect(found.single()) }
+            connected = guest.connect(found.single())
+        }
+        advanceTimeBy(6_600)
+        runCurrent()
+        guestApi.disconnects.size shouldBe 1 // cancelado no serviço
+        guestApi.requestLowPower shouldContainExactly listOf(true, false)
+        advanceTimeBy(12_100)
         runCurrent()
         connected shouldBe EndpointId(network.nodes.entries.first { it.value.advertInfo != null }.key)
     }
@@ -226,6 +233,29 @@ class NearbyTransportTest {
         runCurrent()
         (guestApi.requestConnectionAt.single() - stoppedAt) shouldBeGreaterThanOrEqual 250
         hostApi.advertiseStarts shouldBe 1
+    }
+
+    @Test
+    fun `§16_15 a mesa nao aproveita a conexao do recrutamento que esta fechando`() = runTest {
+        val (_, host) = node()
+        val (guestApi, guest) = node()
+        host.advertise(advert)
+        events(host)
+        val found = guest.discover().first { it.isNotEmpty() }
+        val old = guest.connect(found.single())
+        runCurrent()
+        val guestEvents = events(guest)
+        var table: EndpointId? = null
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) { table = guest.connect(found.single()) }
+        advanceTimeBy(600)
+        runCurrent()
+        table shouldBe null // ainda espera o último envio da conexão antiga
+        guest.disconnect(old)
+        advanceTimeBy(500)
+        runCurrent()
+        table shouldBe old // mesmo aparelho, conexão nova
+        guestApi.requestLowPower.size shouldBe 2
+        guestEvents.filterIsInstance<TransportEvent.Disconnected>().size shouldBe 1
     }
 
     @Test
@@ -727,5 +757,126 @@ class NearbyTransportTest {
         startsIn(api, 90_000, every = 1_000) { me.burst() }
         lists.drop(1).none { it.isEmpty() } shouldBe true // a lista nunca esvaziou
         lists.last() shouldBe listOf(bia)
+    }
+
+    @Test
+    fun `§16_2 §16_15 pedido a um anuncio ja substituido e largado na hora e o jogador e achado no endpoint novo`() = runTest {
+        val (hostApi, host) = node()
+        val (guestApi, guest) = node()
+        val ana = com.gtranca.net.PresenceAdvert("kkkkkk", "Ana", hosting = true)
+        network.silentStop = true
+        host.advertisePresence(ana)
+        val seen = mutableListOf<List<com.gtranca.net.PresenceAdvert>>()
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) { guest.discoverPresence().collect { seen += it } }
+        runCurrent()
+        guestApi.requestConnectionDelayMillis = 15_000 // o serviço insiste num anúncio que vai morrer
+        var failedAt = -1L
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) {
+            runCatching { guest.connectPresence(ana) }.onFailure { failedAt = testScheduler.currentTime }
+        }
+        advanceTimeBy(1_000)
+        runCurrent()
+        // O mesmo jogador reaparece com outro endpoint (reanunciou).
+        val (_, again) = node()
+        hostApi.advertInfo = null
+        again.advertisePresence(ana)
+        runCurrent()
+        failedAt shouldBe 1_000L
+        guestApi.requestConnectionDelayMillis = 0
+        guest.connectPresence(ana).value shouldBe "n3"
+    }
+
+    @Test
+    fun `§16_15 pedido de conexao preso adia o recomeco da busca por no maximo 8 s`() = runTest {
+        val (_, host) = node()
+        val (guestApi, guest) = node()
+        val ana = com.gtranca.net.PresenceAdvert("kkkkkk", "Ana", hosting = true)
+        host.advertisePresence(ana)
+        guest.setActiveMode(true)
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) { guest.discoverPresence().collect { } }
+        runCurrent()
+        advanceTimeBy(6_000)
+        guestApi.failLowPower = true
+        runCatching { guest.connectPresence(ana) } // a próxima usa qualquer meio, com o prazo longo
+        guestApi.requestConnectionDelayMillis = 19_000
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) { runCatching { guest.connectPresence(ana) } }
+        advanceTimeBy(7_000)
+        guestApi.discoveryStarts shouldBe 1 // adiado
+        advanceTimeBy(3_000)
+        (guestApi.discoveryStarts > 1) shouldBe true // o pedido segue preso, mas a busca já recomeçou
+    }
+
+    @Test
+    fun `§16_15 anuncio que falhou e tentado de novo sozinho, com o conteudo mais recente`() = runTest {
+        val (api, me) = node()
+        api.failNextAdvertisingStarts = 2
+        me.advertisePresence(com.gtranca.net.PresenceAdvert("kbia", "Bia"))
+        api.advertInfo shouldBe null
+        me.advertisePresence(com.gtranca.net.PresenceAdvert("kbia", "Bia", free = true)) // também falha; a tentativa anterior é descartada
+        advanceTimeBy(1_100)
+        runCurrent()
+        AdvertCodec.decodePresence(api.advertInfo!!)?.free shouldBe true
+        advanceTimeBy(30_000)
+        runCurrent()
+        api.advertiseStarts shouldBe 1
+    }
+
+    @Test
+    fun `§16_15 parar a presenca cancela a nova tentativa do anuncio que falhou`() = runTest {
+        val (api, me) = node()
+        api.failNextAdvertisingStarts = 1
+        me.advertisePresence(com.gtranca.net.PresenceAdvert("kbia", "Bia"))
+        me.stopPresence()
+        advanceTimeBy(30_000)
+        runCurrent()
+        api.advertInfo shouldBe null
+        api.advertiseStarts shouldBe 0
+    }
+
+    @Test
+    fun `§16_15 depois de uma falha so com BLE a conexao seguinte usa qualquer meio`() = runTest {
+        val (_, host) = node()
+        val (api, me) = node()
+        val bia = com.gtranca.net.PresenceAdvert("kbia", "Bia")
+        host.advertisePresence(bia)
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) { me.discoverPresence().collect { } }
+        runCurrent()
+        api.failLowPower = true
+        shouldThrow<IllegalStateException> { me.connectPresence(bia) }
+        val endpoint = me.connectPresence(bia)
+        api.requestLowPower shouldContainExactly listOf(true, false)
+        // Conectou: a conta zera. Recusa logo depois de a conexão terminar é a antiga ainda aberta: continua no BLE.
+        me.disconnect(endpoint)
+        repeat(2) { shouldThrow<IllegalStateException> { me.connectPresence(bia) } }
+        api.requestLowPower.takeLast(2) shouldContainExactly listOf(true, true)
+        // Passados os 12 s, a falha volta a contar.
+        advanceTimeBy(12_100)
+        shouldThrow<IllegalStateException> { me.connectPresence(bia) }
+        me.connectPresence(bia)
+        api.requestLowPower.takeLast(2) shouldContainExactly listOf(true, false)
+    }
+
+    @Test
+    fun `§16_2 §16_15 servico do Google lento ao ligar - o recrutamento se recupera sozinho e os dois se conectam`() = runTest {
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job(backgroundScope.coroutineContext[Job]))
+        val clock = { testScheduler.currentTime }
+        val (slowApi, slow) = node()
+        val (_, other) = node()
+        slowApi.startDiscoveryDelayMillis = 30_000
+        slowApi.startAdvertisingDelayMillis = 30_000
+        val a = com.gtranca.net.Recruitment(slow, scope, "ka", "Ana", null, clock = clock)
+        val b = com.gtranca.net.Recruitment(other, scope, "kb", "Bia", null, clock = clock)
+        listOf(a, b).forEach { r -> scope.launch { r.run() }; scope.launch { r.setFree(true) } }
+        advanceTimeBy(20_000) // a busca (8 s) e o anúncio (5 s) já estouraram o prazo
+        runCurrent()
+        b.free.value.map { it.key } shouldBe emptyList()
+        slowApi.startDiscoveryDelayMillis = 0
+        slowApi.startAdvertisingDelayMillis = 0
+        advanceTimeBy(30_000)
+        runCurrent()
+        a.free.value.map { it.key } shouldBe listOf("kb")
+        b.free.value.map { it.key } shouldBe listOf("ka")
+        a.connected.value.isNotEmpty() shouldBe true
+        scope.cancel()
     }
 }

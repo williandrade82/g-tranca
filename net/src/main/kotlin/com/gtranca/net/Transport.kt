@@ -32,7 +32,7 @@ data class TableAdvert(
     val provisionalRank: Int = 0,
     /**
      * §16.2 chaves de presença ([PresenceAdvert.key]) dos jogadores próximos convidados e ainda sem resposta: quem acha a
-     * própria chave aqui conecta-se ao anfitrião e recebe o [Invite] (no `P2P_STAR` quem anuncia é o centro, então o
+     * própria chave aqui conecta-se ao anfitrião e recebe o [Invite] (no `P2P_CLUSTER` quem anuncia é o centro, então o
      * convite não pode ir ao aparelho sem que ele se conecte).
      */
     val invited: List<String> = emptyList(),
@@ -88,7 +88,7 @@ sealed interface TransportEvent {
 
 /**
  * Transporte entre aparelhos (§16): só entrega bytes e eventos de conexão. Implementações: [MemoryTransport] (testes
- * JVM) e, na etapa 5, a do Android (Nearby Connections `P2P_STAR`). Nada fora da implementação depende da tecnologia.
+ * JVM) e, na etapa 5, a do Android (Nearby Connections `P2P_CLUSTER`). Nada fora da implementação depende da tecnologia.
  */
 interface LocalTransport {
     /** Eventos desta ponta, em ordem; um único coletor. */

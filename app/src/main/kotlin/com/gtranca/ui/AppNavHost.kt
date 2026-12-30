@@ -1193,6 +1193,7 @@ private fun PlayerSelectionDestination(route: SelectionRoute, data: GameData, na
     val wifi = rememberWifiControl(data)
     val photos = rememberNearbyPhotos(data)
     val rec by com.gtranca.multiplayer.MultiplayerHub.recruitment.collectAsStateWithLifecycle()
+    val connected by remember(rec) { rec?.connected ?: kotlinx.coroutines.flow.flowOf(emptySet()) }.collectAsStateWithLifecycle(emptySet())
     val free by remember(rec) { rec?.free ?: kotlinx.coroutines.flow.flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
     val table by com.gtranca.multiplayer.MultiplayerHub.table.collectAsStateWithLifecycle()
     var starting by rememberSaveable { mutableStateOf(false) }
@@ -1220,6 +1221,7 @@ private fun PlayerSelectionDestination(route: SelectionRoute, data: GameData, na
             val text = when {
                 n.reason == com.gtranca.net.RefusalReason.INSUFFICIENT_BALANCE -> context.getString(com.gtranca.R.string.recruit_balance, n.name)
                 n.reason == com.gtranca.net.RefusalReason.NO_RESPONSE -> context.getString(com.gtranca.R.string.recruit_no_response_host, n.name)
+                n.reason == com.gtranca.net.RefusalReason.BUSY -> context.getString(com.gtranca.R.string.recruit_busy, n.name)
                 n.refused -> context.getString(com.gtranca.R.string.recruit_refused, n.name)
                 else -> context.getString(com.gtranca.R.string.recruit_left, n.name)
             }
@@ -1252,6 +1254,7 @@ private fun PlayerSelectionDestination(route: SelectionRoute, data: GameData, na
                     return@launch
                 }
                 started = true
+                vm.beginMatch()
                 com.gtranca.multiplayer.MultiplayerHub.stopRecruiting()
                 val photo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.gtranca.multiplayer.SharedPhoto.encode(context, profile) }
                 com.gtranca.multiplayer.MultiplayerHub.newTable(context, data, photo).hostAsync(rules, selfName, tableId, plan) {
@@ -1272,7 +1275,7 @@ private fun PlayerSelectionDestination(route: SelectionRoute, data: GameData, na
         }
     }
     com.gtranca.ui.selection.PlayerSelectionScreen(
-        vm = vm, self = self, hostName = selfName, wifi = wifi, free = free,
+        vm = vm, self = self, hostName = selfName, wifi = wifi, free = free, connected = connected,
         myKey = com.gtranca.multiplayer.MultiplayerHub.myPresenceKey, photos = photos, starting = starting,
         onRefresh = { rec?.refreshNow() },
         onStart = start,
@@ -1281,6 +1284,11 @@ private fun PlayerSelectionDestination(route: SelectionRoute, data: GameData, na
             navController.popBackStack()
         },
     )
+    // §16.2 em rede, o "Prepare-se!" cobre a tela já no toque: a mesa leva alguns segundos para abrir e receber todos.
+    if (starting && vm.hasRemotes) {
+        com.gtranca.ui.selection.GetReadyOverlay(waiting = true)
+        androidx.activity.compose.BackHandler {}
+    }
     // Em rede: a mesa do jogo é criada; quando começa, abre o jogo.
     val current = table
     if (started && current != null) {
@@ -1339,6 +1347,8 @@ private fun RecruitedDestination(data: GameData, navController: NavHostControlle
         )
     }
     if (gettingReady) {
+        com.gtranca.ui.selection.GetReadyOverlay(waiting = true)
+        androidx.activity.compose.BackHandler {}
         val current = table
         if (current != null) {
             GetReadyEffect(current) {
@@ -1356,8 +1366,8 @@ private fun RecruitedDestination(data: GameData, navController: NavHostControlle
 }
 
 /**
- * §16.2 espera a mesa do jogo começar (anfitrião com o jogo criado, convidado jogando) e abre o jogo ([onStarted]); o
- * "Prepare-se!" aparece depois, sobre a mesa. Não desenha nada.
+ * §16.2 espera a mesa do jogo começar (anfitrião com o jogo criado, convidado jogando) e abre o jogo ([onStarted]). Não
+ * desenha nada: quem chama cobre a tela com o "Prepare-se!" de espera; o de 1,5 s aparece depois, sobre a mesa.
  */
 @Composable
 private fun GetReadyEffect(table: com.gtranca.multiplayer.MultiplayerTable, onStarted: () -> Unit) {

@@ -8,8 +8,8 @@ telas (*Iniciar novo jogo* e *Seleção de jogadores*) e a tela do recrutado fic
 ## Princípios (herdados, continuam valendo)
 
 1. **O anúncio de presença só descobre; a conexão decide.** O anúncio leva o essencial e muda pouco: chave, nome, os
-   **estados** (`livre` e `recrutando`, abaixo), `inviting` (reserva: chaves chamadas que ainda não têm conexão) e
-   `recruitedBy` (recrutador que já chamou o jogador, para os outros mostrarem "Recrutado"). Todo o resto (convite,
+   **estados** (`livre` e `recrutando`, abaixo), `inviting` (só leitura, por compatibilidade do formato: **ninguém mais o
+   preenche**, porque reanunciar derrubava a conexão que estava abrindo) e `recruitedBy` (recrutador que já chamou o jogador, para os outros mostrarem "Recrutado"). Todo o resto (convite,
    cancelamento, aceite, recusa, lugares, saída, remoção, início) vai por **mensagens na conexão de espera** do jogador com
    o recrutador (`ReliableLink`: ordem, confirmação e reenvio).
 2. **Nada se decide pela ausência momentânea na busca** (anunciante que para e reanuncia, busca reiniciada): a presença só
@@ -31,8 +31,27 @@ telas (*Iniciar novo jogo* e *Seleção de jogadores*) e a tela do recrutado fic
 | **chamado / recrutado** | convite pendente / aceito | "Recrutado" (não selecionável) para os outros recrutadores; deixa de estar `livre` |
 | **jogo** | num jogo | não anuncia |
 
-Quem está `livre` abre a **conexão de espera** com um recrutador (um por vez: `P2P_STAR`, spoke de um só centro); recrutador
-não recruta recrutador (nenhum abre conexão a outro). Dois aparelhos `recrutando` ignoram-se.
+## Conexões de espera (29/12/2026, `P2P_CLUSTER`)
+
+A conexão abre **antes** de ser necessária, para o convite sair na hora:
+
+- **Estratégia `P2P_CLUSTER`** (malha) no lugar da `P2P_STAR`: cada aparelho aceita e abre várias conexões. O meio é o mesmo
+  de antes (Bluetooth/BLE ou rede Wi-Fi comum, sem Wi-Fi Direct nem hotspot). **Aparelhos com versões do app anteriores e
+  posteriores a esta mudança não se enxergam**: todos precisam atualizar.
+- **Quem conecta:** livre com recrutador, o livre; livre com livre, o de **menor chave**. O outro lado tenta só se a conexão
+  não veio em 10 s (busca que só um dos lados enxerga). Recrutador com recrutador: ninguém.
+- **Uma tentativa por vez** (o rádio não faz bem duas), por prioridade: reingresso, recrutador, livre. Falhou: aquele jogador
+  espera 0,3, 1, 2, 4 e depois 8 s, e a vez passa aos outros.
+- **Limites:** um livre abre no máximo 3 conexões com livres; qualquer aparelho aceita no máximo 6.
+- **Estado pela conexão:** `RecruitState(livre, recrutando, recruitedBy)` vai logo depois do `RecruitHello` e a cada mudança.
+  Para quem está conectado, ele vale mais que o anúncio achado na busca.
+- **Trocar de tela não derruba:** da tela 1 para a 2 e de volta, as conexões ficam. Ao ir para outra tela, elas (e o anúncio
+  de livre) só caem depois de 1 s, o tempo de a tela 2 abrir a mesa.
+- **O anúncio é publicado fora da trava** do recrutamento: um anúncio lento no Nearby não segura o convite nem os toques.
+- **Tentativa velha:** se o jogador reaparece com outro endpoint antes de o pedido ser atendido, o pedido velho é largado na
+  hora e o novo começa. O pedido em andamento adia o recomeço da busca por no máximo 8 s.
+
+Recrutador não recruta recrutador. Dois aparelhos `recrutando` ignoram-se.
 
 ## Modelo dos lugares (recrutador)
 
@@ -54,8 +73,8 @@ não recruta recrutador (nenhum abre conexão a outro). Dois aparelhos `recrutan
 | Evento | Efeito |
 |---|---|
 | tela 2 aberta (`openTable`) | anuncia `recrutando`; os livres se ligam (espera), no máximo 6 |
-| chamar (lugar + jogador livre) | lugar `CALLED`. **Se o jogador já está em espera:** `RecruitInvite` na hora pela conexão (sem mexer no anúncio). Senão: reserva, a chave vai em `inviting` e o convite sai quando ele conectar |
-| `RecruitReply(aceito)` | `RECRUITED`; sai de `inviting`; envia a **todos** os chamados/recrutados o estado completo com versão nova (sem debounce) |
+| chamar (lugar + jogador livre) | lugar `CALLED`. **Se o jogador já está em espera:** `RecruitInvite` na hora pela conexão (sem mexer no anúncio). Senão: o lugar fica reservado e o convite sai quando ele conectar, também **sem reanunciar**. Na lista, quem ainda não conectou aparece com "Conectando..." |
+| `RecruitReply(aceito)` | `RECRUITED`; envia a **todos** os chamados/recrutados o estado completo com versão nova (sem debounce) |
 | `RecruitReply(recusado)` / saldo insuficiente | lugar `VACANT`; aviso ao recrutador com o motivo; o jogador volta a aparecer livre |
 | remover `CALLED` | `RecruitEnd(CANCELLED)` (o modal some, sem aviso); lugar `VACANT` |
 | remover `RECRUITED` | `RecruitEnd(REMOVED)` ("tirou você da mesa"); lugar `VACANT` |
@@ -68,12 +87,12 @@ não recruta recrutador (nenhum abre conexão a outro). Dois aparelhos `recrutan
 
 ## Chamado / Recrutado (jogador livre)
 
-`Livre` -> (vê um recrutador `recrutando`, ou a própria chave em `inviting`) **em espera** (interno) -> (recebe
+`Livre` -> (vê outro livre ou um recrutador) **em espera** (interno) -> (recebe
 `RecruitInvite`) `Chamado` -> (Aceitar) `Recrutado` -> fim.
 
-- **Em espera:** conecta ao recrutador, envia `RecruitHello` e a foto; a conexão fica aberta. Falha: nova tentativa depois de
-  0,3, 1, 2, 4 s (e a cada 8 s) enquanto o recrutador continuar recrutando ou me listar. O recrutador que parou de recrutar
-  (e não me chama) solta a espera. Outro recrutador que me liste em `inviting` toma o lugar da espera.
+- **Em espera:** ver "Conexões de espera". Quem conecta envia `RecruitHello`, o estado e a foto; o outro responde com o estado
+  e a foto. A conexão fica aberta enquanto os dois estiverem nas telas 1 ou 2.
+- **Convite de um segundo recrutador** com um já pendente ou aceito: recusado sozinho (`RefusalReason.BUSY`).
 - **Chamado:** o modal *Convite* mostra recrutador, aposta, tipo, posição, título da regra; **25 s para responder** (relógio local de quem recebe, a partir da chegada; `Invited.deadlineMillis` e `remainingMillis()` para a contagem). Sem resposta: `RecruitReply(recusado, NO_RESPONSE)`, volta a `Livre`, o modal fecha e o recrutador devolve o lugar a VAGO; o recrutador também espera 25 s + 2 s e, se nada chegou, devolve o lugar sozinho. Um convite reenviado depois de uma queda leva o tempo que ainda resta. Cada
   `RecruitSync` atualiza o modal (posição). Saldo menor que a aposta: recusa automática com motivo. Aceitar/Recusar vão pela
   conexão. `RecruitEnd(CANCELLED)` ou queda da conexão desfazem o convite.
@@ -83,6 +102,8 @@ não recruta recrutador (nenhum abre conexão a outro). Dois aparelhos `recrutan
   recrutador reenvia o estado inteiro); passado o prazo: livre + aviso "Mesa encerrada".
 - **Início perdido:** se `RecruitStart` não chegou (queda no toque), a mesa do jogo aparece na busca com a chave do
   recrutado em `invited`: ele trata como início e entra.
+- **Entrada sem refazer o anúncio (§16.15):** quando um recrutado entra, a mesa **não** é reanunciada na hora (a chamada leva ~2,4 s e prendia a leitura do **Pronto** dele); o anúncio muda no início da partida ou, se ainda falta alguém entrar, na repetição de 2 s.
+- **Conexão do recrutamento não serve para a mesa (§16.15):** ao receber o início, o recrutado manda fechar a conexão com o recrutador, mas ela só fecha depois do último envio. `connect(TableAdvert)` espera esse fim (até 3,5 s; depois fecha à força) e abre outra. Se mesmo assim a conexão da mesa cair antes da resposta do anfitrião, `GuestSession` refaz a entrada até 3 vezes. Motivo (29/12/2026, 21:39): a mesa usou a conexão antiga, que caiu 40 ms depois; o recrutado viu *Mesa encerrada* e o recrutador esperou 30 s até pôr um robô.
 - **Prepare-se:** ao receber `RecruitStart` (e o recrutador ao tocar), a tela mostra a imagem por **no mínimo** `prepareMillis`
   e a mantém até o jogo começar (`GameStarted`).
 
@@ -93,9 +114,15 @@ jogador está `Chamado` ou `Recrutado`; recusa/saída/remoção o limpam.
 
 ## Entrada na mesa e início do jogo
 
-**Lista e anúncio (§16.2, §16.15):** `closeHosting` manda `RecruitBye` às conexões de espera que não são chamadas nem recrutadas, e o outro lado tira o recrutador da lista na hora. `NearbyTransport` trata `EndpointUnknownException` (8011) esquecendo só aquele endpoint e disparando uma busca extra (dentro do orçamento). `stopPresence(announceLeaving = false)` é o que o recrutado usa antes de procurar a mesa; o pedido de conexão espera 0,25 s depois da última mudança de anúncio.
+**Lista e anúncio (§16.2, §16.15):** `closeHosting` manda o `RecruitState` novo a todas as conexões, que continuam abertas, e o outro lado tira o recrutador da lista na hora. `NearbyTransport` trata `EndpointUnknownException` (8011) esquecendo só aquele endpoint e disparando uma busca extra (dentro do orçamento). `stopPresence(announceLeaving = false)` é o que o recrutado usa antes de procurar a mesa; o pedido de conexão espera 0,25 s depois da última mudança de anúncio.
 
-**Rádio (§16.15):** `GmsNearbyApi` anuncia e conecta com `NON_DISRUPTIVE` e `disruptiveUpgrade = false` (sem Wi-Fi Direct/hotspot; `lowPower` desligado por causa dos anúncios de até 100 bytes). `NearbyTransport` dá prazo a cada chamada ao Nearby (5 s anúncio e aceite, 8 s busca, 20 s pedido de conexão; "já conectado" 8003 vale como sucesso) (`api timeout <nome>` no log; `api <nome> <ms> ms` com a duração), separa a trava do anúncio da trava da busca e deixa o aviso de "saindo" e as desconexões fora do caminho do início (`Recruitment.shutdown` não espera confirmações depois do início).
+**Rádio (§16.15):** `GmsNearbyApi` anuncia e conecta com `NON_DISRUPTIVE` e `disruptiveUpgrade = false` (sem Wi-Fi Direct/hotspot; `lowPower` desligado no anúncio e na busca, por causa dos anúncios de até 100 bytes, e **ligado no pedido de conexão**, ver abaixo). `NearbyTransport` dá prazo a cada chamada ao Nearby (5 s anúncio e aceite, 8 s busca, 20 s pedido de conexão e 10 s pela resposta; "já conectado" 8003 vale como sucesso) (`api timeout <nome>` no log; `api <nome> <ms> ms` com a duração), separa a trava do anúncio da trava da busca e deixa o aviso de "saindo" e as desconexões fora do caminho do início (`Recruitment.shutdown` não espera confirmações depois do início).
+
+**Conexão sem Bluetooth clássico (29/12/2026, em teste nos aparelhos):** o pedido de conexão usa `lowPower = true`, para o Nearby conectar por BLE. No log de um Moto g86 (Android 17), o Bluetooth clássico levou de 3,3 a 8,7 s só para abrir (busca de serviços e segurança). Além disso, com o aplicativo Amazon Alexa instalado, ele consultava os serviços do outro celular e o Android tentava ligar o compartilhamento de internet por Bluetooth, o que abria um pedido de **pareamento** e parava a conexão por até 40 s. Com o Alexa parado, o pedido não apareceu mais. O jogo nunca precisa de pareamento.
+
+**Segundo caminho:** a tentativa só com BLE tem **6,5 s**; estourado o prazo, o pedido é cancelado no serviço (`disconnectFromEndpoint`), a menos que o outro lado já tenha respondido. A tentativa seguinte ao mesmo aparelho sai sem o `lowPower` (o Nearby pode usar o Wi-Fi da casa ou, em último caso, o Bluetooth clássico), com 20 s; se ela também falhar, volta ao BLE. Uma conexão feita zera a conta. Só nesse caso o pedido de pareamento ainda pode aparecer. Motivo (29/12/2026, 21:02): um pedido por BLE prendeu o Nearby de um Moto g86 por 32 s, sem busca nem conexões recebidas, enquanto o Wi-Fi da casa abria na hora.
+
+**Conexão antiga ainda aberta no serviço:** quem sai manda `RecruitBye`; quem recebe confirma e **fecha a conexão na hora** (menos a do próprio recrutador, que segue a regra do convite). Sem isso o Nearby a segurava por 10 s e recusava o jogador que voltou ("already connected"). Se mesmo assim houver recusa nos **12 s** depois de uma conexão com aquele aparelho terminar, ela não conta como falha do BLE: a nova tentativa segue os tempos normais até a antiga acabar.
 
 `HostSession` recebe o **plano de lugares** (`TablePlan`): o layout (humano = Recrutado com a chave de presença; robô com a persona),
 as personas possíveis e a semente. Cada recrutado entra com `GuestSession.join(tableId, inviteKey)` e já fica no lugar
@@ -130,7 +157,7 @@ espera: ele segue o caminho do "início perdido", pelo **anúncio da mesa**.
 |---|---|
 | mesma chave achada em outro endpoint | o endpoint antigo é descartado (a chave é a identidade; vale o mais recente) |
 | `onLost` | a presença só sai se não reaparecer em 3 s (1 s no modo ativo; anunciante que para e reanuncia não pisca) |
-| aviso "saindo" | sai na hora (todas as entradas da chave) |
+| aviso "saindo" | sai na hora (todas as entradas da chave); quem começa ou entra numa partida não o anuncia (o anúncio da mesa vem em seguida) |
 | busca reiniciada a cada 15 s (modo econômico) | quem não reaparece 3 s depois, em 2 verificações seguidas, sai (~31 s) |
 | **orçamento de buscas** | o Android limita os inícios de varredura (~5 por 30 s por app; acima, volta vazia em silêncio): no máximo **4 recomeços por janela móvel de 30 s** (contando o inicial) e nunca em menos de 2,5 s; sem orçamento o laço espera a janela liberar (`restart skipped budget=N/4 wait=ms`). Recomeço pulado ou que falhou **não** conta como perda de ninguém |
 | **modo ativo** (telas *Iniciar novo jogo* e *Seleção de jogadores* abertas, Wi-Fi ligado) | busca reiniciada a cada **7,5 s**, folga de 1 s; sai quem não reaparece em 2 recomeços seguidos (queda silenciosa sem conexão: até ~16 s); fora dessas telas volta o modo econômico (15 s) |
@@ -142,18 +169,30 @@ espera: ele segue o caminho do "início perdido", pelo **anúncio da mesa**.
 
 Cada remoção registra o motivo no log de depuração.
 
+**Falha do serviço do Google nunca encerra o recrutamento (29/12/2026).** Num Moto g84 o Nearby demorou mais que o prazo ao
+religar o Wi-Fi do jogo: a busca e o anúncio falharam uma vez, ninguém tentou de novo e a tela seguiu vazia até reiniciar o jogo.
+Agora:
+
+- **busca que não liga:** nova tentativa em 2, 4 e depois a cada 8 s, enquanto o Wi-Fi do jogo estiver ligado;
+- **anúncio que não sai:** nova tentativa em 1, 2, 4 e depois a cada 8 s com o anúncio mais recente; um anúncio novo ou uma parada
+  cancela a tentativa pendente;
+- depois de uma falha, a busca é parada no serviço antes de tentar de novo, e "já está buscando" (8002) para e liga outra vez: o
+  pedido que estourou o prazo pode ter completado depois;
+- erro ao tratar uma mensagem recebida é registrado e a leitura das seguintes continua.
+
 ## Fotos
 
 As fotos vão **pela conexão de espera** (`PresencePhoto` logo depois do `RecruitHello`, nos dois sentidos, uma vez por
 conexão), nunca por uma conexão avulsa (a avulsa e a de recrutamento usam o mesmo endpoint, e desconectar uma derrubava a
-outra). Jogador sem conexão de espera (fora da cota, ou sem recrutador) aparece com a inicial. A foto dos **outros**
-recrutadores na lista da tela 1 sai como inicial (no `P2P_STAR` o livre mantém espera com um só recrutador).
+outra). Jogador sem conexão de espera (fora da cota, ou ainda conectando) aparece com a inicial.
 
 ## Tempos (§16.15)
 
 | O quê | Tempo |
 |---|---|
 | nova tentativa de conexão de espera | 0,3, 1, 2, 4 s (depois 8 s) |
+| o lado que não inicia passa a tentar | 10 s |
+| conexões mantidas ao sair das telas 1 e 2 | 1 s |
 | `onLost` da presença até sair da lista | 3 s (modo ativo: 1 s) |
 | convite sem resposta vale como recusa | 25 s (+ 2 s de folga no recrutador) |
 | mensagem de teste / queda da conexão aberta | a cada 400 ms / após 4 s sem nenhum byte |
