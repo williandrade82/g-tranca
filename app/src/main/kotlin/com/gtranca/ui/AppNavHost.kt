@@ -1254,6 +1254,7 @@ private fun PlayerSelectionDestination(route: SelectionRoute, data: GameData, na
                     return@launch
                 }
                 started = true
+                vm.beginMatch()
                 com.gtranca.multiplayer.MultiplayerHub.stopRecruiting()
                 val photo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.gtranca.multiplayer.SharedPhoto.encode(context, profile) }
                 com.gtranca.multiplayer.MultiplayerHub.newTable(context, data, photo).hostAsync(rules, selfName, tableId, plan) {

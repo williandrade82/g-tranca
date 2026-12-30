@@ -173,7 +173,8 @@ object MultiplayerHub {
             _joining.value = false
         } finally {
             _joining.value = false
-            withContext(NonCancellable) { runCatching { t.stopPresence() } }
+            // §16.15 com uma mesa aberta, o anúncio dela vem em seguida: "saindo" só atrasaria o início (~2,4 s no rádio real).
+            withContext(NonCancellable) { runCatching { t.stopPresence(announceLeaving = _table.value == null) } }
         }
     }
 

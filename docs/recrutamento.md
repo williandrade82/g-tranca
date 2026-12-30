@@ -155,7 +155,7 @@ espera: ele segue o caminho do "início perdido", pelo **anúncio da mesa**.
 |---|---|
 | mesma chave achada em outro endpoint | o endpoint antigo é descartado (a chave é a identidade; vale o mais recente) |
 | `onLost` | a presença só sai se não reaparecer em 3 s (1 s no modo ativo; anunciante que para e reanuncia não pisca) |
-| aviso "saindo" | sai na hora (todas as entradas da chave) |
+| aviso "saindo" | sai na hora (todas as entradas da chave); quem começa ou entra numa partida não o anuncia (o anúncio da mesa vem em seguida) |
 | busca reiniciada a cada 15 s (modo econômico) | quem não reaparece 3 s depois, em 2 verificações seguidas, sai (~31 s) |
 | **orçamento de buscas** | o Android limita os inícios de varredura (~5 por 30 s por app; acima, volta vazia em silêncio): no máximo **4 recomeços por janela móvel de 30 s** (contando o inicial) e nunca em menos de 2,5 s; sem orçamento o laço espera a janela liberar (`restart skipped budget=N/4 wait=ms`). Recomeço pulado ou que falhou **não** conta como perda de ninguém |
 | **modo ativo** (telas *Iniciar novo jogo* e *Seleção de jogadores* abertas, Wi-Fi ligado) | busca reiniciada a cada **7,5 s**, folga de 1 s; sai quem não reaparece em 2 recomeços seguidos (queda silenciosa sem conexão: até ~16 s); fora dessas telas volta o modo econômico (15 s) |

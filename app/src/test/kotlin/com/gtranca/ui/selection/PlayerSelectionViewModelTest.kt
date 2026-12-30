@@ -293,6 +293,20 @@ class PlayerSelectionViewModelTest {
     }
 
     @Test
+    fun `§16_2 partida comecando - o fim do recrutamento nao tira os recrutados dos lugares`() = withMain {
+        val vm = duplas()
+        vm.attach(FakeSeats())
+        val full = TableLayout(
+            GameMode.DUPLAS,
+            listOf(Slot.Host, Slot.Robot("zen"), Slot.Recruited("bia222", "Bia"), Slot.Robot("jovem")),
+        )
+        vm.onRemoteLayout(full)
+        vm.beginMatch()
+        vm.detach()
+        vm.layout shouldBe full
+    }
+
+    @Test
     fun `§16_2 a dica de uma linha acompanha a selecao`() {
         val layout = TableLayout(GameMode.DUPLAS, listOf(Slot.Host, Slot.Robot("zen"), Slot.Vacant, Slot.Vacant))
         selectionHintRes(null, layout) shouldBe R.string.selection_hint_idle
