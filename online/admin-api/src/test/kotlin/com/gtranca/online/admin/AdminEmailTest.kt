@@ -227,6 +227,57 @@ class AdminEmailTest {
         )
     }
 
+    // §18.7 "Reativar": com motivo, vale para os proximos envios, e o link de saida continua o mesmo.
+    @Test
+    fun `reativar - operador poe de volta quem saiu, com motivo e auditoria sem o endereco`() = testApplication {
+        val d = deps()
+        application { adminModule(d) }
+        d.store.seedFirstAdmin("admin@exemplo.com", "segredo123")
+        d.store.create("leitor@exemplo.com", "segredo123", Role.LEITOR, admin, "teste", null)
+        d.store.create("oper@exemplo.com", "segredo123", Role.OPERADOR, admin, "teste", null)
+        val leitor = client.login("leitor@exemplo.com")
+        val oper = client.login("oper@exemplo.com")
+        d.emailStore.saveSettings(settings(), admin)
+        val template = d.emailStore.newTemplate().id
+        val token = d.emailStore.unsubscribeToken("ana@x.com")
+        d.emailStore.unsubscribe(token)
+        now += 60_000 // menos que a ociosidade que encerra a sessao
+        d.emailStore.unsubscribe(d.emailStore.unsubscribeToken("caio@x.com"))
+        d.emailStore.unsubscribe(d.emailStore.unsubscribeToken("fora@x.com"))
+        val before = d.emailStore.plan(template)
+        d.emailWorker.runOnce()
+
+        val path = "/admin/email/unsubscribed"
+        suspend fun out() = json.decodeFromString<UnsubscribedPage>(client.send("GET", path, leitor).bodyAsText())
+        client.send("GET", path, null).status.value shouldBe 401
+        out() shouldBe UnsubscribedPage(
+            listOf(UnsubscribedDto("caio@x.com", "Caio", now), UnsubscribedDto("ana@x.com", "Ana", now - 60_000)), 2, out().limit, 0,
+        )
+
+        val body = """{"email":"Ana@x.com","reason":"pediu para voltar"}"""
+        client.send("POST", "$path/reactivate", leitor, body).status.value shouldBe 403
+        client.send("POST", "$path/reactivate", oper, """{"email":"ana@x.com","reason":""}""").status.value shouldBe 400
+        out().total shouldBe 2
+        client.send("POST", "$path/reactivate", oper, body).status.value shouldBe 200
+        client.send("POST", "$path/reactivate", oper, body).status.value shouldBe 404
+        out().items.map { it.email } shouldBe listOf("caio@x.com")
+        scalar("SELECT count(*) FROM admin.auditoria WHERE acao = 'REATIVAR_EMAIL' AND motivo = 'pediu para voltar'") shouldBe "1"
+        scalar("SELECT count(*) FROM admin.auditoria WHERE acao = 'REATIVAR_EMAIL' AND auditoria::text LIKE '%ana@x.com%'") shouldBe "0"
+
+        // O envio antigo nao e refeito; o proximo chega.
+        d.emailWorker.runOnce()
+        d.emailStore.statuses(before.id)["ana@x.com"] shouldBe RecipientStatus.DESCADASTRADO
+        sender.sent.map { it.first } shouldBe listOf("bia@x.com")
+        d.emailStore.plan(template)
+        d.emailWorker.runOnce()
+        sender.sent.drop(1).map { it.first } shouldContainExactlyInAnyOrder listOf("ana@x.com", "bia@x.com")
+        d.emailStore.unsubscribe(token) shouldBe true
+        out().total shouldBe 2
+
+        lobby.down = true
+        client.send("GET", path, leitor).status.value shouldBe 503
+    }
+
     @Test
     fun `enderecos somem 30 dias depois do envio, mas quem saiu continua fora`() {
         val d = deps()

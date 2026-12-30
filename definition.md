@@ -946,6 +946,7 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 - **Encerrar sessões** é uma ação **independente** do bloqueio: invalida os tokens válidos da conta (força logar de novo), sem impedir logins futuros. Útil, por exemplo, quando se suspeita de um token roubado sem banir o jogador.
 - **Comunicação por e-mail** (pedido de 29/12/2026): o console guarda **modelos** de e-mail (com o nome e o e-mail do destinatário como variáveis), **agenda** o envio de um modelo a um **grupo** (jogadores com conta de e-mail, testadores ou todos) e envia sozinho na hora marcada.
   - **Sair da lista:** todo e-mail leva um link próprio de cada destinatário. Quem sai **não recebe mais nenhum envio**, de nenhum grupo. Abrir o link mostra um botão de confirmação (programas de e-mail abrem links sozinhos; só abrir não descadastra).
+  - **Reativar** (30/12/2026): operador e administrador podem pôr de volta na lista quem saiu, **com motivo** e só **a pedido da própria pessoa**. Vale para os próximos envios; os que já começaram sem ela não são refeitos, e o link de saída dela continua funcionando.
   - **Limite diário:** nunca saem mais e-mails do que o limite configurado em **24 horas corridas** (mais seguro que o dia do calendário; os testes também contam). O que não couber continua sozinho quando houver vaga.
   - **Nunca em dobro:** cada endereço recebe no máximo uma vez por envio em grupo (e uma vez por evento, no gatilho). Se o servidor cair no meio e não der para saber se um e-mail saiu, ele **não** é repetido.
   - **O que cada grupo recebe** (29/12/2026, o mesmo que a política de privacidade promete): **jogadores** recebem avisos e novidades do próprio Tranca-Bot; **testadores**, só mensagens sobre o teste. Nunca propaganda de terceiros. Quem escreve o e-mail é responsável por isso: o console lembra a regra ao escolher o grupo, mas não lê o texto.
@@ -954,7 +955,7 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
     - Cada gatilho aceita **um modelo só**; cancelar o envio libera o gatilho.
     - **Enviar no gatilho:** o e-mail entra na fila na hora. Sem essa opção, sai no **dia seguinte** ao evento, na hora escolhida (horário de Brasília).
     - Vale só para eventos posteriores à criação do envio. Quem ainda espera um e-mail de um gatilho não entra nele de novo. Limite diário, pausa e saída da lista valem igual; e-mails de gatilho passam na frente dos envios em grupo.
-  - **Papéis:** operador cria modelos e cancela envios; só o **administrador** agenda e configura o servidor de e-mail.
+  - **Papéis:** operador cria modelos, cancela envios e reativa quem saiu da lista; só o **administrador** agenda e configura o servidor de e-mail.
 
 ### **18.8. Versões**
 - O protocolo online tem **versão**. App e servidor de versões incompatíveis recusam a conexão com a mensagem "Atualize o aplicativo" (ou "servidor em manutenção"), sem afetar o jogo offline.

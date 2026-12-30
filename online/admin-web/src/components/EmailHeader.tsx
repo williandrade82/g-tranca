@@ -20,6 +20,7 @@ export function EmailHeader({ version = 0 }: { version?: number }) {
       <nav className="sub-abas" aria-label="Comunicação">
         <NavLink to="/comunicacao/modelos">Modelos</NavLink>
         <NavLink to="/comunicacao/envios">Envios</NavLink>
+        <NavLink to="/comunicacao/fora-da-lista">Fora da lista</NavLink>
         {session?.role === 'ADMINISTRADOR' && <NavLink to="/comunicacao/configuracao">Configuração</NavLink>}
       </nav>
       {data && (

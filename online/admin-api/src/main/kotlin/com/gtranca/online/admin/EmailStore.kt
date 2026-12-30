@@ -251,6 +251,26 @@ class EmailStore(
         c.count("SELECT count(*) FROM admin.email_contato WHERE saiu_ms IS NOT NULL AND email_hash = ANY (?)", c.createArrayOf("text", emails.map(::hash).toTypedArray()))
     }
 
+    /** Dos [members], quem saiu da lista; a saida mais recente primeiro. */
+    fun unsubscribed(members: List<Recipient>): List<UnsubscribedDto> {
+        val byHash = members.associateBy { hash(it.email) }
+        return db.connection.use { c ->
+            c.query(
+                "SELECT email_hash, saiu_ms FROM admin.email_contato WHERE saiu_ms IS NOT NULL AND email_hash = ANY (?) ORDER BY saiu_ms DESC, email_hash",
+                c.createArrayOf("text", byHash.keys.toTypedArray()),
+            ) { byHash.getValue(it.getString(1)).run { UnsubscribedDto(email, name, it.getLong(2)) } }
+        }
+    }
+
+    /** Volta a receber os proximos envios. A auditoria guarda so o codigo do endereco, como a tabela de contatos. */
+    fun reactivate(email: String, reason: String, actor: Actor) = tx { c ->
+        val hash = hash(email)
+        if (c.exec("UPDATE admin.email_contato SET saiu_ms = NULL WHERE email_hash = ? AND saiu_ms IS NOT NULL", hash) == 0) {
+            bad("Este e-mail não está fora da lista. Atualize a página.", 404)
+        }
+        audit.insert(c, null, actor, "REATIVAR_EMAIL", hash.take(16), null, reason.trim(), null, "voltou para a lista de e-mails")
+    }
+
     // ---------------------------------------------------------------- envios
 
     private val campaignColumns = "id, modelo_nome, grupo, agendado_ms, situacao, criado_por, criado_ms, iniciado_ms, concluido_ms, gatilho, hora"

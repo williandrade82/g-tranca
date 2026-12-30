@@ -301,6 +301,42 @@ describe('Comunicação', () => {
     expect(screen.getByText(/Salve as alterações antes/)).toBeInTheDocument()
   })
 
+  it('operador reativa quem saiu da lista, com motivo', async () => {
+    const page = (items: unknown[]) => ({ body: { items, total: items.length, limit: 50, offset: 0 } })
+    mockApi({
+      'GET /admin/email/unsubscribed': page([{ email: 'caio@x.com', name: 'Caio', leftMs: 1_800_000_000_000 }]),
+      'POST /admin/email/unsubscribed/reactivate': { status: 503, body: { code: 'SERVICO_INDISPONIVEL', message: 'Tente de novo.' } },
+    })
+    const user = userEvent.setup()
+    open('/comunicacao/fora-da-lista', 'OPERADOR')
+    await user.click(await screen.findByRole('button', { name: 'Reativar caio@x.com' }))
+    const dialog = screen.getByRole('dialog', { name: 'Reativar e-mail' })
+    expect(dialog).toHaveTextContent('só reative se ela pediu para voltar')
+    const confirm = within(dialog).getByRole('button', { name: 'Reativar' })
+    expect(confirm).toBeDisabled()
+    await user.type(within(dialog).getByLabelText('Motivo'), 'pediu para voltar')
+    await user.click(confirm)
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Tente de novo.')
+
+    routes['POST /admin/email/unsubscribed/reactivate'] = { body: {} }
+    routes['GET /admin/email/unsubscribed'] = page([])
+    await user.click(confirm)
+    expect(await screen.findByText(/caio@x.com voltou para a lista/)).toBeInTheDocument()
+    expect(await screen.findByText('Ninguém está fora da lista.')).toBeInTheDocument()
+    expect(sent('POST /admin/email/unsubscribed/reactivate')[1].body).toEqual({ email: 'caio@x.com', reason: 'pediu para voltar' })
+  })
+
+  it('leitor vê quem saiu da lista, sem o botão Reativar', async () => {
+    mockApi({
+      'GET /admin/email/unsubscribed': {
+        body: { items: [{ email: 'caio@x.com', name: 'Caio', leftMs: 1_800_000_000_000 }], total: 1, limit: 50, offset: 0 },
+      },
+    })
+    open('/comunicacao/fora-da-lista', 'LEITOR')
+    expect(await screen.findByText('caio@x.com')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Reativar/ })).not.toBeInTheDocument()
+  })
+
   it('configuração não é carregada para quem não é administrador', async () => {
     mockApi({})
     open('/comunicacao/configuracao', 'OPERADOR')

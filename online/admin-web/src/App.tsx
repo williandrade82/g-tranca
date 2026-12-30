@@ -15,6 +15,7 @@ import { PreviewTestersList } from './pages/PreviewTestersList'
 import { EmailTemplates } from './pages/EmailTemplates'
 import { EmailCampaigns } from './pages/EmailCampaigns'
 import { EmailCampaignDetail } from './pages/EmailCampaignDetail'
+import { EmailUnsubscribed } from './pages/EmailUnsubscribed'
 import { EmailSettings } from './pages/EmailSettings'
 
 export function App() {
@@ -107,6 +108,14 @@ export function App() {
           element={
             <ProtectedRoute>
               <EmailCampaignDetail />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/comunicacao/fora-da-lista"
+          element={
+            <ProtectedRoute>
+              <EmailUnsubscribed />
             </ProtectedRoute>
           }
         />

@@ -36,6 +36,13 @@ private fun ApplicationCall.offset() = request.queryParameters["offset"]?.toIntO
 internal fun Route.emailRoutes(deps: AdminDeps) {
     val store = deps.emailStore
 
+    suspend fun members(group: EmailGroup): List<Recipient> = try {
+        io { deps.emailAudience.members(group) }
+    } catch (e: LobbyAdminGatewayException) {
+        log.warn("lobby-service indisponivel (destinatarios de e-mail): {}", e.message)
+        adminError(ErrorCode.SERVICO_INDISPONIVEL, "Contas e testadores indisponíveis agora. Tente de novo.", 503)
+    }
+
     get("/admin/email/status") { call.authenticated(deps, Role.LEITOR) { call.respondJson(io { store.status() }) } }
 
     get("/admin/email/settings") {
@@ -118,13 +125,25 @@ internal fun Route.emailRoutes(deps: AdminDeps) {
         call.authenticated(deps, Role.LEITOR) {
             val group = EmailGroup.entries.find { it.name == call.request.queryParameters["group"] }
                 ?: adminError(ErrorCode.REQUISICAO_INVALIDA, "Grupo inválido.", 400)
-            val members = try {
-                io { deps.emailAudience.members(group) }
-            } catch (e: LobbyAdminGatewayException) {
-                log.warn("lobby-service indisponivel (GET /admin/email/audience): {}", e.message)
-                adminError(ErrorCode.SERVICO_INDISPONIVEL, "Contas e testadores indisponíveis agora. Tente de novo.", 503)
-            }
+            val members = members(group)
             call.respondJson(EmailAudienceResponse(members.size, io { store.unsubscribedCount(members.map { it.email }) }))
+        }
+    }
+
+    get("/admin/email/unsubscribed") {
+        call.authenticated(deps, Role.LEITOR) {
+            val members = members(EmailGroup.TODOS)
+            val all = io { store.unsubscribed(members) }
+            call.respondJson(UnsubscribedPage(all.drop(call.offset()).take(call.limit()), all.size, call.limit(), call.offset()))
+        }
+    }
+    post("/admin/email/unsubscribed/reactivate") {
+        call.authenticated(deps, Role.OPERADOR) { member ->
+            val req = call.receiveLimited<ReactivateEmailRequest>()
+            validateReason(req.reason)
+            val email = normalizeEmail(req.email) ?: adminError(ErrorCode.REQUISICAO_INVALIDA, "E-mail inválido.", 400)
+            io { store.reactivate(email, req.reason, member.actor()) }
+            call.respondJson(Health())
         }
     }
 
