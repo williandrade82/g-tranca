@@ -243,7 +243,8 @@ class GameServerTest {
         val cfg = GameConfig(internalSecret = TEST_SECRET, botDelayMs = 0, roundPauseMs = 0)
         application { gameModule(testDeps(cfg, resolver)) }
         val http = createClient { }
-        http.createMatch(duplasRequest())
+        // Semente em que A (assento 0) comeca: o parceiro so fica conectado, nunca joga, e a vez nao pode parar nele.
+        http.createMatch(duplasRequest(seed = 8, json = NO_DEAL_GUESS_JSON))
         val ws = wsClient()
         val req: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {
             header(PROTOCOL_HEADER, ONLINE_PROTOCOL_VERSION.toString())

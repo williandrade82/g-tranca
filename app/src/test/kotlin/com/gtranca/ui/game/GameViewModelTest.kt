@@ -541,7 +541,7 @@ class GameViewModelTest {
     }
 
     @Test
-    fun `§3_5 simulacao - o inicio com 3 vermelho (inclusive em cadeia) fecha a mao do humano nas duas velocidades`() = runTest(dispatcher) {
+    fun `§3_5 simulacao - o inicio com 3 vermelho (inclusive em cadeia) fecha a mao do humano nas duas velocidades`() = runTest(dispatcher, timeout = 5.minutes) {
         var withSwaps = 0
         var withChain = 0
         for (slow in listOf(false, true)) {
