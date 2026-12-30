@@ -12,9 +12,9 @@ function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
-function renderPage() {
+function renderPage(path = '/testadores') {
   return render(
-    <MemoryRouter initialEntries={['/testadores']}>
+    <MemoryRouter initialEntries={[path]}>
       <SessionProvider>
         <Routes>
           <Route
@@ -77,6 +77,15 @@ describe('PreviewTestersList (tela Testadores)', () => {
     expect(within(lista).getByText('Cadastrado')).toBeInTheDocument()
     // Leitor so ve: sem botao Editar.
     expect(screen.queryByRole('button', { name: /Editar/ })).not.toBeInTheDocument()
+  })
+
+  it('o link do Painel (?status=) já abre a lista filtrada', async () => {
+    login('LEITOR')
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, page([JOAO])))
+    renderPage('/testadores?status=CADASTRADO')
+
+    expect(await screen.findByRole('button', { name: '1 Cadastrado' })).toHaveAttribute('aria-pressed', 'true')
+    expect(vi.mocked(fetch).mock.calls[0][0]).toContain('status=CADASTRADO')
   })
 
   it('clicar num cartão filtra a lista pela situação; clicar de novo tira o filtro', async () => {

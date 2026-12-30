@@ -58,6 +58,8 @@ describe('TeamList (Sec18.7, docs/telas-admin-web.md: equipe do console, so admi
 
     expect(await screen.findByText('Acesso restrito a administradores.')).toBeInTheDocument()
     expect(fetch).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir menu' }))
+    expect(screen.getByRole('link', { name: 'Auditoria' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Equipe' })).not.toBeInTheDocument()
   })
 
@@ -67,6 +69,7 @@ describe('TeamList (Sec18.7, docs/telas-admin-web.md: equipe do console, so admi
 
     await waitFor(() => expect(screen.getByText('leitor@exemplo.com')).toBeInTheDocument())
     expect(screen.getByText('admin@exemplo.com')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir menu' }))
     expect(screen.getByRole('link', { name: 'Equipe' })).toBeInTheDocument()
     const [url] = vi.mocked(fetch).mock.calls[0]
     expect(String(url)).toMatch(/^\/admin\/team\?/)

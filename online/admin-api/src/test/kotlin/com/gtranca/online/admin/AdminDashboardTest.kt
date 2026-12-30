@@ -1,5 +1,19 @@
 package com.gtranca.online.admin
 
+import com.gtranca.online.contracts.AccountKind
+import com.gtranca.online.contracts.AdminAccountSummary
+import com.gtranca.online.contracts.AdminAccountsPage
+import com.gtranca.online.contracts.AdminConfigFieldDto
+import com.gtranca.online.contracts.AdminConfigSource
+import com.gtranca.online.contracts.AdminMigrationDto
+import com.gtranca.online.contracts.AdminMigrationsPage
+import com.gtranca.online.contracts.AdminPreviewTestersPage
+import com.gtranca.online.contracts.AdminShopConfigDto
+import com.gtranca.online.contracts.AdminShopConfigHistoryEntryDto
+import com.gtranca.online.contracts.AdminShopConfigHistoryPage
+import com.gtranca.online.contracts.AdminShopOfferConfigDto
+import com.gtranca.online.contracts.AdminTablesPage
+import com.gtranca.online.contracts.PreviewTesterStatus
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
@@ -40,6 +54,7 @@ class AdminDashboardTest {
         grafanaUrl: String? = null,
         lokiUrl: String? = null,
         lobbyAdmin: LobbyAdminGateway? = null,
+        economyAdmin: EconomyAdminGateway? = null,
     ) = AdminDeps(
         store = TeamStore(db, passwordCost = 4),
         sessions = SessionStore(db),
@@ -49,6 +64,7 @@ class AdminDashboardTest {
         grafanaUrl = grafanaUrl,
         lokiUrl = lokiUrl,
         lobbyAdmin = lobbyAdmin,
+        economyAdmin = economyAdmin,
     )
 
     private suspend fun HttpClient.login(email: String, password: String): HttpResponse =
@@ -142,6 +158,72 @@ class AdminDashboardTest {
         val body = json.decodeFromString(DashboardResponse.serializer(), r.bodyAsText())
         body.playersOnline shouldBe null
         body.matchesEndedLastHour shouldBe null
+    }
+
+    private val semSaude = HealthGateway { error("sem servico de saude neste teste") }
+
+    private suspend fun HttpClient.dashboard(email: String): DashboardResponse {
+        val token = json.decodeFromString(LoginResponse.serializer(), login(email, "segredo123").bodyAsText()).token
+        val r = get("/admin/dashboard") { header("Authorization", "Bearer $token") }
+        r.status.value shouldBe 200
+        return json.decodeFromString(DashboardResponse.serializer(), r.bodyAsText())
+    }
+
+    @Test
+    fun `18_7 o Painel traz o resumo de cada aba`() = testApplication {
+        val conta = AdminAccountSummary("E_1", AccountKind.EMAIL, "Ana")
+        val lobby = object : FakeLobbyAdminGateway() {
+            override suspend fun searchAccounts(query: String, limit: Int, offset: Int) = AdminAccountsPage(40, listOf(conta))
+            override suspend fun tables(limit: Int, offset: Int) = AdminTablesPage(0, emptyList())
+            override suspend fun previewTesters(status: PreviewTesterStatus?, limit: Int, offset: Int) =
+                AdminPreviewTestersPage(3, mapOf(PreviewTesterStatus.PENDENTE to 3), emptyList())
+        }
+        val padrao = AdminConfigFieldDto(10, AdminConfigSource.DEFAULT)
+        val mudado = AdminConfigFieldDto(20, AdminConfigSource.OVERRIDE, 5L)
+        val mudanca = AdminShopConfigHistoryEntryDto("oferta-1-preco", 20, 10, "promoção", "op-1", 5L)
+        val economy = object : FakeEconomyAdminGateway() {
+            override suspend fun migrations(limit: Int, offset: Int) = AdminMigrationsPage(9, listOf(AdminMigrationDto("E_1", 500, 7L)))
+            override suspend fun shopConfig() = AdminShopConfigDto(
+                listOf(AdminShopOfferConfigDto(0, "a", padrao, padrao), AdminShopOfferConfigDto(1, "b", mudado, padrao)), padrao,
+            )
+            override suspend fun shopConfigHistory(limit: Int, offset: Int) = AdminShopConfigHistoryPage(1, listOf(mudanca))
+        }
+        val d = deps(healthGateway = semSaude, lobbyAdmin = lobby, economyAdmin = economy)
+        d.store.seedFirstAdmin("ana@exemplo.com", "segredo123")
+        d.auditLog.record("op-9", Actor("1", "ana@exemplo.com"), "BLOQUEAR_CONTA", "E_1", null, "trapaça")
+        application { adminModule(d) }
+
+        val body = client.dashboard("ana@exemplo.com")
+        body.accounts shouldBe DashboardAccounts(40, listOf(conta))
+        body.tables shouldBe emptyList()
+        body.testers shouldBe mapOf(PreviewTesterStatus.PENDENTE to 3)
+        body.migrations shouldBe DashboardMigrations(9, listOf(AdminMigrationDto("E_1", 500, 7L)))
+        body.shop shouldBe DashboardShop(offers = 2, adjustedOffers = 1, dailyGain = padrao, lastChange = mudanca)
+        body.email?.status?.configured shouldBe false
+        body.audit?.first()?.targetId shouldBe "E_1"
+        body.team shouldBe mapOf(Role.ADMINISTRADOR to 1)
+    }
+
+    @Test
+    fun `18_7 uma origem fora do ar so apaga o bloco dela, e leitor nao recebe a Equipe`() = testApplication {
+        val lobby = object : FakeLobbyAdminGateway() {
+            override suspend fun searchAccounts(query: String, limit: Int, offset: Int) = AdminAccountsPage(1, emptyList())
+        }
+        val economy = object : FakeEconomyAdminGateway() {
+            override suspend fun migrations(limit: Int, offset: Int): AdminMigrationsPage =
+                throw EconomyAdminGatewayException("economy-service inacessível: Timeout")
+        }
+        val d = deps(healthGateway = semSaude, lobbyAdmin = lobby, economyAdmin = economy)
+        d.store.seedFirstAdmin("ana@exemplo.com", "segredo123")
+        d.store.create("leitor@exemplo.com", "segredo123", Role.LEITOR, Actor("1", "ana@exemplo.com"), "teste", null)
+        application { adminModule(d) }
+
+        val body = client.dashboard("leitor@exemplo.com")
+        body.accounts?.total shouldBe 1
+        body.migrations shouldBe null
+        body.shop shouldBe null
+        body.email?.templates shouldBe 0
+        body.team shouldBe null
     }
 }
 

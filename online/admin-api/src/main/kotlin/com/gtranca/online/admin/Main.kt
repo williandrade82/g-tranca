@@ -42,7 +42,6 @@ import io.ktor.utils.io.readRemaining
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.io.readByteArray
@@ -338,35 +337,9 @@ fun Application.adminModule(deps: AdminDeps) {
             }
         }
 
-        // Sec18.7 Painel (docs/telas-admin-web.md): saude de cada servico (verde/amarelo/vermelho), numeros do
-        // lobby-service (GET /internal/admin/stats) e links de metricas/logs. Sem LOBBY_SERVICE_URL/
-        // ADMIN_INTERNAL_SECRET configurados, ou se o lobby-service nao responder, os 4 numeros ficam nulos (ver
-        // DashboardResponse): o admin-web mostra "indisponivel", nunca inventa.
+        // Sec18.7 Painel (docs/telas-admin-web.md): saude dos servicos e o resumo de cada aba, ver [loadDashboard].
         get("/admin/dashboard") {
-            call.authenticated(Role.LEITOR) { _ ->
-                val (services, stats) = coroutineScope {
-                    val servicesDeferred = deps.healthTargets.map { target -> async { deps.healthGateway.check(target) } }
-                    val statsDeferred = async {
-                        deps.lobbyAdmin?.let { gateway ->
-                            runCatching { withContext(Dispatchers.IO) { gateway.stats() } }
-                                .onFailure { gatewayLog.warn("lobby-service indisponivel (GET /admin/dashboard): {}", it.message) }
-                                .getOrNull()
-                        }
-                    }
-                    servicesDeferred.awaitAll() to statsDeferred.await()
-                }
-                call.respondJson(
-                    DashboardResponse(
-                        services = services,
-                        playersOnline = stats?.playersOnline,
-                        tablesOpen = stats?.tablesOpen,
-                        tablesInGame = stats?.tablesInGame,
-                        matchesEndedLastHour = stats?.matchesEndedLastHour,
-                        grafanaUrl = deps.grafanaUrl,
-                        lokiUrl = deps.lokiUrl,
-                    ),
-                )
-            }
+            call.authenticated(Role.LEITOR) { member -> call.respondJson(loadDashboard(deps, member.role)) }
         }
 
         // Sec18.7 tela Contas (docs/telas-admin-web.md): busca por nome/e-mail/id, agregada do lobby-service.
@@ -927,9 +900,7 @@ fun Application.adminModule(deps: AdminDeps) {
                     ?: AdminLimits.DEFAULT_PAGE_SIZE
                 val offset = call.request.queryParameters["offset"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
                 val (total, rows) = withContext(Dispatchers.IO) { deps.auditLog.list(limit, offset) }
-                val items = rows.map {
-                    AuditEntryResponse(it.id, it.operationId, it.whenMs, it.actorEmail, it.action, it.targetId, it.targetEmail, it.reason, it.detail)
-                }
+                val items = rows.map { it.toResponse() }
                 call.respondJson(AuditPageResponse(items, total, limit, offset))
             }
         }

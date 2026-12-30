@@ -48,6 +48,21 @@ export interface DashboardResponse {
   matchesEndedLastHour: number | null
   grafanaUrl: string | null
   lokiUrl: string | null
+  /** Um bloco por aba: `null` = a origem não respondeu ("Indisponível agora"), sem derrubar os outros. */
+  accounts: { total: number; recent: AdminAccountSummary[] } | null
+  tables: TableView[] | null
+  migrations: { total: number; recent: AdminMigrationDto[] } | null
+  shop: {
+    offers: number
+    adjustedOffers: number
+    dailyGain: AdminConfigFieldDto
+    lastChange: AdminShopConfigHistoryEntryDto | null
+  } | null
+  testers: Partial<Record<PreviewTesterStatus, number>> | null
+  email: { status: EmailStatus; templates: number; campaigns: Campaign[] } | null
+  audit: AuditEntryResponse[] | null
+  /** Também `null` para quem não é administrador (não tem a tela Equipe). */
+  team: Partial<Record<Role, number>> | null
 }
 
 export type AccountKind = 'CONVIDADO' | 'GOOGLE' | 'EMAIL'

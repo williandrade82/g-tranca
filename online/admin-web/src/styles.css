@@ -89,7 +89,7 @@ button[type='submit']:disabled {
 }
 
 .dashboard-page {
-  max-width: 960px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 1.5rem;
 }
@@ -100,8 +100,15 @@ button[type='submit']:disabled {
 
 .app-header-top {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
   justify-content: space-between;
   align-items: center;
+  min-height: 2.75rem;
+}
+
+.app-header-top h1 {
+  margin: 0;
 }
 
 .app-header-session {
@@ -110,23 +117,80 @@ button[type='submit']:disabled {
   gap: 0.75rem;
 }
 
-.app-header nav {
-  display: flex;
-  gap: 1rem;
-  margin-top: 0.5rem;
-  border-bottom: 1px solid #ccc;
-  padding-bottom: 0.5rem;
+/* Menu sanduíche: botão no canto esquerdo da tela, painel que desliza por cima do conteúdo. */
+.menu-botao {
+  position: absolute;
+  top: 1.5rem;
+  left: 1rem;
+  z-index: 9;
+  width: 2.75rem;
+  height: 2.75rem;
+  font-size: 1.4rem;
+  line-height: 1;
+  color: var(--cor-texto);
+  background: #fff;
+  border: 1px solid #888;
+  border-radius: 4px;
+  cursor: pointer;
 }
 
-.app-header nav a {
+.menu-botao[aria-expanded='true'] {
+  position: fixed;
+  z-index: 9;
+}
+
+.menu-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.menu-lateral {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  width: min(16rem, 80vw);
+  padding: 5rem 0 1rem;
+  overflow-y: auto;
+  background: #fff;
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.25);
+}
+
+.menu-lateral a {
+  padding: 0.75rem 1.25rem;
   color: var(--cor-texto);
   text-decoration: none;
-  padding: 0.25rem 0.5rem;
+  border-left: 4px solid transparent;
 }
 
-.app-header nav a.active {
+.menu-lateral a:hover {
+  background: var(--cor-fundo);
+}
+
+.menu-lateral a:focus-visible {
+  outline-offset: -3px;
+}
+
+.menu-lateral a.active {
   font-weight: 700;
-  border-bottom: 2px solid var(--cor-destaque);
+  border-left-color: var(--cor-destaque);
+  background: #eef2ff;
+}
+
+/* Sem margem sobrando ao lado do conteúdo, o título abre espaço para o botão do menu. */
+@media (max-width: 1360px) {
+  .dashboard-page .app-header-top {
+    padding-left: 3rem;
+  }
+}
+
+@media (max-width: 1080px) {
+  .app-header-top {
+    padding-left: 3rem;
+  }
 }
 
 .accounts-page,
@@ -241,6 +305,57 @@ table.accounts-tabela td {
 .contagem {
   display: flex;
   flex-direction: column;
+}
+
+a.contagem {
+  color: var(--cor-destaque);
+}
+
+/* Painel: um bloco por aba. */
+.painel-blocos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
+  gap: 1rem;
+}
+
+.dashboard-page .painel-blocos section {
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-page h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.2rem;
+}
+
+.dashboard-page section a {
+  color: var(--cor-destaque);
+}
+
+.dashboard-page .painel-atencao {
+  border-left: 4px solid #8a6d00;
+}
+
+.painel-atencao ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.painel-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.painel-lista li {
+  padding: 0.4rem 0;
+  border-top: 1px solid #ddd;
+}
+
+.painel-detalhe {
+  display: block;
+  font-size: 0.85rem;
+  color: #444;
 }
 
 .contagem-rotulo {

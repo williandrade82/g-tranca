@@ -5,7 +5,7 @@ Interface **separada do app Android** (ver [telas-app.md](telas-app.md)), em Rea
 | Tela | Conteúdo | Quem age |
 |---|---|---|
 | **Entrar** | e-mail e senha; erro sem detalhar se o e-mail existe | qualquer membro da equipe |
-| **Painel** | jogadores online, mesas ativas, partidas por hora, saúde de cada serviço (verde/amarelo/vermelho) e links para os painéis de métricas e logs | leitor+ |
+| **Painel** | jogadores online, mesas ativas, partidas por hora; **Precisa de atenção**; um **bloco por aba** com o resumo e links para os detalhes; saúde de cada serviço (verde/amarelo/vermelho) e links para os painéis de métricas e logs | leitor+ |
 | **Contas** | busca por nome ou e-mail; ficha (nome, métodos de login, datas, carteira, inventário, mesas recentes); **bloquear/desbloquear**, **encerrar sessões**, **redefinir senha** (só conta de e-mail); exportar/apagar dados (LGPD) | leitor vê; operador bloqueia/redefine; administrador apaga |
 | **Mesas** | lista (id, anfitrião, estado, modo, aposta, critérios); detalhe com assentos; **encerrar mesa travada** (com motivo) | leitor vê; operador encerra |
 | **Economia** | carteira e **livro-razão** de uma conta; **ajustar saldo ou booster** (valor e motivo obrigatórios); migrações da carteira local (quem migrou, quanto, quando) | leitor vê; operador ajusta |
@@ -16,6 +16,13 @@ Interface **separada do app Android** (ver [telas-app.md](telas-app.md)), em Rea
 | **Auditoria** | tudo o que cada operador fez (quem, quando, o quê, por quê); só leitura, com filtros | leitor+ |
 
 Regras de interface: ação destrutiva pede **confirmação e motivo**; toda listagem é paginada; erros dizem o que aconteceu e o que fazer. Quem não tem papel para uma ação **não vê o botão** (leitor não vê "Bloquear conta"/"Encerrar sessões" na ficha de Contas; qualquer papel vê "Exportar/Apagar dados" desabilitado com "Em breve", já que ainda não existe). Regras do negócio: §18.5 a §18.7.
+
+**Menu** (30/12/2026): botão sanduíche (☰) no canto esquerdo da tela, em todas as telas depois de entrar. Abre um painel à esquerda, por cima do conteúdo, com todas as telas e a atual destacada. Fecha ao escolher uma tela, clicar fora ou apertar Esc. "Equipe" só aparece para administrador.
+
+**Painel** (30/12/2026): o título de cada bloco leva à aba, e cada item leva ao próprio detalhe.
+- **Precisa de atenção** (só aparece se houver algo): testadores pendentes ou a verificar (link já filtrado), envio de e-mails em pausa por erro e envios recentes com falhas.
+- **Contas:** total (com os convidados conectados) e os 5 cadastros mais recentes. **Mesas:** até 5, as abertas primeiro. **Testadores:** quantidade por situação; cada uma abre a lista filtrada (`/testadores?status=PENDENTE`). **Comunicação:** envio ligado ou não, uso do limite, modelos e os envios mais recentes. **Loja:** ofertas ajustadas, ganho diário e última mudança. **Migrações:** total e as 5 mais recentes, com link para a conta. **Auditoria:** as 5 ações mais recentes, com link para o alvo quando ele tem tela. **Equipe** (só administrador): membros por papel.
+- Se um serviço não responder, só o bloco dele mostra "Indisponível agora". Os dados são os da hora em que a tela abriu; **Atualizar** busca de novo.
 
 **Bloquear/desbloquear conta e encerrar sessões** (03/11/2026, §18.7): bloquear só impede logar de novo e entrar em mesa nova, nunca ejeta de uma partida em andamento; encerrar sessões é ação independente do bloqueio. Uma conta **convidado** sem sessão ativa some da busca/ficha de Contas (ela só existe enquanto há sessão viva) — ao encerrar as sessões de um convidado, a ficha dele deixa de ser encontrável até ele entrar de novo; isso é esperado, não é um erro da tela.
 

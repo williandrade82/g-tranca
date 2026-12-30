@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../api/client'
 import {
   ApiRequestError,
@@ -34,7 +35,9 @@ function formatDate(ms: number): string {
 export function PreviewTestersList() {
   const { session, forceLogout } = useSession()
   const canEdit = session?.role === 'OPERADOR' || session?.role === 'ADMINISTRADOR'
-  const [filter, setFilter] = useState<PreviewTesterStatus | null>(null)
+  // O filtro mora no endereço (?status=PENDENTE): o Painel leva direto à situação certa.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const filter = PREVIEW_STATUSES.find((s) => s === searchParams.get('status')) ?? null
   const [offset, setOffset] = useState(0)
   const [reload, setReload] = useState(0)
   const [data, setData] = useState<PreviewTestersPageResponse | null>(null)
@@ -80,7 +83,7 @@ export function PreviewTestersList() {
   }, [session?.token, forceLogout, offset, filter, reload])
 
   function chooseFilter(next: PreviewTesterStatus | null) {
-    setFilter((current) => (current === next ? null : next))
+    setSearchParams(next && next !== filter ? { status: next } : {}, { replace: true })
     setOffset(0)
   }
 
