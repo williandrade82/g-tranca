@@ -81,8 +81,9 @@ class MediumBot(
         val chosen = when (view.phase) {
             Phase.DEAL_GUESS_HAND, Phase.DEAL_GUESS_MORTO ->
                 chooseDealGuess(view, legal, random, MEDIUM_DEAL_GUESS_ACCURACY)
-            Phase.AWAITING_DRAW -> chooseDraw(view, legal)
-            Phase.PLAYING -> choosePlaying(view, legal)
+            // §14.5 estratégia: crescer a sequência da mesa em vez de abrir outra encostada
+            Phase.AWAITING_DRAW -> chooseDraw(view, legal.preferringToGrowSequences(view))
+            Phase.PLAYING -> choosePlaying(view, legal.preferringToGrowSequences(view))
             Phase.FINISHED -> null
         }
         return chosen ?: legal.first()
@@ -176,7 +177,7 @@ class MediumBot(
     }
 
     /**
-     * Ações candidatas para a busca do bot Difícil: as melhores de [legal] segundo esta heurística, na ordem
+     * Ações candidatas para a busca do bot Difícil: as melhores de [allLegal] segundo esta heurística, na ordem
      * de preferência do Médio (a primeira é a que ele escolheria, a menos de desempates no descarte).
      *
      * - Início da jogada: a escolha do Médio, comprar do monte ou recusar (§10.2), quando legais, e os
@@ -184,9 +185,11 @@ class MediumBot(
      * - Durante a jogada: os [perKind] melhores conjuntos/acréscimos e os [perKind] melhores descartes; se o
      *   Médio baixaria, as baixas vêm primeiro, senão os descartes.
      *
-     * Devolve sempre elementos de [legal] (não vazia se [legal] não for). Não usa o RNG.
+     * Devolve sempre elementos de [allLegal] (não vazia se [allLegal] não for). Não usa o RNG.
      */
-    internal fun rankedCandidates(view: PlayerView, legal: List<Action>, perKind: Int): List<Action> {
+    internal fun rankedCandidates(view: PlayerView, allLegal: List<Action>, perKind: Int): List<Action> {
+        // §14.5 estratégia: a busca do Difícil também parte de crescer a sequência da mesa
+        val legal = allLegal.preferringToGrowSequences(view)
         if (legal.size <= 1) return legal
         val result = LinkedHashSet<Action>()
         when (view.phase) {

@@ -145,6 +145,22 @@ class HumanTurnResolverTest {
     }
 
     @Test
+    fun `§6_4 sequencia que cabe na da mesa pede escolha entre jogo novo e acrescimo`() {
+        // Relato de um testador (30/12/2026): canastra 7..K♦ na mesa, 4♦ 5♦ na mão e 6♦ no topo do lixo.
+        val table = SideTable(listOf(TableMeld(MeldId(0), meld("7D", "8D", "9D", "TD", "JD", "QD", "KD"))), nextMeldId = 1)
+        val take = state(cards("4D", "5D", "2C", "KS", "QS"), Phase.AWAITING_DRAW, discardPile = cards("9C", "6D"), table = table)
+        val plans = resolve(take, PlayIntent.TakeDiscardPile, cards("4D", "5D")).shouldBeInstanceOf<Resolution.ChoosePlan>()
+        plans.options.map { it.plan::class } shouldContainExactlyInAnyOrder listOf(DiscardPlan.NewMeld::class, DiscardPlan.AddToMeld::class)
+        // Com a canastra indicada na mesa, a intenção é clara: acrescenta.
+        resolve(take, PlayIntent.TakeDiscardPile, cards("4D", "5D"), target = MeldId(0)).shouldBeInstanceOf<Resolution.Play>()
+            .action.shouldBeInstanceOf<Action.TakeDiscardPile>().plan.shouldBeInstanceOf<DiscardPlan.AddToMeld>()
+        // Baixando da mão, "Baixar" também mostra as duas opções.
+        val play = state(cards("4D", "5D", "6D", "KS", "QS"), table = table)
+        val melds = resolve(play, PlayIntent.CreateMeld, cards("4D", "5D", "6D")).shouldBeInstanceOf<Resolution.ChooseMeld>()
+        melds.options.map { it::class } shouldContainExactlyInAnyOrder listOf(Action.CreateMeld::class, Action.AddToMeld::class)
+    }
+
+    @Test
     fun `acrescimo casa com o conjunto indicado`() {
         val table = SideTable(listOf(TableMeld(MeldId(4), meld("4H", "5H", "6H"))), nextMeldId = 5)
         val result = resolve(state(hand, table = table), PlayIntent.AddToMeld(MeldId(4)), cards("7H'"))

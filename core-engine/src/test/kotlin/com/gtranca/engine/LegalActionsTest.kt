@@ -1,10 +1,8 @@
 package com.gtranca.engine
 
-import com.gtranca.engine.model.MeldError
 import com.gtranca.engine.model.Phase
 import com.gtranca.engine.model.cards
 import com.gtranca.engine.model.shouldBeOk
-import com.gtranca.engine.model.shouldFailWith
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
@@ -58,17 +56,31 @@ class LegalActionsTest {
     }
 
     @Test
-    fun `lista conjunto novo do lixo valido so com 3 cartas da mao`() {
-        // §5.1 + §6.4: 7-8-9♥ seria continuação de 4-5-6♥; 6♥'-7-8-9♥ é permitido
+    fun `lista conjuntos novos do lixo com 2 e com 3 cartas da mao`() {
+        // §5.1 + §6.4: ao lado de 4-5-6♥ valem 7-8-9♥ e 6♥'-7-8-9♥
         val s = round {
             hand(1, "6H' 7H 8H KS")
             meld(1, "4H 5H 6H")
             discard("9H")
             current = 1
         }
-        s.check(1, takeNew("7H 8H")) shouldFailWith MeldError.CONTIGUOUS_SEQUENCE
+        s.legalActions(1).takeNewPlans() shouldContain cards("7H 8H").toSet()
         s.legalActions(1).takeNewPlans() shouldContain cards("6H' 7H 8H").toSet()
         s.allLegalValidate(1)
+    }
+
+    @Test
+    fun `lista sequencia nova encostada e o acrescimo`() {
+        // §6.4 as duas escolhas aparecem ao baixar da mão
+        val s = round {
+            hand(0, "7H 8H 9H KS QD")
+            meld(0, "4H 5H 6H")
+            phase = Phase.PLAYING
+        }
+        val legal = s.legalActions(0)
+        legal.createPlans() shouldContain cards("7H 8H 9H").toSet()
+        legal.addPlans() shouldContain (0 to cards("7H 8H 9H").toSet())
+        s.allLegalValidate(0)
     }
 
     @Test
@@ -91,7 +103,7 @@ class LegalActionsTest {
 
     @Test
     fun `lista coringa na canastra limpa e sequencia separada com coringa`() {
-        // §6.3 coringa pode sujar a canastra limpa; §6.4 exceção: J♥-Q♥-2 pode ser conjunto separado
+        // §6.3 coringa pode sujar a canastra limpa; §6.4 J♥-Q♥-2 pode ser conjunto separado
         val s = round {
             hand(0, "JH QH 2C KS")
             meld(0, "4H 5H 6H 7H 8H 9H TH")
@@ -152,7 +164,7 @@ class LegalActionsTest {
 
     @Test
     fun `lista conjunto separado e acrescimo com coringa do topo ao lado de canastra limpa`() {
-        // §5.4 + §6.4 exceção: as duas escolhas aparecem
+        // §5.4 + §6.4 as duas escolhas aparecem
         val s = round {
             hand(0, "JH QH KS")
             meld(0, "4H 5H 6H 7H 8H 9H TH")

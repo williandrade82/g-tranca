@@ -27,11 +27,8 @@ data class SideTable(
 
     /**
      * Baixa um conjunto novo (§6.1–§6.3), aplicando as regras de mesa de §6.4:
-     * - grupos do mesmo número podem se repetir;
-     * - uma sequência nova não pode ser continuação de outra do mesmo naipe do lado, isto é,
-     *   suas cartas não podem caber, de uma vez, numa sequência existente (§6.2, §6.3), salvo se a nova
-     *   tiver coringa e a existente for canastra limpa, ou se caber exigiria mudar a situação do coringa da
-     *   existente (exceções de §6.4).
+     * grupos do mesmo número e sequências do mesmo naipe podem se repetir, mesmo que as cartas coubessem num
+     * conjunto existente (acrescentar ou abrir outro é estratégia do jogador).
      *
      * O novo conjunto entra no fim de [melds] com id [nextMeldId].
      */
@@ -39,11 +36,6 @@ data class SideTable(
         val meld = when (val created = Meld.create(cards, rules)) {
             is RuleResult.Failure -> return created
             is RuleResult.Ok -> created.value
-        }
-        if (meld.kind is MeldKind.Sequence &&
-            melds.any { it.meld.kind == meld.kind && isContinuation(meld, it.meld, rules) }
-        ) {
-            return RuleResult.Failure(MeldError.CONTIGUOUS_SEQUENCE)
         }
         return RuleResult.Ok(copy(melds = melds + TableMeld(MeldId(nextMeldId), meld), nextMeldId = nextMeldId + 1))
     }
@@ -56,22 +48,6 @@ data class SideTable(
             is RuleResult.Ok -> RuleResult.Ok(
                 copy(melds = melds.map { if (it.id == id) it.copy(meld = added.value) else it }),
             )
-        }
-    }
-
-    private companion object {
-        /**
-         * §6.4 todas as cartas da nova sequência poderiam ser acrescentadas, de uma vez, à existente.
-         * Exceções: não se considera sujar uma canastra limpa com o coringa da nova sequência, nem
-         * mudar a situação do coringa da existente (travá-lo ou mudar seu valor, §6.3).
-         */
-        fun isContinuation(new: Meld, existing: Meld, rules: RuleSet): Boolean {
-            if (new.hasWild && existing.isCleanCanasta(rules)) return false
-            val joined = when (val added = existing.add(new.cards, rules)) {
-                is RuleResult.Failure -> return false
-                is RuleResult.Ok -> added.value
-            }
-            return !existing.hasWild || joined.wildState == existing.wildState
         }
     }
 }

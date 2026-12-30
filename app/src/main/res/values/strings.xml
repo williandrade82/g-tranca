@@ -399,7 +399,6 @@
     <string name="error_wrong_rank">Esse grupo é de outro número.</string>
     <string name="error_wilds_not_allowed">Nas regras desta mesa, coringa não entra em jogos.</string>
     <string name="error_group_rank_not_allowed">Nas regras desta mesa, esse número não forma grupo.</string>
-    <string name="error_contiguous_sequence">Essa sequência continua outra do mesmo naipe na mesa: acrescente as cartas a ela.</string>
     <string name="error_meld_not_found">Esse conjunto não está na mesa do seu lado.</string>
 
     <!-- Modal de jogada não permitida (docs/telas.md 4). %1$s = nome da regra da mesa. -->
@@ -442,7 +441,6 @@
     <string name="refusal_title_wrong_suit">Naipe diferente</string>
     <string name="refusal_title_wrong_rank">Número diferente</string>
     <string name="refusal_title_group_rank">Esse número não forma grupo</string>
-    <string name="refusal_title_contiguous">Acrescente ao jogo da mesa</string>
     <string name="refusal_title_meld_not_found">Conjunto não encontrado</string>
 
     <string name="refusal_happened_empty_none">Essa jogada deixaria você sem cartas na mão, o que só é permitido para bater, e o seu lado ainda não tem nenhuma canastra.</string>
@@ -511,8 +509,6 @@
     <string name="refusal_rule_group_none">Nesta mesa (%1$s) não existe grupo: só há sequências do mesmo naipe.</string>
     <string name="refusal_rule_group_rank_generic">Nesta mesa (%1$s) esse número não forma grupo.</string>
     <string name="refusal_tip_sequence_instead">Se as cartas forem do mesmo naipe, forme uma sequência com elas.</string>
-    <string name="refusal_rule_contiguous">Uma sequência nova não pode ser continuação de outra do mesmo naipe do seu lado: se todas as cartas cabem de uma vez numa sequência que já está na mesa, elas devem ser acrescentadas a ela.</string>
-    <string name="refusal_tip_add_existing">Acrescente as cartas à sequência que já está na mesa.</string>
     <string name="refusal_tip_pick_meld">Escolha um conjunto do seu lado da mesa.</string>
 
     <!-- Fim de partida (§12) -->

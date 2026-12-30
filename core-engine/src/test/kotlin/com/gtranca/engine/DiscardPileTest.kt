@@ -95,7 +95,7 @@ class DiscardPileTest {
 
     @Test
     fun `pegar o lixo formando sequencia com coringa ao lado de canastra limpa`() {
-        // §5.1 + §6.4 exceção: J♥ do topo + Q♥ e coringa da mão como conjunto separado
+        // §5.1 + §6.4 J♥ do topo + Q♥ e coringa da mão como conjunto separado
         val s = round {
             hand(0, "QH 2C KS")
             meld(0, "4H 5H 6H 7H 8H 9H TH")
@@ -131,15 +131,48 @@ class DiscardPileTest {
     }
 
     @Test
-    fun `regras de mesa valem ao pegar o lixo`() {
-        // §6.4 sequência nova não pode ser continuação de outra do mesmo naipe
+    fun `pegar o lixo formando sequencia nova encostada na da mesa`() {
+        // §5.1 + §6.4 7-8-9♥ pode ser conjunto novo ou acréscimo a 4-5-6♥: o jogador escolhe
         val s = round {
             hand(0, "8H 9H KS")
             meld(0, "4H 5H 6H")
             discard("7H")
         }
-        s.check(0, takeNew("8H 9H")) shouldFailWith MeldError.CONTIGUOUS_SEQUENCE
-        s.check(0, takeAdd(0, "8H 9H")).shouldBeOk()
+        s.act(0, takeNew("8H 9H")).table(0).melds.size shouldBe 2
+        s.act(0, takeAdd(0, "8H 9H")).table(0).melds.size shouldBe 1
+    }
+
+    @Test
+    fun `pegar o lixo formando sequencia nova ao lado de canastra do mesmo naipe`() {
+        // §5.1 + §6.4 relato de um testador (30/12/2026): 7..K♦ na mesa, 4♦ 5♦ na mão e 6♦ no topo
+        for (canasta in listOf("7D 8D 9D TD JD QD KD", "7D 8D 2S TD JD QD KD")) {
+            for (rules in RuleSet.HOUSE) {
+                val s = round {
+                    hand(0, "4D 5D 2C KS QS JH")
+                    meld(0, canasta)
+                    discard("9C 6D")
+                }
+                val legal = LegalActions.generate(s, Seat(0), rules).takeNewPlans()
+                legal shouldContain cards("4D 5D").toSet() // sem gastar o coringa
+                legal shouldContain cards("4D 5D 2C").toSet()
+                val after = RoundEngine.apply(s, Seat(0), takeNew("4D 5D"), rules)
+                after.table(0).meld(MeldId(0))!!.cards shouldContainExactlyInAnyOrder cards(canasta)
+                after.table(0).meld(MeldId(1))!!.cards shouldContainExactly cards("4D 5D 6D")
+            }
+        }
+    }
+
+    @Test
+    fun `sem misturar origens ainda da para pegar o lixo com sequencia nova encostada`() {
+        // §5.1 / §14.2 na Super Tranca, 4♦ no topo com 5♦-6♦ na mão e 7..K♦ na mesa: só o conjunto novo serve
+        val s = round {
+            hand(0, "5D 6D KS QS JH")
+            meld(0, "7D 8D 9D TD JD QD KD")
+            discard("4D")
+        }
+        val legal = LegalActions.generate(s, Seat(0), RuleSet.SUPER_TRANCA)
+        legal.takeNewPlans() shouldContain cards("5D 6D").toSet()
+        legal.takeAddPlans().shouldBeEmpty()
     }
 
     @Test
@@ -250,7 +283,7 @@ class DiscardPileTest {
 
     @Test
     fun `coringa no topo ao lado de canastra limpa pode formar conjunto separado ou suja-la`() {
-        // §5.4 + §6.4 exceção: J♥-Q♥ da mão com o coringa do topo, separado ou na canastra limpa 4..10♥
+        // §5.4 + §6.4 J♥-Q♥ da mão com o coringa do topo, separado ou na canastra limpa 4..10♥
         val s = round {
             hand(0, "JH QH KS")
             meld(0, "4H 5H 6H 7H 8H 9H TH")
