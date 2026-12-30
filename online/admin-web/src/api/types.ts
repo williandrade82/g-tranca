@@ -405,7 +405,18 @@ export type EmailGroup =
   | 'TESTADORES_CADASTRADOS'
   | 'TESTADORES_VERIFICAR'
   | 'TODOS'
-export type CampaignStatus = 'AGENDADO' | 'ENVIANDO' | 'CONCLUIDO' | 'CANCELADO'
+export type CampaignStatus = 'AGENDADO' | 'ENVIANDO' | 'CONCLUIDO' | 'CANCELADO' | 'ATIVO'
+export type EmailFormat = 'MARKDOWN' | 'HTML'
+/** Espelha `com.gtranca.online.contracts.PlayerEventType`. */
+export type EmailTrigger =
+  | 'CONTA_CRIADA'
+  | 'SENHA_REDEFINIDA'
+  | 'CONTA_BLOQUEADA'
+  | 'CONTA_DESBLOQUEADA'
+  | 'TESTADOR_INSCRITO'
+  | 'TESTADOR_PENDENTE'
+  | 'TESTADOR_CADASTRADO'
+  | 'TESTADOR_VERIFICAR'
 export type RecipientStatus = 'PENDENTE' | 'ENVIANDO' | 'ENVIADO' | 'FALHOU' | 'DESCADASTRADO'
 
 /** GET /admin/email/status (leitor+). */
@@ -448,6 +459,7 @@ export interface EmailTemplate {
   name: string
   subject: string
   body: string
+  format: EmailFormat
   createdMs: number
   updatedMs: number
 }
@@ -462,6 +474,12 @@ export interface EmailTemplatesPage {
 export interface EmailPreview {
   subject: string
   text: string
+  html: string
+}
+
+/** GET /admin/email/triggers (leitor+): só os gatilhos ainda sem modelo. */
+export interface EmailTriggers {
+  available: EmailTrigger[]
 }
 
 export interface EmailAudience {
@@ -472,7 +490,8 @@ export interface EmailAudience {
 export interface Campaign {
   id: number
   templateName: string
-  group: EmailGroup
+  /** Nulo nos envios por gatilho. */
+  group: EmailGroup | null
   scheduledMs: number
   status: CampaignStatus
   createdBy: string
@@ -480,6 +499,9 @@ export interface Campaign {
   startedMs: number | null
   finishedMs: number | null
   counts: Partial<Record<RecipientStatus, number>>
+  trigger: EmailTrigger | null
+  /** 'HH:mm' do dia seguinte ao evento (horário de Brasília); nulo = no gatilho. */
+  time: string | null
 }
 
 export interface CampaignsPage {

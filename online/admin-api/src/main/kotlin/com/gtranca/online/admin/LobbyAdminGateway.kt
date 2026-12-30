@@ -3,6 +3,7 @@ package com.gtranca.online.admin
 import com.gtranca.online.contracts.ADMIN_API_VERSION
 import com.gtranca.online.contracts.ADMIN_API_VERSION_HEADER
 import com.gtranca.online.contracts.ADMIN_SECRET_HEADER
+import com.gtranca.online.contracts.AckPlayerEventsRequest
 import com.gtranca.online.contracts.AdminAccountDetail
 import com.gtranca.online.contracts.AdminAccountsPage
 import com.gtranca.online.contracts.AdminBlockRequest
@@ -13,6 +14,8 @@ import com.gtranca.online.contracts.AdminRevokeSessionsResponse
 import com.gtranca.online.contracts.AdminStatsDto
 import com.gtranca.online.contracts.AdminTablesPage
 import com.gtranca.online.contracts.AdminUpdatePreviewTesterRequest
+import com.gtranca.online.contracts.PlayerEventDto
+import com.gtranca.online.contracts.PlayerEventsResponse
 import com.gtranca.online.contracts.PreviewTesterDto
 import com.gtranca.online.contracts.PreviewTesterStatus
 import com.gtranca.online.contracts.TableView
@@ -99,6 +102,12 @@ interface LobbyAdminGateway {
 
     /** Troca nome, e-mail e situacao de uma inscricao. A validacao (tamanho, forma do e-mail) e do lobby-service. */
     suspend fun updatePreviewTester(id: Long, request: AdminUpdatePreviewTesterRequest): PreviewTesterUpdate
+
+    /** Gatilhos de e-mail (29/12/2026): os eventos mais antigos ainda nao confirmados com [ackPlayerEvents]. */
+    suspend fun playerEvents(limit: Int): List<PlayerEventDto>
+
+    /** Ja gravados aqui: o lobby-service os apaga. Idempotente. */
+    suspend fun ackPlayerEvents(ids: List<Long>)
 }
 
 /**
@@ -230,6 +239,17 @@ class HttpLobbyAdminGateway(
         val r = get("/internal/admin/preview-testers?status=${status?.name.orEmpty()}&limit=$limit&offset=$offset")
         if (r.status.value != 200) throw LobbyAdminGatewayException("lobby-service respondeu ${r.status.value}")
         return Json.decodeFromString(AdminPreviewTestersPage.serializer(), r.bodyAsText())
+    }
+
+    override suspend fun playerEvents(limit: Int): List<PlayerEventDto> {
+        val r = get("/internal/admin/events?limit=$limit")
+        if (r.status.value != 200) throw LobbyAdminGatewayException("lobby-service respondeu ${r.status.value}")
+        return Json.decodeFromString(PlayerEventsResponse.serializer(), r.bodyAsText()).events
+    }
+
+    override suspend fun ackPlayerEvents(ids: List<Long>) {
+        val r = post("/internal/admin/events/ack", Json.encodeToString(AckPlayerEventsRequest.serializer(), AckPlayerEventsRequest(ids)))
+        if (r.status.value != 200) throw LobbyAdminGatewayException("lobby-service respondeu ${r.status.value}")
     }
 
     override suspend fun updatePreviewTester(id: Long, request: AdminUpdatePreviewTesterRequest): PreviewTesterUpdate {

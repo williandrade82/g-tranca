@@ -10,6 +10,7 @@ import com.gtranca.online.contracts.AdminAccountDetail
 import com.gtranca.online.contracts.AdminAccountsPage
 import com.gtranca.online.contracts.AdminBlockRequest
 import com.gtranca.online.contracts.AdminCloseTableRequest
+import com.gtranca.online.contracts.AckPlayerEventsRequest
 import com.gtranca.online.contracts.AdminPreviewTestersPage
 import com.gtranca.online.contracts.AdminResetPasswordResponse
 import com.gtranca.online.contracts.AdminRevokeSessionsResponse
@@ -32,6 +33,8 @@ import com.gtranca.online.contracts.GuestPhoto
 import com.gtranca.online.contracts.INTERNAL_SECRET_HEADER
 import com.gtranca.online.contracts.MatchEndedNotice
 import com.gtranca.online.contracts.PassHostRequest
+import com.gtranca.online.contracts.PlayerEventType
+import com.gtranca.online.contracts.PlayerEventsResponse
 import com.gtranca.online.contracts.PreviewTesterStatus
 import com.gtranca.online.contracts.PlaceRobotRequest
 import com.gtranca.online.contracts.SwapSeatsRequest
@@ -144,6 +147,8 @@ fun main() {
         xpPersistence = db?.let(::PostgresXpPersistence),
         // Teste fechado da Google Play (21/12/2026): inscricoes de testadores pela pagina publica do site.
         previewTesters = db?.let(::PostgresPreviewTesterStore) ?: InMemoryPreviewTesterStore(),
+        // §18.7: gatilhos de e-mail.
+        events = db?.let(::PostgresPlayerEventStore) ?: InMemoryPlayerEventStore(),
         previewSignupOrigins = System.getenv("PREVIEW_SIGNUP_ORIGINS")?.takeIf { it.isNotBlank() }
             ?.split(',')?.map { it.trim().trimEnd('/') }?.filter { it.isNotEmpty() }?.toSet()
             ?: DEFAULT_PREVIEW_SIGNUP_ORIGINS,
@@ -207,6 +212,8 @@ class LobbyDeps(
     val xpPersistence: XpPersistence? = null,
     /** Inscricoes de testadores do teste fechado (21/12/2026). Sem banco, so memoria (desenvolvimento e testes). */
     val previewTesters: PreviewTesterStore = InMemoryPreviewTesterStore(),
+    /** Eventos para os gatilhos de e-mail do console (§18.7). */
+    val events: PlayerEventStore = InMemoryPlayerEventStore(),
     /** Origens (pagina do site) que podem enviar a inscricao pelo navegador. Ver [DEFAULT_PREVIEW_SIGNUP_ORIGINS]. */
     val previewSignupOrigins: Set<String> = DEFAULT_PREVIEW_SIGNUP_ORIGINS,
     /** Inscricoes por IP por hora, alem do limite geral de /api/lobby (pagina publica, sem login). */
@@ -227,6 +234,16 @@ class LobbyDeps(
     val xp = XpRegistry(xpPersistence, clock)
     val previewSignupIpLimiter = RateLimiter(previewSignupPerIpPerHour, windowMs = 3_600_000L, clock = clock)
     val previewSignupLimiter = RateLimiter(previewSignupPerHour, windowMs = 3_600_000L, clock = clock)
+
+    /** §18.7: registra um evento para os gatilhos de e-mail. Falha aqui nunca derruba a acao que ja aconteceu. */
+    suspend fun recordEvent(type: PlayerEventType, email: String?, name: String) {
+        if (email == null) return // convidado e conta Google nao tem e-mail guardado
+        try {
+            withContext(Dispatchers.IO) { events.record(type, email, name, clock()) }
+        } catch (e: java.sql.SQLException) {
+            LoggerFactory.getLogger("lobby.events").warn("evento {} nao registrado: {}", type, e.toString())
+        }
+    }
 
     /** Nome de exibicao de uma conta por e-mail (§18.9), para as listas de amigos/pedidos/convites. */
     fun friendAccountName(accountId: String): String = emailAccounts.nameOf(accountId) ?: "Jogador"
@@ -465,6 +482,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 val name = normalizePreviewTesterName(form["nome"].orEmpty())
                 val email = normalizePreviewTesterEmail(form["email"].orEmpty())
                 val created = withContext(Dispatchers.IO) { deps.previewTesters.signUp(name, email, deps.clock()) }
+                if (created) deps.recordEvent(PlayerEventType.TESTADOR_INSCRITO, email, name)
                 // Nunca o e-mail nem o nome no log (dado pessoal).
                 LoggerFactory.getLogger("lobby.preview").info("inscricao de testador recebida (nova: {})", created)
                 call.respondJson(Health())
@@ -525,6 +543,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                     ?.takeIf { !AccountLimits.isAccountId(it.id) }
                 // O bcrypt e CPU pesada de proposito: nao roda na thread que processa a chamada HTTP.
                 val (id, name) = withContext(Dispatchers.Default) { deps.emailAccounts.register(req.email, req.password, req.name ?: guest?.name) }
+                deps.recordEvent(PlayerEventType.CONTA_CRIADA, normalizeEmail(req.email), name)
                 val migrated = deps.walletLinker?.let { linker ->
                     try {
                         linker.adopt(id, guest?.id)
@@ -926,7 +945,9 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             try {
                 val id = call.accountIdParam()
                 val reason = call.receiveLimited<AdminBlockRequest>().reason
+                val alreadyBlocked = deps.accountBlocks.isBlocked(id)
                 deps.accountBlocks.block(id, reason)
+                if (!alreadyBlocked) deps.adminAccounts.detail(id)?.let { deps.recordEvent(PlayerEventType.CONTA_BLOQUEADA, it.email, it.name) }
                 LoggerFactory.getLogger("lobby.admin").info("conta {} bloqueada (motivo: {})", id, reason ?: "-")
                 call.respondJson(Health())
             } catch (e: LobbyException) {
@@ -937,7 +958,9 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             if (!call.adminAllowed(deps.adminSecret)) return@post
             try {
                 val id = call.accountIdParam()
+                val wasBlocked = deps.accountBlocks.isBlocked(id)
                 deps.accountBlocks.unblock(id)
+                if (wasBlocked) deps.adminAccounts.detail(id)?.let { deps.recordEvent(PlayerEventType.CONTA_DESBLOQUEADA, it.email, it.name) }
                 LoggerFactory.getLogger("lobby.admin").info("conta {} desbloqueada", id)
                 call.respondJson(Health())
             } catch (e: LobbyException) {
@@ -968,6 +991,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 val temp = withContext(Dispatchers.Default) { deps.emailAccounts.resetPasswordById(id) }
                     ?: return@post call.respondError(LobbyException(ErrorCode.REQUISICAO_INVALIDA, "Conta não encontrada.", 404))
                 val revoked = deps.guests.revokeSessions(id)
+                deps.adminAccounts.detail(id)?.let { deps.recordEvent(PlayerEventType.SENHA_REDEFINIDA, it.email, it.name) }
                 LoggerFactory.getLogger("lobby.admin").info("senha da conta {} redefinida ({} sessao(oes) encerrada(s))", id, revoked)
                 call.respondJson(AdminResetPasswordResponse(temp, revoked))
             } catch (e: LobbyException) {
@@ -1018,6 +1042,23 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             }
         }
 
+        // §18.7 "Gatilhos de envio": o admin-api busca os eventos, grava do lado dele e so entao confirma.
+        get("/internal/admin/events") {
+            if (!call.adminAllowed(deps.adminSecret)) return@get
+            val limit = (call.request.queryParameters["limit"]?.toIntOrNull() ?: 100).coerceIn(1, 200)
+            call.respondJson(PlayerEventsResponse(withContext(Dispatchers.IO) { deps.events.pending(limit) }))
+        }
+        post("/internal/admin/events/ack") {
+            if (!call.adminAllowed(deps.adminSecret)) return@post
+            try {
+                val ids = call.receiveLimited<AckPlayerEventsRequest>().ids
+                withContext(Dispatchers.IO) { deps.events.ack(ids) }
+                call.respondJson(Health())
+            } catch (e: LobbyException) {
+                call.respondError(e)
+            }
+        }
+
         // Console de gerenciamento, tela Testadores (21/12/2026): inscricoes do teste fechado da Google Play.
         get("/internal/admin/preview-testers") {
             if (!call.adminAllowed(deps.adminSecret)) return@get
@@ -1042,6 +1083,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 val email = normalizePreviewTesterEmail(req.email)
                 when (val r = withContext(Dispatchers.IO) { deps.previewTesters.update(id, name, email, req.status, deps.clock()) }) {
                     is PreviewTesterStore.UpdateResult.Updated -> {
+                        if (r.statusChanged) testerEvent(req.status)?.let { deps.recordEvent(it, r.tester.email, r.tester.name) }
                         LoggerFactory.getLogger("lobby.admin").info("inscricao de testador {} editada (situacao: {})", id, req.status)
                         call.respondJson(r.tester)
                     }

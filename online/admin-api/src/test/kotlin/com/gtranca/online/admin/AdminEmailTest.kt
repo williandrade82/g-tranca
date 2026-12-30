@@ -4,6 +4,8 @@ import com.gtranca.online.contracts.AccountKind
 import com.gtranca.online.contracts.AdminAccountSummary
 import com.gtranca.online.contracts.AdminAccountsPage
 import com.gtranca.online.contracts.AdminPreviewTestersPage
+import com.gtranca.online.contracts.PlayerEventDto
+import com.gtranca.online.contracts.PlayerEventType
 import com.gtranca.online.contracts.PreviewTesterDto
 import com.gtranca.online.contracts.PreviewTesterStatus
 import io.kotest.assertions.throwables.shouldThrow
@@ -62,6 +64,16 @@ class AdminEmailTest {
 
     private class Lobby(val players: List<AdminAccountSummary>, val testers: List<PreviewTesterDto>) : FakeLobbyAdminGateway() {
         var down = false
+        val events = mutableListOf<PlayerEventDto>()
+        var ackFails = false
+        override suspend fun playerEvents(limit: Int): List<PlayerEventDto> {
+            if (down) throw LobbyAdminGatewayException("fora")
+            return events.take(limit)
+        }
+        override suspend fun ackPlayerEvents(ids: List<Long>) {
+            if (ackFails) throw LobbyAdminGatewayException("caiu antes de confirmar")
+            events.removeAll { it.id in ids }
+        }
         override suspend fun searchAccounts(query: String, limit: Int, offset: Int): AdminAccountsPage {
             if (down) throw LobbyAdminGatewayException("fora")
             return AdminAccountsPage(players.size, players.drop(offset).take(limit))
@@ -100,6 +112,8 @@ class AdminEmailTest {
         sender.connectError = null
         sender.answer = { SendResult.Sent }
         lobby.down = false
+        lobby.ackFails = false
+        lobby.events.clear()
     }
 
     @AfterAll
@@ -352,6 +366,200 @@ class AdminEmailTest {
         lobby.down = false
         d.emailWorker.runOnce()
         sender.sent.size shouldBe 3
+    }
+
+    // ------------------------------------------------------------ gatilhos
+
+    private fun EmailStore.onTrigger(templateId: Long, trigger: PlayerEventType, time: String? = null, op: String = "op-${System.nanoTime()}") =
+        schedule(CreateCampaignRequest(templateId, operationId = op, trigger = trigger, time = time), admin)
+
+    private var nextEvent = 1L
+    private fun event(type: PlayerEventType, email: String, name: String = "Dora", at: Long = now) {
+        lobby.events += PlayerEventDto(nextEvent++, type, email, name, at)
+    }
+
+    @Test
+    fun `gatilho manda na hora, so para quem causou o evento, e confirma ao lobby`() {
+        val d = deps()
+        d.emailStore.saveSettings(settings(), admin)
+        val c = d.emailStore.onTrigger(d.emailStore.newTemplate().id, PlayerEventType.CONTA_CRIADA)
+        c.status shouldBe CampaignStatus.ATIVO
+        d.emailWorker.runOnce()
+        sender.sent.size shouldBe 0
+        event(PlayerEventType.CONTA_CRIADA, "dora@x.com")
+        event(PlayerEventType.TESTADOR_VERIFICAR, "outro@x.com") // sem modelo neste gatilho
+        d.emailWorker.runOnce()
+        sender.sent.map { it.first } shouldContainExactly listOf("dora@x.com")
+        sender.sent.single().second.subject shouldBe "Oi Dora"
+        lobby.events.size shouldBe 0
+        // Continua ativo para o proximo.
+        d.emailStore.campaign(c.id)!!.run { status shouldBe CampaignStatus.ATIVO; counts shouldBe mapOf(RecipientStatus.ENVIADO to 1) }
+        event(PlayerEventType.CONTA_CRIADA, "eva@x.com", "Eva")
+        d.emailWorker.runOnce()
+        sender.sent.map { it.first } shouldContainExactly listOf("dora@x.com", "eva@x.com")
+    }
+
+    @Test
+    fun `gatilho com hora manda no dia seguinte, no horario de Brasilia`() {
+        val d = deps()
+        d.emailStore.saveSettings(settings(), admin)
+        d.emailStore.onTrigger(d.emailStore.newTemplate().id, PlayerEventType.TESTADOR_CADASTRADO, "09:30")
+        // 23:30 de 10/03/2027 em Brasilia ja e dia 11 em UTC: o dia seguinte e 11/03, 09:30 (12:30 UTC).
+        now = java.time.Instant.parse("2027-03-11T02:30:00Z").toEpochMilli()
+        event(PlayerEventType.TESTADOR_CADASTRADO, "dora@x.com")
+        val due = java.time.Instant.parse("2027-03-11T12:30:00Z").toEpochMilli()
+        now = due - 1
+        d.emailWorker.runOnce()
+        sender.sent.size shouldBe 0
+        now = due
+        d.emailWorker.runOnce()
+        sender.sent.map { it.first } shouldContainExactly listOf("dora@x.com")
+    }
+
+    @Test
+    fun `gatilho nao repete o mesmo evento, nem quem ja espera, nem vale para tras`() {
+        val d = deps()
+        d.emailStore.saveSettings(settings(), admin)
+        d.emailStore.onTrigger(d.emailStore.newTemplate().id, PlayerEventType.TESTADOR_CADASTRADO, "09:30")
+        event(PlayerEventType.TESTADOR_CADASTRADO, "antes@x.com", at = now - 1)
+        event(PlayerEventType.TESTADOR_CADASTRADO, "dora@x.com")
+        event(PlayerEventType.TESTADOR_CADASTRADO, "dora@x.com")
+        lobby.ackFails = true
+        repeat(2) { d.emailWorker.runOnce() }
+        lobby.ackFails = false
+        now += 48 * hour
+        repeat(2) { d.emailWorker.runOnce() }
+        sender.sent.map { it.first } shouldContainExactly listOf("dora@x.com")
+        // Um evento novo, depois de enviado, manda de novo.
+        event(PlayerEventType.TESTADOR_CADASTRADO, "dora@x.com")
+        now += 48 * hour
+        repeat(2) { d.emailWorker.runOnce() }
+        sender.sent.size shouldBe 2
+    }
+
+    @Test
+    fun `gatilho respeita quem saiu da lista, usa o modelo atual e passa na frente do envio em grupo`() {
+        val d = deps()
+        d.emailStore.saveSettings(settings(limit = 1), admin)
+        val template = d.emailStore.newTemplate()
+        d.emailStore.unsubscribe(d.emailStore.unsubscribeToken("saiu@x.com"))
+        d.emailStore.plan(d.emailStore.newTemplate("Grupo").id, at = now - 60_000)
+        val c = d.emailStore.onTrigger(template.id, PlayerEventType.CONTA_CRIADA)
+        d.emailStore.saveTemplate(template.id, SaveEmailTemplateRequest("Renomeado", "Bem-vinda", "<p>Oi</p>", EmailFormat.HTML), admin)
+        event(PlayerEventType.CONTA_CRIADA, "saiu@x.com")
+        event(PlayerEventType.CONTA_CRIADA, "dora@x.com")
+        d.emailWorker.runOnce()
+        sender.sent.single().run { first shouldBe "dora@x.com"; second.subject shouldBe "Bem-vinda"; second.html shouldContain "<p>Oi</p>" }
+        d.emailStore.campaign(c.id)!!.run {
+            templateName shouldBe "Renomeado"
+            counts shouldBe mapOf(RecipientStatus.ENVIADO to 1, RecipientStatus.DESCADASTRADO to 1)
+        }
+    }
+
+    @Test
+    fun `cada gatilho aceita um modelo, e cancelar libera e segura quem esperava`() {
+        val d = deps()
+        d.emailStore.saveSettings(settings(), admin)
+        val t = d.emailStore.newTemplate()
+        val c = d.emailStore.onTrigger(t.id, PlayerEventType.CONTA_CRIADA, "08:00", op = "mesma")
+        d.emailStore.onTrigger(t.id, PlayerEventType.CONTA_CRIADA, "08:00", op = "mesma").id shouldBe c.id
+        d.emailStore.availableTriggers() shouldBe PlayerEventType.entries - PlayerEventType.CONTA_CRIADA
+        shouldThrow<AdminException> { d.emailStore.onTrigger(t.id, PlayerEventType.CONTA_CRIADA) }.status shouldBe 409
+        shouldThrow<AdminException> { d.emailStore.deleteTemplate(t.id, "velho", admin) }.status shouldBe 409
+        event(PlayerEventType.CONTA_CRIADA, "dora@x.com")
+        d.emailWorker.runOnce()
+        d.emailStore.cancel(c.id, "mudou", admin).status shouldBe CampaignStatus.CANCELADO
+        now += 48 * hour
+        d.emailWorker.runOnce()
+        sender.sent.size shouldBe 0
+        d.emailStore.availableTriggers() shouldBe PlayerEventType.entries
+        d.emailStore.onTrigger(t.id, PlayerEventType.CONTA_CRIADA).status shouldBe CampaignStatus.ATIVO
+    }
+
+    @Test
+    fun `gatilho com hora errada, grupo ou data e recusado, e envio em grupo exige os dois`() {
+        val store = deps().emailStore
+        val t = store.newTemplate().id
+        val type = PlayerEventType.CONTA_CRIADA
+        listOf(
+            CreateCampaignRequest(t, operationId = "a", trigger = type, time = "24:00"),
+            CreateCampaignRequest(t, operationId = "b", trigger = type, time = "9:30"),
+            CreateCampaignRequest(t, group = EmailGroup.TODOS, operationId = "c", trigger = type),
+            CreateCampaignRequest(t, scheduledMs = now, operationId = "d", trigger = type),
+            CreateCampaignRequest(t, scheduledMs = now, operationId = "e"),
+            CreateCampaignRequest(t, group = EmailGroup.TODOS, operationId = "f"),
+        ).forEach { shouldThrow<AdminException> { store.schedule(it, admin) }.status shouldBe 400 }
+    }
+
+    @Test
+    fun `gatilho apaga nome e e-mail 30 dias depois de cada envio e nao leva link no lugar do nome`() {
+        val d = deps()
+        d.emailStore.saveSettings(settings(), admin)
+        val c = d.emailStore.onTrigger(d.emailStore.newTemplate().id, PlayerEventType.CONTA_CRIADA)
+        event(PlayerEventType.CONTA_CRIADA, "vitima@x.com", "Ganhe em golpe.com")
+        d.emailWorker.runOnce()
+        sender.sent.single().second.subject shouldBe "Oi jogador"
+        now += 31 * 24 * hour
+        event(PlayerEventType.CONTA_CRIADA, "eva@x.com", "Eva")
+        d.emailWorker.runOnce()
+        val emails = d.emailStore.recipients(c.id, 10, 0).second.map { it.email }
+        emails.contains("vitima@x.com") shouldBe false
+        emails.contains("eva@x.com") shouldBe true
+        d.emailStore.campaign(c.id)!!.counts shouldBe mapOf(RecipientStatus.ENVIADO to 2)
+    }
+
+    @Test
+    fun `lobby fora do ar nao atrasa os outros envios`() {
+        val d = deps()
+        d.emailStore.saveSettings(settings(), admin)
+        d.emailStore.onTrigger(d.emailStore.newTemplate().id, PlayerEventType.CONTA_CRIADA)
+        event(PlayerEventType.CONTA_CRIADA, "dora@x.com")
+        lobby.down = true
+        d.emailWorker.runOnce()
+        sender.sent.size shouldBe 0
+        lobby.down = false
+        d.emailWorker.runOnce()
+        sender.sent.size shouldBe 1
+    }
+
+    // ------------------------------------------------------------ formatos
+
+    private fun render(body: String, format: EmailFormat, to: Recipient = Recipient("a@x.com", "Ana")) =
+        EmailTemplateRenderer.render("s", body, to, "https://p/sair?t=1", format)
+
+    @Test
+    fun `Markdown vira HTML, e a versao em texto sai sem os sinais`() {
+        val mail = render("### Vamos jogar?\n\nOlá, **{{nome}}**!\nLinha 2\n\n- um\n- dois\n\n[Baixe]({{email}}) ou [veja](https://x.com/p)", EmailFormat.MARKDOWN)
+        mail.html shouldContain ">Vamos jogar?</h3>"
+        mail.html shouldContain "Olá, <strong>Ana</strong>!<br>Linha 2"
+        mail.html shouldContain "<li>um</li>"
+        mail.html shouldContain "<a href=\"https://x.com/p\">veja</a>"
+        mail.html shouldNotContain "**"
+        mail.text shouldContain "Vamos jogar?\n\nOlá, Ana!\nLinha 2\n\n- um\n- dois\n\nBaixe ou veja (https://x.com/p)"
+    }
+
+    @Test
+    fun `HTML mantem o visual do autor, sem script, evento nem imagem fora de https`() {
+        val mail = render(
+            "<h1 style=\"color:red\">Oi {{nome}}</h1><script>alert(1)</script><p onclick=\"x()\">Texto</p><a href=\"javascript:x()\">a</a>" +
+                "<img src=\"http://x.com/a.png\"><img src=\"https://x.com/b.png\"><form><input></form><a href=\"https://x.com/?e={{email}}\">b</a>",
+            EmailFormat.HTML, Recipient("a+b@x.com", "<i>Zé</i>"),
+        )
+        mail.html shouldContain "<h1 style=\"color:red\">Oi &lt;i&gt;Zé&lt;/i&gt;</h1>"
+        mail.html shouldContain "<p>Texto</p>"
+        mail.html shouldContain "https://x.com/b.png"
+        mail.html shouldContain "https://x.com/?e=a%2Bb%40x.com"
+        listOf("<script", "onclick", "javascript:", "http://x.com/a.png", "<form", "<input").forEach { mail.html shouldNotContain it }
+        mail.html shouldContain "Sair da lista de e-mails"
+    }
+
+    @Test
+    fun `nome com Markdown aparece literalmente e corpo sem conteudo visivel e recusado`() {
+        render("Oi {{nome}}", EmailFormat.MARKDOWN, Recipient("a@x.com", "**A** [b](https://z.com) ${'$'}1")).html shouldContain "Oi **A** [b](https://z.com) ${'$'}1"
+        val store = deps().emailStore
+        shouldThrow<AdminException> {
+            store.saveTemplate(null, SaveEmailTemplateRequest("X", "s", "<script>alert(1)</script>", EmailFormat.HTML), admin)
+        }.status shouldBe 400
     }
 
     // ------------------------------------------------------------ configuracao e modelos

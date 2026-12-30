@@ -7,6 +7,7 @@ import com.gtranca.online.contracts.AdminResetPasswordResponse
 import com.gtranca.online.contracts.AdminStatsDto
 import com.gtranca.online.contracts.AdminTablesPage
 import com.gtranca.online.contracts.AdminUpdatePreviewTesterRequest
+import com.gtranca.online.contracts.PlayerEventDto
 import com.gtranca.online.contracts.PreviewTesterStatus
 import com.gtranca.online.contracts.TableView
 
@@ -30,4 +31,8 @@ open class FakeLobbyAdminGateway : LobbyAdminGateway {
     override suspend fun closeTable(id: String, reason: String?): TableView? = error("nao usado neste teste")
     override suspend fun previewTesters(status: PreviewTesterStatus?, limit: Int, offset: Int): AdminPreviewTestersPage = error("nao usado neste teste")
     override suspend fun updatePreviewTester(id: Long, request: AdminUpdatePreviewTesterRequest): PreviewTesterUpdate = error("nao usado neste teste")
+
+    // O EmailWorker sempre pergunta pelos eventos: sem sobrescrever, nunca ha nenhum.
+    override suspend fun playerEvents(limit: Int): List<PlayerEventDto> = emptyList()
+    override suspend fun ackPlayerEvents(ids: List<Long>) = Unit
 }

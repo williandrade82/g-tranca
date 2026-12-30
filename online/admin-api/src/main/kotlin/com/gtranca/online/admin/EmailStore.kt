@@ -1,6 +1,8 @@
 package com.gtranca.online.admin
 
 import com.gtranca.online.contracts.ErrorCode
+import com.gtranca.online.contracts.PlayerEventDto
+import com.gtranca.online.contracts.PlayerEventType
 import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -8,11 +10,14 @@ import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.ResultSet
 import java.sql.SQLException
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
 import java.util.Base64
 import javax.sql.DataSource
 
 /** Destinatario reservado para envio: ja contou no limite e ja esta marcado ENVIANDO no banco. */
-data class ClaimedEmail(val id: Long, val to: Recipient, val subject: String, val body: String, val token: String)
+data class ClaimedEmail(val id: Long, val to: Recipient, val subject: String, val body: String, val format: EmailFormat, val token: String)
 
 /**
  * Banco da comunicacao por e-mail (Sec18.7): configuracao, modelos, envios, destinatarios, descadastro e limite.
@@ -157,8 +162,8 @@ class EmailStore(
 
     // ---------------------------------------------------------------- modelos
 
-    private val templateColumns = "id, nome, assunto, corpo, criado_ms, atualizado_ms"
-    private fun ResultSet.template() = EmailTemplateDto(getLong(1), getString(2), getString(3), getString(4), getLong(5), getLong(6))
+    private val templateColumns = "id, nome, assunto, corpo, criado_ms, atualizado_ms, formato"
+    private fun ResultSet.template() = EmailTemplateDto(getLong(1), getString(2), getString(3), getString(4), getLong(5), getLong(6), EmailFormat.valueOf(getString(7)))
 
     fun templates(limit: Int, offset: Int): Pair<Int, List<EmailTemplateDto>> = db.connection.use { c ->
         c.count("SELECT count(*) FROM admin.email_modelo") to
@@ -181,24 +186,26 @@ class EmailStore(
             bad("Informe o assunto, numa linha só (até ${EmailLimits.MAX_SUBJECT} caracteres).")
         }
         if (body.isEmpty() || body.length > EmailLimits.MAX_BODY || '\u0000' in body) bad("Escreva o texto do e-mail (até ${EmailLimits.MAX_BODY} caracteres).")
-        EmailTemplateRenderer.validate(subject, body)
+        EmailTemplateRenderer.validate(subject, body, req.format)
         return try {
             tx { c ->
                 val now = clock()
                 val saved = if (id == null) {
                     c.query(
-                        "INSERT INTO admin.email_modelo (nome, assunto, corpo, criado_ms, atualizado_ms) VALUES (?, ?, ?, ?, ?) RETURNING $templateColumns",
-                        name, subject, body, now, now,
+                        "INSERT INTO admin.email_modelo (nome, assunto, corpo, criado_ms, atualizado_ms, formato) VALUES (?, ?, ?, ?, ?, ?) RETURNING $templateColumns",
+                        name, subject, body, now, now, req.format.name,
                     ) { it.template() }.single()
                 } else {
                     c.query(
-                        "UPDATE admin.email_modelo SET nome = ?, assunto = ?, corpo = ?, atualizado_ms = ? WHERE id = ? RETURNING $templateColumns",
-                        name, subject, body, now, id,
+                        "UPDATE admin.email_modelo SET nome = ?, assunto = ?, corpo = ?, atualizado_ms = ?, formato = ? WHERE id = ? RETURNING $templateColumns",
+                        name, subject, body, now, req.format.name, id,
                     ) { it.template() }.singleOrNull() ?: bad("Modelo não encontrado.", 404)
                 }
+                // O envio por gatilho usa sempre o modelo como esta agora, inclusive o nome.
+                if (id != null) c.exec("UPDATE admin.email_envio SET modelo_nome = ? WHERE modelo_id = ? AND situacao = 'ATIVO'", name, id)
                 audit.insert(
                     c, null, actor, if (id == null) "CRIAR_MODELO_EMAIL" else "EDITAR_MODELO_EMAIL", saved.id.toString(), null,
-                    if (id == null) "Criação de modelo de e-mail" else "Edição de modelo de e-mail", null, "modelo: $name",
+                    if (id == null) "Criação de modelo de e-mail" else "Edição de modelo de e-mail", null, "modelo: $name; formato: ${req.format}",
                 )
                 saved
             }
@@ -210,8 +217,8 @@ class EmailStore(
     fun deleteTemplate(id: Long, reason: String, actor: Actor) = tx { c ->
         val name = c.query("SELECT nome FROM admin.email_modelo WHERE id = ? FOR UPDATE", id) { it.getString(1) }.singleOrNull()
             ?: bad("Modelo não encontrado.", 404)
-        if (c.count("SELECT count(*) FROM admin.email_envio WHERE modelo_id = ? AND situacao = 'AGENDADO'", id) > 0) {
-            bad("Há um envio agendado com este modelo. Cancele o envio antes de excluir.", 409)
+        if (c.count("SELECT count(*) FROM admin.email_envio WHERE modelo_id = ? AND situacao IN ('AGENDADO', 'ATIVO')", id) > 0) {
+            bad("Há um envio agendado ou um gatilho com este modelo. Cancele o envio antes de excluir.", 409)
         }
         c.exec("DELETE FROM admin.email_modelo WHERE id = ?", id)
         audit.insert(c, null, actor, "EXCLUIR_MODELO_EMAIL", id.toString(), null, reason.trim(), null, "modelo: $name")
@@ -243,13 +250,14 @@ class EmailStore(
 
     // ---------------------------------------------------------------- envios
 
-    private val campaignColumns = "id, modelo_nome, grupo, agendado_ms, situacao, criado_por, criado_ms, iniciado_ms, concluido_ms"
+    private val campaignColumns = "id, modelo_nome, grupo, agendado_ms, situacao, criado_por, criado_ms, iniciado_ms, concluido_ms, gatilho, hora"
 
     private fun campaigns(c: Connection, tail: String, vararg v: Any?): List<CampaignDto> {
         val rows = c.query("SELECT $campaignColumns FROM admin.email_envio $tail", *v) {
             CampaignDto(
-                it.getLong(1), it.getString(2), EmailGroup.valueOf(it.getString(3)), it.getLong(4), CampaignStatus.valueOf(it.getString(5)),
+                it.getLong(1), it.getString(2), it.getString(3)?.let(EmailGroup::valueOf), it.getLong(4), CampaignStatus.valueOf(it.getString(5)),
                 it.getString(6), it.getLong(7), it.longOrNull(8), it.longOrNull(9), emptyMap(),
+                it.getString(10)?.let(PlayerEventType::valueOf), it.getString(11),
             )
         }
         if (rows.isEmpty()) return rows
@@ -261,7 +269,7 @@ class EmailStore(
     }
 
     fun listCampaigns(limit: Int, offset: Int): Pair<Int, List<CampaignDto>> = db.connection.use { c ->
-        c.count("SELECT count(*) FROM admin.email_envio") to campaigns(c, "ORDER BY agendado_ms DESC, id DESC LIMIT ? OFFSET ?", limit, offset)
+        c.count("SELECT count(*) FROM admin.email_envio") to campaigns(c, "ORDER BY (situacao = 'ATIVO') DESC, agendado_ms DESC, id DESC LIMIT ? OFFSET ?", limit, offset)
     }
 
     fun campaign(id: Long): CampaignDto? = db.connection.use { campaigns(it, "WHERE id = ?", id).singleOrNull() }
@@ -270,32 +278,55 @@ class EmailStore(
         c.count("SELECT count(*) FROM admin.email_destinatario WHERE envio_id = ?", campaignId) to c.query(
             // Quem falhou primeiro: e o que o operador procura.
             "SELECT email, nome, situacao, erro, atualizado_ms FROM admin.email_destinatario WHERE envio_id = ? " +
-                "ORDER BY (situacao = 'FALHOU') DESC, email LIMIT ? OFFSET ?",
+                "ORDER BY (situacao = 'FALHOU') DESC, email, id LIMIT ? OFFSET ?",
             campaignId, limit, offset,
         ) { CampaignRecipientDto(it.getString(1), it.getString(2), RecipientStatus.valueOf(it.getString(3)), it.getString(4), it.getLong(5)) }
     }
 
-    fun schedule(req: CreateCampaignRequest, actor: Actor): CampaignDto = tx { c ->
+    /** Gatilhos sem envio ativo: cada um aceita um modelo so (indice unico no banco). */
+    fun availableTriggers(): List<PlayerEventType> = db.connection.use { c ->
+        val taken = c.query("SELECT gatilho FROM admin.email_envio WHERE situacao = 'ATIVO'") { it.getString(1) }.toSet()
+        PlayerEventType.entries.filter { it.name !in taken }
+    }
+
+    fun schedule(req: CreateCampaignRequest, actor: Actor): CampaignDto = try {
+        tx { schedule(it, req, actor) }
+    } catch (e: SQLException) {
+        if (e.sqlState == "23505") bad("Este gatilho já tem um modelo. Cancele o envio dele antes de escolher outro.", 409) else throw e
+    }
+
+    private fun schedule(c: Connection, req: CreateCampaignRequest, actor: Actor): CampaignDto {
         if (req.operationId.isBlank()) bad("Identificador de operação inválido.")
         val now = clock()
-        // Folga de 5 min para "agora" com relogios um pouco diferentes; teto para pegar ano digitado errado.
-        if (req.scheduledMs < now - 5 * 60_000L) bad("A data e hora do envio já passou.")
-        if (req.scheduledMs > now + 366L * 24 * 3_600_000L) bad("Agende para no máximo um ano à frente.")
+        val at: Long
+        if (req.trigger != null) {
+            if (req.group != null || req.scheduledMs != null) bad("Um envio com gatilho vai só para quem causou o evento: não informe grupo nem data.")
+            if (req.time != null && !TIME.matches(req.time)) bad("Informe a hora do envio (de 00:00 a 23:59).")
+            at = now
+        } else {
+            if (req.group == null || req.scheduledMs == null || req.time != null) bad("Escolha um gatilho, ou um grupo com data e hora.")
+            at = req.scheduledMs
+            // Folga de 5 min para "agora" com relogios um pouco diferentes; teto para pegar ano digitado errado.
+            if (at < now - 5 * 60_000L) bad("A data e hora do envio já passou.")
+            if (at > now + 366L * 24 * 3_600_000L) bad("Agende para no máximo um ano à frente.")
+        }
         // FOR UPDATE: nao deixa o modelo ser excluido no meio.
         val name = c.query("SELECT nome FROM admin.email_modelo WHERE id = ? FOR UPDATE", req.templateId) { it.getString(1) }.singleOrNull()
         val created = if (name == null) 0 else c.exec(
-            "INSERT INTO admin.email_envio (operacao_id, modelo_id, modelo_nome, grupo, agendado_ms, situacao, criado_por, criado_ms) " +
-                "VALUES (?, ?, ?, ?, ?, 'AGENDADO', ?, ?) ON CONFLICT (operacao_id) DO NOTHING",
-            req.operationId, req.templateId, name, req.group.name, req.scheduledMs, actor.email, now,
+            "INSERT INTO admin.email_envio (operacao_id, modelo_id, modelo_nome, grupo, agendado_ms, situacao, criado_por, criado_ms, gatilho, hora) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (operacao_id) DO NOTHING",
+            req.operationId, req.templateId, name, req.group?.name, at,
+            (if (req.trigger != null) CampaignStatus.ATIVO else CampaignStatus.AGENDADO).name, actor.email, now, req.trigger?.name, req.time,
         )
         val saved = campaigns(c, "WHERE operacao_id = ?", req.operationId).singleOrNull() ?: bad("Modelo não encontrado.", 404)
         if (created == 1) {
+            val target = if (req.trigger != null) "gatilho: ${req.trigger}; hora: ${req.time ?: "no gatilho"}"
+            else "grupo: ${req.group}; para: ${Instant.ofEpochMilli(at)}"
             audit.insert(
-                c, null, actor, "AGENDAR_ENVIO_EMAIL", saved.id.toString(), null, "Agendamento de envio de e-mail", null,
-                "modelo: $name; grupo: ${req.group}; para: ${java.time.Instant.ofEpochMilli(req.scheduledMs)}",
+                c, null, actor, "AGENDAR_ENVIO_EMAIL", saved.id.toString(), null, "Agendamento de envio de e-mail", null, "modelo: $name; $target",
             )
         }
-        saved
+        return saved
     }
 
     /** O que ja saiu nao volta; quem estava na fila nao recebe mais. */
@@ -342,11 +373,43 @@ class EmailStore(
         }
     }
 
+    /**
+     * Poe na fila do gatilho quem causou cada evento: ja, ou no dia seguinte na hora marcada. Evento sem gatilho ativo,
+     * ou anterior a criacao dele, nao manda nada. Quem ainda espera um e-mail deste gatilho nao entra de novo.
+     */
+    fun queueEvents(events: List<PlayerEventDto>) = tx { c ->
+        val active = c.query("SELECT gatilho, id, hora, criado_ms FROM admin.email_envio WHERE situacao = 'ATIVO' FOR UPDATE") {
+            it.getString(1) to Triple(it.getLong(2), it.getString(3), it.getLong(4))
+        }.toMap()
+        for (e in events) {
+            val (campaignId, time, createdMs) = active[e.type.name] ?: continue
+            val email = normalizeEmail(e.email) ?: continue
+            if (e.whenMs < createdMs) continue
+            val due = if (time == null) e.whenMs else nextDayAt(e.whenMs, time)
+            c.exec(
+                "INSERT INTO admin.email_destinatario (envio_id, email, nome, situacao, proxima_ms, atualizado_ms, evento_id) " +
+                    "SELECT ?, ?, ?, 'PENDENTE', ?, ?, ? WHERE NOT EXISTS " +
+                    "(SELECT 1 FROM admin.email_destinatario WHERE envio_id = ? AND email = ? AND situacao = 'PENDENTE') ON CONFLICT DO NOTHING",
+                campaignId, email, safeName(e.name), due, clock(), e.id, campaignId, email,
+            )
+        }
+    }
+
+    private fun nextDayAt(ms: Long, time: String): Long =
+        Instant.ofEpochMilli(ms).atZone(BRASILIA).toLocalDate().plusDays(1).atTime(LocalTime.parse(time)).atZone(BRASILIA).toInstant().toEpochMilli()
+
+    /**
+     * O nome vem de cadastro publico, sem confirmar o e-mail: com um endereco no lugar do nome, alguem faria o nosso
+     * servidor mandar o link dele para outra pessoa. Nesse caso o e-mail sai com "jogador".
+     */
+    private fun safeName(name: String): String =
+        name.trim().takeUnless { it.isEmpty() || Regex("""[/@\\]|\p{L}\.\p{L}{2,}""").containsMatchIn(it) } ?: "jogador"
+
     /** Fixa o texto e os destinatarios. Sem efeito se o envio foi cancelado enquanto o grupo era lido. */
     fun begin(campaignId: Long, members: List<Recipient>) = tx { c ->
         val now = clock()
         val started = c.exec(
-            "UPDATE admin.email_envio e SET situacao = 'ENVIANDO', iniciado_ms = ?, assunto = m.assunto, corpo = m.corpo, modelo_nome = m.nome " +
+            "UPDATE admin.email_envio e SET situacao = 'ENVIANDO', iniciado_ms = ?, assunto = m.assunto, corpo = m.corpo, formato = m.formato, modelo_nome = m.nome " +
                 "FROM admin.email_modelo m WHERE m.id = e.modelo_id AND e.id = ? AND e.situacao = 'AGENDADO'",
             now, campaignId,
         )
@@ -376,14 +439,22 @@ class EmailStore(
         if (usedInWindow(c) >= config.dto.dailyLimit) return@tx null
         c.exec(
             "UPDATE admin.email_destinatario d SET situacao = 'DESCADASTRADO', atualizado_ms = ? FROM admin.email_contato k, admin.email_envio e " +
-                "WHERE d.situacao = 'PENDENTE' AND e.id = d.envio_id AND e.situacao = 'ENVIANDO' AND k.email_hash = $RECIPIENT_HASH AND k.saiu_ms IS NOT NULL",
+                "WHERE d.situacao = 'PENDENTE' AND e.id = d.envio_id AND e.situacao IN ('ENVIANDO', 'ATIVO') AND k.email_hash = $RECIPIENT_HASH AND k.saiu_ms IS NOT NULL",
             clock(),
         )
         val next = c.query(
-            "SELECT d.id, d.email, d.nome, e.assunto, e.corpo FROM admin.email_destinatario d JOIN admin.email_envio e ON e.id = d.envio_id " +
-                "WHERE d.situacao = 'PENDENTE' AND e.situacao = 'ENVIANDO' AND d.proxima_ms <= ? ORDER BY e.agendado_ms, e.id, d.id LIMIT 1 FOR UPDATE",
+            // Gatilho: texto do modelo como esta agora, e passa na frente dos envios em grupo (e uma resposta individual).
+            "SELECT d.id, d.email, d.nome, COALESCE(e.assunto, m.assunto), COALESCE(e.corpo, m.corpo), " +
+                "CASE WHEN e.corpo IS NULL THEN m.formato ELSE e.formato END " +
+                "FROM admin.email_destinatario d JOIN admin.email_envio e ON e.id = d.envio_id LEFT JOIN admin.email_modelo m ON m.id = e.modelo_id " +
+                "WHERE d.situacao = 'PENDENTE' AND e.situacao IN ('ENVIANDO', 'ATIVO') AND d.proxima_ms <= ? " +
+                "ORDER BY (e.gatilho IS NULL), e.agendado_ms, e.id, d.id LIMIT 1 FOR UPDATE OF d, e",
             clock(),
-        ) { ClaimedEmail(it.getLong(1), Recipient(it.getString(2), it.getString(3)), it.getString(4), it.getString(5), "") }.singleOrNull() ?: return@tx null
+        ) {
+            ClaimedEmail(
+                it.getLong(1), Recipient(it.getString(2), it.getString(3)), it.getString(4), it.getString(5), EmailFormat.valueOf(it.getString(6)), "",
+            )
+        }.singleOrNull() ?: return@tx null
         c.exec("UPDATE admin.email_destinatario SET situacao = 'ENVIANDO', tentativas = tentativas + 1, atualizado_ms = ? WHERE id = ?", clock(), next.id)
         c.exec("INSERT INTO admin.email_consumo (quando_ms) VALUES (?)", clock())
         next.copy(token = token(c, next.to.email))
@@ -392,7 +463,7 @@ class EmailStore(
     fun hasWork(): Boolean = db.connection.use { c ->
         c.count(
             "SELECT count(*) FROM admin.email_destinatario d JOIN admin.email_envio e ON e.id = d.envio_id " +
-                "WHERE d.situacao = 'PENDENTE' AND e.situacao = 'ENVIANDO' AND d.proxima_ms <= ?", clock(),
+                "WHERE d.situacao = 'PENDENTE' AND e.situacao IN ('ENVIANDO', 'ATIVO') AND d.proxima_ms <= ?", clock(),
         ) > 0 && usedInWindow(c) < (configRow(c)?.dto?.dailyLimit ?: 0)
     }
 
@@ -425,8 +496,10 @@ class EmailStore(
         // Politica de privacidade: nao guardar o endereco alem do necessario para acompanhar o envio.
         c.exec(
             "UPDATE admin.email_destinatario d SET email = 'apagado-' || d.id, nome = '', erro = NULL FROM admin.email_envio e " +
-                "WHERE e.id = d.envio_id AND e.concluido_ms < ? AND d.nome <> ''",
-            clock() - KEEP_RECIPIENTS_MS,
+                "WHERE e.id = d.envio_id AND d.nome <> '' AND (e.concluido_ms < ? OR " +
+                // Gatilho nao termina: contam 30 dias de cada e-mail resolvido.
+                "(e.situacao = 'ATIVO' AND d.situacao NOT IN ('PENDENTE', 'ENVIANDO') AND d.atualizado_ms < ?))",
+            clock() - KEEP_RECIPIENTS_MS, clock() - KEEP_RECIPIENTS_MS,
         )
     }
 
@@ -438,6 +511,9 @@ class EmailStore(
     }
 
     private companion object {
+        /** O jogo e a equipe sao do Brasil; o servidor roda em UTC. A tela diz "horario de Brasilia". */
+        val BRASILIA: ZoneId = ZoneId.of("America/Sao_Paulo")
+        val TIME = Regex("([01][0-9]|2[0-3]):[0-5][0-9]")
         const val WORKER_LOCK = 720_261_229L
         const val MAX_ATTEMPTS = 3
         const val KEEP_RECIPIENTS_MS = 30L * 24 * 3_600_000L

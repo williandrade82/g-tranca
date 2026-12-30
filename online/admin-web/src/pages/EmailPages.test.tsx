@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +13,7 @@ const TEMPLATE: EmailTemplate = {
   name: 'Atualização',
   subject: 'Oi {{nome}}',
   body: 'Atualize o jogo.',
+  format: 'MARKDOWN',
   createdMs: 1_800_000_000_000,
   updatedMs: 1_800_000_000_000,
 }
@@ -28,6 +29,8 @@ const CAMPAIGN: Campaign = {
   startedMs: 1_800_000_000_000,
   finishedMs: null,
   counts: { ENVIADO: 2, FALHOU: 1, PENDENTE: 4 },
+  trigger: null,
+  time: null,
 }
 
 const SETTINGS: EmailSettings = {
@@ -58,6 +61,7 @@ function mockApi(extra: Record<string, Answer>) {
     },
     'GET /admin/email/templates': { body: { items: [TEMPLATE], total: 1, limit: 50, offset: 0 } },
     'GET /admin/email/campaigns': { body: { items: [CAMPAIGN], total: 1, limit: 20, offset: 0 } },
+    'GET /admin/email/triggers': { body: { available: ['CONTA_CRIADA', 'TESTADOR_CADASTRADO'] } },
     'GET /admin/email/audience': { body: { total: 7, unsubscribed: 2 } },
     'GET /admin/email/settings': { body: { settings: SETTINGS } },
     ...extra,
@@ -101,7 +105,7 @@ describe('Comunicação', () => {
 
   it('operador cria um modelo, vê a prévia e o erro do servidor aparece sem perder o texto', async () => {
     mockApi({
-      'POST /admin/email/preview': { body: { subject: 'Oi Maria da Silva', text: 'Texto\nPara sair da lista de e-mails: https://x' } },
+      'POST /admin/email/preview': { body: { subject: 'Oi Maria da Silva', text: 'Texto\nPara sair da lista de e-mails: https://x', html: '<h3>Oi</h3>' } },
       'POST /admin/email/templates': { status: 400, body: { code: 'REQUISICAO_INVALIDA', message: 'Variável desconhecida: {{x}}.' } },
     })
     const user = userEvent.setup()
@@ -110,8 +114,13 @@ describe('Comunicação', () => {
     await user.type(screen.getByLabelText(/Nome do modelo/), 'Novo')
     await user.type(screen.getByLabelText('Assunto'), 'Oi')
     await user.type(screen.getByLabelText('Texto'), 'Olá {{{{nome}}')
+    await user.selectOptions(screen.getByLabelText('Formato do texto'), 'HTML')
     await user.click(screen.getByRole('button', { name: 'Ver prévia' }))
-    expect(await screen.findByText(/Para sair da lista/)).toBeInTheDocument()
+    // A prévia é HTML do operador: isolada do console (sandbox vazio, sem scripts).
+    const frame = await screen.findByTitle('E-mail')
+    expect(frame).toHaveAttribute('sandbox', '')
+    expect(frame).toHaveAttribute('srcdoc', '<h3>Oi</h3>')
+    expect(sent('POST /admin/email/preview')[0].body.format).toBe('HTML')
 
     await user.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Variável desconhecida')
@@ -120,7 +129,7 @@ describe('Comunicação', () => {
     routes['POST /admin/email/templates'] = { status: 201, body: TEMPLATE }
     await user.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(await screen.findByText('Modelo salvo.')).toBeInTheDocument()
-    expect(sent('POST /admin/email/templates')[1].body).toEqual({ name: 'Novo', subject: 'Oi', body: 'Olá {{nome}}' })
+    expect(sent('POST /admin/email/templates')[1].body).toEqual({ name: 'Novo', subject: 'Oi', body: 'Olá {{nome}}', format: 'HTML' })
   })
 
   it('excluir modelo pede motivo', async () => {
@@ -171,6 +180,54 @@ describe('Comunicação', () => {
     const [first, second] = sent('POST /admin/email/campaigns')
     expect(first.body).toMatchObject({ templateId: 3, group: 'TESTADORES', scheduledMs: expected })
     expect(second.body.operationId).toBe(first.body.operationId)
+  })
+
+  it('gatilho: só os disponíveis, hora ativa só sem "Enviar no gatilho", e sem grupo', async () => {
+    const active = { ...CAMPAIGN, group: null, status: 'ATIVO', trigger: 'TESTADOR_CADASTRADO', time: '08:15', counts: {} }
+    mockApi({ 'POST /admin/email/campaigns': { status: 201, body: active } })
+    const user = userEvent.setup()
+    open('/comunicacao/envios', 'ADMINISTRADOR')
+    await user.click(await screen.findByRole('button', { name: 'Agendar envio' }))
+    await screen.findByRole('option', { name: 'Atualização' })
+    await user.selectOptions(screen.getByLabelText('Modelo'), '3')
+    await screen.findByRole('option', { name: 'Testador mudou para Cadastrado' })
+    expect(screen.queryByRole('option', { name: 'Testador mudou para Pendente' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Enviar agora')).not.toBeChecked()
+
+    await user.selectOptions(screen.getByLabelText('Gatilho'), 'TESTADOR_CADASTRADO')
+    expect(screen.queryByLabelText('Enviar para')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Enviar agora')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Enviar no gatilho')).toBeChecked()
+    expect(screen.getByLabelText('Hora')).toBeDisabled()
+    await user.click(screen.getByLabelText('Enviar no gatilho'))
+    expect(screen.getByLabelText('Hora')).toBeEnabled()
+    fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '08:15' } })
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    const dialog = screen.getByRole('dialog', { name: 'Confirmar envio' })
+    expect(dialog).toHaveTextContent('no dia seguinte, às 08:15 (horário de Brasília)')
+    routes['GET /admin/email/campaigns'] = { body: { items: [active], total: 1, limit: 20, offset: 0 } }
+    await user.click(within(dialog).getByRole('button', { name: 'Ligar gatilho' }))
+    expect(await screen.findByText(/Gatilho ligado/)).toBeInTheDocument()
+    expect(await screen.findByText('Dia seguinte, 08:15')).toBeInTheDocument()
+    const body = sent('POST /admin/email/campaigns')[0].body
+    expect(body).toMatchObject({ templateId: 3, trigger: 'TESTADOR_CADASTRADO', time: '08:15' })
+    expect(body).not.toHaveProperty('group')
+    expect(body).not.toHaveProperty('scheduledMs')
+  })
+
+  it('gatilho com "Enviar no gatilho" manda sem hora', async () => {
+    mockApi({ 'POST /admin/email/campaigns': { status: 201, body: { ...CAMPAIGN, group: null, trigger: 'CONTA_CRIADA', status: 'ATIVO', counts: {} } } })
+    const user = userEvent.setup()
+    open('/comunicacao/envios', 'ADMINISTRADOR')
+    await user.click(await screen.findByRole('button', { name: 'Agendar envio' }))
+    await screen.findByRole('option', { name: 'Atualização' })
+    await user.selectOptions(screen.getByLabelText('Modelo'), '3')
+    await screen.findByRole('option', { name: 'Jogador criou uma conta de e-mail' })
+    await user.selectOptions(screen.getByLabelText('Gatilho'), 'CONTA_CRIADA')
+    await user.click(screen.getByRole('button', { name: 'Continuar' }))
+    await user.click(screen.getByRole('button', { name: 'Ligar gatilho' }))
+    expect(await screen.findByText(/será enviado na hora em que acontecer/)).toBeInTheDocument()
+    expect(sent('POST /admin/email/campaigns')[0].body).toMatchObject({ trigger: 'CONTA_CRIADA', time: null })
   })
 
   it('detalhe mostra o erro de cada destinatário e cancela com motivo', async () => {

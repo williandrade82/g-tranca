@@ -28,6 +28,11 @@ dependencies {
     implementation(libs.bcrypt)
     // Sec18.7 "Comunicacao por e-mail": cliente SMTP (Jakarta Mail).
     implementation(libs.angus.mail)
+    // Modelos em Markdown ou HTML: conversao e limpeza (so tags seguras em e-mail).
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.autolink)
+    implementation(libs.commonmark.tables)
+    implementation(libs.jsoup)
     runtimeOnly(libs.logback.classic)
 
     testImplementation(platform(libs.junit.bom))

@@ -2,6 +2,7 @@ package com.gtranca.online.admin
 
 import com.gtranca.online.contracts.AccountKind
 import com.gtranca.online.contracts.ErrorCode
+import com.gtranca.online.contracts.PlayerEventDto
 import com.gtranca.online.contracts.PreviewTesterStatus
 
 /** Quem faz parte de um grupo AGORA, lido do lobby-service (dono das contas e das inscricoes de testador). */
@@ -18,6 +19,13 @@ class EmailAudience(private val lobby: LobbyAdminGateway?) {
             EmailGroup.TODOS -> players(gateway) + testers(gateway, null)
         }
         return found.mapNotNull { r -> normalizeEmail(r.email)?.let { Recipient(it, r.name.trim().ifEmpty { "jogador" }) } }.distinctBy { it.email }
+    }
+
+    /** Eventos dos gatilhos ainda nao confirmados. @throws LobbyAdminGatewayException se o lobby nao responder. */
+    suspend fun events(limit: Int): List<PlayerEventDto> = lobby?.playerEvents(limit).orEmpty()
+
+    suspend fun ackEvents(ids: List<Long>) {
+        lobby?.ackPlayerEvents(ids)
     }
 
     private suspend fun players(gateway: LobbyAdminGateway) =

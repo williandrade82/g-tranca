@@ -15,7 +15,7 @@ import javax.sql.DataSource
  */
 interface PreviewTesterStore {
     sealed interface UpdateResult {
-        data class Updated(val tester: PreviewTesterDto) : UpdateResult
+        data class Updated(val tester: PreviewTesterDto, val statusChanged: Boolean) : UpdateResult
         data object NotFound : UpdateResult
         data object EmailTaken : UpdateResult
     }
@@ -66,7 +66,7 @@ class InMemoryPreviewTesterStore : PreviewTesterStore {
         if (rows.values.any { it.id != id && it.email == email }) return PreviewTesterStore.UpdateResult.EmailTaken
         val updated = current.copy(name = name, email = email, status = status, updatedMs = nowMs)
         rows[id] = updated
-        return PreviewTesterStore.UpdateResult.Updated(updated)
+        return PreviewTesterStore.UpdateResult.Updated(updated, statusChanged = status != current.status)
     }
 }
 
@@ -125,16 +125,22 @@ class PostgresPreviewTesterStore(private val db: DataSource) : PreviewTesterStor
         db.connection.use { c ->
             try {
                 c.prepareStatement(
-                    "UPDATE lobby.previewtesters SET nome_completo = ?, email = ?, situacao = ?, atualizado_em = ? " +
-                        "WHERE id = ? RETURNING $columns",
+                    // `antes` trava a linha e guarda a situacao anterior: dois cliques juntos nao viram dois eventos.
+                    "WITH antes AS (SELECT id AS antes_id, situacao AS antes_situacao FROM lobby.previewtesters WHERE id = ? FOR UPDATE) " +
+                        "UPDATE lobby.previewtesters SET nome_completo = ?, email = ?, situacao = ?, atualizado_em = ? " +
+                        "FROM antes WHERE id = antes_id RETURNING $columns, antes_situacao",
                 ).use { st ->
-                    st.setString(1, name)
-                    st.setString(2, email)
-                    st.setString(3, status.name)
-                    st.setLong(4, nowMs)
-                    st.setLong(5, id)
+                    st.setLong(1, id)
+                    st.setString(2, name)
+                    st.setString(3, email)
+                    st.setString(4, status.name)
+                    st.setLong(5, nowMs)
                     st.executeQuery().use { rs ->
-                        if (rs.next()) PreviewTesterStore.UpdateResult.Updated(rs.toDto()) else PreviewTesterStore.UpdateResult.NotFound
+                        if (rs.next()) {
+                            PreviewTesterStore.UpdateResult.Updated(rs.toDto(), statusChanged = rs.getString(7) != status.name)
+                        } else {
+                            PreviewTesterStore.UpdateResult.NotFound
+                        }
                     }
                 }
             } catch (e: SQLException) {

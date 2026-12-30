@@ -54,6 +54,7 @@ internal fun Route.emailRoutes(deps: AdminDeps) {
                         Recipient(member.email, "Maria (teste)"),
                         template?.let { "[Teste] ${it.subject}" } ?: "Teste do servidor de e-mail do Tranca-Bot",
                         template?.body ?: "Olá!\n\nSe você está lendo isto, o servidor de e-mail do console está funcionando.",
+                        template?.format ?: EmailFormat.MARKDOWN,
                     )
                 }
             } catch (e: MailConnectionException) {
@@ -99,10 +100,10 @@ internal fun Route.emailRoutes(deps: AdminDeps) {
     post("/admin/email/preview") {
         call.authenticated(deps, Role.LEITOR) {
             val req = call.receiveLimited<EmailPreviewRequest>(EmailLimits.MAX_REQUEST_BYTES)
-            EmailTemplateRenderer.validate(req.subject, req.body)
+            EmailTemplateRenderer.validate(req.subject, req.body, req.format)
             val url = EmailWorker.unsubscribeUrl(io { store.settings() }?.publicUrl ?: "https://exemplo.com.br", "exemplo")
-            val mail = EmailTemplateRenderer.render(req.subject, req.body, Recipient("maria@exemplo.com", "Maria da Silva"), url)
-            call.respondJson(EmailPreviewResponse(mail.subject, mail.text))
+            val mail = EmailTemplateRenderer.render(req.subject, req.body, Recipient("maria@exemplo.com", "Maria da Silva"), url, req.format)
+            call.respondJson(EmailPreviewResponse(mail.subject, mail.text, mail.html))
         }
     }
 
@@ -118,6 +119,10 @@ internal fun Route.emailRoutes(deps: AdminDeps) {
             }
             call.respondJson(EmailAudienceResponse(members.size, io { store.unsubscribedCount(members.map { it.email }) }))
         }
+    }
+
+    get("/admin/email/triggers") {
+        call.authenticated(deps, Role.LEITOR) { call.respondJson(EmailTriggersResponse(io { store.availableTriggers() })) }
     }
 
     get("/admin/email/campaigns") {

@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from 'react'
 import { messageOf, useApi, useLoad } from '../api/useApi'
-import type { EmailPreview, EmailTemplate, EmailTemplatesPage } from '../api/types'
+import type { EmailFormat, EmailPreview, EmailTemplate, EmailTemplatesPage } from '../api/types'
 import { useSession } from '../auth/SessionContext'
 import { EmailHeader, formatDateTime } from '../components/EmailHeader'
 import { Pagination } from '../components/Pagination'
 import { ReasonDialog } from '../components/ReasonDialog'
 
 const LIMIT = 50
+const FORMAT_LABEL: Record<EmailFormat, string> = { MARKDOWN: 'Markdown', HTML: 'HTML' }
 
-/** Aba Modelos (docs/telas-admin-web.md): texto simples, com {{nome}} e {{email}} trocados para cada destinatário. */
+/** Aba Modelos (docs/telas-admin-web.md): Markdown ou HTML, com {{nome}} e {{email}} trocados para cada destinatário. */
 export function EmailTemplates() {
   const { session } = useSession()
   const api = useApi()
@@ -22,6 +23,7 @@ export function EmailTemplates() {
   const [name, setName] = useState('')
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
+  const [format, setFormat] = useState<EmailFormat>('MARKDOWN')
   const [preview, setPreview] = useState<EmailPreview | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -34,6 +36,7 @@ export function EmailTemplates() {
     setName(template === 'novo' ? '' : template.name)
     setSubject(template === 'novo' ? '' : template.subject)
     setBody(template === 'novo' ? '' : template.body)
+    setFormat(template === 'novo' ? 'MARKDOWN' : template.format)
     setPreview(null)
     setFormError(null)
     setNotice(null)
@@ -58,7 +61,7 @@ export function EmailTemplates() {
     event.preventDefault()
     void run(async () => {
       const path = editing === 'novo' || !editing ? '/admin/email/templates' : `/admin/email/templates/${editing.id}`
-      await api<EmailTemplate>(path, { method: editing === 'novo' ? 'POST' : 'PUT', body: { name, subject, body } })
+      await api<EmailTemplate>(path, { method: editing === 'novo' ? 'POST' : 'PUT', body: { name, subject, body, format } })
       setEditing(null)
       setNotice('Modelo salvo.')
       reload()
@@ -66,7 +69,7 @@ export function EmailTemplates() {
   }
 
   const showPreview = () =>
-    run(async () => setPreview(await api<EmailPreview>('/admin/email/preview', { method: 'POST', body: { subject, body } })), setFormError)
+    run(async () => setPreview(await api<EmailPreview>('/admin/email/preview', { method: 'POST', body: { subject, body, format } })), setFormError)
 
   const sendTest = (template: EmailTemplate) =>
     run(async () => {
@@ -94,6 +97,16 @@ export function EmailTemplates() {
               <input id="modelo-assunto" value={subject} onChange={(e) => setSubject(e.target.value)} required maxLength={200} disabled={busy} />
             </div>
             <div className="campo">
+              <label htmlFor="modelo-formato">Formato do texto</label>
+              <select id="modelo-formato" value={format} onChange={(e) => setFormat(e.target.value as EmailFormat)} disabled={busy}>
+                {(Object.keys(FORMAT_LABEL) as EmailFormat[]).map((f) => (
+                  <option key={f} value={f}>
+                    {FORMAT_LABEL[f]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="campo">
               <label htmlFor="modelo-texto">Texto</label>
               <textarea
                 id="modelo-texto"
@@ -106,8 +119,19 @@ export function EmailTemplates() {
                 disabled={busy}
               />
               <small id="modelo-ajuda">
-                Use <code>{'{{nome}}'}</code> e <code>{'{{email}}'}</code> no assunto ou no texto. Linha em branco separa parágrafos e
-                endereços https:// viram links. O link para sair da lista entra sozinho no fim de todo e-mail.
+                {format === 'MARKDOWN' ? (
+                  <>
+                    <code>### Título</code>, <code>**negrito**</code>, <code>*itálico*</code>, <code>- lista</code> e{' '}
+                    <code>[texto](https://…)</code>. Linha em branco separa parágrafos e endereços https:// viram links.
+                  </>
+                ) : (
+                  <>
+                    Escreva só o conteúdo, com o visual em <code>style</code> de cada elemento. Scripts, formulários, folhas de estilo e imagens
+                    fora de https:// são retirados.
+                  </>
+                )}{' '}
+                Use <code>{'{{nome}}'}</code> e <code>{'{{email}}'}</code> no assunto ou no texto. O cabeçalho do Tranca-Bot e o link para sair da
+                lista entram sozinhos em todo e-mail.
               </small>
             </div>
             {formError && <p role="alert">{formError}</p>}
@@ -129,7 +153,12 @@ export function EmailTemplates() {
               <p>
                 <strong>Assunto:</strong> {preview.subject}
               </p>
-              <pre className="previa-email">{preview.text}</pre>
+              {/* sandbox vazio: sem scripts, sem formulários e sem acesso ao console. */}
+              <iframe className="previa-html" title="E-mail" sandbox="" srcDoc={preview.html} />
+              <details>
+                <summary>Versão em texto simples (vai junto, para quem lê sem HTML)</summary>
+                <pre className="previa-email">{preview.text}</pre>
+              </details>
             </div>
           )}
         </section>
@@ -151,6 +180,7 @@ export function EmailTemplates() {
                 <tr>
                   <th>Nome</th>
                   <th>Assunto</th>
+                  <th>Formato</th>
                   <th>Alterado em</th>
                   {canEdit && <th></th>}
                 </tr>
@@ -160,6 +190,7 @@ export function EmailTemplates() {
                   <tr key={t.id}>
                     <td>{t.name}</td>
                     <td>{t.subject}</td>
+                    <td>{FORMAT_LABEL[t.format]}</td>
                     <td>{formatDateTime(t.updatedMs)}</td>
                     {canEdit && (
                       <td className="acoes-futuras">

@@ -7,7 +7,7 @@ import { EmailHeader, formatDateTime } from '../components/EmailHeader'
 import { Pagination } from '../components/Pagination'
 import { ReasonDialog } from '../components/ReasonDialog'
 import { campaignProgress } from './EmailCampaigns'
-import { CAMPAIGN_LABEL, GROUP_LABEL, RECIPIENT_LABEL } from './emailLabels'
+import { CAMPAIGN_LABEL, RECIPIENT_LABEL, campaignTarget, triggerWhen } from './emailLabels'
 
 const LIMIT = 50
 
@@ -21,7 +21,7 @@ export function EmailCampaignDetail() {
   )
   const [cancelling, setCancelling] = useState(false)
   const c = data?.campaign
-  const canCancel = c && session?.role !== 'LEITOR' && (c.status === 'AGENDADO' || c.status === 'ENVIANDO')
+  const canCancel = c && session?.role !== 'LEITOR' && (c.status === 'AGENDADO' || c.status === 'ENVIANDO' || c.status === 'ATIVO')
 
   return (
     <main className="accounts-page">
@@ -35,7 +35,7 @@ export function EmailCampaignDetail() {
         <section aria-label="Envio">
           <h2>{c.templateName}</h2>
           <p>
-            {CAMPAIGN_LABEL[c.status]} · {GROUP_LABEL[c.group]} · {formatDateTime(c.scheduledMs)}
+            {CAMPAIGN_LABEL[c.status]} · {campaignTarget(c)} · {c.trigger ? `Envio ${triggerWhen(c.time)}` : formatDateTime(c.scheduledMs)}
           </p>
           <p>
             {campaignProgress(c)}. Agendado por {c.createdBy}.
@@ -63,8 +63,8 @@ export function EmailCampaignDetail() {
               </tr>
             </thead>
             <tbody>
-              {data.recipients.map((r) => (
-                <tr key={r.email}>
+              {data.recipients.map((r, i) => (
+                <tr key={`${r.email}-${i}`}>
                   <td>{r.name}</td>
                   <td>{r.email}</td>
                   <td>
@@ -89,7 +89,10 @@ export function EmailCampaignDetail() {
             reload()
           }}
         >
-          <p>Quem ainda está na fila não vai receber. O que já saiu não pode ser desfeito.</p>
+          <p>
+            Quem ainda está na fila não vai receber. O que já saiu não pode ser desfeito.
+            {c.trigger && ' O gatilho para de mandar e-mails e fica livre para outro modelo.'}
+          </p>
         </ReasonDialog>
       )}
     </main>
