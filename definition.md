@@ -184,21 +184,13 @@ Um conjunto pode ser:
 ### **6.4. Conjuntos na mesa**
 - Os conjuntos pertencem ao **lado**. No modo duplas, os parceiros compartilham os conjuntos e podem acrescentar cartas aos jogos um do outro.
 - Um lado pode ter **mais de um grupo do mesmo número** na mesa, e pode criar um grupo novo mesmo que as cartas coubessem num grupo já existente. Manter um só grupo por número ou não é decisão de estratégia do jogador (ex.: abrir um segundo grupo para baixar um coringa que sobraria na mão).
-- Um lado pode ter **mais de uma sequência do mesmo naipe**, desde que, ao ser **criada**, a nova sequência **não seja continuação** de uma sequência do mesmo naipe já na mesa. É continuação quando **todas as cartas da sequência nova poderiam ser acrescentadas, de uma vez, a uma sequência do mesmo naipe já na mesa do lado** (respeitando §6.2 e §6.3); nesse caso, as cartas devem ser acrescentadas à existente. **Exceções** (por estratégia do jogador, a nova sequência pode ser baixada como conjunto separado):
-  - **Canastra limpa:** não se considera acrescentar o coringa da sequência nova a uma canastra limpa, porque sujá-la ou não é escolha do jogador (§6.3).
-  - **Coringa da sequência existente:** não se considera mudar a situação do coringa da sequência que já está na mesa (§6.3). Se, para caber, o coringa dela teria de travar ou mudar de valor, não é continuação; se cabe com o coringa na mesma situação (continua solto, ou continua travado no mesmo valor), é continuação.
+- Um lado pode ter **mais de uma sequência do mesmo naipe**, e pode criar uma sequência nova **mesmo que as cartas coubessem numa sequência já existente** (com ou sem coringa, limpa ou suja, canastra ou não), tanto ao baixar da mão quanto ao pegar o lixo (§5.1). Acrescentar à existente ou abrir outra é decisão de estratégia do jogador. *(Decisão de 30/12/2026: a regra anterior proibia a sequência nova que fosse "continuação" de outra do mesmo naipe; ela estava errada e foi retirada.)*
 
-  Exemplos, com 4-5-6♥ na mesa:
-  - 7-8-9♥ como conjunto novo: **proibido** (cabe na existente).
-  - 8♥-9♥-2 como conjunto novo: **proibido** (cabe como 4-5-6-2-8-9, com o coringa valendo 7).
-  - 8-9-10♥ como conjunto novo: **permitido** (falta o 7, não cabe).
-  - 6♥'-7♥-8♥ (6 do 2º baralho) como conjunto novo: **permitido** (o 6 se repetiria, não cabe).
-  - Com a canastra limpa 4…10♥ na mesa, J♥-Q♥-2 como conjunto novo: **permitido** (pela exceção acima; o jogador também pode, se preferir, acrescentar as cartas à canastra, que passa a ser suja).
-  - Com a canastra limpa 4…10♥ na mesa, J♥-Q♥-K♥ como conjunto novo: **proibido** (cabe na canastra sem sujá-la).
-  - Com 4-5-6-2♥ na mesa (coringa solto), 8♥-9♥-10♥ como conjunto novo: **permitido** (para caber, o coringa teria de travar no 7).
-  - Com K-A-2♥ na mesa, 9♥-10♥-J♥ como conjunto novo: **permitido** (o coringa teria de travar na Q).
-  - Com 4-5-6-2♥ na mesa (coringa solto), 7♥-8♥-9♥ como conjunto novo: **proibido** (cabe e o coringa continua solto).
-  - Com 5-2-7♥ na mesa (coringa travado no 6), 8♥-9♥-10♥ como conjunto novo: **proibido** (cabe e o coringa continua travado no 6).
+  Exemplos, todos **permitidos** como conjunto novo:
+  - 7-8-9♥ com 4-5-6♥ na mesa (o jogador também pode, se preferir, acrescentar as cartas à existente).
+  - 8♥-9♥-2 com 4-5-6♥ na mesa.
+  - 4-5-6♦ com a canastra 7…K♦ na mesa, limpa ou suja, inclusive com o 6♦ vindo do topo do lixo e o 4♦ e o 5♦ da mão.
+  - 6♥'-7♥-8♥ (6 do 2º baralho) com 4-5-6♥ na mesa.
 - **Sequências na mesa nunca se unem.** Ao acrescentar cartas, o jogador **indica em qual conjunto** elas entram. Se uma carta servir para mais de um conjunto (ex.: com 4-5-6♥ e 8-9-10♥ na mesa, o 7♥ pode prolongar qualquer um dos dois), o jogador escolhe o conjunto; as duas sequências continuam separadas, mesmo que passem a ficar encostadas.
 
 ### **6.5. Três vermelhos**
@@ -479,6 +471,7 @@ Os jogadores virtuais são **8 perfis de robô** (4 masculinos e 4 femininos), c
 
 - **Níveis:** **Iniciante** (dificuldade Fácil), **Maduro** (Médio) e **Sênior** (Difícil). Todos os personagens de uma mesa têm o nível da **dificuldade dos robôs** escolhida na montagem (§14.4). O nível aparece como insígnia de 1, 2 ou 3 estrelas junto da imagem. A dificuldade também define a taxa de acerto no palpite da distribuição certeira (§3.6).
 - **Estilo × nível:** o nível define a força do jogador virtual; o estilo só muda **preferências entre jogadas legais** (por exemplo, quando pegar o lixo ou bater). **Nenhum estilo altera regra**, e o jogador virtual continua vendo apenas a informação visível a um jogador.
+- **Sequências encostadas (estratégia, não regra):** quando as cartas cabem numa sequência que o lado já tem, os jogadores virtuais de todos os níveis preferem **acrescentá-las** a abrir outra sequência do mesmo naipe (§6.4). Abrem outra se isso preserva uma canastra limpa ou o coringa da existente, se a sequência nova já nasce canastra, se o acréscimo não é possível ou enquanto o lado ainda precisa abrir a partida (§6.7).
 - **Escolha e sorteio ao formar a mesa:** os personagens da mesa têm **perfis diferentes entre si**. Os que o jogador **escolhe** na seleção de jogadores (§14.4) ocupam o lugar escolhido; **Completar com robôs** sorteia, com a semente da mesa, personagens entre os **não usados** para os lugares VAGO. Quem recusa o convite, sai da mesa ou some **deixa o lugar VAGO** (não entra robô sorteado sozinho). O nome do personagem é o do seu perfil (acima), então não há nomes repetidos na mesa; o nome do jogador não influencia o sorteio. O perfil vale durante todo o jogo, e iniciar o jogo **não sorteia de novo**.
 - **Como são chamados:** na **comunicação** do jogo (avisos, janelas de decisão, "Vez de", detalhe da última jogada, tela de pontos, declaração do vencedor), pelo **nome** com a **imagem** do personagem. Em todos os modos (individual e duplas) o jogador virtual é chamado **só pelo nome**, **sem** a posição em relação ao jogador (não há mais `(dir)` nem `(esq)`). O jogador é "Você". Na **montagem da mesa**, cada personagem aparece com o retrato e o **nome**. Na **mesa de jogo** (o personagem já está sentado na sua posição), o nome vem **sem** a posição; só o parceiro leva a legenda "Parceiro". No **detalhe da última jogada** (o modal que abre ao tocar no jogador), o personagem aparece **inteiro** (sem recorte em círculo), na mesma imagem de **apresentação** da lista de robôs da seleção de jogadores, com o **bordão** logo abaixo da imagem e, depois, o nome.
 - **Imagens:** cada personagem (perfil × nível) tem 4 poses: **apresentação** (painel de seleção de mesas, mostra o perfil), **vencedor**, **perdedor** e **pensador** (pequena, na mesa de jogo). Cada pose tem uma animação curta e cíclica (2 a 4 segundos). Na **mesa de jogo**, o robô aparece por padrão **com as cartas na mão** (uma imagem por perfil, igual em todos os níveis); só **na vez dele** (enquanto ele joga) aparece a pose de **pensador**, sem as cartas.

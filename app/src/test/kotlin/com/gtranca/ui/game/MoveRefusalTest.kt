@@ -289,13 +289,6 @@ class MoveRefusalTest {
         MoveRefusal.explain(MeldError.CONTAINS_THREE, view(classica)).title.res shouldBe R.string.refusal_title_three
     }
 
-    // §6.4 sequência nova que continua outra
-    @Test
-    fun `sequencia que continua outra`() {
-        MoveRefusal.explain(MeldError.CONTIGUOUS_SEQUENCE, view(classica)).tipRes() shouldBe
-            listOf(R.string.refusal_tip_add_existing)
-    }
-
     // §8 exatamente um descarte
     @Test
     fun `descartar sem escolher exatamente uma carta`() {

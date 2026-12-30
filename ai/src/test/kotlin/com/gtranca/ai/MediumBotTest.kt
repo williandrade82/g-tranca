@@ -387,7 +387,7 @@ class MediumBotTest {
     }
 
     @Test
-    fun `§6_2 uma sequencia que emenda na da mesa e acrescentada, nao baixada a parte`() {
+    fun `§14_5 uma sequencia que emenda na da mesa e acrescentada, nao baixada a parte`() {
         val state = scenario(hand = "7H 8H 9H KD 9S", phase = Phase.PLAYING, ownMelds = listOf("4H 5H 6H"))
         val action = bot().decide(state)
         action.shouldBeInstanceOf<Action.AddToMeld>()

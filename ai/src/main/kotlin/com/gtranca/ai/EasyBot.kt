@@ -71,8 +71,9 @@ class EasyBot(
         val chosen = when (view.phase) {
             Phase.DEAL_GUESS_HAND, Phase.DEAL_GUESS_MORTO ->
                 chooseDealGuess(view, legal, random, EASY_DEAL_GUESS_ACCURACY)
-            Phase.AWAITING_DRAW -> chooseDraw(view, legal)
-            Phase.PLAYING -> choosePlaying(view, legal)
+            // §14.5 estratégia: crescer a sequência da mesa em vez de abrir outra encostada
+            Phase.AWAITING_DRAW -> chooseDraw(view, legal.preferringToGrowSequences(view))
+            Phase.PLAYING -> choosePlaying(view, legal.preferringToGrowSequences(view))
             Phase.FINISHED -> null
         }
         return chosen ?: legal.first()

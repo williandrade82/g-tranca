@@ -214,11 +214,6 @@ object MoveRefusal {
                 tip = listOf(t(R.string.refusal_tip_sequence_instead)),
             )
             // §6.4
-            MeldError.CONTIGUOUS_SEQUENCE -> RefusalContent(
-                t(R.string.refusal_title_contiguous), happened,
-                rule = listOf(t(R.string.refusal_rule_contiguous)),
-                tip = listOf(t(R.string.refusal_tip_add_existing)),
-            )
             MeldError.MELD_NOT_FOUND -> RefusalContent(
                 t(R.string.refusal_title_meld_not_found), happened,
                 tip = listOf(t(R.string.refusal_tip_pick_meld)),
