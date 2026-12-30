@@ -482,6 +482,20 @@ export interface EmailTriggers {
   available: EmailTrigger[]
 }
 
+/** GET /admin/email/unsubscribed (leitor+). */
+export interface Unsubscribed {
+  email: string
+  name: string
+  leftMs: number
+}
+
+export interface UnsubscribedPage {
+  items: Unsubscribed[]
+  total: number
+  limit: number
+  offset: number
+}
+
 export interface EmailAudience {
   total: number
   unsubscribed: number

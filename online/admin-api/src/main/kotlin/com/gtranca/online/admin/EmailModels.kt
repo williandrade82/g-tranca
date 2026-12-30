@@ -91,6 +91,17 @@ data class EmailTestResponse(val sentTo: String)
 @Serializable
 data class EmailAudienceResponse(val total: Int, val unsubscribed: Int)
 
+@Serializable
+data class UnsubscribedDto(val email: String, val name: String, val leftMs: Long)
+
+/** GET /admin/email/unsubscribed (leitor+): quem saiu da lista e ainda faz parte de algum grupo. */
+@Serializable
+data class UnsubscribedPage(val items: List<UnsubscribedDto>, val total: Int, val limit: Int, val offset: Int)
+
+/** POST /admin/email/unsubscribed/reactivate (operador+). */
+@Serializable
+data class ReactivateEmailRequest(val email: String, val reason: String)
+
 /** GET /admin/email/triggers (leitor+): gatilhos ainda sem modelo (cada um aceita um so). */
 @Serializable
 data class EmailTriggersResponse(val available: List<PlayerEventType>)
