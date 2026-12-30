@@ -621,10 +621,27 @@ class NearbyTransport(
 
     // ---- conexão e bytes -------------------------------------------------------------------------------------------
 
-    override suspend fun connect(advert: TableAdvert): EndpointId = connectTo(
-        found.value.entries.lastOrNull { it.value.tableId == advert.tableId && it.value.hostId == advert.hostId }?.key
-            ?: error("Mesa não encontrada"),
-    )
+    override suspend fun connect(advert: TableAdvert): EndpointId {
+        val endpointId = found.value.entries.lastOrNull { it.value.tableId == advert.tableId && it.value.hostId == advert.hostId }?.key
+            ?: error("Mesa não encontrada")
+        awaitOldLinkClosed(endpointId)
+        return connectTo(endpointId)
+    }
+
+    /**
+     * §16.15 a conexão do recrutamento com o anfitrião ainda está fechando (o enlace desconecta sozinho depois do último
+     * envio): usá-la para a mesa daria uma conexão que cai em seguida. Espera o fim; se não vier, fecha à força.
+     */
+    private suspend fun awaitOldLinkClosed(endpointId: String) {
+        val open = { synchronized(lock) { endpointId in connected } }
+        if (!open()) return
+        log("table connect waits for the old link")
+        val closed = withTimeoutOrNull(OLD_LINK_CLOSE_MILLIS) { while (open()) delay(OLD_LINK_POLL_MILLIS) } != null
+        if (!closed) {
+            log("old link still open: closing")
+            disconnect(EndpointId(endpointId))
+        }
+    }
 
     /** §16.2 conexão curta com um jogador próximo (pedido da foto). */
     override suspend fun connectPresence(presence: PresenceAdvert): EndpointId = connectTo(
@@ -774,6 +791,10 @@ class NearbyTransport(
 
         /** §16.15 o serviço segura a conexão encerrada por até 10 s, e nesse tempo recusa o mesmo aparelho. */
         const val OLD_LINK_HOLD_MILLIS: Long = 12_000
+
+        /** §16.15 espera pelo fim da conexão do recrutamento antes de abrir a da mesa (acima do prazo de um envio). */
+        const val OLD_LINK_CLOSE_MILLIS: Long = 3_500
+        private const val OLD_LINK_POLL_MILLIS: Long = 25
 
         const val LINGER_MILLIS: Long = 10_000
         const val CONNECT_TIMEOUT_MILLIS: Long = 20_000

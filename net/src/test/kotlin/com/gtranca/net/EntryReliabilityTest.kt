@@ -307,6 +307,32 @@ class EntryReliabilityTest {
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
 
+    @Test
+    fun `§16_2 §16_15 conexao que cai antes da resposta do anfitriao e refeita e o recrutado entra`() = runTest {
+        val network = MemoryNetwork()
+        val host = HostSession(network.transport(), "m", testRules(GameMode.DUPLAS), "Anfitrião", plan = planFor(GameMode.DUPLAS, mapOf(1 to "Ana")))
+        host.open(sessionScope)
+        val real = network.transport()
+        val scope = sessionScope
+        var connects = 0
+        // A primeira conexão é a do recrutamento, já fechando: nada passa por ela e ela cai em seguida.
+        val stale = object : LocalTransport by real {
+            override suspend fun connect(advert: TableAdvert): EndpointId = real.connect(advert).also { e ->
+                if (++connects == 1) scope.launch { real.disconnect(e) }
+            }
+
+            override suspend fun send(endpoint: EndpointId, bytes: ByteArray) {
+                if (connects > 1) real.send(endpoint, bytes)
+            }
+        }
+        val ana = GuestSession(stale, "Ana").also { it.join(sessionScope, "m", inviteKey = "k1") }
+        advanceTimeBy(5_000)
+        runCurrent()
+        connects shouldBe 2
+        ana.status.value shouldBe GuestStatus.Playing
+        host.roster.value.single { it.name == "Ana" }.connected shouldBe true
+    }
+
     private fun TablePlan?.shouldNotBeNullPlan(): TablePlan = this ?: error("plano ausente")
 
     private class CountingTransport(private val inner: MemoryTransport) : LocalTransport by inner {

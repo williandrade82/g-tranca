@@ -236,6 +236,29 @@ class NearbyTransportTest {
     }
 
     @Test
+    fun `§16_15 a mesa nao aproveita a conexao do recrutamento que esta fechando`() = runTest {
+        val (_, host) = node()
+        val (guestApi, guest) = node()
+        host.advertise(advert)
+        events(host)
+        val found = guest.discover().first { it.isNotEmpty() }
+        val old = guest.connect(found.single())
+        runCurrent()
+        val guestEvents = events(guest)
+        var table: EndpointId? = null
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) { table = guest.connect(found.single()) }
+        advanceTimeBy(600)
+        runCurrent()
+        table shouldBe null // ainda espera o último envio da conexão antiga
+        guest.disconnect(old)
+        advanceTimeBy(500)
+        runCurrent()
+        table shouldBe old // mesmo aparelho, conexão nova
+        guestApi.requestLowPower.size shouldBe 2
+        guestEvents.filterIsInstance<TransportEvent.Disconnected>().size shouldBe 1
+    }
+
+    @Test
     fun `anuncio igual nao reanuncia e anuncio novo para e reanuncia sem derrubar conexoes`() = runTest {
         val (hostApi, host) = node()
         val (_, guest) = node()
