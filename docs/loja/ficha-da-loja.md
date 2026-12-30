@@ -157,6 +157,13 @@ Risco: o Google descreve essa opção para apps destinados ao Android 11 ou ante
 
 ## Notas da versão (até 500 caracteres)
 
+### 0.932 (código 1132, 30/12/2026)
+
+Regra corrigida, graças a um testador! Agora você pode baixar uma sequência nova mesmo que ela encoste em outra do mesmo naipe já na mesa: com 7 a K de ouros, vale baixar 4-5-6 de ouros.
+• Você escolhe: jogo novo ou acréscimo ao que já existe
+• Multijogador local: convites mais rápidos e entrada na mesa mais confiável
+• Para jogar com celulares próximos, todos precisam atualizar o app
+
 ### 0.897 (código 1097, 28/12/2026)
 
 Quatro robôs novas chegaram à mesa: Pixel, Dama, Faísca e Luna, cada uma com seu jeito de jogar!
