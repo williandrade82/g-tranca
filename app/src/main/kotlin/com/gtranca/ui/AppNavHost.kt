@@ -1284,6 +1284,11 @@ private fun PlayerSelectionDestination(route: SelectionRoute, data: GameData, na
             navController.popBackStack()
         },
     )
+    // §16.2 em rede, o "Prepare-se!" cobre a tela já no toque: a mesa leva alguns segundos para abrir e receber todos.
+    if (starting && vm.hasRemotes) {
+        com.gtranca.ui.selection.GetReadyOverlay(waiting = true)
+        androidx.activity.compose.BackHandler {}
+    }
     // Em rede: a mesa do jogo é criada; quando começa, abre o jogo.
     val current = table
     if (started && current != null) {
@@ -1342,6 +1347,8 @@ private fun RecruitedDestination(data: GameData, navController: NavHostControlle
         )
     }
     if (gettingReady) {
+        com.gtranca.ui.selection.GetReadyOverlay(waiting = true)
+        androidx.activity.compose.BackHandler {}
         val current = table
         if (current != null) {
             GetReadyEffect(current) {
@@ -1359,8 +1366,8 @@ private fun RecruitedDestination(data: GameData, navController: NavHostControlle
 }
 
 /**
- * §16.2 espera a mesa do jogo começar (anfitrião com o jogo criado, convidado jogando) e abre o jogo ([onStarted]); o
- * "Prepare-se!" aparece depois, sobre a mesa. Não desenha nada.
+ * §16.2 espera a mesa do jogo começar (anfitrião com o jogo criado, convidado jogando) e abre o jogo ([onStarted]). Não
+ * desenha nada: quem chama cobre a tela com o "Prepare-se!" de espera; o de 1,5 s aparece depois, sobre a mesa.
  */
 @Composable
 private fun GetReadyEffect(table: com.gtranca.multiplayer.MultiplayerTable, onStarted: () -> Unit) {

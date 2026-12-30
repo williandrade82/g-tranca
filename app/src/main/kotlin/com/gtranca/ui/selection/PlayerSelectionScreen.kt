@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -298,9 +300,11 @@ private fun MultiplayerBlock(
 /**
  * A camada "Prepare-se! O jogo vai começar!" (docs/telas.md 4): sobre a **própria tela**, que fica esmaecida ao fundo; a
  * imagem centralizada entra com leve escala e fade (sem movimento com as animações do sistema desligadas); engole os toques.
+ *
+ * @param waiting a partida em rede ainda está abrindo: mostra embaixo que falta os jogadores entrarem na mesa.
  */
 @Composable
-fun GetReadyOverlay(modifier: Modifier = Modifier) {
+fun GetReadyOverlay(modifier: Modifier = Modifier, waiting: Boolean = false) {
     val motion = rememberMotionEnabled()
     val enter = remember { Animatable(if (motion) 0f else 1f) }
     LaunchedEffect(motion) { if (motion) enter.animateTo(1f, tween(300)) }
@@ -326,5 +330,20 @@ fun GetReadyOverlay(modifier: Modifier = Modifier) {
                 },
             contentScale = ContentScale.FillWidth,
         )
+        if (waiting) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(Spacing.lg).padding(bottom = 72.dp).testTag("get-ready-waiting"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
+                CircularProgressIndicator(color = Color.White)
+                Text(
+                    stringResource(R.string.mp_get_ready_waiting),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
 }

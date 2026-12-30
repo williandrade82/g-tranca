@@ -102,6 +102,7 @@ Recrutador não recruta recrutador. Dois aparelhos `recrutando` ignoram-se.
   recrutador reenvia o estado inteiro); passado o prazo: livre + aviso "Mesa encerrada".
 - **Início perdido:** se `RecruitStart` não chegou (queda no toque), a mesa do jogo aparece na busca com a chave do
   recrutado em `invited`: ele trata como início e entra.
+- **Entrada sem refazer o anúncio (§16.15):** quando um recrutado entra, a mesa **não** é reanunciada na hora (a chamada leva ~2,4 s e prendia a leitura do **Pronto** dele); o anúncio muda no início da partida ou, se ainda falta alguém entrar, na repetição de 2 s.
 - **Prepare-se:** ao receber `RecruitStart` (e o recrutador ao tocar), a tela mostra a imagem por **no mínimo** `prepareMillis`
   e a mantém até o jogo começar (`GameStarted`).
 

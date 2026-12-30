@@ -463,7 +463,11 @@ class HostSession(
                 // §16.2, §16.15 enquanto falta recrutado, a mesa continua no ar (uma falha do rádio não a apaga);
                 // melhor-esforço, fora da trava (a chamada ao Nearby pode demorar, §16.15: não prende o laço de
                 // eventos nem quem está esperando o anfitrião enquanto isso, achado numa investigação de 26/12/2026).
-                val advert = mutex.withLock { if (!started && !closed) advertLocked() else null }
+                // Com todos já conectados (só falta o "Pronto"), ninguém procura a mesa: não ocupa o rádio.
+                val advert = mutex.withLock {
+                    val missing = members.values.any { it.inviteKey != null && it.link == null && it.info.id != hostId }
+                    if (!started && !closed && missing) advertLocked() else null
+                }
                 if (advert != null) scope.launch { log("table advertised (reassert)"); runCatching { transport.advertise(advert) } }
             }
         }
@@ -715,7 +719,9 @@ class HostSession(
         publishRosterLocked(broadcast = true)
         p.link.sendLocked(Welcome(member.token, member.info.id, rules, _roster.value, started = false, robots = robots))
         sharePhotosLocked(member, p.link, hello.photo)
-        advertiseLocked()
+        // §16.15 sem reanunciar aqui: a chamada ao rádio (~2,4 s) prendia a trava e o "Pronto" deste jogador esperava por ela.
+        // Quem atualiza o anúncio é o início do jogo ou, se ainda falta alguém entrar, a repetição de [beginPlan].
+        if (plan == null) advertiseLocked()
     }
 
     /**
