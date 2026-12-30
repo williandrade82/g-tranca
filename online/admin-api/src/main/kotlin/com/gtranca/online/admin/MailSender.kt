@@ -10,6 +10,7 @@ import jakarta.mail.internet.InternetAddress
 import jakarta.mail.internet.MimeBodyPart
 import jakarta.mail.internet.MimeMessage
 import jakarta.mail.internet.MimeMultipart
+import java.net.SocketTimeoutException
 import java.util.Date
 import java.util.Properties
 import org.eclipse.angus.mail.smtp.SMTPAddressFailedException
@@ -77,7 +78,11 @@ class SmtpMailSender(private val connectTimeoutMs: Int = 10_000, private val tim
         } catch (e: jakarta.mail.AuthenticationFailedException) {
             throw MailConnectionException("O servidor de e-mail recusou o usuário ou a senha.")
         } catch (e: MessagingException) {
-            throw MailConnectionException("Não foi possível conectar ao servidor de e-mail: ${short(e)}")
+            val timedOut = generateSequence<Throwable>(e) { it.cause }.take(10).any { it is SocketTimeoutException }
+            throw MailConnectionException(
+                if (timedOut) "O servidor de e-mail não respondeu a tempo. Confira o endereço, a porta e a segurança (465 usa SSL/TLS; 587 usa STARTTLS)."
+                else "Não foi possível conectar ao servidor de e-mail: ${short(e)}",
+            )
         }
         return SmtpConnection(session, transport, config)
     }

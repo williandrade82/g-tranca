@@ -378,6 +378,7 @@ class AdminEmailTest {
         listOf(
             settings(limit = 0), settings(host = "https://smtp.x.com"), settings(interval = -1), settings().copy(port = 0),
             settings().copy(fromEmail = "nada"), settings().copy(fromName = "a\r\nBcc: x@x.com"), settings().copy(security = MailSecurity.NENHUMA),
+            settings().copy(port = 465), settings().copy(security = MailSecurity.SSL_TLS),
             settings().copy(publicUrl = "http://api.exemplo.com"), settings().copy(publicUrl = "https://x.com/a?b=1"), settings().copy(publicUrl = "javascript:alert(1)"),
         ).forEach { shouldThrow<AdminException> { store.saveSettings(it, admin) }.status shouldBe 400 }
     }
@@ -474,6 +475,9 @@ class AdminEmailTest {
         repeat(2) { client.post("/sair?t=$token") { setBody("List-Unsubscribe=One-Click") }.status.value shouldBe 200 }
         d.emailStore.unsubscribedCount(listOf("ana@x.com")) shouldBe 1
         client.get("/sair").status.value shouldBe 404
+        // O Cloudflare nao pode trocar o contato por um link proprio (a pagina nao aceita o script que o desfaz).
+        client.get("/sair").bodyAsText() shouldContain
+            "<!--email_off--><a href=\"mailto:contato@funnyandplay.com.br\">contato@funnyandplay.com.br</a><!--/email_off-->"
         client.post("/sair?t=${"x".repeat(32)}").status.value shouldBe 404
         client.get("/sair?t=%22%3E%3Cscript%3E").bodyAsText() shouldNotContain "<script>"
     }

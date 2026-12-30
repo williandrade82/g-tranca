@@ -218,6 +218,32 @@ describe('Comunicação', () => {
     expect(screen.getByLabelText('Senha')).toBeRequired()
   })
 
+  it('teste de envio: avisa enquanto corre, mostra o erro do servidor e só testa o que está salvo', async () => {
+    mockApi({ 'POST /admin/email/test': { status: 502, body: { code: 'SERVICO_INDISPONIVEL', message: 'O servidor de e-mail não respondeu a tempo.' } } })
+    const answer = globalThis.fetch
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+      if (String(input) === '/admin/email/test') await gate
+      return answer(input, init)
+    })
+    const user = userEvent.setup()
+    open('/comunicacao/configuracao', 'ADMINISTRADOR')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Enviar teste para mim' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Enviar teste para mim' }))
+    expect(screen.getByRole('button', { name: 'Enviando teste…' })).toBeDisabled()
+    expect(screen.getByText(/Pode levar até 30 segundos/)).toBeInTheDocument()
+    release()
+    expect(await screen.findByRole('alert')).toHaveTextContent('não respondeu a tempo')
+    expect(screen.queryByText(/Pode levar até 30 segundos/)).not.toBeInTheDocument()
+
+    // A segurança ajusta a porta, e o teste espera a alteração ser salva.
+    await user.selectOptions(screen.getByLabelText('Segurança'), 'SSL_TLS')
+    expect(screen.getByLabelText('Porta')).toHaveValue(465)
+    expect(screen.getByRole('button', { name: 'Enviar teste para mim' })).toBeDisabled()
+    expect(screen.getByText(/Salve as alterações antes/)).toBeInTheDocument()
+  })
+
   it('configuração não é carregada para quem não é administrador', async () => {
     mockApi({})
     open('/comunicacao/configuracao', 'OPERADOR')

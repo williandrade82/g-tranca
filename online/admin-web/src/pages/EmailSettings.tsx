@@ -35,6 +35,7 @@ export function EmailSettings() {
   const [saved, setSaved] = useState<Settings | null>(null)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
+  const [testing, setTesting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
@@ -58,6 +59,16 @@ export function EmailSettings() {
     saved.security === form.security &&
     saved.username === form.username.trim()
   const needsPassword = form.username.trim() !== '' && !(sameServer && saved?.passwordSet)
+
+  // O teste usa o que está salvo: com alteração pendente, testaria a configuração antiga.
+  const dirty = password !== '' || (saved !== null && (Object.keys(form) as (keyof Settings)[]).some((k) => form[k] !== saved[k]))
+
+  function setSecurity(security: MailSecurity) {
+    setForm((f) => {
+      const port = security === 'SSL_TLS' && f.port === 587 ? 465 : security === 'STARTTLS' && f.port === 465 ? 587 : f.port
+      return { ...f, security, port }
+    })
+  }
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -88,11 +99,13 @@ export function EmailSettings() {
     })
   }
 
-  const test = () =>
-    run(async () => {
+  const test = () => {
+    setTesting(true)
+    void run(async () => {
       const r = await api<{ sentTo: string }>('/admin/email/test', { method: 'POST', body: {} })
       setNotice(`E-mail de teste enviado para ${r.sentTo}.`)
-    })
+    }).finally(() => setTesting(false))
+  }
 
   return (
     <main className="accounts-page">
@@ -110,7 +123,7 @@ export function EmailSettings() {
             </div>
             <div className="campo">
               <label htmlFor="smtp-seguranca">Segurança</label>
-              <select id="smtp-seguranca" value={form.security} onChange={(e) => set('security', e.target.value as MailSecurity)}>
+              <select id="smtp-seguranca" value={form.security} onChange={(e) => setSecurity(e.target.value as MailSecurity)}>
                 {(Object.keys(SECURITY_LABEL) as MailSecurity[]).map((s) => (
                   <option key={s} value={s}>
                     {SECURITY_LABEL[s]}
@@ -180,12 +193,14 @@ export function EmailSettings() {
 
             {formError && <p role="alert">{formError}</p>}
             {notice && <p role="status">{notice}</p>}
+            {testing && <p role="status">Enviando o teste. Pode levar até 30 segundos.</p>}
+            {saved !== null && dirty && !busy && <p>Salve as alterações antes de enviar o teste: ele usa a configuração salva.</p>}
             <div className="dialogo-botoes">
               <button type="submit" disabled={busy}>
                 Salvar
               </button>
-              <button type="button" onClick={test} disabled={busy || saved === null}>
-                Enviar teste para mim
+              <button type="button" onClick={test} disabled={busy || saved === null || dirty}>
+                {testing ? 'Enviando teste…' : 'Enviar teste para mim'}
               </button>
             </div>
           </form>
