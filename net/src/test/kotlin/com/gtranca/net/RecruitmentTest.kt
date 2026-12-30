@@ -1038,4 +1038,37 @@ class RecruitmentTest {
         bia.r.status.value.shouldBeInstanceOf<RecruitStatus.Invited>()
         stopAll()
     }
+
+    @Test
+    fun `§16_15 quem recebe o aviso de saida confirma e fecha a conexao na hora`() = runTest {
+        val net = MemoryNetwork()
+        val real = net.transport()
+        val closed = mutableListOf<EndpointId>()
+        val spy = object : LocalTransport by real {
+            override suspend fun disconnect(endpoint: EndpointId) {
+                closed += endpoint
+                real.disconnect(endpoint)
+            }
+        }
+        val scope = sessionScope
+        scopes += scope
+        val ana = Recruitment(spy, scope, "ka", "Ana", null, clock = { testScheduler.currentTime })
+        scope.launch { ana.run() }
+        scope.launch { ana.setFree(true) }
+        runCurrent()
+        // Bia é só o transporte: conecta, apresenta-se e avisa que saiu.
+        val bia = net.transport()
+        val codec = ProtocolCodec()
+        val endpoint = bia.connectPresence(bia.discoverPresence().first { it.isNotEmpty() }.single())
+        bia.send(endpoint, codec.encode(1, RecruitHello("kb", "Bia", false)))
+        runCurrent()
+        ana.connected.value shouldBe setOf("kb")
+        val before = testScheduler.currentTime
+        bia.send(endpoint, codec.encode(2, RecruitBye("kb")))
+        runCurrent()
+        testScheduler.currentTime shouldBe before
+        closed.size shouldBe 1
+        ana.connected.value shouldBe emptySet()
+        stopAll()
+    }
 }

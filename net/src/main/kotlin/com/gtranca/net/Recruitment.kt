@@ -1138,6 +1138,11 @@ class Recruitment(
                     val r = remotes[payload.key]
                     vacateLocked(payload.key, RecruitNotice(payload.key, r?.name.orEmpty(), refused = false, reason = null), "bye")
                 }
+                // §16.15 fecha já, sem esperar o outro: o serviço do Google segurava a conexão por 10 s e recusava quem voltasse.
+                if (link !== hostLink) {
+                    link.controlLocked(AckOnly)
+                    dropLinkLocked(link)
+                }
             }
             is PresencePhoto -> {
                 photos?.store(payload)

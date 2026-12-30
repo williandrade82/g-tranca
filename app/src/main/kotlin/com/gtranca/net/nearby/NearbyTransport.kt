@@ -58,6 +58,7 @@ class NearbyTransport(
     private val warmUpMillis: Long = WARM_UP_MILLIS,
     private val lingerMillis: Long = LINGER_MILLIS,
     private val connectTimeoutMillis: Long = CONNECT_TIMEOUT_MILLIS,
+    private val lowPowerTimeoutMillis: Long = LOW_POWER_TIMEOUT_MILLIS,
     /** Relógio do aquecimento da busca (o virtual nos testes). */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val refreshMillis: Long = PRESENCE_REFRESH_MILLIS,
@@ -234,6 +235,9 @@ class NearbyTransport(
         adRetry = null
     }
 
+    /** §16.15 quando a última conexão com cada endpoint terminou: o serviço pode segurá-la (e recusar outra) por [OLD_LINK_HOLD_MILLIS]. */
+    private val closedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /** §16.15 falhas seguidas de conexão por endpoint: a cada [LOW_POWER_TRIES] só com BLE, uma pelo meio que o Nearby escolher. */
     private val connectFailures = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
@@ -335,7 +339,10 @@ class NearbyTransport(
 
     private fun dropped(endpointId: String) {
         val was = synchronized(lock) { connected.remove(endpointId) }
-        if (was) inbox.trySend(TransportEvent.Disconnected(EndpointId(endpointId)))
+        if (was) {
+            closedAt[endpointId] = now()
+            inbox.trySend(TransportEvent.Disconnected(EndpointId(endpointId)))
+        }
     }
 
     // ---- anúncio ----------------------------------------------------------------------------------------------------
@@ -627,13 +634,16 @@ class NearbyTransport(
     private suspend fun connectTo(endpointId: String): EndpointId = try {
         connectEndpoint(endpointId).also {
             connectFailures.remove(endpointId)
+            closedAt.remove(endpointId)
             log("connect ok")
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        connectFailures.merge(endpointId, 1, Int::plus)
-        log("connect failed ${(e.cause?.message ?: e.message)?.take(40)}")
+        // Recusa enquanto o serviço ainda segura a conexão anterior: não é defeito do meio.
+        val oldLink = e.cause !is ApiTimeoutException && closedAt[endpointId]?.let { now() - it < OLD_LINK_HOLD_MILLIS } == true
+        if (!oldLink) connectFailures.merge(endpointId, 1, Int::plus)
+        log("connect failed ${(e.cause?.message ?: e.message)?.take(40)}${if (oldLink) " (old link closing)" else ""}")
         throw e
     }
 
@@ -661,11 +671,12 @@ class NearbyTransport(
         if (settle > 0) delay(settle)
         val lowPower = (connectFailures[endpointId] ?: 0) % (LOW_POWER_TRIES + 1) < LOW_POWER_TRIES
         if (!lowPower) log("connect via any medium")
+        val requestTimeout = if (lowPower) lowPowerTimeoutMillis else connectTimeoutMillis
         try {
             // O pedido pode demorar (o serviço está ocupado) e ainda assim completar: o prazo é o da conexão, não o das outras chamadas.
             // §16.2 se o anúncio for substituído no meio, larga este pedido: o jogador já está em outro endpoint.
             val requested = coroutineScope {
-                val request = async { call("requestConnection", connectTimeoutMillis) { api.requestConnection(LOCAL_INFO, endpointId, connectionCallback, lowPower) } }
+                val request = async { call("requestConnection", requestTimeout) { api.requestConnection(LOCAL_INFO, endpointId, connectionCallback, lowPower) } }
                 select {
                     request.onAwait { true }
                     gone.onAwait { false }
@@ -680,9 +691,15 @@ class NearbyTransport(
                 return EndpointId(endpointId)
             }
         } catch (e: Exception) {
-            synchronized(lock) { pending.remove(endpointId) }
-            if (e is EndpointUnknownException) endpointGone(endpointId)
-            throw IllegalStateException("Falha ao conectar", e)
+            // Prazo estourado, mas o outro lado já respondeu: espera o resultado em vez de derrubar.
+            val answered = e is ApiTimeoutException && synchronized(lock) { endpointId in initiated || endpointId in connected }
+            if (!answered) {
+                synchronized(lock) { pending.remove(endpointId) }
+                // §16.15 sem cancelar, o serviço insiste no pedido por dezenas de segundos e não atende mais nada.
+                if (e is ApiTimeoutException) runCatching { api.disconnect(endpointId) }
+                if (e is EndpointUnknownException) endpointGone(endpointId)
+                throw IllegalStateException("Falha ao conectar", e)
+            }
         }
         val ok = withTimeoutOrNull(RESULT_TIMEOUT_MILLIS) {
             select {
@@ -739,7 +756,7 @@ class NearbyTransport(
             return result
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
             log("api timeout $name ${now() - started} ms")
-            throw IllegalStateException("Tempo esgotado: $name", e)
+            throw ApiTimeoutException("Tempo esgotado: $name", e)
         }
     }
 
@@ -750,7 +767,13 @@ class NearbyTransport(
         val AD_RETRY_MILLIS: List<Long> = listOf(1_000, 2_000, 4_000, 8_000)
 
         /** §16.15 pedidos de conexão só com BLE antes de deixar o Nearby escolher outro meio. */
-        const val LOW_POWER_TRIES: Int = 2
+        const val LOW_POWER_TRIES: Int = 1
+
+        /** §16.15 prazo do pedido só com BLE; estourado, ele é cancelado no serviço. */
+        const val LOW_POWER_TIMEOUT_MILLIS: Long = 6_500
+
+        /** §16.15 o serviço segura a conexão encerrada por até 10 s, e nesse tempo recusa o mesmo aparelho. */
+        const val OLD_LINK_HOLD_MILLIS: Long = 12_000
 
         const val LINGER_MILLIS: Long = 10_000
         const val CONNECT_TIMEOUT_MILLIS: Long = 20_000
@@ -820,3 +843,6 @@ class NearbyTransport(
         private val LOCAL_INFO = byteArrayOf(1)
     }
 }
+
+/** §16.15 uma chamada ao Nearby passou do prazo (o serviço pode ainda estar ocupado com ela). */
+private class ApiTimeoutException(message: String, cause: Throwable) : IllegalStateException(message, cause)

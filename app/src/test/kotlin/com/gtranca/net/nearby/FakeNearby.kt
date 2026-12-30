@@ -150,7 +150,10 @@ class FakeNearbyApi(private val network: FakeNearbyNetwork, val id: String) : Ne
         network.nodes.getValue(endpointId).links[id]?.onBytes?.invoke(id, bytes)
     }
 
+    val disconnects = mutableListOf<String>()
+
     override fun disconnect(endpointId: String) {
+        disconnects += endpointId
         if (links.remove(endpointId) == null) return
         network.nodes[endpointId]?.remoteDisconnected(id)
     }

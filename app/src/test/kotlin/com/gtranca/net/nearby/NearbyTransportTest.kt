@@ -145,7 +145,7 @@ class NearbyTransportTest {
     }
 
     @Test
-    fun `§16_15 pedido de conexao lento (12 s) nao estoura em 5 s - o prazo e o da conexao`() = runTest {
+    fun `§16_15 pedido so com BLE preso e cancelado em 6,5 s e o seguinte, por qualquer meio, pode levar 12 s`() = runTest {
         val (_, host) = node()
         val (guestApi, guest) = node()
         host.advertise(advert)
@@ -153,8 +153,15 @@ class NearbyTransportTest {
         events(host)
         val found = guest.discover().first { it.isNotEmpty() }
         var connected: EndpointId? = null
-        backgroundScope.launch(StandardTestDispatcher(testScheduler)) { connected = guest.connect(found.single()) }
-        advanceTimeBy(13_000)
+        backgroundScope.launch(StandardTestDispatcher(testScheduler)) {
+            runCatching { guest.connect(found.single()) }
+            connected = guest.connect(found.single())
+        }
+        advanceTimeBy(6_600)
+        runCurrent()
+        guestApi.disconnects.size shouldBe 1 // cancelado no serviço
+        guestApi.requestLowPower shouldContainExactly listOf(true, false)
+        advanceTimeBy(12_100)
         runCurrent()
         connected shouldBe EndpointId(network.nodes.entries.first { it.value.advertInfo != null }.key)
     }
@@ -766,6 +773,8 @@ class NearbyTransportTest {
         backgroundScope.launch(StandardTestDispatcher(testScheduler)) { guest.discoverPresence().collect { } }
         runCurrent()
         advanceTimeBy(6_000)
+        guestApi.failLowPower = true
+        runCatching { guest.connectPresence(ana) } // a próxima usa qualquer meio, com o prazo longo
         guestApi.requestConnectionDelayMillis = 19_000
         backgroundScope.launch(StandardTestDispatcher(testScheduler)) { runCatching { guest.connectPresence(ana) } }
         advanceTimeBy(7_000)
@@ -802,7 +811,7 @@ class NearbyTransportTest {
     }
 
     @Test
-    fun `§16_15 depois de duas falhas so com BLE a terceira conexao usa qualquer meio`() = runTest {
+    fun `§16_15 depois de uma falha so com BLE a conexao seguinte usa qualquer meio`() = runTest {
         val (_, host) = node()
         val (api, me) = node()
         val bia = com.gtranca.net.PresenceAdvert("kbia", "Bia")
@@ -810,13 +819,18 @@ class NearbyTransportTest {
         backgroundScope.launch(StandardTestDispatcher(testScheduler)) { me.discoverPresence().collect { } }
         runCurrent()
         api.failLowPower = true
-        repeat(2) { shouldThrow<IllegalStateException> { me.connectPresence(bia) } }
-        val endpoint = me.connectPresence(bia)
-        api.requestLowPower shouldContainExactly listOf(true, true, false)
-        // Conectou: a conta zera e a próxima volta ao BLE.
-        me.disconnect(endpoint)
         shouldThrow<IllegalStateException> { me.connectPresence(bia) }
-        api.requestLowPower.last() shouldBe true
+        val endpoint = me.connectPresence(bia)
+        api.requestLowPower shouldContainExactly listOf(true, false)
+        // Conectou: a conta zera. Recusa logo depois de a conexão terminar é a antiga ainda aberta: continua no BLE.
+        me.disconnect(endpoint)
+        repeat(2) { shouldThrow<IllegalStateException> { me.connectPresence(bia) } }
+        api.requestLowPower.takeLast(2) shouldContainExactly listOf(true, true)
+        // Passados os 12 s, a falha volta a contar.
+        advanceTimeBy(12_100)
+        shouldThrow<IllegalStateException> { me.connectPresence(bia) }
+        me.connectPresence(bia)
+        api.requestLowPower.takeLast(2) shouldContainExactly listOf(true, false)
     }
 
     @Test

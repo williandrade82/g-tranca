@@ -720,7 +720,7 @@ flowchart TD
 | Chamado sem conexão que sumiu da busca tem o lugar devolvido a VAGO (§16.2) | 10 s |
 | Aviso de "saindo" ao desligar o Wi-Fi do jogo, antes de parar de anunciar (§16.2) | por mensagem nas conexões abertas (espera até 0,5 s pelas confirmações) e pelo anúncio por 0,5 s |
 | Jogador próximo que sumiu sem avisar sai da lista dos outros, fora das duas telas — modo econômico (§16.2) | até cerca de 31 s (a busca recomeça a cada 15 s; sai quem não reaparece 3 s depois de dois recomeços seguidos) |
-| Chamada ao Nearby (§16.15) | iniciar anúncio e aceitar conexão 5 s; iniciar busca 8 s; pedir conexão 20 s e, pedida, 10 s pela resposta (o pedido em andamento só adia o recomeço da busca por 8 s); estourado, vira falha e é tentada de novo |
+| Chamada ao Nearby (§16.15) | iniciar anúncio e aceitar conexão 5 s; iniciar busca 8 s; pedir conexão 6,5 s só com Bluetooth de baixa energia (estourado, o pedido é cancelado e o próximo pode usar qualquer meio, com 20 s) e, pedida, 10 s pela resposta (o pedido em andamento só adia o recomeço da busca por 8 s); estourado, vira falha e é tentada de novo |
 | Recrutado procura a mesa do jogo depois de receber o início (§16.2) | até 30 s, repetindo busca e conexão com espera crescente (1 s, 2 s, 3 s...) |
 | Recrutado que não confirma Pronto na mesa do jogo depois de Começar Partida (§16.2) | 30 s; depois, vira robô sorteado e é avisado |
 | Conexão que não recebe a resposta do anfitrião ao entrar na mesa (§16.2) | 20 s; depois, falha *A mesa não respondeu a tempo.* |
