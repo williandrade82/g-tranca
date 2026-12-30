@@ -600,7 +600,9 @@ class BoosterSelectorSessionTest {
         session.inspect()
         a.resign() // §13.1/§18.4: sem outro humano, o jogo termina na hora (ela perde)
         session.inspect()
-        clock.advance(60_000) // bem alem do prazo de 30 s do seletor
+        // Alem do prazo de 30 s do seletor, mas antes dos 60 s em que a sessao terminada se descarta (FAST): depois
+        // disso, o inspect() podia ficar sem resposta.
+        clock.advance(45_000)
         session.inspect()
         eco.calls.shouldBeEmpty() // nunca debitou por um booster que ela nunca chegou a usar
         session.shutdown()

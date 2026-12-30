@@ -91,11 +91,12 @@ class MatchClockTest {
         target: Int = 3000,
         config: GameConfig = FAST,
         seed: Long = 42,
+        rulesJson: String = "{}",
     ): Rig {
         val clock = FakeClock()
         val ended = CopyOnWriteArrayList<MatchEnd>()
         val rules = TableRules(
-            mode = mode, rulesJson = "{}", targetScore = target, bet = bet, tempoDeJogada = tempo, punicao = punicao,
+            mode = mode, rulesJson = rulesJson, targetScore = target, bet = bet, tempoDeJogada = tempo, punicao = punicao,
             robotLevel = BotLevel.FACIL,
         )
         val session = MatchSession("ABC234", rules, seats, seed, config, clock.now, clock.wall, onEnded = { ended += it })
@@ -209,7 +210,7 @@ class MatchClockTest {
 
     @Test
     fun `18_4 a vez inteira e uma contagem so, descartar passa o relogio para o proximo humano`() = runBlocking {
-        val r = rig(TableMode.INDIVIDUAL, humans2(), TempoDeJogada.UM_MINUTO)
+        val r = rig(TableMode.INDIVIDUAL, humans2(), TempoDeJogada.UM_MINUTO, rulesJson = NO_DEAL_GUESS_JSON)
         val players = r.humans()
         val first = players.owner(r.session.inspect().match.currentRound.currentSeat.index)
         val second = players.other(first.seat)
@@ -508,7 +509,11 @@ class MatchClockTest {
     @Test
     fun `18_4 jogo terminado pela pontuacao avisa uma vez com o motivo PONTUACAO`() = runBlocking {
         val r = rig(TableMode.DUPLAS, duplasSeats(), target = 150, seed = 7)
-        val (a, b) = r.humans()
+        // Sem humans(): o drain() dele le a vista da vez e descarta a jogada, e o playToEnd() esperaria para sempre.
+        val a = TestPlayer(r.session, "ga")
+        val b = TestPlayer(r.session, "gb")
+        a.attach()
+        b.attach()
         listOf(async { a.playToEnd() }, async { b.playToEnd() }).awaitAll()
         r.session.inspect().stage shouldBe TableStage.GAME_OVER
         a.view!!.endReason shouldBe GameEndReason.PONTUACAO

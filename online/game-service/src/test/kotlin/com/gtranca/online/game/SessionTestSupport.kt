@@ -43,7 +43,14 @@ fun duplasSeats(): List<SeatSpec> = listOf(
     SeatSpec.Robot(BotProfile.SOBRIO, BotLevel.FACIL),
 )
 
-fun rulesOf(mode: TableMode, target: Int = 300) = TableRules(mode = mode, rulesJson = "{}", targetScore = target)
+/**
+ * Regras sem o palpite da distribuicao certeira (§3.6): a partida ja comeca na compra (§4.3). Para os testes que mandam
+ * a 1a jogada a mao; os demais usam as regras-base e passam pelo palpite.
+ */
+const val NO_DEAL_GUESS_JSON = """{"dealGuessBonusEnabled":false}"""
+
+fun rulesOf(mode: TableMode, target: Int = 300, rulesJson: String = "{}") =
+    TableRules(mode = mode, rulesJson = rulesJson, targetScore = target)
 
 /** Sessao em andamento num escopo de teste; [stop] encerra. */
 class RunningSession(val session: MatchSession, private val scope: CoroutineScope, private val job: Job) {
@@ -62,10 +69,11 @@ fun startSession(
     scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
     economy: EconomyClient? = null,
     boosterDeadlineMs: Long = 30_000L,
+    rulesJson: String = "{}",
     onPresence: (connected: Set<String>, abandoned: Set<String>, replacements: Map<String, SeatSpec.Robot>) -> Unit = { _, _, _ -> },
 ): RunningSession {
     val s = MatchSession(
-        "ABC234", rulesOf(mode, target), seats, seed, config, onPresence = onPresence,
+        "ABC234", rulesOf(mode, target, rulesJson), seats, seed, config, onPresence = onPresence,
         economy = economy, boosterDeadlineMs = boosterDeadlineMs, scope = scope,
     )
     val job = scope.launch { s.run() }

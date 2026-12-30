@@ -113,7 +113,8 @@ class MatchSessionTest {
         d.scan("""{"hand":["8H"]}""", hidden, 99).shouldBeEmpty()
     }
 
-    private fun twoHumans(seed: Long = 11) = startSession(TableMode.INDIVIDUAL, humans2(), seed = seed)
+    private fun twoHumans(seed: Long = 11) =
+        startSession(TableMode.INDIVIDUAL, humans2(), seed = seed, rulesJson = NO_DEAL_GUESS_JSON)
 
     private suspend fun both(run: RunningSession): Triple<TestPlayer, TestPlayer, Pair<TestPlayer, TestPlayer>> {
         val a = TestPlayer(run.session, "ga")
@@ -374,7 +375,7 @@ class MatchSessionTest {
 
     @Test
     fun `18_3 partida respeita a fase e nao aceita jogada entre partidas`() = runBlocking {
-        val run = startSession(TableMode.INDIVIDUAL, humans2(), target = 100000, seed = 21)
+        val run = startSession(TableMode.INDIVIDUAL, humans2(), target = 100000, seed = 21, rulesJson = NO_DEAL_GUESS_JSON)
         val a = TestPlayer(run.session, "ga")
         a.attach()
         run.session.inspect()
