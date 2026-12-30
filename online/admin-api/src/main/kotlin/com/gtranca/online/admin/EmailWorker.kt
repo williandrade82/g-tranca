@@ -35,12 +35,33 @@ class EmailWorker(
     fun runOnce() {
         store.exclusive {
             store.closeInterrupted()
+            // Mesmo desligado ou pausado: o evento entra na fila do gatilho e espera como qualquer envio.
+            collectEvents()
             // Desligado ou pausado: nem fixa destinatarios (o grupo e lido quando o envio comeca de verdade).
             if (store.readyToSend()) {
                 beginDue()
                 if (store.hasWork()) drain()
             }
             store.completeFinished()
+        }
+    }
+
+    private var lobbyDown = false
+
+    /** Le os eventos do lobby e poe na fila dos gatilhos. So confirma (apaga la) depois de gravar aqui. */
+    private fun collectEvents() {
+        try {
+            do {
+                val events = runBlocking { audience.events(EVENTS_PAGE) }
+                if (events.isNotEmpty()) {
+                    store.queueEvents(events)
+                    runBlocking { audience.ackEvents(events.map { it.id }) }
+                }
+            } while (events.size == EVENTS_PAGE)
+            lobbyDown = false
+        } catch (e: LobbyAdminGatewayException) {
+            if (!lobbyDown) log.warn("gatilhos esperando, lobby-service indisponivel: {}", e.message)
+            lobbyDown = true
         }
     }
 
@@ -73,7 +94,7 @@ class EmailWorker(
                 }
                 val claimed = store.claimNext(config.updatedMs) ?: return
                 val url = unsubscribeUrl(config.publicUrl, claimed.token)
-                val result = connection!!.send(claimed.to, EmailTemplateRenderer.render(claimed.subject, claimed.body, claimed.to, url), url)
+                val result = connection!!.send(claimed.to, EmailTemplateRenderer.render(claimed.subject, claimed.body, claimed.to, url, claimed.format), url)
                 store.finish(claimed.id, result)
                 failuresInARow = if (result == SendResult.Sent) 0 else failuresInARow + 1
                 if (result is SendResult.Deferred && result.serverWide) {
@@ -102,18 +123,19 @@ class EmailWorker(
     }
 
     /** E-mail de teste para [to]: gasta uma vaga do limite, funciona com o envio desligado. */
-    fun sendTest(to: Recipient, subject: String, body: String): SendResult {
+    fun sendTest(to: Recipient, subject: String, body: String, format: EmailFormat = EmailFormat.MARKDOWN): SendResult {
         val config = store.serverConfig() ?: return SendResult.Rejected("Configure o servidor de e-mail primeiro.")
         return sender.open(config).use { connection ->
             if (!store.reserveTest()) return SendResult.Rejected("O limite de e-mails das últimas 24 horas foi atingido.")
             val url = unsubscribeUrl(config.publicUrl, store.unsubscribeToken(to.email))
-            connection.send(to, EmailTemplateRenderer.render(subject, body, to, url), url)
+            connection.send(to, EmailTemplateRenderer.render(subject, body, to, url, format), url)
         }
     }
 
     companion object {
         const val POLL_MS = 15_000L
         const val MAX_PER_CYCLE = 200
+        const val EVENTS_PAGE = 100
         const val MAX_FAILURES_IN_A_ROW = 5
         const val CONNECTION_PAUSE_MS = 5 * 60_000L
         const val SERVER_PAUSE_MS = 60 * 60_000L

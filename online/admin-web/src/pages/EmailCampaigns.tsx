@@ -1,18 +1,19 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { messageOf, useApi, useLoad } from '../api/useApi'
-import type { Campaign, CampaignsPage, EmailAudience, EmailGroup, EmailTemplatesPage, RecipientStatus } from '../api/types'
+import type { Campaign, CampaignsPage, EmailAudience, EmailGroup, EmailTemplatesPage, EmailTrigger, EmailTriggers, RecipientStatus } from '../api/types'
 import { newOperationId } from '../api/uuid'
 import { useSession } from '../auth/SessionContext'
 import { EmailHeader, formatDateTime } from '../components/EmailHeader'
 import { Pagination } from '../components/Pagination'
-import { CAMPAIGN_LABEL, GROUP_LABEL, groupRule, toLocalInput } from './emailLabels'
+import { CAMPAIGN_LABEL, GROUP_LABEL, TRIGGER_LABEL, campaignTarget, groupRule, toLocalInput, triggerRule, triggerWhen } from './emailLabels'
 
 const LIMIT = 20
 
 export function campaignProgress(c: Campaign): string {
   const n = (s: RecipientStatus) => c.counts[s] ?? 0
   const total = Object.values(c.counts).reduce((sum, v) => sum + (v ?? 0), 0)
+  if (total === 0 && c.trigger) return 'Nenhum e-mail ainda'
   if (total === 0) return c.status === 'AGENDADO' ? '—' : 'Ninguém no grupo'
   const parts = [`${n('ENVIADO')} de ${total} enviados`]
   if (n('FALHOU')) parts.push(`${n('FALHOU')} com falha`)
@@ -38,7 +39,11 @@ export function EmailCampaigns() {
           onClose={() => setScheduling(false)}
           onDone={(c) => {
             setScheduling(false)
-            setNotice(`Envio de "${c.templateName}" agendado para ${formatDateTime(c.scheduledMs)}.`)
+            setNotice(
+              c.trigger
+                ? `Gatilho ligado: "${c.templateName}" será enviado ${triggerWhen(c.time)}.`
+                : `Envio de "${c.templateName}" agendado para ${formatDateTime(c.scheduledMs)}.`,
+            )
             reload()
           }}
         />
@@ -68,7 +73,7 @@ export function EmailCampaigns() {
               <thead>
                 <tr>
                   <th>Modelo</th>
-                  <th>Grupo</th>
+                  <th>Grupo ou gatilho</th>
                   <th>Data e hora</th>
                   <th>Situação</th>
                   <th>Andamento</th>
@@ -80,8 +85,8 @@ export function EmailCampaigns() {
                     <td>
                       <Link to={`/comunicacao/envios/${c.id}`}>{c.templateName}</Link>
                     </td>
-                    <td>{GROUP_LABEL[c.group]}</td>
-                    <td>{formatDateTime(c.scheduledMs)}</td>
+                    <td>{campaignTarget(c)}</td>
+                    <td>{c.trigger ? (c.time ? `Dia seguinte, ${c.time}` : 'No gatilho') : formatDateTime(c.scheduledMs)}</td>
                     <td>{CAMPAIGN_LABEL[c.status]}</td>
                     <td>{campaignProgress(c)}</td>
                   </tr>
@@ -100,8 +105,13 @@ function ScheduleForm({ onClose, onDone }: { onClose: () => void; onDone: (campa
   const api = useApi()
   const templates = useLoad<EmailTemplatesPage>('/admin/email/templates?limit=100')
   const [templateId, setTemplateId] = useState('')
+  // Só os gatilhos ainda sem modelo: cada um aceita um.
+  const triggers = useLoad<EmailTriggers>('/admin/email/triggers')
+  const [trigger, setTrigger] = useState<EmailTrigger | ''>('')
+  const [onTrigger, setOnTrigger] = useState(true)
+  const [time, setTime] = useState('09:00')
   const [group, setGroup] = useState<EmailGroup | ''>('')
-  const audience = useLoad<EmailAudience>(group ? `/admin/email/audience?group=${group}` : null)
+  const audience = useLoad<EmailAudience>(group && !trigger ? `/admin/email/audience?group=${group}` : null)
   const [when, setWhen] = useState(() => toLocalInput(Date.now() + 3_600_000))
   const [now, setNow] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -123,11 +133,13 @@ function ScheduleForm({ onClose, onDone }: { onClose: () => void; onDone: (campa
     setBusy(true)
     setError(null)
     try {
-      const scheduledMs = now ? Date.now() : new Date(when).getTime()
+      const target = trigger
+        ? { trigger, time: onTrigger ? null : time }
+        : { group, scheduledMs: now ? Date.now() : new Date(when).getTime() }
       onDone(
         await api<Campaign>('/admin/email/campaigns', {
           method: 'POST',
-          body: { templateId: Number(templateId), group, scheduledMs, operationId },
+          body: { templateId: Number(templateId), ...target, operationId },
         }),
       )
     } catch (e) {
@@ -158,6 +170,28 @@ function ScheduleForm({ onClose, onDone }: { onClose: () => void; onDone: (campa
           </select>
         </div>
         <div className="campo">
+          <label htmlFor="envio-gatilho">Gatilho</label>
+          <select
+            id="envio-gatilho"
+            value={trigger}
+            onChange={(e) => setTrigger(e.target.value as EmailTrigger | '')}
+            aria-describedby="envio-gatilho-ajuda"
+          >
+            <option value="">Sem gatilho (enviar para um grupo)</option>
+            {triggers.data?.available.map((t) => (
+              <option key={t} value={t}>
+                {TRIGGER_LABEL[t]}
+              </option>
+            ))}
+          </select>
+          <small id="envio-gatilho-ajuda">
+            {trigger
+              ? `O e-mail vai só para a pessoa do evento, toda vez que ele acontecer. ${triggerRule(trigger)}`
+              : 'Aparecem só os gatilhos ainda sem modelo. Para liberar um gatilho, cancele o envio dele.'}
+          </small>
+          {triggers.error && <small role="alert">{triggers.error}</small>}
+        </div>
+        {!trigger && <div className="campo">
           <label htmlFor="envio-grupo">Enviar para</label>
           <select id="envio-grupo" value={group} onChange={(e) => setGroup(e.target.value as EmailGroup | '')} required>
             <option value="">Escolha…</option>
@@ -177,19 +211,47 @@ function ScheduleForm({ onClose, onDone }: { onClose: () => void; onDone: (campa
               do envio.
             </small>
           )}
-        </div>
+        </div>}
         <div className="campo-linha">
-          <input id="envio-agora" type="checkbox" checked={now} onChange={(e) => setNow(e.target.checked)} />
-          <label htmlFor="envio-agora">Enviar agora</label>
+          <input
+            id="envio-agora"
+            type="checkbox"
+            checked={trigger ? onTrigger : now}
+            onChange={(e) => (trigger ? setOnTrigger : setNow)(e.target.checked)}
+          />
+          <label htmlFor="envio-agora">{trigger ? 'Enviar no gatilho' : 'Enviar agora'}</label>
         </div>
-        {!now && (
+        {trigger ? (
+          <div className="campo">
+            <label htmlFor="envio-hora">Hora</label>
+            <input
+              id="envio-hora"
+              type="time"
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+              required
+              disabled={onTrigger}
+              aria-describedby="envio-hora-ajuda"
+            />
+            <small id="envio-hora-ajuda">
+              {onTrigger ? 'O e-mail sai assim que o evento acontecer.' : 'O e-mail sai no dia seguinte ao evento, nesta hora (horário de Brasília).'}
+            </small>
+          </div>
+        ) : (
           <div className="campo">
             <label htmlFor="envio-quando">Data e hora</label>
-            <input id="envio-quando" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} required />
+            <input
+              id="envio-quando"
+              type="datetime-local"
+              value={when}
+              onChange={(e) => setWhen(e.target.value)}
+              required
+              disabled={now}
+            />
           </div>
         )}
         <div className="dialogo-botoes">
-          <button type="submit" disabled={count === null}>
+          <button type="submit" disabled={!trigger && count === null}>
             Continuar
           </button>
           <button type="button" onClick={onClose}>
@@ -198,19 +260,24 @@ function ScheduleForm({ onClose, onDone }: { onClose: () => void; onDone: (campa
         </div>
       </form>
 
-      {confirming && group && (
+      {confirming && (group || trigger) && (
         <div role="dialog" aria-modal="true" aria-label="Confirmar envio" className="dialogo-confirmacao">
           <div className="dialogo-caixa">
             <h3>Confirmar envio</h3>
-            <p>
+            {trigger ? (
+              <p>
+                O modelo <strong>{template?.name}</strong> será enviado a cada pessoa quando: <strong>{TRIGGER_LABEL[trigger]}</strong>. O e-mail
+                sai <strong>{triggerWhen(onTrigger ? null : time)}</strong>, até você cancelar este envio.
+              </p>
+            ) : group && <p>
               O modelo <strong>{template?.name}</strong> será enviado para <strong>{GROUP_LABEL[group]}</strong>
               {count !== null ? ` (${count} hoje)` : ''}, {now ? <strong>agora</strong> : <>em <strong>{formatDateTime(new Date(when).getTime())}</strong></>}.
-            </p>
+            </p>}
             <p>Um e-mail enviado não pode ser desfeito.</p>
             {error && <p role="alert">{error}</p>}
             <div className="dialogo-botoes">
               <button type="button" onClick={confirm} disabled={busy} autoFocus>
-                Agendar
+                {trigger ? 'Ligar gatilho' : 'Agendar'}
               </button>
               <button type="button" onClick={() => setConfirming(false)} disabled={busy}>
                 Voltar

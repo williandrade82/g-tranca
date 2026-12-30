@@ -305,3 +305,25 @@ object PreviewTesterLimits {
     const val MIN_NAME = 3
     const val MAX_NAME = 100
 }
+
+/**
+ * O que acontece com uma conta de e-mail ou inscricao de testador e pode disparar um e-mail (§18.7, "Gatilhos de
+ * envio"). Uma inscricao nova e so [TESTADOR_INSCRITO]; [TESTADOR_PENDENTE] e so quando a equipe volta alguem para
+ * Pendente. Trocar nome ou e-mail sem mudar a situacao nao e evento.
+ */
+@Serializable
+enum class PlayerEventType {
+    CONTA_CRIADA, SENHA_REDEFINIDA, CONTA_BLOQUEADA, CONTA_DESBLOQUEADA,
+    TESTADOR_INSCRITO, TESTADOR_PENDENTE, TESTADOR_CADASTRADO, TESTADOR_VERIFICAR,
+}
+
+@Serializable
+data class PlayerEventDto(val id: Long, val type: PlayerEventType, val email: String, val name: String, val whenMs: Long)
+
+/** GET /internal/admin/events?limit= (lobby-service): os mais antigos ainda nao confirmados. */
+@Serializable
+data class PlayerEventsResponse(val events: List<PlayerEventDto>)
+
+/** POST /internal/admin/events/ack (lobby-service): ja gravados pelo admin-api; o lobby os apaga. Idempotente. */
+@Serializable
+data class AckPlayerEventsRequest(val ids: List<Long>)

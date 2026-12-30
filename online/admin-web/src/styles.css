@@ -378,6 +378,16 @@ table.accounts-tabela td {
   padding: 1rem;
 }
 
+.previa-html {
+  display: block;
+  width: 100%;
+  height: 32rem;
+  margin-bottom: 1rem;
+  border: 1px solid #888;
+  border-radius: 4px;
+  background: #fff;
+}
+
 .detalhe-erro {
   display: block;
   color: var(--cor-erro);

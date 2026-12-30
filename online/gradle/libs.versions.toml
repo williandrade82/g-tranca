@@ -14,6 +14,8 @@ embeddedPostgres = "2.1.0"
 bcrypt = "0.10.2"
 angusMail = "2.0.5"
 greenmail = "2.1.19"
+commonmark = "0.33.0"
+jsoup = "1.24.1"
 
 [libraries]
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
@@ -46,6 +48,10 @@ flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql", versio
 embedded-postgres = { module = "io.zonky.test:embedded-postgres", version.ref = "embeddedPostgres" }
 bcrypt = { module = "at.favre.lib:bcrypt", version.ref = "bcrypt" }
 angus-mail = { module = "org.eclipse.angus:angus-mail", version.ref = "angusMail" }
+commonmark = { module = "org.commonmark:commonmark", version.ref = "commonmark" }
+commonmark-autolink = { module = "org.commonmark:commonmark-ext-autolink", version.ref = "commonmark" }
+commonmark-tables = { module = "org.commonmark:commonmark-ext-gfm-tables", version.ref = "commonmark" }
+jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 greenmail = { module = "com.icegreen:greenmail", version.ref = "greenmail" }
 
 [plugins]
