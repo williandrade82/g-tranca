@@ -96,6 +96,9 @@ class EmailStore(
         validatePublicUrl(publicUrl)
         // A senha nunca trafega sem criptografia.
         if (req.security == MailSecurity.NENHUMA && username.isNotEmpty()) bad("Com usuário e senha, escolha STARTTLS ou SSL/TLS.")
+        // Trocadas, os dois lados esperam o outro falar e a conexao so termina quando o tempo acaba.
+        if (req.port == 465 && req.security != MailSecurity.SSL_TLS) bad("A porta 465 só funciona com SSL/TLS. Escolha SSL/TLS ou troque a porta.")
+        if (req.port == 587 && req.security == MailSecurity.SSL_TLS) bad("A porta 587 usa STARTTLS. Escolha STARTTLS ou use a porta 465.")
 
         val current = configRow(c, lock = true)
         val newPassword = req.password?.takeIf { it.isNotEmpty() }

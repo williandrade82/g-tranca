@@ -8,6 +8,8 @@ import io.kotest.matchers.string.shouldContain
 import jakarta.mail.MessagingException
 import jakarta.mail.internet.InternetAddress
 import jakarta.mail.internet.MimeMultipart
+import java.net.InetAddress
+import java.net.ServerSocket
 import org.eclipse.angus.mail.smtp.SMTPAddressFailedException
 import org.eclipse.angus.mail.smtp.SMTPSendFailedException
 import org.junit.jupiter.api.AfterEach
@@ -50,6 +52,16 @@ class SmtpMailSenderTest {
     @Test
     fun `servidor fora do ar vira erro de conexao`() {
         shouldThrow<MailConnectionException> { SmtpMailSender(connectTimeoutMs = 1_000).open(config(port = 1)) }
+    }
+
+    // Porta 465 com STARTTLS: o servidor espera o TLS, nos esperamos a saudacao, e ninguem fala.
+    @Test
+    fun `servidor que nao fala nada explica porta e seguranca`() {
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { mute ->
+            shouldThrow<MailConnectionException> {
+                SmtpMailSender(timeoutMs = 500).open(config(MailSecurity.STARTTLS, mute.localPort))
+            }.message.orEmpty() shouldContain "465 usa SSL/TLS"
+        }
     }
 
     @Test

@@ -27,6 +27,7 @@ export function EmailTemplates() {
   const [preview, setPreview] = useState<EmailPreview | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [testing, setTesting] = useState<number | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<EmailTemplate | null>(null)
@@ -71,17 +72,20 @@ export function EmailTemplates() {
   const showPreview = () =>
     run(async () => setPreview(await api<EmailPreview>('/admin/email/preview', { method: 'POST', body: { subject, body, format } })), setFormError)
 
-  const sendTest = (template: EmailTemplate) =>
-    run(async () => {
+  const sendTest = (template: EmailTemplate) => {
+    setTesting(template.id)
+    void run(async () => {
       const r = await api<{ sentTo: string }>('/admin/email/test', { method: 'POST', body: { templateId: template.id } })
       setNotice(`Teste de "${template.name}" enviado para ${r.sentTo}.`)
       setVersion((v) => v + 1)
-    }, setActionError)
+    }, setActionError).finally(() => setTesting(null))
+  }
 
   return (
     <main className="accounts-page">
       <EmailHeader version={version} />
       {notice && <p role="status">{notice}</p>}
+      {testing !== null && <p role="status">Enviando o teste. Pode levar até 30 segundos.</p>}
       {actionError && <p role="alert">{actionError}</p>}
 
       {editing ? (
@@ -198,7 +202,7 @@ export function EmailTemplates() {
                           Editar
                         </button>
                         <button type="button" onClick={() => sendTest(t)} disabled={busy} aria-label={`Enviar teste de ${t.name} para mim`}>
-                          Enviar teste para mim
+                          {testing === t.id ? 'Enviando teste…' : 'Enviar teste para mim'}
                         </button>
                         <button type="button" onClick={() => setDeleting(t)} aria-label={`Excluir ${t.name}`}>
                           Excluir

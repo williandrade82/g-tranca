@@ -18,6 +18,13 @@ import org.slf4j.LoggerFactory
 
 private val log = LoggerFactory.getLogger("admin.gateway")
 
+/**
+ * O Cloudflare troca e-mails das paginas por um link proprio que so um script desfaz, e a /sair nao aceita scripts (CSP):
+ * o link levava a uma pagina de erro. Os comentarios `email_off` pedem para ele nao mexer neste endereco.
+ */
+private const val CONTACT_LINK =
+    "<!--email_off--><a href=\"mailto:contato@funnyandplay.com.br\">contato@funnyandplay.com.br</a><!--/email_off-->"
+
 private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
 private fun SessionMember.actor() = Actor(id, email)
 private fun ApplicationCall.id() = parameters["id"]?.toLongOrNull() ?: adminError(ErrorCode.REQUISICAO_INVALIDA, "Identificador inválido.", 400)
@@ -167,7 +174,7 @@ internal fun Route.emailRoutes(deps: AdminDeps) {
                 respondPage(HttpStatusCode.TooManyRequests, "Muitos acessos agora", "<p>Tente de novo em um minuto.</p>")
             !valid || !io { if (confirm) store.unsubscribe(token) else store.knowsToken(token) } -> respondPage(
                 HttpStatusCode.NotFound, "Link inválido",
-                "<p>Este link não é válido. Abra de novo o link que está no fim do e-mail ou escreva para contato@funnyandplay.com.br.</p>",
+                "<p>Este link não é válido. Abra de novo o link que está no fim do e-mail ou escreva para $CONTACT_LINK.</p>",
             )
             confirm -> respondPage(
                 HttpStatusCode.OK, "Pronto, você saiu da lista",
