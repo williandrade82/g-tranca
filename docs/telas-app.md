@@ -153,7 +153,7 @@ Voltar do jogo leva ao Início (as telas de mesa saem da pilha). Voltar da Sele�
 
 ### 3.5 Personalizar regra (`RulesEditorScreen`)
 **Objetivo:** editar o perfil de regras personalizado do jogador (§14.2, §14.4). Hoje se chega por **Iniciar novo jogo** ("Personalizada") e pelo **Perfil** ("Minhas regras").
-**Conteúdo:** dica, "Começar a partir de" (perfil de origem), grupos (qualquer / só A, K, Q, J / sem grupos), coringas por jogo, "morto vira monte" (chave), pontos da canastra (limpa/suja), bater exige canastra limpa (chave), pontos do 3 preto, **"Pegar o lixo sem misturar mão e mesa"** (chave, §5.1/§5.4, base desligada), **"Lixo visível por inteiro"** (chave, §5.7, base ligada) e **"Baixada mínima pra abrir depois da metade da pontuação"** (chave, §6.7, base desligada). Barra fixa: **Voltar** e **Salvar regras**.
+**Conteúdo:** dica, "Começar a partir de" (perfil de origem), grupos (qualquer / só A, K, Q, J / sem grupos), coringas por jogo, "morto vira monte" (chave), pontos da canastra (limpa/suja), bater exige canastra limpa (chave), pontos do 3 preto, **"Pegar o lixo sem misturar mão e mesa"** (chave, §5.1/§5.4, base desligada), **"Lixo visível por inteiro"** (chave, §5.7, base ligada), **"Baixada mínima pra abrir depois da metade da pontuação"** (chave, §6.7, base desligada) e **"Mostrar as mãos quando alguém bate"** (chave, §11.3, base desligada, tag `switch-reveal-hands`). Barra fixa: **Voltar** e **Salvar regras**.
 **Botão "?" de cada item (pedido do usuário, 19/12/2026):** ao lado do rótulo de cada item de configuração (todos os grupos de chips, chaves e campos de pontos acima — não só "Começar a partir de"), um pequeno círculo com "?" (tag `help-<item>`); toca e abre um diálogo (`RuleHelpDialog`, reaproveitando `GDialog`) com o título do item e uma descrição do que a opção faz e do seu efeito no jogo, sem repetir o que já está visível no rótulo ou nas opções da própria tela (ex.: não repete "sim/não", explica o que muda). Fecha com **Fechar** ou tocando fora.
 **Tags:** `groups-*`, `wilds-*`, `switch-*`, `points-*`, `help-*`, `rules-save`, `rules-back`.
 
@@ -336,6 +336,14 @@ Com as animações do Android desligadas: sem voo lento, sem fogos e sem o retra
 
 ### 3.12 Revisão da mesa final
 Depois da batida (ou do fim sem batida, §11.2) o jogador continua na mesa de jogo vendo a **mesa final**, "só para olhar": a barra de ações mostra o **banner de fim de partida minimizado** (3.9) e o botão **Seguir**, que vai direto a *Pontos da partida* (3.10). Desistir continua pela engrenagem. No multijogador, o Seguir do anfitrião segue para os pontos e, de lá, a próxima partida, como antes (§16.11). Tag `final-table-continue`.
+
+#### 3.12.1 Mãos reveladas na batida (§11.3, `revealHandsOnGoOut` = sim)
+Só com a regra ligada na mesa e só quando alguém **bateu**; sem isso, a mesa final fica como sempre, com as mãos viradas.
+- **Quando:** na mesa final, assim que o banner de fim de partida se recolhe (3.9). A mesa **rola até o topo**, para as pílulas ficarem à vista.
+- **Animação:** nas pílulas dos outros jogadores, cada carta **vira** no próprio lugar, uma depois da outra (as pílulas viram ao mesmo tempo). Elas ficam na **mesma posição e tamanho** de quando estavam viradas para baixo, em ordem de naipe e valor. Segue a velocidade das animações do Perfil; com as animações desligadas, já aparecem abertas. A própria mão não muda. Quem bateu não tem cartas.
+- **Expandir:** tocar nas cartas de um jogador as faz **crescer** da pílula até um painel sobre a mesa, com o nome dele e todas as cartas com **valor e naipe à vista** (em linhas; com muitas cartas, sobrepostas, sempre com o canto visível). **Tocar de novo** em qualquer lugar (ou Voltar) as devolve ao tamanho e à posição de antes. Tocar no resto da pílula continua abrindo o modal de detalhe.
+- **Valor da mão (só com o b4, §17.11):** abaixo das cartas de cada pílula, "Mão: −45" (vermelho-claro se negativo; 0 para quem bateu), e o mesmo no painel ampliado. O valor da **própria mão** aparece na linha do seu avatar.
+- **Tags:** `seat-hand-<assento>` (a mesma), `hand-points-<assento>`, `revealed-hand` (painel ampliado).
 
 ### 3.13 Mesa do recrutado (`RecruitedTableScreen`, ex-*Escolha sua posição*)
 **Objetivo:** mostrar a quem **aceitou o convite** (§16.2) a mesa do recrutador, **só para leitura**, sincronizada ao vivo. Não há rotação, confirmação de posição, nome editável nem lista de jogadores próximos.

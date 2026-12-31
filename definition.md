@@ -322,6 +322,16 @@ A partida termina sem vencedor apenas nos casos de:
 - §10: monte esgotado, sem morto disponível e sem possibilidade de pegar o lixo (ou o jogador não quer pegá-lo);
 - §8: jogador com apenas 1 carta após 3 vermelho sem reposição, sem poder bater.
 
+### **11.3. Mãos reveladas na batida (opcional)** *(parâmetro `revealHandsOnGoOut`; base: não)*
+Regra opcional, para dar transparência ao fim da partida. Com o parâmetro em **sim**:
+
+- Assim que alguém **bate** (§11.1), todos os jogadores passam a ver as **cartas que sobraram na mão de cada um dos outros** (adversários e parceiro). A própria mão continua como sempre esteve.
+- Vale **só depois da batida**. Durante a partida, no **fim sem vencedor** (§11.2) e na **desistência** (§13.1) nenhuma mão é revelada. O monte e os mortos nunca são revelados.
+- **Integridade:** as mãos dos outros só saem de quem guarda o jogo (o próprio aparelho contra os robôs, o anfitrião no multijogador local, o servidor no online) **na vista enviada depois da batida**; antes dela não chegam a nenhum outro jogador nem aos robôs (§14.5, §16.4, §18.3).
+- É só informação de fim de partida: **não muda** nenhuma jogada, a batida nem a pontuação (§12).
+- Com o **b4 Placar** (§17.11) no seu jogo, aparece também o **valor de cada mão**, pela tabela do §12.2 (sempre zero ou negativo; quem bateu tem 0).
+- Com o parâmetro em **não**, nada muda: as mãos dos outros continuam viradas para baixo.
+
 ---
 
 # **12. Pontuação da Partida**
@@ -411,6 +421,7 @@ São os únicos pontos das regras que mudam de um perfil para outro. Cada um é 
 | `openWithMinCardsPastHalfScore` — baixada mínima pra abrir a partida após metade da pontuação (7, +2 por queimada) | §6.7 | sim / não | não |
 | `discardPickupRequiresSingleOrigin` — pegar o lixo sem misturar mão e mesa | §5.1, §5.4 | sim / não | não |
 | `discardPileVisible` — lixo visível por inteiro | §5.7 | sim / não | sim |
+| `revealHandsOnGoOut` — mostrar as mãos de todos quando alguém bate | §11.3 | sim / não | não |
 
 - Um perfil com valor **fora das faixas** da tabela não pode ser salvo nem usado numa mesa. Qualquer combinação de valores dentro das faixas é válida (ex.: grupos proibidos e 0 coringas = só sequências naturais).
 - Todas as demais regras deste documento são **fixas** em qualquer perfil (cartas por mão = 11, cartas por morto = 11, tamanho mínimo de conjunto = 3 e de canastra = 7, demais valores de pontuação etc.). No código, ficam no `RuleSet` com os valores-base e não são expostas ao jogador.
@@ -433,6 +444,7 @@ São os únicos pontos das regras que mudam de um perfil para outro. Cada um é 
 | `openWithMinCardsPastHalfScore` | não | não | **sim** |
 | `discardPickupRequiresSingleOrigin` | não | não | **sim** |
 | `discardPileVisible` | sim | sim | **não** |
+| `revealHandsOnGoOut` | não | não | não |
 
 - **Perfis personalizados:** o jogador pode **duplicar** qualquer perfil (da casa ou personalizado), dar um nome e alterar os parâmetros de §14.2. A origem fica registrada, e o app mostra o que difere dela.
 - No editor das regras personalizadas, o jogador pode **começar a partir** dos valores de qualquer perfil da casa e ajustá-los (os perfis da casa em si não mudam).
@@ -608,7 +620,8 @@ flowchart TD
 
 ### **16.4. Informação visível e oculta**
 - **Cada celular recebe tudo o que é visível na mesa daquele assento:** a **própria mão**, o tamanho das mãos dos outros, o **lixo inteiro**, os jogos baixados dos dois lados, os 3 vermelhos, a **última jogada de cada jogador**, o placar, de quem é a vez e a situação dos mortos (pego ou não).
-- **Nunca** vai a um convidado: a **mão dos outros**, as **cartas do monte**, as **cartas dos mortos**, a **semente** do sorteio nem o estado completo do jogo. O que vai nas mensagens segue exatamente a vista de um jogador (§14.5: a mesma informação que um robô recebe).
+- **Mãos reveladas na batida (§11.3):** com a regra ligada, a vista enviada **depois da batida** traz também as mãos dos outros assentos. Só nesse caso e só a partir desse momento.
+- **Nunca** vai a um convidado (fora o caso acima): a **mão dos outros**, as **cartas do monte**, as **cartas dos mortos**, a **semente** do sorteio nem o estado completo do jogo. O que vai nas mensagens segue exatamente a vista de um jogador (§14.5: a mesma informação que um robô recebe).
 - **Única exceção:** o **1º e o 2º sucessores** (§16.10) recebem, e mantêm **atualizado o tempo todo**, o estado completo do jogo (inclusive mãos, monte, mortos e a semente), para assumir se o anfitrião cair ou desistir. Os demais convidados **nunca** recebem isso. Salvaguardas: o estado do sucessor vive **só em memória** (nunca em disco, registro ou tela), o app **nunca o exibe**, e ele é **descartado** quando o jogador deixa de ser sucessor ou o jogo termina.
 - O **token** de cada jogador (§16.5) só é conhecido pelo dono, pelo anfitrião e pelos sucessores.
 - **Endurecimento futuro (fora do escopo):** o estado do sucessor poderia ir **cifrado**, com a chave liberada só na passagem do cargo. Registrado como ideia, no mesmo espírito do risco das moedas.
@@ -830,7 +843,8 @@ Boosters são itens do **inventário** do jogador que ele escolhe usar **no iní
 - Os valores seguem a tabela do §12.1, quase só com o que está na mesa — a única exceção é o bônus da distribuição certeira, abaixo, que não vem de carta nenhuma:
   - **valor do conjunto** = bônus de canastra (limpa **+200**, suja **+100**; nada se ainda não é canastra) + o valor de cada carta dele (4 a 10: **+8**; J, Q, K, A e coringa: **+10**). Ex.: canastra limpa 4-5-6-7-8-9-10 = **256**;
   - **total da mesa** = soma dos valores dos conjuntos do lado + cada 3 vermelho baixado: **+5** mais **+100** se o lado já tem canastra, ou **–100** se ainda não tem (o valor muda na hora em que a 1ª canastra fecha) + o **morto não pego** (§12.2, o valor da regra da mesa, normalmente **–100**) enquanto o lado ainda não pegou o morto + o **bônus da distribuição certeira** (§3.6/§12.1, 100 por palpite certo da mão e/ou do morto que já caiu neste lado), assim que resolvido. Cada lado começa a partida em **–100** (mais 100 se já tiver acertado algum palpite da distribuição certeira, resolvido antes da 1ª vez — nunca 200 do mesmo lado: `dealerSeat` e `mortoDealerSeat` ficam sempre em lados diferentes, §12.1 — o total da mesa já reflete isso mesmo sem nenhuma carta baixada); pegar o morto **soma 100** ao total.
-- **Não entram** os pontos que só existem no fim da partida: batida (+100) e cartas na mão (§12.2). O bônus da distribuição certeira entra porque é informação pública resolvida antes da 1ª vez, não um bônus de fim de partida; ele já integrava o total oficial da partida (§12.1, `SideScore.dealGuessBonus`) desde que a regra existe — o b4 só passou a **exibi-lo** também ao vivo, sem mudar nenhum valor. Só usa informação **visível** da mesa (§16.4); sem a regra do §3.6 ligada (`dealGuessBonusEnabled`), essa parcela é sempre zero.
+- **Mãos reveladas (§11.3):** com a regra ligada, depois da batida o b4 mostra também o **valor da mão** de cada jogador (§12.2), junto das cartas dele. É informativo: esse valor já faz parte da pontuação final.
+- **Não entram** no total da mesa os pontos que só existem no fim da partida: batida (+100) e cartas na mão (§12.2). O bônus da distribuição certeira entra porque é informação pública resolvida antes da 1ª vez, não um bônus de fim de partida; ele já integrava o total oficial da partida (§12.1, `SideScore.dealGuessBonus`) desde que a regra existe — o b4 só passou a **exibi-lo** também ao vivo, sem mudar nenhum valor. Só usa informação **visível** da mesa (§16.4); sem a regra do §3.6 ligada (`dealGuessBonusEnabled`), essa parcela é sempre zero.
 - O número muda quando a jogada **pousa** na mesa (fim da animação), não antes — exceto o bônus da distribuição certeira, que soma assim que o palpite resolve, antes de qualquer carta baixar. Não é uma jogada e **não** muda `legalActions`. Sem o b4 na partida, nada disso aparece.
 
 #### **17.11.1. Barra de progressão**
@@ -898,7 +912,7 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 - **Só o aplicativo oficial:** o servidor só atende o **Tranca-Bot**. Cada pedido do aplicativo leva uma **assinatura** feita com uma chave do aplicativo e um carimbo de tempo; pedido sem assinatura válida, ou com carimbo velho, é recusado. Quando o app estiver no Google Play, entra também o **atestado do Google** (Play Integrity). Isso impede robôs de terceiros de ocupar as mesas; não substitui a conta (§18.1).
 
 ### **18.3. A partida**
-- O **servidor** é a autoridade: guarda todas as cartas, valida cada jogada com as mesmas regras do motor e só envia a cada jogador a **vista do assento** dele (§16.4: mão **só** do próprio jogador; nunca a mão dos outros, o monte nem os mortos). O celular só envia a jogada que quer fazer.
+- O **servidor** é a autoridade: guarda todas as cartas, valida cada jogada com as mesmas regras do motor e só envia a cada jogador a **vista do assento** dele (§16.4: mão **só** do próprio jogador; nunca a mão dos outros, o monte nem os mortos; a única exceção são as mãos reveladas **depois da batida**, §11.3). O celular só envia a jogada que quer fazer.
 - Cada aparelho mostra a **própria animação**, na velocidade escolhida pelo jogador (como em §16.6).
 - **Boosters:** vêm do **inventário online** da conta (§18.5). No início do jogo cada humano vê o **seletor** (§17.3, prazo de 30 s), pré-preenchido com a marcação salva na conta (§18.5) quando ela puder ser lida a tempo; o custo é debitado do inventário **da conta**. Vale também a **alteração no meio do jogo** de §17.3 (sem prazo, sem debitar de novo um booster já pago nesta partida).
 

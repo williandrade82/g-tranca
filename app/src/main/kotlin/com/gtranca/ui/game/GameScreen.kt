@@ -210,6 +210,8 @@ fun GameScreen(
                         } else null,
                         online = online,
                         goOutWinnerOverlay = winnerOverlay,
+                        // §11.3 as mãos viram quando o banner de fim de partida se recolhe (a mesa fica à vista).
+                        revealHands = !showing,
                     )
                 }
             }
@@ -297,9 +299,11 @@ private fun FinalTableReview(
     online: Boolean = false,
     /** §11 (15/12/2026) ver `TableScreen.goOutWinnerOverlay`. */
     goOutWinnerOverlay: (@Composable ((AnimAnchor) -> androidx.compose.ui.geometry.Rect?) -> Unit)? = null,
+    /** §11.3 ver `TableScreen.revealHands`. */
+    revealHands: Boolean = false,
 ) {
     BackHandler(onBack = onContinue)
-    TableScreen(state, events, onReviewContinue = onContinue, reviewBanner = banner, online = online, goOutWinnerOverlay = goOutWinnerOverlay)
+    TableScreen(state, events, onReviewContinue = onContinue, reviewBanner = banner, online = online, goOutWinnerOverlay = goOutWinnerOverlay, revealHands = revealHands)
 }
 
 /** §13.1 confirmação da desistência; cancelar volta exatamente ao estado anterior. */

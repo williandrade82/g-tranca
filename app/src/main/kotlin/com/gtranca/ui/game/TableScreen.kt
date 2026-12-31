@@ -315,9 +315,12 @@ fun TableScreen(
      * poder resolver [AnimAnchor] (a pílula do assento ou a própria mão) em coordenadas da raiz; `null` fora da
      * dramatização da batida. */
     goOutWinnerOverlay: (@Composable ((AnimAnchor) -> Rect?) -> Unit)? = null,
+    /** §11.3 (docs/telas-app.md 3.12.1): hora de virar as mãos dos outros jogadores na mesa final. Só tem efeito com
+     * `view.revealedHands` preenchida (regra ligada na mesa e partida encerrada por batida). */
+    revealHands: Boolean = false,
 ) {
     CompositionLocalProvider(LocalHostSignal provides hostSeat?.takeIf { hostLinkQuality != null }?.let { it to hostLinkQuality!! }) {
-    TableScreenContent(state, events, modifier, onReviewContinue, headerExtra, hostSeat, reviewBanner, online, onOpenInventory, onChangeBoosters, goOutWinnerOverlay)
+    TableScreenContent(state, events, modifier, onReviewContinue, headerExtra, hostSeat, reviewBanner, online, onOpenInventory, onChangeBoosters, goOutWinnerOverlay, revealHands)
     }
 }
 
@@ -343,6 +346,7 @@ private fun TableScreenContent(
     onOpenInventory: (() -> Unit)? = null,
     onChangeBoosters: (() -> Unit)? = null,
     goOutWinnerOverlay: (@Composable ((AnimAnchor) -> Rect?) -> Unit)? = null,
+    revealHands: Boolean = false,
 ) {
     // Voos que já chegaram: a carta aparece no destino só então (sai da origem, voa, aparece no destino).
     val arrived = remember { mutableStateMapOf<Long, Boolean>() }
@@ -508,6 +512,14 @@ private fun TableScreenContent(
         val dealLanded = state.dealFlightIds.all { id -> arrived[id] == true || state.flights.none { it.id == id } }
         LaunchedEffect(dealLanded) { if (dealLanded) events.onDealAnimationFinished() }
     }
+    // §11.3 mãos reveladas na batida (docs/telas-app.md 3.12.1): a mesa sobe até as pílulas e as cartas viram no lugar.
+    val revealing = revealHands && view.revealedHands.isNotEmpty()
+    val revealClock = rememberHandRevealClock(revealing, view.revealedHands.maxOfOrNull { it.size } ?: 0, state.animationMillis)
+    var expandedHand by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(revealing) { if (revealing) tableScroll.animateScrollTo(0) }
+    val revealed = remember(revealing, view.revealedHands, expandedHand) {
+        if (revealing) RevealedHands(view.revealedHands.map(HandReveal::ordered), revealClock, expandedHand) { expandedHand = it } else null
+    }
     // Só no início da vez do humano (etapa de comprar): rola até o fim, com lixo e os jogos do lado à vista.
     LaunchedEffect(state.awaitingDraw) {
         if (state.awaitingDraw) tableScroll.animateScrollTo(tableScroll.maxValue)
@@ -572,7 +584,7 @@ private fun TableScreenContent(
         val currentHand by rememberUpdatedState(state.hand)
         val currentLanding by rememberUpdatedState(landing)
         val tableDrag = remember { TableDragState(dragScope, { currentHand }, { currentLanding }) }
-        CompositionLocalProvider(LocalAnchors provides anchors, LocalLanding provides landing, LocalTableDrag provides tableDrag, LocalTableViewport provides tableViewport) {
+        CompositionLocalProvider(LocalRevealedHands provides revealed, LocalAnchors provides anchors, LocalLanding provides landing, LocalTableDrag provides tableDrag, LocalTableViewport provides tableViewport) {
             var headerHeightPx by remember { mutableStateOf(0) }
             // Limites visíveis da mesa (telas.md 3.8.1): referência para o ponto de entrada da distribuição inicial
             // (AnimAnchor.DealEntry), fora desta área. Ocupa a tela toda até a barra de comandos (inclui a área de
@@ -718,6 +730,20 @@ private fun TableScreenContent(
                 // (que são uma camada irmã desta mesa, em `GameScreen`, por cima de tudo) — aqui dentro porque é a
                 // única camada que enxerga `anchors` (a posição da pílula na tela) para calcular a origem do voo.
                 goOutWinnerOverlay?.invoke { key -> anchors[key] }
+                // §11.3 a mão revelada em que o jogador tocou, ampliada sobre a mesa.
+                expandedHand?.takeIf { revealing }?.let { index ->
+                    val cards = revealed?.hands?.getOrNull(index).orEmpty()
+                    val persona = state.personas.getOrNull(index)
+                    val role = SeatRole.of(view.mode, Seat(index), snapshot.viewerSeat)
+                    RevealedHandOverlay(
+                        cards,
+                        name = persona?.callName(view.mode, role) ?: stringResource(role.nameRes()),
+                        seat = index,
+                        points = revealedHandPoints(state, index),
+                        origin = anchors[AnimAnchor.SeatHand(index)],
+                        animationMillis = state.animationMillis,
+                    ) { expandedHand = null }
+                }
                 // §17.8 a reação de qualquer assento, no meio da tela, saindo da pílula de quem a enviou (a própria, da mão).
                 state.lastReaction?.let { reaction ->
                     val own = reaction.seat == snapshot.viewerSeat
@@ -1144,10 +1170,23 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             // Mão representada: uma carta virada por carta, compactadas para caber na largura.
+            // §11.3 depois da batida, com a regra ligada: abertas no mesmo lugar, e um toque as amplia.
+            val revealed = LocalRevealedHands.current
+            val openHand = revealed?.hands?.getOrNull(seat.index).orEmpty()
+            val handDescription = if (openHand.isEmpty()) handText else {
+                val names = mutableListOf<String>()
+                for (card in openHand) names += com.gtranca.ui.cards.cardDescription(card)
+                stringResource(R.string.revealed_hand, names.joinToString(", "))
+            }
             HiddenHand(
                 handSize,
                 seat.index,
-                Modifier.weight(1f).semantics { contentDescription = handText }.testTag("seat-hand-${seat.index}"),
+                Modifier.weight(1f)
+                    .then(
+                        if (revealed == null || openHand.isEmpty()) Modifier
+                        else Modifier.clickable(onClickLabel = stringResource(R.string.revealed_hand_expand), role = Role.Button) { revealed.onExpand(seat.index) },
+                    )
+                    .semantics { contentDescription = handDescription }.testTag("seat-hand-${seat.index}"),
             )
             GCounterPill(
                 handSize.toString(),
@@ -1155,6 +1194,8 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
                 icon = { CardsGlyph(TableAccent) },
             )
         }
+        // §11.3, §17.11 com o b4, o valor da mão revelada logo abaixo das cartas.
+        if (LocalRevealedHands.current != null) revealedHandPoints(state, seat.index)?.let { HandPointsLabel(it, seat.index) }
         val turnRedsAfter = state.lastTurnRedThreeAfter.getOrElse(seat.index) { snapshot.turnRedThreeAfter.getOrNull(seat.index).orEmpty() }
         // §3.5/3.8.1 R8 a troca de 3 vermelho do início da vez já aparece antes da compra — exceto na abertura da
         // rodada (achado do usuário, 26/11/2026): ali espera o mesmo gate de R12 (a mão daquele assento já saiu de
@@ -1296,6 +1337,22 @@ private fun SeatRole.pillNameRes(): Int = when (this) {
     else -> nameRes()
 }
 
+/**
+ * §11.3 mãos reveladas nesta mesa final, por assento ([hands]; vazia a do próprio jogador), o relógio da virada ([clock]) e a
+ * que está ampliada ([expanded], que some da pílula enquanto isso).
+ */
+private class RevealedHands(val hands: List<List<Card>>, val clock: androidx.compose.runtime.State<Float>, val expanded: Int?, val onExpand: (Int) -> Unit)
+
+private val LocalRevealedHands = androidx.compose.runtime.compositionLocalOf<RevealedHands?> { null }
+
+/** §11.3, §17.11 valor (§12.2) da mão do assento [seat] depois da batida: só com a regra ligada e o b4 no jogo do jogador. */
+private fun revealedHandPoints(state: GameUiState, seat: Int): Int? {
+    val view = state.snapshot.view
+    if (view.revealedHands.isEmpty() || com.gtranca.engine.BoosterCatalog.SCOREBOARD !in state.boosters) return null
+    val hand = if (seat == view.seat.index) view.hand else view.revealedHands.getOrNull(seat) ?: return null
+    return com.gtranca.engine.handPoints(hand, view.rules)
+}
+
 /** [count] cartas viradas sobrepostas; o passo encolhe (até 2dp) para nunca passar da largura disponível. */
 @Composable
 private fun HiddenHand(count: Int, seat: Int, modifier: Modifier = Modifier) {
@@ -1303,8 +1360,15 @@ private fun HiddenHand(count: Int, seat: Int, modifier: Modifier = Modifier) {
         if (count == 0) return@BoxWithConstraints
         val size = CardSize.TINY
         val step = if (count == 1) 0.dp else ((maxWidth - size.width) / (count - 1)).coerceIn(2.dp, 9.dp)
-        Box(Modifier.width(size.width + step * (count - 1)).anchor(AnimAnchor.SeatHand(seat))) {
-            repeat(count) { i -> CardBack(Modifier.offset(x = step * i), size = size, describe = false) }
+        // Altura fixa: a posição continua certa mesmo sem cartas dentro (§11.3, enquanto a mão está ampliada).
+        Box(Modifier.width(size.width + step * (count - 1)).height(size.height).anchor(AnimAnchor.SeatHand(seat))) {
+            val revealed = LocalRevealedHands.current
+            val open = revealed?.hands?.getOrNull(seat).orEmpty()
+            if (revealed == null || open.size != count) {
+                repeat(count) { i -> CardBack(Modifier.offset(x = step * i), size = size, describe = false) }
+            } else if (revealed.expanded != seat) {
+                open.forEachIndexed { i, card -> FlippingCard(card, i, count, revealed.clock, Modifier.offset(x = step * i)) }
+            }
         }
     }
 }
@@ -1621,10 +1685,10 @@ private fun MeldView(
 }
 
 /** Vermelho-claro dos totais negativos do placar (§17.11). */
-private val NegativePoints = Color(0xFFFF8A80)
+internal val NegativePoints = Color(0xFFFF8A80)
 
 /** "−95" com o sinal de menos tipográfico; positivos sem sinal. */
-private fun signedPoints(points: Int): String = if (points < 0) "−${-points}" else "$points"
+internal fun signedPoints(points: Int): String = if (points < 0) "−${-points}" else "$points"
 
 /**
  * §17.11 o último [value] visto com [settled] (nada voando); `null` até a primeira vez, para um conjunto novo não mostrar
@@ -2121,6 +2185,12 @@ private fun HandArea(state: GameUiState, events: TableEvents, onChangeBoosters: 
             // §17.3 os boosters do jogo, à direita do avatar.
             BoosterStrip(state, onChangeBoosters)
             Spacer(Modifier.weight(1f))
+            // §11.3, §17.11 com o b4, o valor da própria mão depois da batida (as cartas não mudam).
+            if (LocalRevealedHands.current != null) {
+                revealedHandPoints(state, state.snapshot.viewerSeat.index)?.let {
+                    HandPointsLabel(it, state.snapshot.viewerSeat.index, Modifier.padding(end = 8.dp))
+                }
+            }
             // §17.8 b3 Reações: ao lado do avatar.
             if (state.reactionsEnabled) ReactionsButton(state, events::onReaction)
             if (state.canHideHand) HideHandButton(state.handHidden, events::onToggleHideHand)

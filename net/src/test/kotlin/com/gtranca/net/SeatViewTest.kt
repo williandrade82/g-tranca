@@ -111,6 +111,15 @@ class SeatViewTest {
         received.toPlayerView(RuleSet.DEFAULT).dealStyle shouldBe com.gtranca.engine.model.DealStyle.THREE_BY_THREE
     }
 
+    @Test
+    fun `§11_3 as maos reveladas depois da batida sobrevivem a ida e volta pela rede (protocolo 26)`() {
+        val hands = listOf(listOf("5H", "KD").map(com.gtranca.engine.model.Card::parse), emptyList())
+        val seatView = seatViewOf(mortoGuessView().copy(revealedHands = hands))
+        val decoded = ProtocolCodec().decode(ProtocolCodec().encode(1, ViewUpdate(seatView)))
+        decoded.shouldBeInstanceOf<Decoded.Ok>()
+        (decoded.envelope.p as ViewUpdate).view.toPlayerView(RuleSet.DEFAULT).revealedHands shouldBe hands
+    }
+
     /**
      * §3.6 (15/11/2026): o estado de verdade enviado logo no início de toda partida nova (1ª vista, antes de
      * qualquer palpite resolvido) — `hand` e `morto` ainda `null`. Nenhum outro teste deste arquivo cobria esse

@@ -103,6 +103,9 @@ data class RuleSet(
     val openingMinCardsBase: Int = 7,
     /** §6.7 quanto o valor exigido aumenta a cada "queimada", dentro da mesma partida; fixo, não exposto ao jogador. */
     val openingMinCardsBurnStep: Int = 2,
+    /** §11.3 / §14.2 `revealHandsOnGoOut`: depois da batida, a vista de cada jogador traz as mãos dos outros
+     * ([PlayerView.revealedHands]). Não muda jogada nem pontuação. */
+    val revealHandsOnGoOut: Boolean = false,
 ) {
     init {
         // O posicionamento do coringa na sequência (§6.3) só é definido para no máximo 1 coringa.

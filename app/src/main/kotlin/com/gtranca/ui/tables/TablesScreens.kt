@@ -481,6 +481,11 @@ fun RulesSummary(rules: RuleSet, targetScore: Int, modifier: Modifier = Modifier
             stringResource(if (rules.openWithMinCardsPastHalfScore) R.string.rule_switch_yes else R.string.rule_switch_no),
             rules.openWithMinCardsPastHalfScore != base.openWithMinCardsPastHalfScore,
         )
+        RuleLine(
+            stringResource(R.string.rule_reveal_hands),
+            stringResource(if (rules.revealHandsOnGoOut) R.string.rule_switch_yes else R.string.rule_switch_no),
+            rules.revealHandsOnGoOut != base.revealHandsOnGoOut,
+        )
         RuleLine(stringResource(R.string.rule_target), stringResource(R.string.rule_target_value, plainPoints(targetScore)), false)
     }
 }
@@ -599,6 +604,11 @@ fun RulesEditorScreen(viewModel: RulesEditorViewModel, onSaved: () -> Unit, onBa
                 stringResource(R.string.rule_open_min_cards_switch), rules.openWithMinCardsPastHalfScore,
                 "switch-open-min-cards", viewModel::onOpenWithMinCards,
                 stringResource(R.string.rule_open_min_cards_help),
+            )
+            SwitchLine(
+                stringResource(R.string.rule_reveal_hands), rules.revealHandsOnGoOut,
+                "switch-reveal-hands", viewModel::onRevealHands,
+                stringResource(R.string.rule_reveal_hands_help),
             )
         }
     }

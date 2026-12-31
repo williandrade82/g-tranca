@@ -19,6 +19,8 @@ import kotlinx.serialization.Serializable
  * partida; §3.6 agora o usa pra decidir o corte real, mas isso roda sempre no servidor — a mao de cada assento ja
  * chega certa por `hand`/`handSizes`) — mesmo raciocinio do `shuffleCount`: so cosmetico pro lado que recebe,
  * padrao ONE_BY_ONE e nunca quebra nada; servidor ou app desatualizado so anima a distribuicao no estilo errado.
+ * Sem subir a versao (30/12/2026, §11.3): `OnlineSeatView.revealedHands` (maos reveladas depois da batida): app antigo
+ * ignora o campo; servidor antigo nunca o manda e a mesa final continua com as maos viradas.
  * 5 (28/12/2026, §14.5): quatro perfis de robo novos em `BotProfile` (CIENTISTA, COLECIONADORA, ROQUEIRA, MISTERIOSA). Um
  * app antigo nao decodifica esses valores; o servidor aceita os dois ([MIN_ONLINE_PROTOCOL_VERSION]) e nunca os envia a
  * quem fala a 4 (ver `Compat.kt`). O servidor sobe ANTES do APK.

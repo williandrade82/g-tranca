@@ -297,6 +297,21 @@ class TablesViewModelsTest {
     }
 
     @Test
+    fun `§11_3 editor grava e recarrega a chave das maos reveladas na batida`() = withMain {
+        val settings = FakeSettings()
+        val vm = RulesEditorViewModel(settings, defaultName = "Minhas regras")
+        advanceUntilIdle()
+        vm.uiState.value.rules.revealHandsOnGoOut shouldBe false
+        vm.onRevealHands(true)
+        vm.onSave()
+        advanceUntilIdle()
+        settings.state.value.customRules!!.revealHandsOnGoOut shouldBe true
+        val again = RulesEditorViewModel(settings)
+        advanceUntilIdle()
+        again.uiState.value.rules.revealHandsOnGoOut shouldBe true
+    }
+
+    @Test
     fun `preferencias ilegiveis viram padroes, sem derrubar as telas`() = withMain {
         val broken = object : SettingsRepository {
             override val settings: Flow<Settings> = flow { throw IOException("arquivo corrompido") }
