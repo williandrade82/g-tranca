@@ -93,7 +93,7 @@ fun OnlineException.toProblem(): OnlineProblem = when (kind) {
         // §18.7: código genérico de 503 do lobby/economy; reaproveita o texto de manutenção (já é "serviço fora
         // do ar, tente depois"), sem precisar de string nova.
         ErrorCode.SERVICO_INDISPONIVEL -> OnlineProblem.MAINTENANCE
-        // §18.1: só nas telas de senha (3.22), que explicam cada um; aqui é a reserva.
+        // §18.1: só na tela 3.22, que explica cada um ([toCodeProblem]); aqui é a reserva.
         ErrorCode.CODIGO_INVALIDO, ErrorCode.SENHA_INCORRETA -> OnlineProblem.INVALID_REQUEST
         ErrorCode.ASSENTO_ABANDONADO, null -> OnlineProblem.UNEXPECTED
     }
@@ -116,6 +116,15 @@ enum class OnlineAccountProblem {
     /** §18.7: o operador do console bloqueou esta conta — diferente de [INVALID_CREDENTIALS] (senha errada). */
     ACCOUNT_BLOCKED,
     INVALID_REQUEST,
+
+    /** §18.1: código errado, vencido, já usado ou com tentativas demais (o servidor não diz qual). */
+    INVALID_CODE,
+    WRONG_CURRENT_PASSWORD,
+
+    /** §18.1: pediu códigos demais (1 por minuto, 5 por hora, 10 por dia). */
+    TOO_MANY_REQUESTS,
+    CODE_UNAVAILABLE,
+    SESSION_ENDED,
     NETWORK,
     MAINTENANCE,
     UNEXPECTED,
@@ -129,6 +138,7 @@ fun OnlineException.toAccountProblem(signup: Boolean): OnlineAccountProblem = wh
     code == ErrorCode.CONTA_BLOQUEADA -> OnlineAccountProblem.ACCOUNT_BLOCKED
     code == ErrorCode.LOGIN_INDISPONIVEL && signup -> OnlineAccountProblem.WALLET_PENDING
     code == ErrorCode.REQUISICAO_INVALIDA -> OnlineAccountProblem.INVALID_REQUEST
+    code == ErrorCode.LIMITE_DE_TAXA -> OnlineAccountProblem.TOO_MANY_REQUESTS
     kind == OnlineErrorKind.NETWORK -> OnlineAccountProblem.NETWORK
     kind == OnlineErrorKind.MAINTENANCE || code == ErrorCode.LOGIN_INDISPONIVEL -> OnlineAccountProblem.MAINTENANCE
     else -> OnlineAccountProblem.UNEXPECTED
@@ -162,3 +172,11 @@ fun OnlineException.toEconomyProblem(): OnlineProblem = when (kind) {
     }
 }
 
+/** Igual a [toAccountProblem], para os códigos por e-mail e a troca de senha (3.22, §18.1). */
+fun OnlineException.toCodeProblem(): OnlineAccountProblem = when (code) {
+    ErrorCode.CODIGO_INVALIDO -> OnlineAccountProblem.INVALID_CODE
+    ErrorCode.SENHA_INCORRETA -> OnlineAccountProblem.WRONG_CURRENT_PASSWORD
+    ErrorCode.SERVICO_INDISPONIVEL -> OnlineAccountProblem.CODE_UNAVAILABLE
+    ErrorCode.NAO_AUTENTICADO -> OnlineAccountProblem.SESSION_ENDED
+    else -> if (kind == OnlineErrorKind.UNAUTHENTICATED) OnlineAccountProblem.SESSION_ENDED else toAccountProblem(signup = false)
+}

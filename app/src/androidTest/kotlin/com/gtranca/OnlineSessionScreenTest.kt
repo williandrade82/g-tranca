@@ -3,11 +3,14 @@ package com.gtranca
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -21,6 +24,9 @@ import com.gtranca.game.Persona
 import com.gtranca.online.client.LobbyApi
 import com.gtranca.online.client.OnlineErrorKind
 import com.gtranca.online.client.OnlineException
+import com.gtranca.online.contracts.AccountKind
+import com.gtranca.online.contracts.AccountLogin
+import com.gtranca.online.contracts.EmailAccountView
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GuestIdentity
@@ -62,6 +68,7 @@ class OnlineSessionScreenTest {
     }
 
     private var expired = false
+    private var confirmed = false
 
     /** Só o que estas telas chamam; o resto do lobby não existe aqui. */
     private val nothing = Proxy.newProxyInstance(LobbyApi::class.java.classLoader, arrayOf(LobbyApi::class.java)) { _, method, _ ->
@@ -79,6 +86,21 @@ class OnlineSessionScreenTest {
         }
         override suspend fun setPhoto(token: String, photoBase64: String?) = check()
         override suspend fun endSession(token: String) = check()
+        override suspend fun emailAccount(token: String): EmailAccountView {
+            check()
+            return EmailAccountView("ana@example.com", confirmed)
+        }
+        override suspend fun requestEmailConfirmation(token: String) = check()
+        override suspend fun confirmEmail(token: String, code: String): EmailAccountView {
+            if (code != "654321") throw OnlineException(OnlineErrorKind.API, ErrorCode.CODIGO_INVALIDO, 400)
+            confirmed = true
+            return EmailAccountView("ana@example.com", true)
+        }
+        override suspend fun changePassword(token: String, currentPassword: String, newPassword: String) = check()
+        override suspend fun requestPasswordCode(email: String) = Unit
+        override suspend fun resetPassword(email: String, code: String, newPassword: String) = Unit
+        override suspend fun loginEmail(email: String, password: String, guestToken: String?) =
+            AccountLogin("E_1", "Ana", "tok-E1b", kind = AccountKind.EMAIL)
         override suspend fun friendsOverview(token: String): FriendsOverview = throw OnlineException(OnlineErrorKind.NETWORK)
     }
 
@@ -107,7 +129,7 @@ class OnlineSessionScreenTest {
                 NavHost(nav, startDestination = HomeRoute) {
                     composable<HomeRoute> { Text("INICIO"); androidx.compose.runtime.LaunchedEffect(Unit) { if (first) { first = false; nav.navigate(OnlineHomeRoute) } } }
                     composable<OnlineHomeRoute> {
-                        OnlineHomeScreen(home, Persona("Ana"), onJoined = {}, onProfile = {}, onBack = {}, onLogin = { nav.navigate(OnlineAccountRoute) })
+                        OnlineHomeScreen(home, Persona("Ana"), onJoined = {}, onProfile = {}, onBack = {}, onLogin = { nav.navigate(OnlineAccountRoute) { launchSingleTop = true } })
                     }
                     composable<OnlineAccountRoute> {
                         val vm = androidx.lifecycle.viewmodel.compose.viewModel { OnlineAccountViewModel(account, lobby) }
@@ -173,6 +195,74 @@ class OnlineSessionScreenTest {
         assertEquals("g1", settings.settings.value.onlineGuest?.id)
         assertNull(settings.settings.value.onlineLastEmail)
         rule.onNodeWithTag("online-sign-out").assertDoesNotExist()
+    }
+
+    private fun type(tag: String, text: String) {
+        rule.onNodeWithTag(tag).performScrollTo().performTextInput(text)
+    }
+
+    private fun tap(tag: String) = rule.onNodeWithTag(tag).performScrollTo().performClick()
+
+    @Test
+    fun minhaContaConfirmaOEmailETrocaASenha() {
+        open(conta)
+        waitFor("online-manage-account")
+        shot("3-21-minha-conta")
+        tap("online-manage-account")
+        waitFor("online-account-confirm-email")
+        shot("minha-conta")
+        tap("online-account-confirm-email")
+        waitFor("online-account-code")
+        type("online-account-code", "111111")
+        tap("online-account-confirm-code")
+        waitFor("online-account-error")
+        rule.onNodeWithTag("online-account-error").assertIsDisplayed()
+        Thread.sleep(700) // o teclado fecha
+        shot("codigo-errado")
+        rule.onNodeWithTag("online-account-code").performTextClearance()
+        type("online-account-code", "654321")
+        tap("online-account-confirm-code")
+        waitFor("online-account-notice")
+        rule.onNodeWithTag("online-account-confirm-email").assertDoesNotExist()
+        shot("email-confirmado")
+        tap("online-account-change-password")
+        waitFor("online-account-current-password")
+        type("online-account-current-password", "segredo1")
+        type("online-account-new-password", "outraSenha1")
+        tap("online-account-show-password")
+        shot("trocar-senha")
+        tap("online-account-save-password")
+        waitFor("online-account-notice")
+        rule.onNodeWithTag("online-account-current-email").assertIsDisplayed()
+    }
+
+    @Test
+    fun esqueciASenhaEntraNaContaComASenhaNova() {
+        open(Settings(onlineGuest = OnlineGuest("g1", "Ana", "tok-g1"), onlineGuestHint = GuestHint.SEEN))
+        waitFor("online-login")
+        tap("online-login")
+        waitFor("online-account-forgot")
+        shot("entrar")
+        tap("online-account-forgot")
+        waitFor("online-account-send-code")
+        Thread.sleep(300)
+        shot("esqueci-1")
+        type("online-account-email", "ana@example.com")
+        tap("online-account-send-code")
+        waitFor("online-account-code")
+        shot("esqueci-2")
+        // Voltar desfaz só um passo.
+        rule.onNodeWithTag("online-account-back").performClick()
+        waitFor("online-account-login")
+        tap("online-account-forgot")
+        rule.waitUntil(70_000) { runCatching { rule.onNodeWithTag("online-account-send-code").assertIsEnabled() }.isSuccess }
+        tap("online-account-send-code")
+        waitFor("online-account-code")
+        type("online-account-code", "123456")
+        type("online-account-new-password", "outraSenha1")
+        tap("online-account-reset")
+        waitFor("online-manage-account")
+        assertEquals("E_1", settings.settings.value.onlineGuest?.id)
     }
 
     @Test
