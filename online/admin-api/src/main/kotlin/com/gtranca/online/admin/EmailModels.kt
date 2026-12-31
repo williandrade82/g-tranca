@@ -18,6 +18,9 @@ object EmailLimits {
     const val MAX_DAILY = 100_000
     const val MAX_INTERVAL_S = 600
     const val WINDOW_MS = 24 * 3_600_000L
+
+    /** Parte do limite de 24 horas guardada para os codigos de conta (Sec18.7). */
+    const val CODE_RESERVE_PERCENT = 20
 }
 
 /** SSL_TLS = TLS desde a conexao (465); STARTTLS = sobe para TLS e exige que suba (587); NENHUMA = so sem usuario. */

@@ -52,6 +52,8 @@ services:
       APP_SIGNING_KEY: ${APP_SIGNING_KEY:-}
       GAME_SERVICE_URL: http://game-service:8080
       ECONOMY_URL: http://economy-service:8080
+      # §18.1: o admin-api envia os codigos por e-mail (confirmar o e-mail, recuperar a senha).
+      ADMIN_API_URL: http://admin-api:8080
       TRUST_FORWARDED_FOR: "true"
       RATE_LIMIT_PER_MINUTE: "600"
       GUEST_CREATION_PER_MINUTE: "10"

@@ -193,6 +193,12 @@ enum class ErrorCode {
 
     /** §18.8: o robo escolhido nao existe no app de alguem sentado na mesa. So chega a quem conhece os robos novos. */
     ROBO_INDISPONIVEL,
+
+    /** §18.1: codigo do e-mail errado, vencido, ja usado ou com as tentativas gastas (sem dizer qual). */
+    CODIGO_INVALIDO,
+
+    /** §18.1 "Trocar a senha": a senha atual nao confere (a sessao continua aberta). */
+    SENHA_INCORRETA,
 }
 
 @Serializable

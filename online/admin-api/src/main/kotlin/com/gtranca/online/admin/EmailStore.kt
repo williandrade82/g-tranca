@@ -157,6 +157,9 @@ class EmailStore(
     private fun usedInWindow(c: Connection): Int =
         c.count("SELECT count(*) FROM admin.email_consumo WHERE quando_ms > ?", clock() - EmailLimits.WINDOW_MS)
 
+    /** Sec18.7: campanhas, gatilhos e testes param antes do limite; o resto e dos codigos de conta. */
+    private fun limitWithoutReserve(dailyLimit: Int) = dailyLimit - dailyLimit * EmailLimits.CODE_RESERVE_PERCENT / 100
+
     /** Registra o erro do servidor e segura a fila por [pauseMs]. */
     fun pause(error: String, pauseMs: Long) = tx { c ->
         c.exec("UPDATE admin.email_config SET pausado_ate_ms = ?, ultimo_erro = ?, ultimo_erro_ms = ? WHERE id = 1", clock() + pauseMs, error, clock())
@@ -459,7 +462,7 @@ class EmailStore(
     fun claimNext(configVersion: Long): ClaimedEmail? = tx { c ->
         val config = configRow(c, lock = true)
         if (config == null || !config.dto.enabled || config.updatedMs != configVersion) return@tx null
-        if (usedInWindow(c) >= config.dto.dailyLimit) return@tx null
+        if (usedInWindow(c) >= limitWithoutReserve(config.dto.dailyLimit)) return@tx null
         c.exec(
             "UPDATE admin.email_destinatario d SET situacao = 'DESCADASTRADO', atualizado_ms = ? FROM admin.email_contato k, admin.email_envio e " +
                 "WHERE d.situacao = 'PENDENTE' AND e.id = d.envio_id AND e.situacao IN ('ENVIANDO', 'ATIVO') AND k.email_hash = $RECIPIENT_HASH AND k.saiu_ms IS NOT NULL",
@@ -487,7 +490,7 @@ class EmailStore(
         c.count(
             "SELECT count(*) FROM admin.email_destinatario d JOIN admin.email_envio e ON e.id = d.envio_id " +
                 "WHERE d.situacao = 'PENDENTE' AND e.situacao IN ('ENVIANDO', 'ATIVO') AND d.proxima_ms <= ?", clock(),
-        ) > 0 && usedInWindow(c) < (configRow(c)?.dto?.dailyLimit ?: 0)
+        ) > 0 && usedInWindow(c) < limitWithoutReserve(configRow(c)?.dto?.dailyLimit ?: 0)
     }
 
     fun finish(id: Long, result: SendResult) = tx { c ->
@@ -529,9 +532,19 @@ class EmailStore(
     /** Vaga do limite para um e-mail de teste. `false` = limite atingido. */
     fun reserveTest(): Boolean = tx { c ->
         val config = configRow(c, lock = true) ?: return@tx false
-        if (usedInWindow(c) >= config.dto.dailyLimit) return@tx false
-        c.exec("INSERT INTO admin.email_consumo (quando_ms) VALUES (?)", clock()) == 1
+        reserve(c, limitWithoutReserve(config.dto.dailyLimit))
     }
+
+    /** Vaga para um codigo de conta (Sec18.7): usa o limite inteiro, com os envios ligados ou nao. */
+    fun reserveCode(): Boolean = tx { c ->
+        val config = configRow(c, lock = true) ?: return@tx false
+        reserve(c, config.dto.dailyLimit)
+    }
+
+    private fun reserve(c: Connection, limit: Int): Boolean =
+        usedInWindow(c) < limit && c.exec("INSERT INTO admin.email_consumo (quando_ms) VALUES (?)", clock()) == 1
+
+    fun codeSlotFree(): Boolean = db.connection.use { c -> usedInWindow(c) < (configRow(c)?.dto?.dailyLimit ?: 0) }
 
     private companion object {
         /** O jogo e a equipe sao do Brasil; o servidor roda em UTC. A tela diz "horario de Brasilia". */

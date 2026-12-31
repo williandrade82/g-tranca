@@ -1,5 +1,6 @@
 package com.gtranca.online.admin
 
+import com.gtranca.online.contracts.AccountCodePurpose
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
@@ -126,13 +127,50 @@ class EmailWorker(
     fun sendTest(to: Recipient, subject: String, body: String, format: EmailFormat = EmailFormat.MARKDOWN): SendResult {
         val config = store.serverConfig() ?: return SendResult.Rejected("Configure o servidor de e-mail primeiro.")
         return sender.open(config).use { connection ->
-            if (!store.reserveTest()) return SendResult.Rejected("O limite de e-mails das últimas 24 horas foi atingido.")
+            if (!store.reserveTest()) return SendResult.Rejected("O limite de e-mails das últimas 24 horas foi atingido (20% ficam guardados para os códigos de conta).")
             val url = unsubscribeUrl(config.publicUrl, store.unsubscribeToken(to.email))
             connection.send(to, EmailTemplateRenderer.render(subject, body, to, url, format), url)
         }
     }
 
+    @Volatile private var codeFailedMs = 0L
+
+    /**
+     * Da para enviar um codigo agora? Quem pergunta ainda nao olhou se a conta existe, entao a resposta nao a revela.
+     * Depois de uma falha do servidor de e-mail, responde nao por [CODE_RETRY_MS].
+     */
+    fun canSendCode(): Boolean = clock() - codeFailedMs >= CODE_RETRY_MS && store.codeSlotFree() &&
+        try {
+            store.serverConfig() != null
+        } catch (e: MailConnectionException) {
+            false
+        }
+
+    /**
+     * Codigo de conta (Sec18.7): sai na hora, mesmo com os envios desligados, pausados ou para quem saiu da lista. Nunca
+     * entra no historico, e nem o codigo nem o endereco vao para o log. @return `true` = entregue ao servidor de e-mail.
+     */
+    fun sendCode(email: String, purpose: AccountCodePurpose, code: String): Boolean {
+        val result = try {
+            val config = store.serverConfig() ?: return false
+            sender.open(config).use { connection ->
+                if (!store.reserveCode()) return false
+                connection.send(Recipient(email, ""), EmailTemplateRenderer.renderCode(purpose, code), null)
+            }
+        } catch (e: MailConnectionException) {
+            codeFailedMs = clock()
+            log.warn("codigo de conta nao enviado: sem conexao com o servidor de e-mail")
+            return false
+        }
+        if (result == SendResult.Sent) return true
+        if (result is SendResult.Deferred && result.serverWide) codeFailedMs = clock()
+        // O texto do erro pode trazer o endereco: so o tipo vai para o log.
+        log.warn("codigo de conta nao enviado: {}", result::class.simpleName)
+        return false
+    }
+
     companion object {
+        const val CODE_RETRY_MS = 60_000L
         const val POLL_MS = 15_000L
         const val MAX_PER_CYCLE = 200
         const val EVENTS_PAGE = 100

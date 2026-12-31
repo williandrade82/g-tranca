@@ -1,5 +1,9 @@
 package com.gtranca.online.admin
 
+import com.gtranca.online.contracts.ADMIN_API_VERSION
+import com.gtranca.online.contracts.ADMIN_API_VERSION_HEADER
+import com.gtranca.online.contracts.ADMIN_SECRET_HEADER
+import com.gtranca.online.contracts.AccountCodePurpose
 import com.gtranca.online.contracts.AccountKind
 import com.gtranca.online.contracts.AdminAccountSummary
 import com.gtranca.online.contracts.AdminAccountsPage
@@ -8,6 +12,7 @@ import com.gtranca.online.contracts.PlayerEventDto
 import com.gtranca.online.contracts.PlayerEventType
 import com.gtranca.online.contracts.PreviewTesterDto
 import com.gtranca.online.contracts.PreviewTesterStatus
+import com.gtranca.online.contracts.SendAccountCodeRequest
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -44,7 +49,7 @@ class AdminEmailTest {
     private val admin = Actor("1", "admin@exemplo.com")
 
     private class FakeSender : MailSender {
-        val sent = mutableListOf<Triple<String, RenderedEmail, String>>()
+        val sent = mutableListOf<Triple<String, RenderedEmail, String?>>()
         var opened = 0
         var connectError: String? = null
         var answer: (Recipient) -> SendResult = { SendResult.Sent }
@@ -53,7 +58,7 @@ class AdminEmailTest {
             opened++
             return object : MailConnection {
                 override val alive = true
-                override fun send(to: Recipient, mail: RenderedEmail, unsubscribeUrl: String): SendResult {
+                override fun send(to: Recipient, mail: RenderedEmail, unsubscribeUrl: String?): SendResult {
                     sent += Triple(to.email, mail, unsubscribeUrl)
                     return answer(to)
                 }
@@ -121,7 +126,7 @@ class AdminEmailTest {
 
     private fun deps(secret: String? = "segredo-do-ambiente", gateway: LobbyAdminGateway = lobby, sleep: (Long) -> Unit = {}) = AdminDeps(
         store = TeamStore(db, passwordCost = 4, clock = { now }), sessions = SessionStore(db, clock = { now }), clock = { now },
-        ipLimitPerMinute = 1_000, lobbyAdmin = gateway, mailSecret = secret, mailSender = sender, mailSleep = sleep,
+        ipLimitPerMinute = 1_000, lobbyAdmin = gateway, mailSecret = secret, internalSecret = secret, mailSender = sender, mailSleep = sleep,
     )
 
     private fun settings(limit: Int = 100, enabled: Boolean = true, password: String? = "senha-smtp", host: String = "smtp.exemplo.com", interval: Int = 0) =
@@ -153,7 +158,7 @@ class AdminEmailTest {
         sender.sent.map { it.first } shouldContainExactlyInAnyOrder listOf("ana@x.com", "bia@x.com", "caio@x.com")
         val (_, mail, url) = sender.sent.first { it.first == "ana@x.com" }
         mail.subject shouldBe "Oi Ana"
-        url shouldContain "https://api.exemplo.com/sair?t="
+        url!! shouldContain "https://api.exemplo.com/sair?t="
         mail.text shouldContain url
         mail.html shouldContain url
         d.emailStore.campaign(c.id)!!.status shouldBe CampaignStatus.CONCLUIDO
@@ -739,5 +744,76 @@ class AdminEmailTest {
             "<!--email_off--><a href=\"mailto:contato@funnyandplay.com.br\">contato@funnyandplay.com.br</a><!--/email_off-->"
         client.post("/sair?t=${"x".repeat(32)}").status.value shouldBe 404
         client.get("/sair?t=%22%3E%3Cscript%3E").bodyAsText() shouldNotContain "<script>"
+    }
+
+    // ------------------------------------------------------------ codigos de conta
+
+    @Test
+    fun `18_7 codigo sai com os envios desligados e para quem saiu da lista, sem link nem historico`() {
+        val d = deps()
+        d.emailStore.saveSettings(settings(enabled = false), admin)
+        d.emailStore.unsubscribe(d.emailStore.unsubscribeToken("ana@x.com"))
+        d.emailWorker.canSendCode() shouldBe true
+        d.emailWorker.sendCode("ana@x.com", AccountCodePurpose.RECUPERAR_SENHA, "012345") shouldBe true
+        val (to, mail, url) = sender.sent.single()
+        to shouldBe "ana@x.com"
+        url shouldBe null
+        mail.text shouldContain "012345"
+        mail.html shouldContain "012345"
+        mail.subject shouldNotContain "012345"
+        mail.html shouldNotContain "Sair da lista"
+        scalar("SELECT count(*) FROM admin.email_destinatario") shouldBe "0"
+        d.emailStore.status().sentLast24h shouldBe 1
+    }
+
+    @Test
+    fun `18_7 campanhas e testes param em 80 por cento e os codigos usam o resto`() {
+        val d = deps()
+        d.emailStore.saveSettings(settings(limit = 10), admin)
+        repeat(7) { d.emailStore.reserveTest() shouldBe true }
+        d.emailStore.plan(d.emailStore.newTemplate().id)
+        d.emailWorker.runOnce()
+        sender.sent.size shouldBe 1 // 8 de 10
+        d.emailStore.reserveTest() shouldBe false
+        repeat(2) { d.emailWorker.sendCode("a@x.com", AccountCodePurpose.CONFIRMAR_EMAIL, "123456") shouldBe true }
+        d.emailWorker.canSendCode() shouldBe false
+        d.emailWorker.sendCode("a@x.com", AccountCodePurpose.CONFIRMAR_EMAIL, "123456") shouldBe false
+        d.emailStore.status().sentLast24h shouldBe 10
+    }
+
+    @Test
+    fun `18_7 sem servidor de e-mail nao ha codigo, e uma falha suspende por um minuto sem gastar vaga`() {
+        val d = deps()
+        d.emailWorker.canSendCode() shouldBe false
+        d.emailStore.saveSettings(settings(), admin)
+        sender.connectError = "fora"
+        d.emailWorker.sendCode("a@x.com", AccountCodePurpose.CONFIRMAR_EMAIL, "123456") shouldBe false
+        d.emailStore.status().sentLast24h shouldBe 0
+        d.emailWorker.canSendCode() shouldBe false
+        now += 60_000
+        d.emailWorker.canSendCode() shouldBe true
+    }
+
+    @Test
+    fun `18_7 rota do codigo exige o segredo e recusa codigo fora do formato`() = testApplication {
+        val d = deps()
+        d.emailStore.saveSettings(settings(), admin)
+        application { adminModule(d) }
+        suspend fun send(secret: String?, code: String = "123456") = client.post("/internal/email/code") {
+            secret?.let { header(ADMIN_SECRET_HEADER, it) }
+            header(ADMIN_API_VERSION_HEADER, ADMIN_API_VERSION)
+            setBody(json.encodeToString(SendAccountCodeRequest("a@x.com", AccountCodePurpose.CONFIRMAR_EMAIL, code)))
+        }.status.value
+        send(null) shouldBe 401
+        send("errado") shouldBe 401
+        send("segredo-do-ambiente", "<b>oi</b>") shouldBe 400
+        sender.sent.size shouldBe 0
+        send("segredo-do-ambiente") shouldBe 200
+        sender.sent.size shouldBe 1
+        client.get("/internal/email/code").status.value shouldBe 401
+        client.get("/internal/email/code") {
+            header(ADMIN_SECRET_HEADER, "segredo-do-ambiente")
+            header(ADMIN_API_VERSION_HEADER, ADMIN_API_VERSION)
+        }.bodyAsText() shouldContain "true"
     }
 }

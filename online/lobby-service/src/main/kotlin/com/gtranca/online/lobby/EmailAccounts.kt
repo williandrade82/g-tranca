@@ -55,7 +55,7 @@ object TemporaryPassword {
 
 /** Onde as contas de e-mail e senha sao gravadas (plano 2.4, mesmo esquema do resto do lobby). */
 interface EmailAccountPersistence {
-    data class StoredAccount(val id: String, val email: String, val passwordHash: String, val name: String, val createdMs: Long)
+    data class StoredAccount(val id: String, val email: String, val passwordHash: String, val name: String, val createdMs: Long, val confirmedMs: Long? = null)
 
     fun loadAll(): List<StoredAccount>
 
@@ -63,14 +63,18 @@ interface EmailAccountPersistence {
     fun insert(account: StoredAccount): Boolean
 
     fun updatePasswordHash(id: String, passwordHash: String): Boolean
+
+    /** §18.1: o jogador provou que o e-mail e dele. */
+    fun confirmEmail(id: String, nowMs: Long)
 }
 
 class PostgresEmailAccountPersistence(private val db: DataSource) : EmailAccountPersistence {
     override fun loadAll(): List<EmailAccountPersistence.StoredAccount> = db.connection.use { c ->
-        c.prepareStatement("SELECT id, email, senha_hash, nome, criada_ms FROM lobby.conta_email").executeQuery().use { rs ->
+        c.prepareStatement("SELECT id, email, senha_hash, nome, criada_ms, email_confirmado_ms FROM lobby.conta_email").executeQuery().use { rs ->
             buildList {
                 while (rs.next()) {
-                    add(EmailAccountPersistence.StoredAccount(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5)))
+                    val confirmedMs = rs.getLong(6).takeUnless { rs.wasNull() }
+                    add(EmailAccountPersistence.StoredAccount(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5), confirmedMs))
                 }
             }
         }
@@ -96,6 +100,14 @@ class PostgresEmailAccountPersistence(private val db: DataSource) : EmailAccount
             st.executeUpdate() == 1
         }
     }
+
+    override fun confirmEmail(id: String, nowMs: Long): Unit = db.connection.use { c ->
+        c.prepareStatement("UPDATE lobby.conta_email SET email_confirmado_ms = ? WHERE id = ? AND email_confirmado_ms IS NULL").use { st ->
+            st.setLong(1, nowMs)
+            st.setString(2, id)
+            st.executeUpdate()
+        }
+    }
 }
 
 /**
@@ -109,10 +121,12 @@ class EmailAccountRegistry(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     // passwordHash e lido fora de bloco sincronizado em login(); volatile garante que o reset (noutra thread) seja visto.
-    private class Entry(val id: String, val email: String, @Volatile var passwordHash: String, val name: String, val createdMs: Long)
+    private class Entry(val id: String, val email: String, @Volatile var passwordHash: String, val name: String, val createdMs: Long, @Volatile var confirmed: Boolean = false)
 
     /** Resumo publico de uma conta (§18.7, console de gerenciamento): nunca o hash da senha. */
-    data class Snapshot(val id: String, val email: String, val name: String, val createdMs: Long)
+    data class Snapshot(val id: String, val email: String, val name: String, val createdMs: Long, val confirmed: Boolean = false)
+
+    private fun Entry.snapshot() = Snapshot(id, email, name, createdMs, confirmed)
 
     private val byEmail = HashMap<String, Entry>()
     private val secure = SecureRandom()
@@ -123,7 +137,7 @@ class EmailAccountRegistry(
 
     init {
         persistence?.loadAll()?.forEach { stored ->
-            byEmail[stored.email] = Entry(stored.id, stored.email, stored.passwordHash, stored.name, stored.createdMs)
+            byEmail[stored.email] = Entry(stored.id, stored.email, stored.passwordHash, stored.name, stored.createdMs, stored.confirmedMs != null)
         }
     }
 
@@ -156,7 +170,7 @@ class EmailAccountRegistry(
 
     /** §18.7: todas as contas de e-mail, para o console de gerenciamento buscar e listar. Nunca o hash da senha. */
     @Synchronized
-    fun snapshot(): List<Snapshot> = byEmail.values.map { Snapshot(it.id, it.email, it.name, it.createdMs) }
+    fun snapshot(): List<Snapshot> = byEmail.values.map { it.snapshot() }
 
     /** §18.9: o nome de exibicao de uma conta de e-mail pelo id, para a lista de amigos. `null` = conta inexistente. */
     @Synchronized
@@ -199,6 +213,37 @@ class EmailAccountRegistry(
         persistence?.updatePasswordHash(entry.id, hash)
         synchronized(this) { entry.passwordHash = hash }
         return temp
+    }
+
+    /** A conta deste e-mail (ja normalizado), ou `null`. */
+    @Synchronized
+    fun byEmail(email: String): Snapshot? = byEmail[email]?.snapshot()
+
+    @Synchronized
+    fun byId(id: String): Snapshot? = entry(id)?.snapshot()
+
+    private fun entry(id: String): Entry? = byEmail.values.firstOrNull { it.id == id }
+
+    /** §18.1 "Trocar a senha": a senha atual confere? */
+    fun checkPassword(id: String, password: String): Boolean {
+        val entry = synchronized(this) { entry(id) } ?: return false
+        return PasswordHashing.matches(password, entry.passwordHash)
+    }
+
+    /** §18.1: grava a senha escolhida pelo jogador. Quem chama ja conferiu o codigo ou a senha atual. */
+    fun setPassword(id: String, newPassword: String) {
+        validatePassword(newPassword)
+        val entry = synchronized(this) { entry(id) } ?: return
+        val hash = PasswordHashing.hash(newPassword, passwordCost)
+        persistence?.updatePasswordHash(id, hash)
+        entry.passwordHash = hash
+    }
+
+    fun confirmEmail(id: String) {
+        val entry = synchronized(this) { entry(id) } ?: return
+        if (entry.confirmed) return
+        persistence?.confirmEmail(id, clock())
+        entry.confirmed = true
     }
 
     private fun randomAccountId(): String {

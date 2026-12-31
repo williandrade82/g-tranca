@@ -44,7 +44,36 @@ data class AccountLogin(
     val kind: AccountKind = AccountKind.GOOGLE,
     val pictureUrl: String? = null,
     val walletFromGuest: Boolean = false,
+    /** Conta por e-mail: o jogador ja confirmou o e-mail? `null` = nao se aplica (Google) ou servidor antigo. */
+    val emailConfirmed: Boolean? = null,
 )
+
+/** GET /api/lobby/accounts/email/me (§18.1): situacao da conta por e-mail de quem esta logado. */
+@Serializable
+data class EmailAccountView(val email: String, val confirmed: Boolean)
+
+/**
+ * POST /api/lobby/accounts/email/recover (§18.1 "Esqueci a senha"): manda um codigo ao e-mail, se ele tiver conta. A
+ * resposta e SEMPRE a mesma, exista ou nao a conta.
+ */
+@Serializable
+data class RecoverPasswordRequest(val email: String)
+
+/**
+ * POST /api/lobby/accounts/email/reset (§18.1): escolhe a senha nova com o codigo recebido. Encerra todas as sessoes da
+ * conta e confirma o e-mail; o app entra de novo pelo login normal. Codigo errado, vencido, gasto ou e-mail sem conta
+ * dao o mesmo erro ([ErrorCode.CODIGO_INVALIDO]).
+ */
+@Serializable
+data class ResetWithCodeRequest(val email: String, val code: String, val newPassword: String)
+
+/** POST /api/lobby/accounts/email/confirm (§18.1, logado): confirma o e-mail com o codigo pedido em `confirm/request`. */
+@Serializable
+data class ConfirmEmailRequest(val code: String)
+
+/** POST /api/lobby/accounts/email/password (§18.1, logado): troca a senha e encerra as sessoes dos OUTROS aparelhos. */
+@Serializable
+data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
 
 /** Interno lobby -> economy: garante a carteira da conta GOOGLE, adotando a do convidado se a conta ainda nao tem (§18.5). */
 @Serializable
@@ -56,7 +85,7 @@ data class AdoptWalletResponse(val migrated: Boolean, val state: EconomyStateDto
 /**
  * Rota interna (§18.1, protegida pelo segredo servico a servico) que gera uma senha temporaria nova para uma conta
  * de e-mail: quem chama (suporte, a mao) repassa [temporaryPassword] ao jogador por fora; a senha antiga deixa de
- * valer. Sem recuperacao pelo proprio jogador nesta fase.
+ * valer. O jogador tambem pode recuperar sozinho, com um codigo ([RecoverPasswordRequest]).
  */
 @Serializable
 data class ResetPasswordRequest(val email: String)
@@ -81,4 +110,9 @@ object AccountLimits {
     /** §18.1: minimo de 6 caracteres, sem outra exigencia. O maximo e so para nao mandar algo absurdo ao bcrypt. */
     const val MIN_PASSWORD = 6
     const val MAX_PASSWORD = 128
+
+    /** §18.1: codigo enviado por e-mail (confirmar o e-mail, recuperar a senha). */
+    const val CODE_DIGITS = 6
+    const val CODE_TTL_MINUTES = 15
+    const val CODE_ATTEMPTS = 5
 }

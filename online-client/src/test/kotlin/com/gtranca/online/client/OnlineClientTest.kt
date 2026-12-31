@@ -247,6 +247,27 @@ class OnlineClientTest {
         calls shouldBe listOf(Triple("DELETE", "/api/lobby/session", "Bearer tok"))
     }
 
+    // §18.1
+    @Test
+    fun `codigos e senha usam as rotas certas, com token so onde ha conta aberta`() = runBlocking<Unit> {
+        val calls = mutableListOf<Triple<String, String, String?>>()
+        val c = client { req ->
+            calls += Triple(req.method.value, req.url.encodedPath.removePrefix("/api/lobby/accounts/email/"), req.headers["Authorization"])
+            val view = req.url.encodedPath.endsWith("/me") || req.url.encodedPath.endsWith("/confirm")
+            respond(if (view) """{"email":"a@x.com","confirmed":true}""" else "{}", HttpStatusCode.OK, json)
+        }
+        c.requestPasswordCode("a@x.com")
+        c.resetPassword("a@x.com", "123456", "segredo")
+        c.emailAccount("tok").confirmed shouldBe true
+        c.requestEmailConfirmation("tok")
+        c.confirmEmail("tok", "123456").email shouldBe "a@x.com"
+        c.changePassword("tok", "antiga", "novinha")
+        calls shouldBe listOf(
+            Triple("POST", "recover", null), Triple("POST", "reset", null), Triple("GET", "me", "Bearer tok"),
+            Triple("POST", "confirm/request", "Bearer tok"), Triple("POST", "confirm", "Bearer tok"), Triple("POST", "password", "Bearer tok"),
+        )
+    }
+
     @Test
     fun `sem rede vira NETWORK e retryable`() = runBlocking<Unit> {
         val c = client { throw IOException("sem rota") }

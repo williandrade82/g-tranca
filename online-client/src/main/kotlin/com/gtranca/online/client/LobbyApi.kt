@@ -2,6 +2,7 @@ package com.gtranca.online.client
 
 import com.gtranca.online.contracts.AccountLogin
 import com.gtranca.online.contracts.BotProfile
+import com.gtranca.online.contracts.EmailAccountView
 import com.gtranca.online.contracts.FriendCodeView
 import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GuestIdentity
@@ -37,6 +38,25 @@ interface LobbyApi {
     /** §18.1: entra com e-mail e senha ja cadastrados. [guestToken] como em [registerEmail]. */
     suspend fun loginEmail(email: String, password: String, guestToken: String?): AccountLogin =
         throw UnsupportedOperationException("loginEmail")
+
+    /** §18.1: o e-mail da conta aberta e se ele ja foi confirmado. */
+    suspend fun emailAccount(token: String): EmailAccountView = throw UnsupportedOperationException("emailAccount")
+
+    /** §18.1 "Esqueci a senha": pede o codigo por e-mail. Da certo mesmo se o e-mail nao tiver conta (o servidor nao conta). */
+    suspend fun requestPasswordCode(email: String): Unit = throw UnsupportedOperationException("requestPasswordCode")
+
+    /** §18.1: senha nova com o codigo recebido. Encerra todas as sessoes; depois e preciso [loginEmail]. */
+    suspend fun resetPassword(email: String, code: String, newPassword: String): Unit =
+        throw UnsupportedOperationException("resetPassword")
+
+    /** §18.1: pede o codigo que confirma o e-mail da conta aberta. */
+    suspend fun requestEmailConfirmation(token: String): Unit = throw UnsupportedOperationException("requestEmailConfirmation")
+
+    suspend fun confirmEmail(token: String, code: String): EmailAccountView = throw UnsupportedOperationException("confirmEmail")
+
+    /** §18.1 "Trocar a senha": este aparelho continua na conta; os outros saem. */
+    suspend fun changePassword(token: String, currentPassword: String, newPassword: String): Unit =
+        throw UnsupportedOperationException("changePassword")
 
     /** §18.1 "Sair da conta": encerra no servidor só a sessão deste aparelho ([token]). */
     suspend fun endSession(token: String): Unit = throw UnsupportedOperationException("endSession")

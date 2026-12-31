@@ -11,14 +11,18 @@ import com.gtranca.online.contracts.EconomyError
 import com.gtranca.online.contracts.EconomyLimits
 import com.gtranca.online.contracts.EconomyStateDto
 import com.gtranca.online.contracts.AddFriendRequest
+import com.gtranca.online.contracts.EmailAccountView
 import com.gtranca.online.contracts.EmailLoginRequest
 import com.gtranca.online.contracts.EmailRegisterRequest
 import com.gtranca.online.contracts.FriendCodeView
 import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GoogleLoginRequest
+import com.gtranca.online.contracts.ChangePasswordRequest
+import com.gtranca.online.contracts.ConfirmEmailRequest
 import com.gtranca.online.contracts.CreateGuestRequest
 import com.gtranca.online.contracts.CreateTableRequest
 import com.gtranca.online.contracts.GuestIdentity
+import com.gtranca.online.contracts.Health
 import com.gtranca.online.contracts.JoinRequest
 import com.gtranca.online.contracts.TableInviteRequest
 import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
@@ -27,6 +31,8 @@ import com.gtranca.online.contracts.PROTOCOL_HEADER
 import com.gtranca.online.contracts.AppSignature
 import com.gtranca.online.contracts.PassHostRequest
 import com.gtranca.online.contracts.PlaceRobotRequest
+import com.gtranca.online.contracts.RecoverPasswordRequest
+import com.gtranca.online.contracts.ResetWithCodeRequest
 import com.gtranca.online.contracts.SwapSeatsRequest
 import com.gtranca.online.contracts.GuestPhoto
 import com.gtranca.online.contracts.ShopConfigDto
@@ -87,6 +93,39 @@ class OnlineClient(
         AccountLogin.serializer(), null, HttpMethod.Post, "accounts/email/login",
         OnlineJson.encodeToString(EmailLoginRequest.serializer(), EmailLoginRequest(email, password, guestToken)),
     )
+
+    override suspend fun emailAccount(token: String): EmailAccountView =
+        call(EmailAccountView.serializer(), token, HttpMethod.Get, "accounts/email/me")
+
+    override suspend fun requestPasswordCode(email: String) {
+        call(
+            Health.serializer(), null, HttpMethod.Post, "accounts/email/recover",
+            OnlineJson.encodeToString(RecoverPasswordRequest.serializer(), RecoverPasswordRequest(email)),
+        )
+    }
+
+    override suspend fun resetPassword(email: String, code: String, newPassword: String) {
+        call(
+            Health.serializer(), null, HttpMethod.Post, "accounts/email/reset",
+            OnlineJson.encodeToString(ResetWithCodeRequest.serializer(), ResetWithCodeRequest(email, code, newPassword)),
+        )
+    }
+
+    override suspend fun requestEmailConfirmation(token: String) {
+        call(Health.serializer(), token, HttpMethod.Post, "accounts/email/confirm/request")
+    }
+
+    override suspend fun confirmEmail(token: String, code: String): EmailAccountView = call(
+        EmailAccountView.serializer(), token, HttpMethod.Post, "accounts/email/confirm",
+        OnlineJson.encodeToString(ConfirmEmailRequest.serializer(), ConfirmEmailRequest(code)),
+    )
+
+    override suspend fun changePassword(token: String, currentPassword: String, newPassword: String) {
+        call(
+            Health.serializer(), token, HttpMethod.Post, "accounts/email/password",
+            OnlineJson.encodeToString(ChangePasswordRequest.serializer(), ChangePasswordRequest(currentPassword, newPassword)),
+        )
+    }
 
     override suspend fun endSession(token: String) {
         call(com.gtranca.online.contracts.Health.serializer(), token, HttpMethod.Delete, "session")
