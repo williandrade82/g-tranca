@@ -6,6 +6,7 @@ import com.gtranca.online.contracts.EmailAccountView
 import com.gtranca.online.contracts.FriendCodeView
 import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GuestIdentity
+import com.gtranca.online.contracts.MatchHistoryView
 import com.gtranca.online.contracts.TableRules
 import com.gtranca.online.contracts.TableListView
 import com.gtranca.online.contracts.TableView
@@ -147,4 +148,8 @@ interface LobbyApi {
 
     /** Ranking entre amigos (telas-app 3.21a Amigos), pelo nível do SERVIDOR (nunca o local). */
     suspend fun xpRanking(token: String): XpRankingView = throw UnsupportedOperationException("xpRanking")
+
+    /** §18.10: jogos online da própria conta, do mais recente para o mais antigo; [cursor] = o `next` da página anterior. */
+    suspend fun matchHistory(token: String, cursor: String? = null): MatchHistoryView =
+        throw UnsupportedOperationException("matchHistory")
 }

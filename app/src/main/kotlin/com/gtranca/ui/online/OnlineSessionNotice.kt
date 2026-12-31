@@ -30,6 +30,7 @@ fun OnlineSessionNotice(navController: NavHostController) {
         destination.hasRoute<OnlineRoomRoute>() ||
         destination.hasRoute<OnlineFriendsRoute>() ||
         destination.hasRoute<OnlineRankingRoute>() ||
+        destination.hasRoute<OnlineHistoryRoute>() ||
         destination.hasRoute<OnlineCreateTableRoute>()
     if (!eligible) return
     val notNow = {

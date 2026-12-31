@@ -2,9 +2,11 @@ package com.gtranca
 
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -30,12 +32,21 @@ import com.gtranca.online.contracts.EmailAccountView
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GuestIdentity
+import com.gtranca.online.contracts.MatchHistoryGame
+import com.gtranca.online.contracts.MatchHistoryPlayer
+import com.gtranca.online.contracts.MatchHistoryTotals
+import com.gtranca.online.contracts.MatchHistoryView
+import com.gtranca.online.contracts.MatchOutcome
 import com.gtranca.online.contracts.TableListView
+import com.gtranca.online.contracts.TableMode
 import com.gtranca.ui.HomeRoute
 import com.gtranca.ui.online.OnlineAccount
 import com.gtranca.ui.online.OnlineAccountRoute
 import com.gtranca.ui.online.OnlineAccountScreen
 import com.gtranca.ui.online.OnlineAccountViewModel
+import com.gtranca.ui.online.OnlineHistoryRoute
+import com.gtranca.ui.online.OnlineHistoryScreen
+import com.gtranca.ui.online.OnlineHistoryViewModel
 import com.gtranca.ui.online.OnlineHomeRoute
 import com.gtranca.ui.online.OnlineHomeScreen
 import com.gtranca.ui.online.OnlineHomeViewModel
@@ -101,6 +112,17 @@ class OnlineSessionScreenTest {
         override suspend fun resetPassword(email: String, code: String, newPassword: String) = Unit
         override suspend fun loginEmail(email: String, password: String, guestToken: String?) =
             AccountLogin("E_1", "Ana", "tok-E1b", kind = AccountKind.EMAIL)
+        override suspend fun matchHistory(token: String, cursor: String?): MatchHistoryView {
+            check()
+            fun game(id: String, outcome: MatchOutcome, left: Boolean = false) = MatchHistoryGame(
+                id, endedMs = 1_798_000_000_000, durationMs = 1, mode = TableMode.DUPLAS, targetScore = 1500, outcome = outcome, abandoned = left,
+                myScore = 1550, otherScore = 1400, partner = MatchHistoryPlayer(name = "Beto"),
+                opponents = listOf(MatchHistoryPlayer(robot = "ROBO_DO_FUTURO"), MatchHistoryPlayer(abandoned = true)),
+            )
+            val totals = MatchHistoryTotals(games = 3, wins = 1, losses = 2, abandons = 1)
+            return if (cursor == null) MatchHistoryView(totals, listOf(game("j3", MatchOutcome.VITORIA), game("j2", MatchOutcome.DERROTA, left = true)), "p2")
+            else MatchHistoryView(totals, listOf(game("j1", MatchOutcome.SEM_RESULTADO)))
+        }
         override suspend fun friendsOverview(token: String): FriendsOverview = throw OnlineException(OnlineErrorKind.NETWORK)
     }
 
@@ -129,7 +151,11 @@ class OnlineSessionScreenTest {
                 NavHost(nav, startDestination = HomeRoute) {
                     composable<HomeRoute> { Text("INICIO"); androidx.compose.runtime.LaunchedEffect(Unit) { if (first) { first = false; nav.navigate(OnlineHomeRoute) } } }
                     composable<OnlineHomeRoute> {
-                        OnlineHomeScreen(home, Persona("Ana"), onJoined = {}, onProfile = {}, onBack = {}, onLogin = { nav.navigate(OnlineAccountRoute) { launchSingleTop = true } })
+                        OnlineHomeScreen(home, Persona("Ana"), onJoined = {}, onProfile = {}, onBack = {}, onLogin = { nav.navigate(OnlineAccountRoute) { launchSingleTop = true } }, onHistory = { nav.navigate(OnlineHistoryRoute) })
+                    }
+                    composable<OnlineHistoryRoute> {
+                        val vm = androidx.lifecycle.viewmodel.compose.viewModel { OnlineHistoryViewModel(account) }
+                        OnlineHistoryScreen(vm, onBack = { nav.popBackStack() })
                     }
                     composable<OnlineAccountRoute> {
                         val vm = androidx.lifecycle.viewmodel.compose.viewModel { OnlineAccountViewModel(account, lobby) }
@@ -202,6 +228,25 @@ class OnlineSessionScreenTest {
     }
 
     private fun tap(tag: String) = rule.onNodeWithTag(tag).performScrollTo().performClick()
+
+    /** §18.10 (3.21e): totais, lista, robô que este app não conhece, convidado que saiu e a página seguinte. */
+    @Test
+    fun meusJogosOnlineMostraTotaisEPaginas() {
+        open(conta)
+        waitFor("online-history")
+        shot("3-21-historico-link")
+        tap("online-history")
+        waitFor("history-game-j3")
+        rule.onNodeWithTag("history-totals").assertIsDisplayed()
+        rule.onNodeWithText("Vitória").assertIsDisplayed()
+        rule.onAllNodesWithText("Contra: Robô, Convidado (saiu)").assertCountEquals(2)
+        shot("3-21e-historico")
+        tap("history-more")
+        waitFor("history-game-j1")
+        rule.onNodeWithText("Sem resultado").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("history-more").assertDoesNotExist()
+        shot("3-21e-historico-fim")
+    }
 
     @Test
     fun minhaContaConfirmaOEmailETrocaASenha() {

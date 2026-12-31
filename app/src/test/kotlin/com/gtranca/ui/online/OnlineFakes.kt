@@ -497,6 +497,19 @@ class FakeLobby : LobbyApi {
         return XpRankingView(entryOf(me), friendsOf[me].orEmpty().sorted().map(::entryOf))
     }
 
+    /** §18.10: histórico por conta, já na ordem do servidor; páginas de 2 jogos. */
+    val histories = mutableMapOf<String, List<com.gtranca.online.contracts.MatchHistoryGame>>()
+
+    override suspend fun matchHistory(token: String, cursor: String?): com.gtranca.online.contracts.MatchHistoryView {
+        enter("matchHistory", token)
+        val all = histories[who(token).id].orEmpty()
+        val from = cursor?.toInt() ?: 0
+        val next = (from + 2).takeIf { it < all.size }?.toString()
+        return com.gtranca.online.contracts.MatchHistoryView(
+            com.gtranca.online.contracts.MatchHistoryTotals(games = all.size), all.drop(from).take(2), next,
+        )
+    }
+
     companion object {
         val rules = TableRules(TableMode.DUPLAS, "{}", targetScore = 1500, bet = 50)
     }

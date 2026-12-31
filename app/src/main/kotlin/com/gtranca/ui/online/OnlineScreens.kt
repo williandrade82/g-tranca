@@ -146,6 +146,8 @@ fun OnlineHomeScreen(
     onFriends: () -> Unit = {},
     /** Abre *Criar mesa* (3.21d, §18.2, 09/12/2026), acima da lista. */
     onCreateTable: () -> Unit = {},
+    /** Abre *Meus jogos online* (3.21e, §18.10); só aparece com conta. */
+    onHistory: () -> Unit = {},
     /** Aviso de volta de uma sala (mesa encerrada, removido...). */
     notice: OnlineRoomEnd? = null,
 ) {
@@ -268,6 +270,7 @@ fun OnlineHomeScreen(
                         }
                     }
                     if (state.isAccount) {
+                        AccountLink(stringResource(R.string.online_history_title), "online-history", enabled = !state.signingOut, onClick = onHistory)
                         // §18.1: confirmar o e-mail e trocar a senha (3.22).
                         AccountLink(stringResource(R.string.online_manage_account), "online-manage-account", enabled = !state.signingOut, onClick = onLogin)
                     }
