@@ -23,6 +23,7 @@ fun main() {
         System.err.println("AVISO: INTERNAL_SECRET nao definido; as rotas /internal/* e o canal da partida ficam FECHADOS.")
     }
     if (deps.config.economyUrl == null) System.err.println("AVISO: ECONOMY_URL nao definido; as apostas so sao registradas.")
+    if (deps.config.dbUrl == null) System.err.println("AVISO: DB_URL nao definido; resultados ainda nao entregues ao lobby se perdem se o servico cair.")
     embeddedServer(Netty, port = port, host = "0.0.0.0") { gameModule(deps) }.start(wait = true)
 }
 
@@ -35,6 +36,11 @@ class GameDeps(
         // Fase 5 (docs/plano-xp.md): o lobby sempre existe (lobbyUrl tem padrao); sem INTERNAL_SECRET as chamadas
         // falham e sao so logadas (ver XpClient), como as demais rotas /internal/*.
         xp = HttpXpClient(config.lobbyUrl, config.internalSecret),
+        // §18.10: historico dos jogos.
+        results = ResultSender(
+            config.dbUrl?.let { PostgresResultOutbox(PostgresResultOutbox.connect(it, config.dbUser, config.dbPassword)) } ?: InMemoryResultOutbox(),
+            HttpResultClient(config.lobbyUrl, config.internalSecret),
+        ),
     ),
     val resolver: GuestResolver = HttpGuestResolver(config.lobbyUrl, config.internalSecret),
 )

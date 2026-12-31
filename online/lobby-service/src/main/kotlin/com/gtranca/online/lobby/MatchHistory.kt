@@ -1,0 +1,295 @@
+package com.gtranca.online.lobby
+
+import com.gtranca.online.contracts.AccountLimits
+import com.gtranca.online.contracts.ErrorCode
+import com.gtranca.online.contracts.LobbyLimits
+import com.gtranca.online.contracts.MatchHistoryGame
+import com.gtranca.online.contracts.MatchHistoryPlayer
+import com.gtranca.online.contracts.MatchHistoryTotals
+import com.gtranca.online.contracts.MatchHistoryView
+import com.gtranca.online.contracts.MatchOutcome
+import com.gtranca.online.contracts.MatchResultReport
+import com.gtranca.online.contracts.MatchResultSeat
+import com.gtranca.online.contracts.TableMode
+import kotlinx.serialization.json.Json
+import java.sql.Connection
+import javax.sql.DataSource
+
+/** Ponto da lista a partir do qual vem os jogos mais antigos (fim do jogo, desempatado pelo id). */
+data class HistoryCursor(val endedMs: Long, val matchId: String) {
+    override fun toString(): String = "$endedMs~$matchId"
+
+    companion object {
+        fun parse(text: String): HistoryCursor? {
+            val ms = text.substringBefore('~', "").toLongOrNull() ?: return null
+            return HistoryCursor(ms, text.substringAfter('~'))
+        }
+    }
+}
+
+/** Onde o historico dos jogos online e gravado (§18.10). */
+interface MatchHistoryStore {
+    /** Grava o jogo e soma os totais, tudo ou nada. `false` = esse jogo ja estava gravado; nada muda. */
+    fun record(report: MatchResultReport): Boolean
+
+    fun totals(accountId: String): MatchHistoryTotals
+
+    /** Os jogos da conta, do mais recente para o mais antigo, depois de [after]. */
+    fun games(accountId: String, limit: Int, after: HistoryCursor?): List<MatchHistoryGame>
+
+    /** Apaga o detalhe dos jogos terminados antes de [endedBeforeMs]; os totais ficam. */
+    fun purge(endedBeforeMs: Long): Int
+}
+
+/** O jogo como a conta do assento [mine] o ve: o proprio lado primeiro, sem id de ninguem. */
+private fun gameView(
+    matchId: String, startedMs: Long, endedMs: Long, mode: TableMode, targetScore: Int, scores: List<Int>,
+    seats: List<MatchResultSeat>, mine: Int,
+): MatchHistoryGame {
+    val me = seats[mine]
+    fun MatchResultSeat.player() = MatchHistoryPlayer(name, robot?.name, abandoned)
+    return MatchHistoryGame(
+        matchId = matchId, endedMs = endedMs, durationMs = endedMs - startedMs, mode = mode, targetScore = targetScore,
+        outcome = me.outcome ?: MatchOutcome.SEM_RESULTADO, abandoned = me.abandoned,
+        myScore = scores[me.side], otherScore = scores[1 - me.side],
+        partner = seats.filterIndexed { i, s -> i != mine && s.side == me.side }.firstOrNull()?.player(),
+        opponents = seats.filter { it.side != me.side }.map { it.player() },
+    )
+}
+
+/** Sem banco (desenvolvimento e testes). */
+class InMemoryMatchHistoryStore : MatchHistoryStore {
+    private val reports = LinkedHashMap<String, MatchResultReport>()
+    private val totals = HashMap<String, MatchHistoryTotals>()
+
+    @Synchronized
+    override fun record(report: MatchResultReport): Boolean {
+        if (reports.putIfAbsent(report.matchId, report) != null) return false
+        report.seats.forEach { s ->
+            val account = s.accountId ?: return@forEach
+            val t = totals[account] ?: MatchHistoryTotals()
+            val win = if (s.outcome == MatchOutcome.VITORIA) 1 else 0
+            val loss = if (s.outcome == MatchOutcome.DERROTA) 1 else 0
+            val left = if (loss == 1 && s.abandoned) 1 else 0
+            totals[account] = MatchHistoryTotals(t.games + win + loss, t.wins + win, t.losses + loss, t.abandons + left)
+        }
+        return true
+    }
+
+    @Synchronized
+    override fun totals(accountId: String): MatchHistoryTotals = totals[accountId] ?: MatchHistoryTotals()
+
+    @Synchronized
+    override fun games(accountId: String, limit: Int, after: HistoryCursor?): List<MatchHistoryGame> =
+        reports.values
+            .filter { r -> r.seats.any { it.accountId == accountId } }
+            .sortedWith(compareByDescending<MatchResultReport> { it.endedMs }.thenByDescending { it.matchId })
+            .filter { after == null || it.endedMs < after.endedMs || (it.endedMs == after.endedMs && it.matchId < after.matchId) }
+            .take(limit)
+            .map { r ->
+                gameView(
+                    r.matchId, r.startedMs, r.endedMs, r.rules.mode, r.rules.targetScore, r.scores, r.seats,
+                    r.seats.indexOfFirst { it.accountId == accountId },
+                )
+            }
+
+    @Synchronized
+    override fun purge(endedBeforeMs: Long): Int {
+        val old = reports.values.filter { it.endedMs < endedBeforeMs }.map { it.matchId }
+        old.forEach(reports::remove)
+        return old.size
+    }
+}
+
+class PostgresMatchHistoryStore(private val db: DataSource) : MatchHistoryStore {
+    private val json = Json { encodeDefaults = true }
+
+    override fun record(report: MatchResultReport): Boolean = db.connection.use { c ->
+        c.autoCommit = false
+        try {
+            val new = insertGame(c, report)
+            if (new) {
+                insertSeats(c, report)
+                addTotals(c, report)
+            }
+            c.commit()
+            new
+        } catch (e: Throwable) {
+            c.rollback()
+            throw e
+        } finally {
+            c.autoCommit = true
+        }
+    }
+
+    private fun insertGame(c: Connection, r: MatchResultReport): Boolean = c.prepareStatement(
+        "INSERT INTO lobby.jogo_online (id, mesa_id, inicio_ms, fim_ms, modo, alvo, regras, motivo, lado_vencedor, placar_0, placar_1, partidas) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+    ).use { st ->
+        st.setString(1, r.matchId)
+        st.setString(2, r.tableId)
+        st.setLong(3, r.startedMs)
+        st.setLong(4, r.endedMs)
+        st.setString(5, r.rules.mode.name)
+        st.setInt(6, r.rules.targetScore)
+        st.setString(7, json.encodeToString(com.gtranca.online.contracts.TableRules.serializer(), r.rules))
+        st.setString(8, r.reason.name)
+        st.setObject(9, r.winnerSide)
+        st.setInt(10, r.scores[0])
+        st.setInt(11, r.scores[1])
+        st.setInt(12, r.rounds)
+        st.executeUpdate() == 1
+    }
+
+    private fun insertSeats(c: Connection, r: MatchResultReport) = c.prepareStatement(
+        "INSERT INTO lobby.jogo_online_assento (jogo_id, assento, lado, conta_id, nome, robo, robo_nivel, resultado, abandonou) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).use { st ->
+        r.seats.forEachIndexed { i, s ->
+            st.setString(1, r.matchId)
+            st.setInt(2, i)
+            st.setInt(3, s.side)
+            st.setString(4, s.accountId)
+            st.setString(5, s.name)
+            st.setString(6, s.robot?.name)
+            st.setString(7, s.robotLevel?.name)
+            st.setString(8, s.outcome?.name)
+            st.setBoolean(9, s.abandoned)
+            st.addBatch()
+        }
+        st.executeBatch()
+        Unit
+    }
+
+    private fun addTotals(c: Connection, r: MatchResultReport) = c.prepareStatement(
+        "INSERT INTO lobby.jogo_online_total AS t (conta_id, vitorias, derrotas, abandonos) VALUES (?, ?, ?, ?) " +
+            "ON CONFLICT (conta_id) DO UPDATE SET vitorias = t.vitorias + EXCLUDED.vitorias, " +
+            "derrotas = t.derrotas + EXCLUDED.derrotas, abandonos = t.abandonos + EXCLUDED.abandonos",
+    ).use { st ->
+        // Em ordem de conta: dois jogos terminando juntos com as mesmas contas nao travam um ao outro.
+        r.seats.filter { it.accountId != null && it.outcome != null && it.outcome != MatchOutcome.SEM_RESULTADO }
+            .sortedBy { it.accountId }
+            .forEach { s ->
+                val lost = s.outcome == MatchOutcome.DERROTA
+                st.setString(1, s.accountId)
+                st.setInt(2, if (lost) 0 else 1)
+                st.setInt(3, if (lost) 1 else 0)
+                st.setInt(4, if (lost && s.abandoned) 1 else 0)
+                st.executeUpdate()
+            }
+    }
+
+    override fun totals(accountId: String): MatchHistoryTotals = db.connection.use { c ->
+        c.prepareStatement("SELECT vitorias, derrotas, abandonos FROM lobby.jogo_online_total WHERE conta_id = ?").use { st ->
+            st.setString(1, accountId)
+            st.executeQuery().use { rs ->
+                if (!rs.next()) MatchHistoryTotals()
+                else MatchHistoryTotals(rs.getInt(1) + rs.getInt(2), rs.getInt(1), rs.getInt(2), rs.getInt(3))
+            }
+        }
+    }
+
+    private class GameRow(val id: String, val startedMs: Long, val endedMs: Long, val mode: TableMode, val target: Int, val scores: List<Int>)
+
+    override fun games(accountId: String, limit: Int, after: HistoryCursor?): List<MatchHistoryGame> = db.connection.use { c ->
+        val rows = c.prepareStatement(
+            "SELECT j.id, j.inicio_ms, j.fim_ms, j.modo, j.alvo, j.placar_0, j.placar_1 FROM lobby.jogo_online j " +
+                "WHERE j.id IN (SELECT jogo_id FROM lobby.jogo_online_assento WHERE conta_id = ?) " +
+                (if (after != null) "AND (j.fim_ms, j.id COLLATE \"C\") < (?, ?) " else "") +
+                "ORDER BY j.fim_ms DESC, j.id COLLATE \"C\" DESC LIMIT ?",
+        ).use { st ->
+            var n = 1
+            st.setString(n++, accountId)
+            if (after != null) {
+                st.setLong(n++, after.endedMs)
+                st.setString(n++, after.matchId)
+            }
+            st.setInt(n, limit)
+            st.executeQuery().use { rs ->
+                buildList {
+                    while (rs.next()) {
+                        add(
+                            GameRow(
+                                rs.getString(1), rs.getLong(2), rs.getLong(3), TableMode.valueOf(rs.getString(4)), rs.getInt(5),
+                                listOf(rs.getInt(6), rs.getInt(7)),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        if (rows.isEmpty()) return@use emptyList()
+        val seats = seatsOf(c, rows.map { it.id })
+        rows.map { g ->
+            val s = seats.getValue(g.id)
+            gameView(g.id, g.startedMs, g.endedMs, g.mode, g.target, g.scores, s, s.indexOfFirst { it.accountId == accountId })
+        }
+    }
+
+    private fun seatsOf(c: Connection, ids: List<String>): Map<String, List<MatchResultSeat>> = c.prepareStatement(
+        "SELECT jogo_id, lado, conta_id, nome, robo, resultado, abandonou FROM lobby.jogo_online_assento " +
+            "WHERE jogo_id = ANY (?) ORDER BY jogo_id, assento",
+    ).use { st ->
+        st.setArray(1, c.createArrayOf("text", ids.toTypedArray()))
+        st.executeQuery().use { rs ->
+            val out = HashMap<String, MutableList<MatchResultSeat>>()
+            while (rs.next()) {
+                out.getOrPut(rs.getString(1)) { mutableListOf() } += MatchResultSeat(
+                    side = rs.getInt(2), accountId = rs.getString(3), name = rs.getString(4),
+                    robot = rs.getString(5)?.let { com.gtranca.online.contracts.BotProfile.valueOf(it) },
+                    outcome = rs.getString(6)?.let(MatchOutcome::valueOf), abandoned = rs.getBoolean(7),
+                )
+            }
+            out
+        }
+    }
+
+    override fun purge(endedBeforeMs: Long): Int = db.connection.use { c ->
+        c.prepareStatement("DELETE FROM lobby.jogo_online WHERE fim_ms < ?").use { st ->
+            st.setLong(1, endedBeforeMs)
+            st.executeUpdate()
+        }
+    }
+}
+
+/** Historico dos jogos online (§18.10): quem apura e o game-service; aqui so se confere, grava e mostra ao dono. */
+class MatchHistory(private val store: MatchHistoryStore, private val clock: () -> Long = System::currentTimeMillis) {
+
+    fun record(report: MatchResultReport) {
+        fun bad(text: String): Nothing = lobbyError(ErrorCode.REQUISICAO_INVALIDA, text, 400)
+        if (report.matchId.isBlank() || report.matchId.length > MAX_ID) bad("Jogo sem identificador.")
+        if (report.tableId.length > MAX_ID) bad("Mesa inválida.")
+        if (report.scores.size != 2 || report.winnerSide.let { it != null && it !in 0..1 }) bad("Placar inválido.")
+        if (report.seats.size != report.rules.mode.seats || report.seats.any { it.side !in 0..1 }) bad("Lugares inválidos.")
+        if (report.rules.rulesJson.length > LobbyLimits.MAX_RULES_JSON) bad("Regras grandes demais.")
+        if (report.endedMs < report.startedMs) bad("Horário inválido.")
+        val accounts = report.seats.mapNotNull { it.accountId }
+        if (accounts.any { !AccountLimits.isAccountId(it) } || accounts.toSet().size != accounts.size) bad("Conta inválida.")
+        if (accounts.isEmpty()) return // so convidados: nao ha historico de ninguem para guardar
+        store.record(report)
+    }
+
+    fun of(accountId: String, cursor: String?): MatchHistoryView {
+        if (!AccountLimits.isAccountId(accountId)) {
+            lobbyError(ErrorCode.SEM_PERMISSAO, "Crie uma conta para guardar os seus jogos online.", 403)
+        }
+        val after = cursor?.let { HistoryCursor.parse(it) ?: lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Página inválida.", 400) }
+        val games = store.games(accountId, PAGE + 1, after)
+        val page = games.take(PAGE)
+        return MatchHistoryView(
+            store.totals(accountId), page,
+            next = if (games.size > PAGE) page.last().let { HistoryCursor(it.endedMs, it.matchId).toString() } else null,
+        )
+    }
+
+    fun purgeOld(): Int = store.purge(clock() - KEEP_MS)
+
+    companion object {
+        const val PAGE = 20
+
+        /** 12 meses de detalhe (§18.10); os totais ficam. */
+        const val KEEP_MS = 365L * 24 * 3_600_000L
+        const val PURGE_EVERY_MS = 6 * 3_600_000L
+        private const val MAX_ID = 100
+    }
+}

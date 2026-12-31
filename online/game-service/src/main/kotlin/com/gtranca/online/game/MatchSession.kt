@@ -168,6 +168,10 @@ data class MatchEnd(
     val seatSides: List<Int> = emptyList(),
     /** Assento de origem de cada humano (guestId -> assento). Fica so na memoria do servidor. */
     val humanSeats: Map<String, Int> = emptyMap(),
+    /** Total do jogo por lado (§13), so das partidas ja terminadas. */
+    val scores: List<Int> = listOf(0, 0),
+    /** Partidas terminadas. */
+    val rounds: Int = 0,
 ) {
     override fun toString(): String =
         "MatchEnd(reason=$reason, elapsedMs=$elapsedMs, winnerSide=$winnerSide, abandonments=${abandonments.size})"
@@ -890,6 +894,8 @@ class MatchSession(
             winnerSide = if (reason == GameEndReason.PONTUACAO || reason == GameEndReason.ABANDONO) (forcedWinner ?: match.winner)?.index else null,
             seatSides = slots.indices.map { match.mode.sideOf(Seat(it)).index },
             humanSeats = humanSeats,
+            scores = match.totals,
+            rounds = match.history.size,
         )
         end = e
         // §17.3: ninguem fica esperando o seletor depois que o jogo acaba — nem o prazo do servidor, nem um debito

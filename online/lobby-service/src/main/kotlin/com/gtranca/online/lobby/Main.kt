@@ -40,6 +40,7 @@ import com.gtranca.online.contracts.JoinRequest
 import com.gtranca.online.contracts.LobbyLimits
 import com.gtranca.online.contracts.MIN_ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.MatchEndedNotice
+import com.gtranca.online.contracts.MatchResultReport
 import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.PROTOCOL_HEADER
 import com.gtranca.online.contracts.PassHostRequest
@@ -154,6 +155,8 @@ fun main() {
         friendshipPersistence = db?.let(::PostgresFriendshipPersistence),
         // Fase 5 (docs/plano-xp.md): nivel de desempenho no servidor.
         xpPersistence = db?.let(::PostgresXpPersistence),
+        // §18.10: historico dos jogos online.
+        historyStore = db?.let(::PostgresMatchHistoryStore) ?: InMemoryMatchHistoryStore(),
         // Teste fechado da Google Play (21/12/2026): inscricoes de testadores pela pagina publica do site.
         previewTesters = db?.let(::PostgresPreviewTesterStore) ?: InMemoryPreviewTesterStore(),
         // §18.7: gatilhos de e-mail.
@@ -227,6 +230,8 @@ class LobbyDeps(
     val friendshipPersistence: FriendshipPersistence? = null,
     /** Niveis de XP online e jogos ja contabilizados no banco (Fase 5, docs/plano-xp.md). `null` = so memoria (desenvolvimento e testes). */
     val xpPersistence: XpPersistence? = null,
+    /** Historico dos jogos online (§18.10). Sem banco, so memoria (desenvolvimento e testes). */
+    val historyStore: MatchHistoryStore = InMemoryMatchHistoryStore(),
     /** Inscricoes de testadores do teste fechado (21/12/2026). Sem banco, so memoria (desenvolvimento e testes). */
     val previewTesters: PreviewTesterStore = InMemoryPreviewTesterStore(),
     /** Eventos para os gatilhos de e-mail do console (§18.7). */
@@ -256,6 +261,7 @@ class LobbyDeps(
     val adminAccounts = AdminAccountDirectory(guests, emailAccounts, accountBlocks)
     val friends = FriendRegistry(friendCodePersistence, friendshipPersistence, clock = clock)
     val xp = XpRegistry(xpPersistence, clock)
+    val history = MatchHistory(historyStore, clock)
     val previewSignupIpLimiter = RateLimiter(previewSignupPerIpPerHour, windowMs = 3_600_000L, clock = clock)
     val previewSignupLimiter = RateLimiter(previewSignupPerHour, windowMs = 3_600_000L, clock = clock)
 
@@ -445,6 +451,13 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             while (isActive) {
                 delay(deps.maintainEveryMs)
                 runCatching { deps.service.maintain() }
+            }
+        }
+        launch(Dispatchers.IO) {
+            while (isActive) {
+                runCatching { deps.history.purgeOld() }
+                    .onFailure { LoggerFactory.getLogger("lobby.history").warn("limpeza do historico falhou: {}", it.toString()) }
+                delay(MatchHistory.PURGE_EVERY_MS)
             }
         }
     }
@@ -829,6 +842,13 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             }
         }
 
+        // §18.10: os jogos online da propria conta, apurados pelo servidor.
+        get("/api/lobby/history/me") {
+            call.guarded { guest ->
+                call.respondJson(withContext(Dispatchers.IO) { deps.history.of(guest.id, call.request.queryParameters["cursor"]) })
+            }
+        }
+
         post("/api/lobby/tables") {
             call.guarded { guest ->
                 val req = call.receiveLimited<CreateTableRequest>()
@@ -1001,6 +1021,18 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             try {
                 val req = call.receiveLimited<XpMatchReportRequest>()
                 deps.xp.report(call.parameters["id"].orEmpty(), req.matchId, req.medium, req.hard)
+                call.respondJson(Health())
+            } catch (e: LobbyException) {
+                call.respondError(e)
+            }
+        }
+
+        // §18.10 (game-service): resumo de um jogo terminado. Repetir o mesmo jogo responde ok e nao muda nada.
+        post("/internal/matches/result") {
+            if (!call.internalAllowed(deps.internalSecret)) return@post
+            try {
+                val report = call.receiveLimited<MatchResultReport>()
+                withContext(Dispatchers.IO) { deps.history.record(report) }
                 call.respondJson(Health())
             } catch (e: LobbyException) {
                 call.respondError(e)
