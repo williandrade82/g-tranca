@@ -59,9 +59,7 @@ export function AppHeader({ title }: { title: string }) {
             <div className="menu-fundo" onClick={close} />
             <div id="menu-principal" className="menu-lateral">
               <p className="menu-marca">
-                <span className="coroa" aria-hidden="true">
-                  ♕
-                </span>{' '}
+                <img src="/img/icone.webp" width={44} height={44} alt="" />
                 TRANCA-BOT
               </p>
               <nav ref={menu} aria-label="Navegação principal" onClick={() => setOpen(false)}>
