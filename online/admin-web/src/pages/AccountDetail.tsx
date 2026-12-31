@@ -426,11 +426,11 @@ export function AccountDetail() {
                     <tbody>
                       {ledger.items.map((entry) => (
                         <tr key={entry.key}>
-                          <td>{formatDate(entry.createdMs)}</td>
-                          <td>{entry.reason}</td>
-                          <td>{entry.coins !== 0 ? entry.coins : '—'}</td>
-                          <td>{entry.boosterId ? `${entry.boosterId}: ${entry.quantity}` : '—'}</td>
-                          <td>{entry.detail ?? '—'}</td>
+                          <td data-label="Quando">{formatDate(entry.createdMs)}</td>
+                          <td data-label="Motivo">{entry.reason}</td>
+                          <td data-label="Moedas">{entry.coins !== 0 ? entry.coins : '—'}</td>
+                          <td data-label="Booster">{entry.boosterId ? `${entry.boosterId}: ${entry.quantity}` : '—'}</td>
+                          <td data-label="Detalhe">{entry.detail ?? '—'}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -457,7 +457,11 @@ export function AccountDetail() {
             <div className="acoes-futuras">
               {canAct && (
                 <>
-                  <button type="button" onClick={() => openAction(data.account.blocked ? 'unblock' : 'block')}>
+                  <button
+                    type="button"
+                    className={data.account.blocked ? undefined : 'perigo'}
+                    onClick={() => openAction(data.account.blocked ? 'unblock' : 'block')}
+                  >
                     {data.account.blocked ? 'Desbloquear conta' : 'Bloquear conta'}
                   </button>
                   <button type="button" onClick={() => openAction('revoke')}>

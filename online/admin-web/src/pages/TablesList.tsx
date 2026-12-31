@@ -91,13 +91,13 @@ export function TablesList() {
               <tbody>
                 {data.items.map((table) => (
                   <tr key={table.id}>
-                    <td>{table.id}</td>
-                    <td>{table.name || '—'}</td>
-                    <td>{table.hostName}</td>
-                    <td className={`estado-mesa-${table.state}`}>{TABLE_STATE_LABEL[table.state]}</td>
-                    <td>{TABLE_MODE_LABEL[table.rules.mode]}</td>
-                    <td>{table.rules.bet}</td>
-                    <td>
+                    <td data-label="Id">{table.id}</td>
+                    <td data-label="Mesa">{table.name || '—'}</td>
+                    <td data-label="Anfitrião">{table.hostName}</td>
+                    <td data-label="Estado" className={`estado-mesa-${table.state}`}>{TABLE_STATE_LABEL[table.state]}</td>
+                    <td data-label="Modo">{TABLE_MODE_LABEL[table.rules.mode]}</td>
+                    <td data-label="Aposta">{table.rules.bet}</td>
+                    <td data-label="Critérios">
                       {TEMPO_DE_JOGADA_LABEL[table.rules.tempoDeJogada]} · {PUNICAO_LABEL[table.rules.punicao]}
                     </td>
                     <td>

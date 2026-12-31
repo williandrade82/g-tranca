@@ -27,7 +27,7 @@ export function EmailCampaignDetail() {
     <main className="accounts-page">
       <EmailHeader />
       <p>
-        <Link to="/comunicacao/envios">Voltar para Envios</Link>
+        <Link to="/comunicacao/envios">← Voltar para Envios</Link>
       </p>
       {loading && !data && <p>Carregando…</p>}
       {error && <p role="alert">{error}</p>}
@@ -45,7 +45,7 @@ export function EmailCampaignDetail() {
               Atualizar
             </button>
             {canCancel && (
-              <button type="button" onClick={() => setCancelling(true)}>
+              <button type="button" className="perigo" onClick={() => setCancelling(true)}>
                 Cancelar envio
               </button>
             )}
@@ -65,9 +65,9 @@ export function EmailCampaignDetail() {
             <tbody>
               {data.recipients.map((r, i) => (
                 <tr key={`${r.email}-${i}`}>
-                  <td>{r.name}</td>
-                  <td>{r.email}</td>
-                  <td>
+                  <td data-label="Nome">{r.name}</td>
+                  <td data-label="E-mail">{r.email}</td>
+                  <td data-label="Situação">
                     {RECIPIENT_LABEL[r.status]}
                     {r.error && <small className="detalhe-erro">{r.error}</small>}
                   </td>

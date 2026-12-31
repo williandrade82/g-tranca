@@ -169,10 +169,10 @@ export function PreviewTestersList() {
               <tbody>
                 {data.items.map((tester) => (
                   <tr key={tester.id}>
-                    <td>{tester.name}</td>
-                    <td>{tester.email}</td>
-                    <td>{PREVIEW_STATUS_LABEL[tester.status]}</td>
-                    <td>{formatDate(tester.createdMs)}</td>
+                    <td data-label="Nome">{tester.name}</td>
+                    <td data-label="E-mail">{tester.email}</td>
+                    <td data-label="Situação">{PREVIEW_STATUS_LABEL[tester.status]}</td>
+                    <td data-label="Inscrito em">{formatDate(tester.createdMs)}</td>
                     {canEdit && (
                       <td>
                         <button type="button" onClick={() => openEdit(tester)} aria-label={`Editar ${tester.name}`}>

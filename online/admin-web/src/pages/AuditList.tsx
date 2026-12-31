@@ -1,14 +1,23 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { apiFetch } from '../api/client'
-import { ApiRequestError, type AuditPageResponse } from '../api/types'
+import { ApiRequestError, type AuditEntryResponse, type AuditPageResponse } from '../api/types'
 import { useSession } from '../auth/SessionContext'
 import { AppHeader } from '../components/AppHeader'
+import { auditLabel, auditPath } from './auditLabels'
 
 function formatDate(ms: number): string {
   return new Date(ms).toLocaleString('pt-BR')
 }
 
 const LIMIT = 20
+
+/** O alvo da ação, com link quando ele tem tela própria. */
+function AuditTarget({ entry, isAdmin }: { entry: AuditEntryResponse; isAdmin: boolean }) {
+  const name = entry.targetEmail ?? entry.targetId ?? '—'
+  const path = auditPath(entry, isAdmin)
+  return path === '/auditoria' ? name : <Link to={path}>{name}</Link>
+}
 
 /**
  * Tela Auditoria (docs/telas-admin-web.md: "quem, quando, o que, por que"; leitor+, so leitura): o rastro de
@@ -77,12 +86,12 @@ export function AuditList() {
               <tbody>
                 {data.items.map((entry) => (
                   <tr key={entry.id}>
-                    <td>{formatDate(entry.whenMs)}</td>
-                    <td>{entry.actorEmail}</td>
-                    <td>{entry.action}</td>
-                    <td>{entry.targetEmail ?? entry.targetId ?? '—'}</td>
-                    <td>{entry.reason}</td>
-                    <td>{entry.detail ?? '—'}</td>
+                    <td data-label="Quando">{formatDate(entry.whenMs)}</td>
+                    <td data-label="Quem">{entry.actorEmail}</td>
+                    <td data-label="O quê">{auditLabel(entry.action)}</td>
+                    <td data-label="Alvo"><AuditTarget entry={entry} isAdmin={session?.role === 'ADMINISTRADOR'} /></td>
+                    <td data-label="Motivo">{entry.reason}</td>
+                    <td data-label="Detalhe">{entry.detail ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>

@@ -19,6 +19,12 @@ Regras de interface: ação destrutiva pede **confirmação e motivo**; toda lis
 
 **Menu** (30/12/2026): botão sanduíche (☰) no canto esquerdo da tela, em todas as telas depois de entrar. Abre um painel à esquerda, por cima do conteúdo, com todas as telas e a atual destacada. Fecha ao escolher uma tela, clicar fora ou apertar Esc. "Equipe" só aparece para administrador.
 
+**Visual** (30/12/2026): mesma paleta do site público (`online/site/public/style.css`): fundo azul-noite, títulos e botão principal em ouro, links em champanhe, campos em marfim. Botão que destrói ou bloqueia (Remover, Excluir, Bloquear, Encerrar mesa, Cancelar envio) tem o contorno avermelhado; a cor é só apoio, o texto diz a ação. A barra do topo (☰, título e sessão) acompanha a rolagem.
+
+**No celular** (abaixo de 900 px de largura): cada linha das listas vira um cartão com o nome da coluna ao lado do valor (`data-label` em cada `<td>`; coluna nova precisa do seu); o e-mail, o papel e o botão **Sair** ficam no rodapé do menu; botões e campos têm pelo menos 44 px de altura; diálogos rolam por dentro quando não cabem. Nenhuma tela rola para o lado.
+
+**Nomes na tela:** papéis aparecem como Leitor, Operador e Administrador, e a Auditoria mostra a ação por extenso ("Bloqueou uma conta"), com link do alvo quando ele tem tela própria.
+
 **Painel** (30/12/2026): o título de cada bloco leva à aba, e cada item leva ao próprio detalhe.
 - **Precisa de atenção** (só aparece se houver algo): testadores pendentes ou a verificar (link já filtrado), envio de e-mails em pausa por erro e envios recentes com falhas.
 - **Contas:** total (com os convidados conectados) e os 5 cadastros mais recentes. **Mesas:** até 5, as abertas primeiro. **Testadores:** quantidade por situação; cada uma abre a lista filtrada (`/testadores?status=PENDENTE`). **Comunicação:** envio ligado ou não, uso do limite, modelos e os envios mais recentes. **Loja:** ofertas ajustadas, ganho diário e última mudança. **Migrações:** total e as 5 mais recentes, com link para a conta. **Auditoria:** as 5 ações mais recentes, com link para o alvo quando ele tem tela. **Equipe** (só administrador): membros por papel.

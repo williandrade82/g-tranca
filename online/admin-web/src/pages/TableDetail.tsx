@@ -180,9 +180,9 @@ export function TableDetail() {
               <tbody>
                 {table.seats.map((seat) => (
                   <tr key={seat.index}>
-                    <td>{seat.index + 1}</td>
-                    <td>{SEAT_KIND_LABEL[seat.kind]}</td>
-                    <td>{seat.name ?? (seat.level ? `Robô ${BOT_LEVEL_LABEL[seat.level]}` : '—')}</td>
+                    <td data-label="#">{seat.index + 1}</td>
+                    <td data-label="Quem">{SEAT_KIND_LABEL[seat.kind]}</td>
+                    <td data-label="Nome">{seat.name ?? (seat.level ? `Robô ${BOT_LEVEL_LABEL[seat.level]}` : '—')}</td>
                   </tr>
                 ))}
               </tbody>
@@ -195,7 +195,7 @@ export function TableDetail() {
               {actionMessage && <p role="status">{actionMessage}</p>}
               {table.state !== 'ENCERRADA' && (
                 <div className="acoes-futuras">
-                  <button type="button" onClick={openConfirm} disabled={openingConfirm}>
+                  <button type="button" className="perigo" onClick={openConfirm} disabled={openingConfirm}>
                     Encerrar mesa
                   </button>
                 </div>

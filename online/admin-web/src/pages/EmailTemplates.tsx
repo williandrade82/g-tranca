@@ -170,7 +170,7 @@ export function EmailTemplates() {
         <section aria-label="Lista de modelos">
           {canEdit && (
             <p>
-              <button type="button" onClick={() => open('novo')}>
+              <button type="button" className="primario" onClick={() => open('novo')}>
                 Novo modelo
               </button>
             </p>
@@ -192,21 +192,23 @@ export function EmailTemplates() {
               <tbody>
                 {data.items.map((t) => (
                   <tr key={t.id}>
-                    <td>{t.name}</td>
-                    <td>{t.subject}</td>
-                    <td>{FORMAT_LABEL[t.format]}</td>
-                    <td>{formatDateTime(t.updatedMs)}</td>
+                    <td data-label="Nome">{t.name}</td>
+                    <td data-label="Assunto">{t.subject}</td>
+                    <td data-label="Formato">{FORMAT_LABEL[t.format]}</td>
+                    <td data-label="Alterado em">{formatDateTime(t.updatedMs)}</td>
                     {canEdit && (
-                      <td className="acoes-futuras">
+                      <td>
+                        <div className="acoes-futuras">
                         <button type="button" onClick={() => open(t)} aria-label={`Editar ${t.name}`}>
                           Editar
                         </button>
                         <button type="button" onClick={() => sendTest(t)} disabled={busy} aria-label={`Enviar teste de ${t.name} para mim`}>
                           {testing === t.id ? 'Enviando teste…' : 'Enviar teste para mim'}
                         </button>
-                        <button type="button" onClick={() => setDeleting(t)} aria-label={`Excluir ${t.name}`}>
+                        <button type="button" className="perigo" onClick={() => setDeleting(t)} aria-label={`Excluir ${t.name}`}>
                           Excluir
                         </button>
+                        </div>
                       </td>
                     )}
                   </tr>

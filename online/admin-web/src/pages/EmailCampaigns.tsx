@@ -53,6 +53,7 @@ export function EmailCampaigns() {
             {isAdmin && (
               <button
                 type="button"
+                className="primario"
                 onClick={() => {
                   setNotice(null)
                   setScheduling(true)
@@ -82,13 +83,13 @@ export function EmailCampaigns() {
               <tbody>
                 {data.items.map((c) => (
                   <tr key={c.id}>
-                    <td>
+                    <td data-label="Modelo">
                       <Link to={`/comunicacao/envios/${c.id}`}>{c.templateName}</Link>
                     </td>
-                    <td>{campaignTarget(c)}</td>
-                    <td>{c.trigger ? (c.time ? `Dia seguinte, ${c.time}` : 'No gatilho') : formatDateTime(c.scheduledMs)}</td>
-                    <td>{CAMPAIGN_LABEL[c.status]}</td>
-                    <td>{campaignProgress(c)}</td>
+                    <td data-label="Grupo ou gatilho">{campaignTarget(c)}</td>
+                    <td data-label="Data e hora">{c.trigger ? (c.time ? `Dia seguinte, ${c.time}` : 'No gatilho') : formatDateTime(c.scheduledMs)}</td>
+                    <td data-label="Situação">{CAMPAIGN_LABEL[c.status]}</td>
+                    <td data-label="Andamento">{campaignProgress(c)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -276,7 +277,7 @@ function ScheduleForm({ onClose, onDone }: { onClose: () => void; onDone: (campa
             <p>Um e-mail enviado não pode ser desfeito.</p>
             {error && <p role="alert">{error}</p>}
             <div className="dialogo-botoes">
-              <button type="button" onClick={confirm} disabled={busy} autoFocus>
+              <button type="button" className="primario" onClick={confirm} disabled={busy} autoFocus>
                 {trigger ? 'Ligar gatilho' : 'Agendar'}
               </button>
               <button type="button" onClick={() => setConfirming(false)} disabled={busy}>

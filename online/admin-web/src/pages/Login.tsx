@@ -31,7 +31,13 @@ export function Login() {
   return (
     <main className="login-page">
       <form onSubmit={handleSubmit} aria-label="Entrar no console">
-        <h1>Console G-Tranca</h1>
+        <div className="login-marca">
+          <span className="coroa" aria-hidden="true">
+            ♕
+          </span>
+          <h1>TRANCA-BOT</h1>
+          <p>Console de administração</p>
+        </div>
         <div className="campo">
           <label htmlFor="email">E-mail</label>
           <input
@@ -59,7 +65,7 @@ export function Login() {
           />
         </div>
         {error && (
-          <p role="alert" className="erro">
+          <p role="alert">
             {error}
           </p>
         )}

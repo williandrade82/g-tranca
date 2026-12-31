@@ -40,9 +40,9 @@ export function EmailUnsubscribed() {
             <tbody>
               {data.items.map((u) => (
                 <tr key={u.email}>
-                  <td>{u.name}</td>
-                  <td>{u.email}</td>
-                  <td>{formatDateTime(u.leftMs)}</td>
+                  <td data-label="Nome">{u.name}</td>
+                  <td data-label="E-mail">{u.email}</td>
+                  <td data-label="Saiu em">{formatDateTime(u.leftMs)}</td>
                   {canReactivate && (
                     <td>
                       <button

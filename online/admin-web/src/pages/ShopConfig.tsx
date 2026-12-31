@@ -269,12 +269,12 @@ export function ShopConfig() {
               <tbody>
                 {config.offers.map((offer) => (
                   <tr key={offer.index}>
-                    <td>{offer.index}</td>
-                    <td>{offer.boosterId}</td>
-                    <td>
+                    <td data-label="Oferta #">{offer.index}</td>
+                    <td data-label="Booster">{offer.boosterId}</td>
+                    <td data-label="Preço">
                       {offer.price.value} moedas <small>({origem(offer.price.source, offer.price.sinceMs)})</small>
                     </td>
-                    <td>
+                    <td data-label="Quantidade">
                       {offer.quantity.value} <small>({origem(offer.quantity.source, offer.quantity.sinceMs)})</small>
                     </td>
                     <td>
@@ -328,11 +328,11 @@ export function ShopConfig() {
                 <tbody>
                   {history.entries.map((entry) => (
                     <tr key={`${entry.field}-${entry.operationId}`}>
-                      <td>{formatDate(entry.createdMs)}</td>
-                      <td>{config ? labelField(entry.field, config.offers) : entry.field}</td>
-                      <td>{entry.value}</td>
-                      <td>{entry.previousValue ?? '—'}</td>
-                      <td>{entry.reason}</td>
+                      <td data-label="Quando">{formatDate(entry.createdMs)}</td>
+                      <td data-label="Campo">{config ? labelField(entry.field, config.offers) : entry.field}</td>
+                      <td data-label="Valor">{entry.value}</td>
+                      <td data-label="Valor anterior">{entry.previousValue ?? '—'}</td>
+                      <td data-label="Motivo">{entry.reason}</td>
                     </tr>
                   ))}
                 </tbody>
