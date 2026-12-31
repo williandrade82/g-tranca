@@ -878,11 +878,18 @@ Boosters são itens do **inventário** do jogador que ele escolhe usar **no iní
 O jogo online é um **adicional**: permite jogar pela internet, em **mesas mantidas pelo servidor**, com um **servidor dedicado**. Tudo o que existe para jogadores **próximos** (jogo contra robôs, §14, e multijogador local por Nearby, §16) **continua exatamente como está** e não depende de conta nem de internet. Plano e arquitetura (microserviços): `docs/plano-online.md`. Onde esta seção não diz o contrário, valem as regras do jogo (§1 a §13), as regras por mesa (§14.2 a §14.5), as moedas (§14.6) e os boosters (§17).
 
 ### **18.1. Servidor e conta**
-- O jogador informa o **servidor online** (IP ou nome) num **campo temporário do Perfil**, gravado **só no aparelho**. Sem servidor informado, ou sem conta entrada, as telas online mostram o que falta e o resto do app segue normal.
+- O **servidor online é fixo** no aplicativo (o campo do Perfil saiu em 01/12/2026). Sem conexão com ele, as telas online mostram o que falta e o resto do app segue normal.
 - **Conta: entra-se com e-mail e senha** (mudança de 02/11/2026). O servidor **nunca guarda a senha em texto puro**, só o hash. *Login com Google fica no backlog*: o servidor já sabe verificar o ID token, mas o app não tem a tela; revisar depois.
-  - **Cadastro:** e-mail (único no servidor; **sem confirmação por e-mail** nesta fase) e senha (**mínimo de 6 caracteres**, sem outra exigência — baixa complexidade por ora). Uma conta tem **nome** e **foto** opcional de perfil (sem foto própria nesta fase, por não haver Google).
-  - **Esqueci a senha:** **sem recuperação pelo próprio jogador** nesta fase (perder a senha é perder a conta online — a carteira e o inventário **do aparelho** não são afetados). O suporte pode gerar uma **senha temporária nova** por uma rota interna (sem tela própria, até o console de gerenciamento existir, §18.7) e repassá-la ao jogador por fora.
+  - **Cadastro:** e-mail (único no servidor; **o cadastro não espera a confirmação**, ver abaixo) e senha (**mínimo de 6 caracteres**, sem outra exigência — baixa complexidade por ora). Uma conta tem **nome** e **foto** opcional de perfil (sem foto própria nesta fase, por não haver Google).
+  - **Confirmar o e-mail (31/12/2026):** o jogador recebe um **código** no e-mail e o digita no app. **Não é obrigatório para jogar**; só será exigido para unir a conta com o Google.
+  - **Esqueci a senha (31/12/2026):** o jogador pede um **código** por e-mail e, com ele, escolhe a senha nova. Isso **encerra todas as sessões** da conta e **confirma o e-mail**. A carteira, o inventário e os amigos continuam os mesmos. O pedido responde **sempre igual**, exista ou não a conta. O suporte ainda pode gerar uma **senha temporária** pelo console (§18.7).
+  - **Código:** 6 números, vale **15 minutos**, um uso só e no máximo **5 tentativas**; pedir outro cancela o anterior. O servidor guarda só o hash dele.
+  - **Trocar a senha:** com a conta aberta, informando a senha atual.
+  - **Sair da conta:** encerra a sessão **deste aparelho**; os outros continuam.
   - **Força bruta:** limite de tentativas de login erradas por e-mail, além do limite de taxa já existente por IP/token (§18.2).
+- **Sessão (31/12/2026):** vence com **24 horas sem uso**, para conta e para convidado.
+  - **Conta:** o app avisa **"Sua sessão terminou. Entre de novo"** e **nunca** a troca sozinho por um convidado. O mesmo aviso vale quando o operador encerra a sessão (§18.7). Nada da conta se perde.
+  - **Convidado:** perde o acesso à carteira e ao inventário online e recomeça como convidado novo. O app avisa **durante o uso**: "Crie uma conta para não perder suas moedas".
 - Quem não tem conta, ou não quer entrar, joga offline e por perto como sempre.
 
 ### **18.2. Mesa online**
@@ -962,6 +969,7 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 - **Comunicação por e-mail** (pedido de 29/12/2026): o console guarda **modelos** de e-mail (com o nome e o e-mail do destinatário como variáveis), **agenda** o envio de um modelo a um **grupo** (jogadores com conta de e-mail, testadores ou todos) e envia sozinho na hora marcada.
   - **Sair da lista:** todo e-mail leva um link próprio de cada destinatário. Quem sai **não recebe mais nenhum envio**, de nenhum grupo. Abrir o link mostra um botão de confirmação (programas de e-mail abrem links sozinhos; só abrir não descadastra).
   - **Reativar** (30/12/2026): operador e administrador podem pôr de volta na lista quem saiu, **com motivo** e só **a pedido da própria pessoa**. Vale para os próximos envios; os que já começaram sem ela não são refeitos, e o link de saída dela continua funcionando.
+  - **Códigos de conta (§18.1, 31/12/2026):** são mensagens de serviço. Saem na hora, **mesmo com os envios desligados** ou para quem saiu da lista, sem link de saída, e **nunca aparecem** no histórico de envios. **20% do limite diário** fica reservado para eles (20 de 100): campanhas, gatilhos e testes param antes.
   - **Limite diário:** nunca saem mais e-mails do que o limite configurado em **24 horas corridas** (mais seguro que o dia do calendário; os testes também contam). O que não couber continua sozinho quando houver vaga.
   - **Nunca em dobro:** cada endereço recebe no máximo uma vez por envio em grupo (e uma vez por evento, no gatilho). Se o servidor cair no meio e não der para saber se um e-mail saiu, ele **não** é repetido.
   - **O que cada grupo recebe** (29/12/2026, o mesmo que a política de privacidade promete): **jogadores** recebem avisos e novidades do próprio Tranca-Bot; **testadores**, só mensagens sobre o teste. Nunca propaganda de terceiros. Quem escreve o e-mail é responsável por isso: o console lembra a regra ao escolher o grupo, mas não lê o texto.
