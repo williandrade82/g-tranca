@@ -61,6 +61,7 @@ import com.gtranca.online.contracts.XpMatchReportRequest
 import com.gtranca.online.contracts.XpRankingEntry
 import com.gtranca.online.contracts.XpRankingView
 import com.gtranca.online.contracts.checkProtocolVersion
+import com.gtranca.online.contracts.rateLimitAddress
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -387,7 +388,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         onCall { call ->
             val path = call.request.uri
             if (path.startsWith("/api/lobby") || path.startsWith("/m/")) {
-                val ip = call.clientIp(deps.trustForwardedFor)
+                val ip = rateLimitAddress(call.clientIp(deps.trustForwardedFor))
                 var ok = deps.ipLimiter.allow("ip:$ip")
                 if (ok && (path.startsWith("/api/lobby/guests") || path.startsWith("/api/lobby/accounts"))) ok = deps.guestLimiter.allow("guest:$ip")
                 call.bearer()?.let { if (ok) ok = deps.tokenLimiter.allow("tok:" + GuestRegistry.hash(it)) }
@@ -466,7 +467,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 call.response.header(HttpHeaders.Vary, HttpHeaders.Origin)
             }
             try {
-                val ip = call.clientIp(deps.trustForwardedFor)
+                val ip = rateLimitAddress(call.clientIp(deps.trustForwardedFor))
                 if (!deps.previewSignupIpLimiter.allow("ip:$ip") || !deps.previewSignupLimiter.allow("todos")) {
                     call.response.header(HttpHeaders.RetryAfter, "3600")
                     lobbyError(ErrorCode.LIMITE_DE_TAXA, "Muitas inscrições agora. Tente de novo mais tarde.", 429)

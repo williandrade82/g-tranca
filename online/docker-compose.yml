@@ -167,6 +167,8 @@ services:
       - ./edge/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
       - "8080:8080"
+      # Entrada do tunel da Cloudflare (confia no CF-Connecting-IP): nunca publicar fora do localhost.
+      - "127.0.0.1:8087:8087"
     depends_on:
       - lobby-service
       - game-service
