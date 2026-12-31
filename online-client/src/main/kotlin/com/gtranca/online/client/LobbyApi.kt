@@ -38,6 +38,9 @@ interface LobbyApi {
     suspend fun loginEmail(email: String, password: String, guestToken: String?): AccountLogin =
         throw UnsupportedOperationException("loginEmail")
 
+    /** §18.1 "Sair da conta": encerra no servidor só a sessão deste aparelho ([token]). */
+    suspend fun endSession(token: String): Unit = throw UnsupportedOperationException("endSession")
+
     suspend fun createTable(token: String, rules: TableRules): TableView
 
     /** §18.2: todas as mesas do servidor e os jogadores online. */

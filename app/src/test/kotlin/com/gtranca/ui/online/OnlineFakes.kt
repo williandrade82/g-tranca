@@ -50,6 +50,8 @@ class FakeSettings(initial: Settings = Settings()) : SettingsRepository {
     }
 
     override suspend fun setOnlineGuest(guest: OnlineGuest?) = state.update { it.copy(onlineGuest = guest) }
+    override suspend fun setOnlineLastEmail(email: String?) = state.update { it.copy(onlineLastEmail = email) }
+    override suspend fun setOnlineGuestHint(hint: com.gtranca.data.GuestHint) = state.update { it.copy(onlineGuestHint = hint) }
 }
 
 /** Lobby falso em memória, com as mesmas recusas do servidor real (códigos de [ErrorCode]). */
@@ -79,6 +81,12 @@ class FakeLobby : LobbyApi {
         if (token != null && (token in forgotten || guests.values.none { it.token == token })) {
             throw OnlineException(OnlineErrorKind.UNAUTHENTICATED, ErrorCode.NAO_AUTENTICADO, 401)
         }
+    }
+
+    /** §18.1 "Sair da conta": o token deixa de valer. */
+    override suspend fun endSession(token: String) {
+        enter("endSession", token)
+        forgotten += token
     }
 
     private fun who(token: String) = guests.values.first { it.token == token }
@@ -125,6 +133,7 @@ class FakeLobby : LobbyApi {
         }
         val guest = guestToken?.let { tok -> guests.values.firstOrNull { it.token == tok } }
         val token = "tok-${account.id}"
+        forgotten -= token // sessão nova
         guests[account.id] = GuestIdentity(account.id, account.name, token)
         onlineAccounts += account.id
         return AccountLogin(account.id, account.name, token, kind = AccountKind.EMAIL, walletFromGuest = guest != null)

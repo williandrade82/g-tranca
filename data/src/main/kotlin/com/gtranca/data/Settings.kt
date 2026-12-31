@@ -78,7 +78,14 @@ data class Settings(
     val onlineServer: String = OnlineDefaults.SERVER,
     /** §18.1 convidado provisório no servidor online (fase 1; some quando entrar o login Google), ou `null` se ainda não entrou. */
     val onlineGuest: OnlineGuest? = null,
+    /** §18.1 e-mail da última conta, só para preencher a tela Entrar (3.22). Nunca a senha; "Sair da conta" o apaga. */
+    val onlineLastEmail: String? = null,
+    /** §18.1 convite para criar conta depois do 1º jogo online do convidado (3.21). */
+    val onlineGuestHint: GuestHint = GuestHint.NONE,
 )
+
+/** §18.1 o convite único para criar conta: ainda não devido, à espera de ser mostrado, ou já visto. */
+enum class GuestHint { NONE, PENDING, SEEN }
 
 /**
  * Identidade de convidado no servidor online (§18.1, fase 1): [id], [name] e o [token] de acesso. O token fica só no
@@ -126,6 +133,11 @@ interface SettingsRepository {
 
     /** §18.1 guarda (ou, com `null`, esquece) o convidado provisório do servidor online. */
     suspend fun setOnlineGuest(guest: OnlineGuest?) = Unit
+
+    /** §18.1 guarda (ou, com `null`, apaga) o e-mail da última conta. */
+    suspend fun setOnlineLastEmail(email: String?) = Unit
+
+    suspend fun setOnlineGuestHint(hint: GuestHint) = Unit
 }
 
 /** Preferências no DataStore Preferences. */
@@ -153,6 +165,8 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             // instalação antiga) sempre resolve para o host fixo — nunca "" (online desligado).
             onlineServer = prefs[ONLINE_SERVER]?.takeIf { it.isNotBlank() } ?: OnlineDefaults.SERVER,
             onlineGuest = prefs[ONLINE_GUEST]?.let { text -> runCatching { RULES_JSON.decodeFromString(OnlineGuest.serializer(), text) }.getOrNull() },
+            onlineLastEmail = prefs[ONLINE_LAST_EMAIL],
+            onlineGuestHint = prefs[ONLINE_GUEST_HINT]?.let { name -> GuestHint.entries.firstOrNull { it.name == name } } ?: GuestHint.NONE,
         )
     }
 
@@ -202,6 +216,14 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         }
     }
 
+    override suspend fun setOnlineLastEmail(email: String?) {
+        store.edit { if (email.isNullOrBlank()) it.remove(ONLINE_LAST_EMAIL) else it[ONLINE_LAST_EMAIL] = email.trim() }
+    }
+
+    override suspend fun setOnlineGuestHint(hint: GuestHint) {
+        store.edit { it[ONLINE_GUEST_HINT] = hint.name }
+    }
+
     override suspend fun setTourAuto(on: Boolean) {
         store.edit { it[TOUR_AUTO] = on }
     }
@@ -241,6 +263,8 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         val TABLE_SETUP = stringPreferencesKey("table_setup")
         val ONLINE_SERVER = stringPreferencesKey("online_server")
         val ONLINE_GUEST = stringPreferencesKey("online_guest")
+        val ONLINE_LAST_EMAIL = stringPreferencesKey("online_last_email")
+        val ONLINE_GUEST_HINT = stringPreferencesKey("online_guest_hint")
         val TOURS_SEEN = androidx.datastore.preferences.core.stringSetPreferencesKey("tours_seen")
         val SLOW_ANIMATIONS = booleanPreferencesKey("slow_animations")
         val CUSTOM_RULES = stringPreferencesKey("custom_rules")

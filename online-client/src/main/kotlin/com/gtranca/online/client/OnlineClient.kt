@@ -88,6 +88,10 @@ class OnlineClient(
         OnlineJson.encodeToString(EmailLoginRequest.serializer(), EmailLoginRequest(email, password, guestToken)),
     )
 
+    override suspend fun endSession(token: String) {
+        call(com.gtranca.online.contracts.Health.serializer(), token, HttpMethod.Delete, "session")
+    }
+
     override suspend fun createTable(token: String, rules: TableRules): TableView = call(
         TableView.serializer(), token, HttpMethod.Post, "tables",
         OnlineJson.encodeToString(CreateTableRequest.serializer(), CreateTableRequest(rules)),

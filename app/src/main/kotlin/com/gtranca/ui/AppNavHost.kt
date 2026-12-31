@@ -322,6 +322,7 @@ fun AppNavHost() {
         navController,
         androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = com.gtranca.ui.theme.Spacing.md, vertical = com.gtranca.ui.theme.Spacing.xs),
     )
+    com.gtranca.ui.online.OnlineSessionNotice(navController)
     NavHost(
         navController,
         startDestination = HomeRoute,

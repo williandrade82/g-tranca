@@ -24,6 +24,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -191,6 +194,24 @@ fun OnlineHomeScreen(
         online = true,
     ) {
         notice?.let { GSubPanel { Text(stringResource(it.textRes()), Modifier.testTag("online-notice"), style = MaterialTheme.typography.bodyLarge, color = GColors.Champagne) } }
+        if (state.showGuestHint) {
+            GMessage(
+                modifier = Modifier.testTag("online-guest-hint"),
+                title = stringResource(R.string.online_guest_warning),
+                text = stringResource(R.string.online_guest_hint_text),
+                illustration = MessageIllustration.Info,
+                tone = MessageTone.Info,
+                confirmText = stringResource(R.string.online_account_signup_button),
+                confirmTag = "online-guest-hint-signup",
+                onConfirm = {
+                    viewModel.onGuestHintSeen()
+                    onLogin()
+                },
+                dismissText = stringResource(R.string.mp_access_not_now),
+                dismissTag = "online-guest-hint-later",
+                onDismissRequest = viewModel::onGuestHintSeen,
+            )
+        }
         when (state.status) {
             OnlineHomeStatus.LOADING -> Box(Modifier.fillMaxWidth().padding(Spacing.xl), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = GColors.Gold, modifier = Modifier.testTag("online-loading"))
@@ -240,6 +261,15 @@ fun OnlineHomeScreen(
                         style = MaterialTheme.typography.titleMedium,
                         color = GColors.Gold,
                     )
+                    // §18.1: a carteira do convidado se perde com 24 h sem uso.
+                    if (!state.isAccount) {
+                        Text(
+                            stringResource(R.string.online_guest_warning),
+                            Modifier.testTag("online-guest-warning"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = GColors.Champagne,
+                        )
+                    }
                     Text(
                         pluralStringResource(R.plurals.online_players_count, state.onlinePlayers, state.onlinePlayers),
                         Modifier.testTag("online-players-count"),
@@ -281,6 +311,7 @@ fun OnlineHomeScreen(
                         color = GColors.Champagne,
                         textDecoration = TextDecoration.Underline,
                     )
+                    if (state.isAccount) SignOutLink(enabled = !state.signingOut, onSignOut = viewModel::onSignOut)
                     if (state.myId.isNotBlank()) {
                         SelectionContainer {
                             Text(
@@ -596,6 +627,32 @@ private fun SummaryLines(table: TableView) {
 
 // ---------- 3.22 Conta online ----------
 
+/** Link discreto **Sair da conta**, com confirmação (3.21 e 3.22, §18.1). */
+@Composable
+private fun SignOutLink(enabled: Boolean, onSignOut: () -> Unit, modifier: Modifier = Modifier) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    Text(
+        stringResource(R.string.online_sign_out),
+        modifier
+            .heightIn(min = 48.dp)
+            .clickable(enabled = enabled) { asking = true }
+            .wrapContentHeight()
+            .testTag("online-sign-out"),
+        style = MaterialTheme.typography.bodyMedium,
+        color = GColors.Champagne,
+        textDecoration = TextDecoration.Underline,
+    )
+    if (asking) {
+        SignOutDialog(
+            onConfirm = {
+                asking = false
+                onSignOut()
+            },
+            onDismiss = { asking = false },
+        )
+    }
+}
+
 /** Conta online por e-mail e senha (docs/telas.md 3.22, §18.1): mesma tela para entrar e para criar conta. */
 @Composable
 fun OnlineAccountScreen(
@@ -653,6 +710,7 @@ fun OnlineAccountScreen(
             }
         }
         state.problem?.let { AccountProblemText(it) }
+        if (state.hasAccount) SignOutLink(enabled = !state.busy, onSignOut = viewModel::onSignOut, modifier = Modifier.align(Alignment.CenterHorizontally))
         Text(
             stringResource(R.string.online_account_forgot_password),
             Modifier.fillMaxWidth(),

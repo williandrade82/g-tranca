@@ -966,6 +966,14 @@
     <string name="online_go_profile">Abrir o Perfil</string>
     <string name="online_playing_as">Jogando como %1$s</string>
     <string name="online_delete_account">Excluir minha conta</string>
+    <!-- 3.21 (31/12/2026, §18.1): fim de sessão, Sair da conta e aviso ao convidado -->
+    <string name="online_session_ended_title">Sua sessão terminou. Entre de novo</string>
+    <string name="online_session_ended_text">Suas moedas, seus boosters e seus amigos continuam guardados na sua conta.</string>
+    <string name="online_sign_out">Sair da conta</string>
+    <string name="online_sign_out_title">Sair da conta neste aparelho?</string>
+    <string name="online_sign_out_text">Você volta a jogar como convidado. Suas moedas, seus boosters e seus amigos continuam guardados na conta.</string>
+    <string name="online_guest_warning">Crie uma conta para não perder suas moedas</string>
+    <string name="online_guest_hint_text">Como convidado, você perde as moedas e os boosters online se ficar 24 horas sem jogar. Com uma conta, eles ficam guardados.</string>
     <string name="online_account_id">ID da conta: %1$s</string>
     <string name="online_google_soon">Entrar com o Google (em breve)</string>
     <!-- 3.21: abre a Conta online (3.22, §18.1) enquanto a conta ainda é convidado -->

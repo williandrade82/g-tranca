@@ -15,6 +15,8 @@ import com.gtranca.online.contracts.ResetPasswordRequest
 import com.gtranca.online.contracts.ResetPasswordResponse
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -227,5 +229,49 @@ class LobbyEmailLoginTest {
         val temp2 = json.decodeFromString<ResetPasswordResponse>(r2.bodyAsText()).temporaryPassword
         client.login(EmailLoginRequest("ana@exemplo.com", temp1)).status.value shouldBe 401
         client.login(EmailLoginRequest("ana@exemplo.com", temp2)).status.value shouldBe 200
+    }
+
+    @Test
+    fun `18_1 sair da conta encerra so a sessao deste aparelho`() = testApplication {
+        application { lobbyModule(deps()) }
+        client.register(EmailRegisterRequest("ana@exemplo.com", "segredo123", "Ana"))
+        suspend fun newSession() =
+            json.decodeFromString<AccountLogin>(client.login(EmailLoginRequest("ana@exemplo.com", "segredo123")).bodyAsText()).token
+        suspend fun tables(token: String) = client.get("/api/lobby/tables") {
+            header(PROTOCOL_HEADER, ONLINE_PROTOCOL_VERSION)
+            header("Authorization", "Bearer $token")
+        }.status.value
+        suspend fun signOut(token: String?) = client.delete("/api/lobby/session") {
+            header(PROTOCOL_HEADER, ONLINE_PROTOCOL_VERSION)
+            if (token != null) header("Authorization", "Bearer $token")
+        }.status.value
+
+        val phone = newSession()
+        val tablet = newSession()
+        signOut(phone) shouldBe 200
+        tables(phone) shouldBe 401
+        tables(tablet) shouldBe 200
+        // repetir com a sessao ja encerrada, ou sem token: 401, sem mexer nas outras
+        signOut(phone) shouldBe 401
+        signOut(null) shouldBe 401
+        tables(tablet) shouldBe 200
+        // a conta continua valendo
+        tables(newSession()) shouldBe 200
+    }
+
+    @Test
+    fun `18_1 a sessao vence com 24 horas sem uso, e cada uso renova`() = testApplication {
+        application { lobbyModule(deps()) }
+        val token = json.decodeFromString<AccountLogin>(client.register(EmailRegisterRequest("ana@exemplo.com", "segredo123", "Ana")).bodyAsText()).token
+        suspend fun tables() = client.get("/api/lobby/tables") {
+            header(PROTOCOL_HEADER, ONLINE_PROTOCOL_VERSION)
+            header("Authorization", "Bearer $token")
+        }.status.value
+        now += 24 * 3_600_000L
+        tables() shouldBe 200
+        now += 24 * 3_600_000L
+        tables() shouldBe 200
+        now += 24 * 3_600_000L + 1
+        tables() shouldBe 401
     }
 }

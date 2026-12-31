@@ -593,6 +593,13 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 )
             }
         }
+        // §18.1 "Sair da conta": encerra a sessao deste aparelho (so o token do pedido).
+        delete("/api/lobby/session") {
+            call.guarded { _ ->
+                call.bearer()?.let(deps.guests::revokeToken)
+                call.respondJson(Health())
+            }
+        }
         // §18.2: a foto do proprio jogador (reduzida no app) e a foto de outro jogador, so para quem tem token.
         put("/api/lobby/guests/me/photo") {
             call.guarded { guest ->

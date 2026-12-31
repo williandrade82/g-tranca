@@ -267,6 +267,11 @@ internal fun OnlineGameDestination(
             multiplayer = true,
         )
     }
+    // §18.1: jogo terminado como convidado; a volta a Jogar online convida, uma vez, a criar conta (3.21).
+    LaunchedEffect(viewModel) {
+        viewModel.uiState.first { it.endScreen == com.gtranca.ui.game.EndScreen.FINAL }
+        account.onGameFinished()
+    }
     androidx.compose.runtime.CompositionLocalProvider(com.gtranca.ui.game.LocalTurnClock provides readyDriver.turnClock) {
         GameScreen(
             viewModel, online = true, onOpenInventory = onOpenInventory, onOpenInventoryFromSelector = onOpenInventoryFromSelector,
