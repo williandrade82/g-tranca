@@ -994,3 +994,18 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 - **Presença ("online agora"):** um amigo aparece **online** enquanto a conta dele tem uma **sessão ativa** no servidor (conectado ao lobby ou numa partida); a lista de amigos atualiza ao vivo. Cair a conexão por 90 segundos (§18.4) tira o "online".
 - **Convite direto:** só pode convidar quem **já está sentado** numa mesa online **com lugar livre** (§18.2); o convite vale para **aquele lugar**, naquela mesa. Um amigo **online** recebe o convite na hora (destaque na lista de amigos e, se estiver na tela *Jogar online*, um aviso); um amigo **offline** só vê o convite quando entrar de novo (lista de **convites pendentes**), sem notificação alguma enquanto o app está fechado — isso depende de **push (etapa futura, sem data)**, que exige um projeto de notificação (Firebase) a ser criado pelo usuário, insumo externo como o client do login Google (§18.1). Aceitar um convite tenta ocupar o lugar pela mesma regra de corrida do §18.2 (quem chega primeiro ao servidor vence); se o lugar já foi ocupado por outra via, o convite cai e mostra "Esse lugar acabou de ser ocupado".
 - **Convite expira:** um convite pendente vale só enquanto a mesa de destino existir e tiver aquele lugar livre; mesa encerrada ou lugar ocupado por outro jogador apaga o convite da lista de quem recebeu.
+
+### **18.10. Histórico de jogos online (31/12/2026)**
+- Quando um jogo online termina, o **servidor** registra o resultado: início e fim, modo, regras, pontuação-alvo, aposta, placar, motivo do fim e quem ocupava cada lugar. **Nunca** guarda cartas nem jogadas, e o celular não envia nada para este registro.
+- Cada jogo aparece **uma única vez**. O registro não atrasa o fim do jogo e não se perde se o servidor falhar ou reiniciar logo depois do fim.
+- **Resultado de cada humano:**
+  - **vitória** ou **derrota**, quando o jogo teve um lado vencedor (§13, §13.1);
+  - quem **abandonou** (desistiu, estourou o tempo ou encerrou a própria mesa, §18.4) fica sempre com **derrota**, mesmo que o robô que assumiu o lugar vença;
+  - **sem resultado**, para os demais, quando ninguém venceu: mesa encerrada pelo anfitrião ou destruída com todos desconectados (§18.4);
+  - mesa encerrada pelo **operador** ou por **erro do servidor** fica **sem resultado para todos**, inclusive para quem tinha abandonado antes.
+- O **robô** que assume o lugar de quem abandonou não conta como jogador: o lugar continua em nome do humano, marcado como abandono.
+- **Totais** da conta: jogos com resultado, vitórias, derrotas e abandonos. "Sem resultado" aparece na lista e não entra nos totais.
+- **Só conta** (não convidado) tem histórico. No histórico de quem jogou com ele, o convidado aparece só como **"Convidado"**, sem o nome; os jogos feitos como convidado não passam para a conta criada depois.
+- Cada conta vê **só o próprio** histórico, com o nome (o daquele jogo) dos parceiros e adversários. Se uma dessas contas for excluída, o nome vira **"Jogador removido"**.
+- **Prazo:** o detalhe de cada jogo é apagado **12 meses** depois; os totais ficam enquanto a conta existir.
+- O histórico online é separado das Estatísticas do aparelho (offline e por perto) e nunca se soma a elas.

@@ -1,6 +1,7 @@
 # Plano: identidade do jogador online, Perfil e incentivos
 
-Status: **proposta escrita em 30/12/2026 e revista em 31/12/2026, fase 1 iniciada em 31/12/2026** (branch `feat/conta-segura`). Direção aprovada pelo usuário; as decisões em aberto
+Status: **proposta escrita em 30/12/2026 e revista em 31/12/2026. Fase 1 concluída e aprovada em celular em 31/12/2026**; fase 2 iniciada pelo
+histórico (branch `feat/historico-online`). Direção aprovada pelo usuário; as decisões em aberto
 (seção 3) são respondidas antes da fase que depende de cada uma.
 
 Este plano complementa o [plano-online.md](plano-online.md) (arquitetura) e o [plano-xp.md](plano-xp.md) (desempenho).
@@ -26,6 +27,7 @@ Ele não altera regra do jogo, jogo offline nem multijogador local (§16). As re
 | D7 | **A2:** o convidado mantém as 24 h e é avisado **durante o uso** para criar uma conta. | Usuário, 31/12/2026 |
 | D8 | **A3:** conta com e-mail não confirmado joga normalmente. Recuperar a senha já confirma o e-mail. | Usuário, 31/12/2026 |
 | D9 | **20% do limite de e-mails** (20 de 100 em 24 h) fica reservado para os códigos. | Usuário, 31/12/2026 |
+| D10 | **O pacote da loja (`.aab`) só sai no final do plano.** Entre as fases, só o APK de teste (Tranca-Bot Dev). | Usuário, 31/12/2026 |
 
 ## 3. Decisões em aberto
 
@@ -135,11 +137,16 @@ a conta; sessão encerrada pelo operador mostra o aviso; código enviado com as 
 - Idempotente pelo id do jogo, como `xp_online_jogo`. Falha no envio nunca atrasa o fim da partida.
 - **O resumo não pode se perder.** O relato de XP tenta 4 vezes em cerca de 20 segundos e desiste, o que não serve aqui:
   nível, ranking e missões saem do histórico. O resumo fica **gravado até o lobby confirmar** e é reenviado depois de
-  queda ou reinício. O `game-service` não tem banco hoje; decidir no início da fase onde gravar (com `k8s-ops`).
+  queda ou reinício. **Onde grava (31/12/2026):** numa fila própria no mesmo Postgres dos outros serviços (schema `game`,
+  tabela `resultado_pendente`), apagada quando o lobby confirma. O jogo não depende do banco: com ele fora do ar, a mesa
+  funciona e o resumo espera na memória até conseguir gravar ou entregar.
+- **Pendente com o `k8s-ops`:** no Kubernetes, dar ao `game-service` `DB_URL`, `DB_USER` e `DB_PASSWORD` e liberar a rede dele
+  até o Postgres. Sem `DB_URL` o serviço funciona, mas perde na queda os resumos ainda não entregues.
 - **Teste:** lobby fora do ar no fim do jogo e `game-service` reiniciado antes do envio; o jogo aparece uma única vez.
 - Quem abandonou fica com derrota; o robô que assumiu não conta como jogador. Mesa encerrada pelo operador não conta
   para ninguém.
-- Não guarda cartas nem jogadas. Definir o prazo de guarda; proposta: 12 meses de detalhe e totais permanentes.
+- Não guarda cartas nem jogadas. Prazo: 12 meses de detalhe e totais permanentes (§18.10).
+- **Tela:** a lista **Meus jogos online** (3.21e) foi adiantada da fase 4, para dar como conferir o registro no celular.
 
 **Privacidade:** atualizar a política ([docs/loja](loja/politica-de-privacidade.md) e site) e o formulário de segurança
 dos dados do Play **antes** de publicar a versão com Google e histórico.
@@ -157,7 +164,8 @@ A tela 3.6 passa a ter três partes:
 - **Nome e foto:** rota nova para trocar o nome, com limite de frequência e a mesma limpeza de texto do cadastro. Trocar
   no meio de uma partida só vale na próxima mesa. Remover a foto no Perfil também a remove no servidor.
 - **Excluir conta no app:** pede a senha ou o Google de novo, explica o que se perde e não pode ser desfeito. Apaga dados
-  no lobby **e** na economia, encerra sessões e desfaz amizades; no histórico dos outros aparece "Jogador removido". O
+  no lobby **e** na economia, encerra sessões e desfaz amizades; no histórico dos outros aparece "Jogador removido" (em
+  `lobby.jogo_online_assento`, limpar `conta_id` e trocar `nome`; apagar a linha em `lobby.jogo_online_total`). O
   caminho pelo site continua, por exigência do Google Play.
 - Moedas e XP locais e online aparecem com rótulos claros, nunca somados (D2).
 
@@ -168,7 +176,6 @@ A tela 3.6 passa a ter três partes:
 - **Semana:** de segunda 00:00 a domingo, horário de Brasília, pelo relógio do servidor. Guardar o resultado da semana
   anterior para mostrar o pódio.
 - **Página do amigo:** nível, estrelas, confrontos diretos, jogos e vitórias como dupla e **Convidar para a mesa**.
-- **Meu histórico:** últimos jogos online, com placar, parceiro e resultado.
 - Vitórias aparecem com o número de jogos; percentual só a partir de 10 jogos.
 - **Moedas não entram no ranking**, porque o ganho diário distorce a comparação.
 
@@ -234,7 +241,7 @@ missão de canastras exige contagem no `game-service`; as outras duas saem do hi
 |---|---|
 | ~~Apontar o endereço da API no túnel da Cloudflare para `http://localhost:8087`~~ **Feito em 31/12/2026** | 1, antes dos códigos |
 | ~~Conferir a cota de e-mails da Cloudflare~~ **Conferido em 31/12/2026:** 200 por dia; o console continua em 100 por dia | 1 |
-| Criar o client OAuth **Android** no Google Cloud, com o SHA-1 da chave de assinatura do Play e o de debug | 2 |
+| Criar o client OAuth **Android** no Google Cloud, com o SHA-1 da chave de assinatura do Play (pacote `br.com.funnyandplay.trancabot`) e **outro** para o APK de teste (pacote `br.com.funnyandplay.trancabot.dev`, SHA-1 de debug). O login da versão da loja só se testa com um build assinado pelo Play (teste interno) | 2 |
 | Informar `GOOGLE_CLIENT_ID` no ambiente publicado | 2 |
 | Atualizar o formulário de segurança dos dados no Play Console | 2 e 5 |
 | Preencher `APP_SIGNING_KEY` no ambiente publicado, com a mesma chave usada no app, e conferir antes que as versões em uso já assinam os pedidos | antes da 4 |
