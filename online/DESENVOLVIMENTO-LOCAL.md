@@ -25,6 +25,7 @@ numa porta do host (sem Traefik/ingress; sem NetworkPolicy — tudo na mesma red
 |---|---|---|
 | postgres | 5432 | `postgres:5432` |
 | edge (proxy) | 8080 | *(porta que o app usa: `<IP do PC>:8080` no campo "Servidor online")* |
+| edge (tunel da Cloudflare) | 8087 (só localhost) | *(endereço da API no túnel: `http://localhost:8087`; repassa o IP real de cada jogador, para o limite de taxa)* |
 | lobby-service | 8081 (só localhost) | `http://lobby-service:8080` |
 | game-service | 8082 (só localhost) | `http://game-service:8080` |
 | economy-service | 8083 | `http://economy-service:8080` |
@@ -108,7 +109,7 @@ nenhuma imagem do projeto: so imagens oficiais (`eclipse-temurin:17-jdk`, `postg
 repositorio entra por bind mount em `/src`. Os `build/`, `.gradle/` e `.kotlin/` do container ficam em
 volumes nomeados (nao brigam com o build feito no Windows) e o cache do Gradle no volume `gradle-home`.
 
-> **Rode so um por vez:** ele usa as mesmas portas (8080 edge, 8081-8086, 5432) e o mesmo diretorio de
+> **Rode so um por vez:** ele usa as mesmas portas (8080 e 8087 edge, 8081-8086, 5432) e o mesmo diretorio de
 > dados do Postgres (`GTRANCA_STORAGE`) que o `docker-compose.yml`. Pare um antes de subir o outro.
 >
 > **Com ele no ar, nao faca build de imagens** (`docker compose up --build`, `docker build`): as mudancas no

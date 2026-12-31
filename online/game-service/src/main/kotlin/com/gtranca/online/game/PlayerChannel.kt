@@ -13,6 +13,7 @@ import com.gtranca.online.contracts.ServerMessage
 import com.gtranca.online.contracts.VersionCheck
 import com.gtranca.online.contracts.checkProtocolVersion
 import com.gtranca.online.contracts.forProtocol
+import com.gtranca.online.contracts.rateLimitAddress
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
@@ -123,7 +124,7 @@ fun Application.playerChannelModule(deps: GameDeps) {
         route("/ws/match/{id}") {
             install(createRouteScopedPlugin("Handshake") { onCall { call ->
                 val local = ONLINE_PROTOCOL_VERSION
-                if (!handshakeLimiter.allow(call.clientIp(cfg.trustForwardedFor))) {
+                if (!handshakeLimiter.allow(rateLimitAddress(call.clientIp(cfg.trustForwardedFor)))) {
                     call.response.header(HttpHeaders.RetryAfter, "60")
                     call.refuse(HttpStatusCode.TooManyRequests, ErrorCode.LIMITE_DE_TAXA, "Muitas tentativas. Aguarde um instante.")
                     return@onCall

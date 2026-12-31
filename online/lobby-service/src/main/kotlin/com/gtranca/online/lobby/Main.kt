@@ -61,6 +61,7 @@ import com.gtranca.online.contracts.XpMatchReportRequest
 import com.gtranca.online.contracts.XpRankingEntry
 import com.gtranca.online.contracts.XpRankingView
 import com.gtranca.online.contracts.checkProtocolVersion
+import com.gtranca.online.contracts.rateLimitAddress
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -123,7 +124,7 @@ fun main() {
         config = LobbyConfig(
             openTtlMs = (System.getenv("TABLE_OPEN_TTL_MINUTES")?.toLongOrNull() ?: 30L) * 60_000L,
         ),
-        ipLimitPerMinute = System.getenv("RATE_LIMIT_PER_MINUTE")?.toIntOrNull() ?: 120,
+        ipLimitPerMinute = System.getenv("RATE_LIMIT_PER_MINUTE")?.toIntOrNull() ?: 600,
         appKey = System.getenv("APP_SIGNING_KEY")?.takeIf { it.isNotBlank() }
             ?: null.also { System.err.println("AVISO: APP_SIGNING_KEY ausente; o lobby aceita pedidos sem assinatura do app") },
         guestCreationPerMinute = System.getenv("GUEST_CREATION_PER_MINUTE")?.toIntOrNull() ?: 10,
@@ -174,7 +175,7 @@ class LobbyDeps(
     val store: TableStore = InMemoryTableStore(),
     val config: LobbyConfig = LobbyConfig(),
     val trustForwardedFor: Boolean = false,
-    val ipLimitPerMinute: Int = 120,
+    val ipLimitPerMinute: Int = 600,
     val tokenLimitPerMinute: Int = 120,
     val guestCreationPerMinute: Int = 10,
     /** Passagem ao game-service ao iniciar (§18.3). `null` = so marca EM_JOGO (testes antigos; main exige o gateway). */
@@ -387,7 +388,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         onCall { call ->
             val path = call.request.uri
             if (path.startsWith("/api/lobby") || path.startsWith("/m/")) {
-                val ip = call.clientIp(deps.trustForwardedFor)
+                val ip = rateLimitAddress(call.clientIp(deps.trustForwardedFor))
                 var ok = deps.ipLimiter.allow("ip:$ip")
                 if (ok && (path.startsWith("/api/lobby/guests") || path.startsWith("/api/lobby/accounts"))) ok = deps.guestLimiter.allow("guest:$ip")
                 call.bearer()?.let { if (ok) ok = deps.tokenLimiter.allow("tok:" + GuestRegistry.hash(it)) }
@@ -466,7 +467,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 call.response.header(HttpHeaders.Vary, HttpHeaders.Origin)
             }
             try {
-                val ip = call.clientIp(deps.trustForwardedFor)
+                val ip = rateLimitAddress(call.clientIp(deps.trustForwardedFor))
                 if (!deps.previewSignupIpLimiter.allow("ip:$ip") || !deps.previewSignupLimiter.allow("todos")) {
                     call.response.header(HttpHeaders.RetryAfter, "3600")
                     lobbyError(ErrorCode.LIMITE_DE_TAXA, "Muitas inscrições agora. Tente de novo mais tarde.", 429)

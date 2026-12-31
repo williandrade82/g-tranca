@@ -1,6 +1,6 @@
 # Plano: identidade do jogador online, Perfil e incentivos
 
-Status: **proposta escrita em 30/12/2026 e revista em 31/12/2026, nenhuma fase iniciada**. Direção aprovada pelo usuário; as decisões em aberto
+Status: **proposta escrita em 30/12/2026 e revista em 31/12/2026, fase 1 iniciada em 31/12/2026** (branch `feat/conta-segura`). Direção aprovada pelo usuário; as decisões em aberto
 (seção 3) são respondidas antes da fase que depende de cada uma.
 
 Este plano complementa o [plano-online.md](plano-online.md) (arquitetura) e o [plano-xp.md](plano-xp.md) (desempenho).
@@ -22,6 +22,10 @@ Ele não altera regra do jogo, jogo offline nem multijogador local (§16). As re
 | D3 | O **ranking é só entre amigos**, sem placar público. | Usuário, 30/11/2026 |
 | D4 | O ranking usa só dados que o **servidor** apurou, nunca números enviados pelo app. | plano-xp, "Fronteira de confiança" |
 | D5 | O jogo offline e o por perto continuam funcionando **sem conta**. | §18.1 |
+| D6 | **A1:** sessão de conta vencida mostra "Sua sessão terminou. Entre de novo"; nunca vira convidado sozinha. | Usuário, 31/12/2026 |
+| D7 | **A2:** o convidado mantém as 24 h e é avisado **durante o uso** para criar uma conta. | Usuário, 31/12/2026 |
+| D8 | **A3:** conta com e-mail não confirmado joga normalmente. Recuperar a senha já confirma o e-mail. | Usuário, 31/12/2026 |
+| D9 | **20% do limite de e-mails** (20 de 100 em 24 h) fica reservado para os códigos. | Usuário, 31/12/2026 |
 
 ## 3. Decisões em aberto
 
@@ -29,9 +33,6 @@ A coluna "Proposta" é a recomendação, não uma decisão.
 
 | # | Pergunta | Proposta | Antes da fase |
 |---|---|---|---|
-| A1 | Quando a sessão de 24 h de uma **conta** vence, o app avisa ou troca por um convidado sem dizer nada (como hoje)? | Manter as 24 h e mostrar **"Sua sessão terminou. Entre de novo"**, com o e-mail já preenchido. | 1 |
-| A2 | E o **convidado**, que depois de 24 h perde o acesso à carteira e recomeça com 1.000 moedas? | Manter, mas **avisar antes**: "Crie uma conta para não perder suas moedas". | 1 |
-| A3 | Conta com e-mail não confirmado pode jogar? | Sim. A confirmação só é exigida para recuperar a senha e para unir com o Google. | 1 |
 | A4 | O nome é um só no aparelho e no online? | Sim, o do Perfil. | 3 |
 | A5 | O amigo vê o quê? | Nome, foto, nível, estrelas, vitórias e confrontos **entre os dois**. Nunca e-mail, saldo ou jogos com terceiros. | 4 |
 | A6 | Valores de experiência, missões e recompensas | Tabelas das seções 7 e 8, a calibrar. | 4 e 5 |
@@ -69,6 +70,13 @@ O histórico entra cedo de propósito: o passado não se recupera, e as fases 4 
 
 ### Fase 1: conta segura
 
+**Entregas, nesta ordem** (branch `feat/conta-segura`):
+1. **Limite por IP:** entrada própria do túnel no proxy (`8087`), com o endereço real de cada pessoa.
+   Limite de **600 pedidos por minuto por casa** (vários celulares no mesmo Wi-Fi) e 120 por jogador.
+2. **Fim de sessão e Sair da conta:** só app, exceto a rota de sair.
+3. **Códigos no servidor.**
+4. **Telas** de recuperar, confirmar e trocar a senha, publicadas depois do servidor.
+
 **Servidor (`online-backend-dev`)**
 - Migração nova no lobby: `email_confirmado_ms` em `conta_email` e uma tabela de códigos (conta, finalidade, **hash** do
   código, validade, tentativas). Contas antigas começam como não confirmadas.
@@ -84,9 +92,9 @@ O histórico entra cedo de propósito: o passado não se recupera, e as fases 4 
 
 **Envio do código**
 - É mensagem de serviço: sai mesmo para quem se descadastrou das novidades e não leva link de descadastro.
-- Precisa de **reserva no limite de 24 h do SMTP** e de prioridade, para uma campanha não impedir a recuperação de senha.
+- Precisa da **reserva no limite de 24 h do SMTP** (D9), para uma campanha não impedir a recuperação de senha.
 - O código não pode ficar em texto puro na fila `evento_email` nem aparecer em log, histórico de envios ou console. O
-  caminho provável é uma rota interna direta do lobby para o `admin-api`; definir no início da fase.
+  lobby chama uma **rota interna do `admin-api`**, que envia na hora, como o e-mail de teste, e só conta a vaga do limite.
 - **Não pode depender do botão que liga e desliga os envios no console:** hoje, desligar para a fila inteira
   (`claimNext`). Os códigos continuam saindo com as campanhas desligadas. Sem SMTP configurado ou com o provedor fora do
   ar, o app diz que não foi possível enviar agora, sem revelar se a conta existe.
@@ -94,11 +102,11 @@ O histórico entra cedo de propósito: o passado não se recupera, e as fases 4 
 **App (`android-ui-dev`)**
 - Tela 3.22: **Esqueci a senha**, código, nova senha e botão para mostrar a senha.
 - Botão **Sair da conta**, com confirmação.
-- Fim de sessão conforme A1 e A2. O 401 de uma conta (`E_` ou `G_`) deixa de criar convidado, se A1 for aceita.
+- Fim de sessão conforme D6 e D7. O 401 de uma conta (`E_` ou `G_`) deixa de criar convidado.
   - Vale para **toda** chamada, inclusive as automáticas (convites, amigos, saldo): nenhuma delas pode trocar a conta
     por um convidado. O aviso aparece uma vez só, mesmo com várias chamadas falhando juntas.
-  - Sessão encerrada pelo operador no console (§18.7) recebe código próprio do servidor, para o app mostrar "Sua sessão
-    foi encerrada. Entre de novo". Resolve a pendência de 03/11/2026 (`OnlineAccount.kt`, `callWith`).
+  - Sessão encerrada pelo operador no console (§18.7) mostra o **mesmo aviso**: o app sabe pelo id que era uma conta, sem
+    código novo no servidor. Resolve a pendência de 03/11/2026 (`OnlineAccount.kt`, `callWith`).
 - Guardar no aparelho o **e-mail da última conta**, só para preencher a tela Entrar. Nunca a senha. **Sair da conta** o
   apaga. Conferir se a política de privacidade precisa citar esse dado.
 - Convite para criar conta depois da primeira partida online do convidado.
@@ -222,8 +230,8 @@ missão de canastras exige contagem no `game-service`; as outras duas saem do hi
 
 | Item | Para a fase |
 |---|---|
-| Responder A1, A2 e A3 | 1 |
-| Conferir o limite diário do SMTP e quanto reservar para códigos | 1 |
+| Apontar o endereço da API no túnel da Cloudflare para `http://localhost:8087` (limite por IP) | 1, antes dos códigos |
+| ~~Conferir a cota de e-mails da Cloudflare~~ **Conferido em 31/12/2026:** 200 por dia; o console continua em 100 por dia | 1 |
 | Criar o client OAuth **Android** no Google Cloud, com o SHA-1 da chave de assinatura do Play e o de debug | 2 |
 | Informar `GOOGLE_CLIENT_ID` no ambiente publicado | 2 |
 | Atualizar o formulário de segurança dos dados no Play Console | 2 e 5 |
@@ -233,15 +241,13 @@ missão de canastras exige contagem no `game-service`; as outras duas saem do hi
 ## 11. Como cada fase é executada
 
 1. Responder às decisões em aberto da fase.
-2. Atualizar `definition.md` (§18) e `telas-app.md`; corrigir nesta passagem o que já divergiu (ver abaixo).
+2. Atualizar `definition.md` (§18) e `telas-app.md`; corrigir nesta passagem o que tiver divergido.
 3. Servidor com testes (`online-backend-dev`); console, se precisar (`admin-console-dev`); implantação só por `k8s-ops`.
 4. **Servidor publicado antes do app**, aceitando a versão anterior (§18.8). Campos novos sempre opcionais.
 5. App com testes (`android-ui-dev`), depois teste em **dois celulares reais**.
 6. Uma branch e um PR por fase, ou por metade de fase quando ficar grande (a fase 2 tem duas metades independentes).
 
-**Documentos que já divergem do código:** `telas-app.md` 3.21 diz que o online fica escondido no `release`, mas ele está
-ligado em todos os builds desde 20/12/2026; 3.22 cita um **Sair da conta** que não existe; `definition.md` §18.1 ainda
-descreve o campo de servidor no Perfil, removido em 01/12/2026.
+Os documentos que divergiam do código (`telas-app.md` 3.21 e 3.22, `definition.md` §18.1) foram corrigidos em 31/12/2026.
 
 ## 12. Fora deste plano
 
