@@ -16,6 +16,7 @@ import com.gtranca.online.contracts.BoosterLoadoutDto
 import com.gtranca.online.contracts.EconomyErrorCode
 import com.gtranca.online.contracts.EconomyLimits
 import com.gtranca.online.contracts.EconomyStateDto
+import com.gtranca.online.contracts.EmailAccountView
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.FriendCodeView
 import com.gtranca.online.contracts.FriendRequestView
@@ -124,8 +125,64 @@ class FakeLobby : LobbyApi {
         return AccountLogin(id, accountName, token, kind = AccountKind.EMAIL, walletFromGuest = guest != null)
     }
 
+    /** §18.1: o último código "enviado" por e-mail (o do servidor real vai só na mensagem) e os e-mails confirmados. */
+    var lastCode: String? = null
+
+    /** Só a próxima entrada por e-mail falha com isto. */
+    var failLogin: OnlineException? = null
+    val confirmedEmails = mutableSetOf<String>()
+
+    private fun emailOf(token: String): String {
+        val id = who(token).id
+        return emailAccounts.entries.firstOrNull { it.value.id == id }?.key ?: error(ErrorCode.SEM_PERMISSAO, 403)
+    }
+
+    private fun useCode(code: String) {
+        if (lastCode == null || code != lastCode) error(ErrorCode.CODIGO_INVALIDO, 400)
+        lastCode = null
+    }
+
+    override suspend fun emailAccount(token: String): EmailAccountView {
+        enter("emailAccount", token)
+        return emailOf(token).let { EmailAccountView(it, it in confirmedEmails) }
+    }
+
+    override suspend fun requestPasswordCode(email: String) {
+        enter("requestPasswordCode")
+        if (normalizeEmail(email) in emailAccounts) lastCode = "123456"
+    }
+
+    override suspend fun resetPassword(email: String, code: String, newPassword: String) {
+        enter("resetPassword")
+        useCode(code)
+        val key = normalizeEmail(email)
+        val account = emailAccounts.getValue(key)
+        emailAccounts[key] = account.copy(password = newPassword)
+        confirmedEmails += key
+        forgotten += "tok-${account.id}"
+    }
+
+    override suspend fun requestEmailConfirmation(token: String) {
+        enter("requestEmailConfirmation", token)
+        lastCode = "654321"
+    }
+
+    override suspend fun confirmEmail(token: String, code: String): EmailAccountView {
+        enter("confirmEmail", token)
+        useCode(code)
+        return emailOf(token).let { confirmedEmails += it; EmailAccountView(it, true) }
+    }
+
+    override suspend fun changePassword(token: String, currentPassword: String, newPassword: String) {
+        enter("changePassword", token)
+        val key = emailOf(token)
+        if (emailAccounts.getValue(key).password != currentPassword) error(ErrorCode.SENHA_INCORRETA, 400)
+        emailAccounts[key] = emailAccounts.getValue(key).copy(password = newPassword)
+    }
+
     override suspend fun loginEmail(email: String, password: String, guestToken: String?): AccountLogin {
         enter("loginEmail")
+        failLogin?.let { failLogin = null; throw it }
         val normalized = normalizeEmail(email)
         val account = emailAccounts[normalized]
         if (account == null || account.password != password) {

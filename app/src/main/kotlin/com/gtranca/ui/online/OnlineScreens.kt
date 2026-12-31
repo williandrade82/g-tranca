@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,8 +36,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -133,32 +129,6 @@ internal fun ProblemText(problem: OnlineProblem, tag: String, modifier: Modifier
     )
 }
 
-/** 3.22 Conta online: texto do que deu errado ao entrar ou criar a conta (§18.1). */
-@StringRes
-private fun OnlineAccountProblem.textRes(): Int = when (this) {
-    OnlineAccountProblem.INVALID_CREDENTIALS -> R.string.online_account_problem_invalid_credentials
-    OnlineAccountProblem.EMAIL_ALREADY_REGISTERED -> R.string.online_account_problem_email_registered
-    OnlineAccountProblem.WALLET_PENDING -> R.string.online_account_problem_wallet_pending
-    OnlineAccountProblem.LOGIN_LOCKED -> R.string.online_problem_login_locked
-    OnlineAccountProblem.ACCOUNT_BLOCKED -> R.string.online_problem_account_blocked
-    OnlineAccountProblem.INVALID_REQUEST -> R.string.online_account_problem_invalid_request
-    OnlineAccountProblem.NETWORK -> R.string.online_problem_network
-    OnlineAccountProblem.MAINTENANCE -> R.string.online_problem_maintenance
-    OnlineAccountProblem.UNEXPECTED -> R.string.online_problem_unexpected
-}
-
-@Composable
-private fun AccountProblemText(problem: OnlineAccountProblem, modifier: Modifier = Modifier) {
-    Text(
-        stringResource(problem.textRes()),
-        modifier.fillMaxWidth().testTag("online-account-error"),
-        style = MaterialTheme.typography.bodyLarge,
-        fontWeight = FontWeight.Bold,
-        color = GColors.Ruby,
-        textAlign = TextAlign.Center,
-    )
-}
-
 // ---------- 3.21 Jogar online ----------
 
 /** Porta do online (docs/telas.md 3.21): jogadores online e a lista de mesas do servidor (§18.2). */
@@ -170,7 +140,7 @@ fun OnlineHomeScreen(
     onJoined: (String) -> Unit,
     onProfile: () -> Unit,
     onBack: () -> Unit,
-    /** Abre "Entrar / Criar conta" (3.22, §18.1); some quando a conta já não é mais convidado. */
+    /** Abre 3.22 (§18.1): "Entrar / Criar conta" para o convidado, "Minha conta" para quem já entrou. */
     onLogin: () -> Unit = {},
     /** Abre *Amigos* (3.21a, §18.9); só aparece com conta por e-mail. */
     onFriends: () -> Unit = {},
@@ -296,6 +266,10 @@ fun OnlineHomeScreen(
                                 Text(stringResource(R.string.home_daily_claim, state.dailyGain), style = MaterialTheme.typography.labelLarge)
                             }
                         }
+                    }
+                    if (state.isAccount) {
+                        // §18.1: confirmar o e-mail e trocar a senha (3.22).
+                        AccountLink(stringResource(R.string.online_manage_account), "online-manage-account", enabled = !state.signingOut, onClick = onLogin)
                     }
                     // Exigência do Google Play (docs/telas-app.md 3.21, 20/12/2026): caminho de exclusão da conta no app,
                     // levando à página da política no site; o ID vai no e-mail de exclusão (convidado não tem e-mail).
@@ -629,7 +603,7 @@ private fun SummaryLines(table: TableView) {
 
 /** Link discreto **Sair da conta**, com confirmação (3.21 e 3.22, §18.1). */
 @Composable
-private fun SignOutLink(enabled: Boolean, onSignOut: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SignOutLink(enabled: Boolean, onSignOut: () -> Unit, modifier: Modifier = Modifier) {
     var asking by rememberSaveable { mutableStateOf(false) }
     Text(
         stringResource(R.string.online_sign_out),
@@ -649,74 +623,6 @@ private fun SignOutLink(enabled: Boolean, onSignOut: () -> Unit, modifier: Modif
                 onSignOut()
             },
             onDismiss = { asking = false },
-        )
-    }
-}
-
-/** Conta online por e-mail e senha (docs/telas.md 3.22, §18.1): mesma tela para entrar e para criar conta. */
-@Composable
-fun OnlineAccountScreen(
-    viewModel: OnlineAccountViewModel,
-    onDone: () -> Unit,
-    onBack: () -> Unit,
-) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LaunchedEffect(state.done) {
-        if (state.done) {
-            viewModel.onDoneHandled()
-            onDone()
-        }
-    }
-    TableFrame(
-        stringResource(R.string.online_account_title),
-        "online-account",
-        bottom = { BottomButton(stringResource(R.string.back), "online-account-back", GButtonKind.Secondary, enabled = !state.busy, onClick = onBack) },
-        online = true,
-    ) {
-        GPanel(Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.online_account_offline_hint), style = MaterialTheme.typography.bodyMedium, color = GColors.Champagne)
-            OutlinedTextField(
-                value = state.email,
-                onValueChange = viewModel::onEmail,
-                label = { Text(stringResource(R.string.online_account_email)) },
-                singleLine = true,
-                enabled = !state.busy,
-                shape = MaterialTheme.shapes.medium,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                modifier = Modifier.fillMaxWidth().testTag("online-account-email"),
-            )
-            OutlinedTextField(
-                value = state.password,
-                onValueChange = viewModel::onPassword,
-                label = { Text(stringResource(R.string.online_account_password)) },
-                supportingText = { Text(stringResource(R.string.online_account_password_hint, AccountLimits.MIN_PASSWORD)) },
-                singleLine = true,
-                enabled = !state.busy,
-                shape = MaterialTheme.shapes.medium,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth().testTag("online-account-password"),
-            )
-            GButton(viewModel::onLogin, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("online-account-login"), enabled = state.canSubmit) {
-                Text(stringResource(R.string.online_account_login_button), style = MaterialTheme.typography.titleMedium)
-            }
-            GButton(viewModel::onSignup, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("online-account-signup"), enabled = state.canSubmit, kind = GButtonKind.Secondary) {
-                Text(stringResource(R.string.online_account_signup_button), style = MaterialTheme.typography.titleMedium)
-            }
-        }
-        if (state.busy) {
-            Box(Modifier.fillMaxWidth().padding(Spacing.md), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = GColors.Gold)
-            }
-        }
-        state.problem?.let { AccountProblemText(it) }
-        if (state.hasAccount) SignOutLink(enabled = !state.busy, onSignOut = viewModel::onSignOut, modifier = Modifier.align(Alignment.CenterHorizontally))
-        Text(
-            stringResource(R.string.online_account_forgot_password),
-            Modifier.fillMaxWidth(),
-            style = MaterialTheme.typography.bodySmall,
-            color = GColors.Steel,
-            textAlign = TextAlign.Center,
         )
     }
 }

@@ -68,6 +68,9 @@ android {
     }
 
     buildTypes {
+        // Todo APK de teste é o "Tranca-Bot Dev" (31/12/2026): outro identificador, para instalar ao lado do app da Play
+        // sem desinstalar nem perder dados. O nome está em src/debug/res/values/strings.xml; o release (.aab) não muda.
+        debug { applicationIdSuffix = ".dev" }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

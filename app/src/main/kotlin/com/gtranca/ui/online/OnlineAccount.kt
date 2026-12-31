@@ -84,6 +84,10 @@ class OnlineAccount(
     /** O aparelho está com uma conta (não um convidado), mesmo com a sessão terminada. */
     suspend fun hasAccount(): Boolean = stored().onlineGuest?.let { AccountLimits.isAccountId(it.id) } == true
 
+    /** O aparelho está com uma conta e a sessão dela não foi dada como terminada (3.22 "Minha conta"). */
+    suspend fun hasOpenAccount(): Boolean =
+        stored().onlineGuest?.let { AccountLimits.isAccountId(it.id) && !session.isEnded(it.token) } == true
+
     /** E-mail da última conta, para preencher a tela Entrar (3.22). */
     suspend fun lastEmail(): String? = stored().onlineLastEmail
 
