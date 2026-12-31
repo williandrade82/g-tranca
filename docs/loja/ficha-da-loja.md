@@ -6,6 +6,9 @@ local e **online**. A monetização (combos de moedas e vídeo premiado, só no 
 da empresa; quando isso acontecer, revisar as seções "Anúncios", "Compras no app", "Segurança dos dados" e a
 [política de privacidade](politica-de-privacidade.md).
 
+> **Nome da empresa (31/12/2026):** a marca passou a ser **Funny and Play**, já usada no site e na política.
+> Falta trocar o nome de desenvolvedor no Play Console, para a loja e a política mostrarem o mesmo nome.
+
 > **Online no primeiro lançamento (decidido em 20/12/2026, revendo a decisão de 19/12):** o botão **Jogar
 > online** (§18) aparece também no release. Por isso o app tem o link **Excluir minha conta** (exigência do Google
 > Play para apps que criam conta) e a política e a Segurança dos dados descrevem o que vai para o servidor.

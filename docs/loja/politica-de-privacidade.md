@@ -1,8 +1,8 @@
 # Política de privacidade — Tranca-Bot
 
-Última atualização: 29 de dezembro de 2026
+Última atualização: 31 de dezembro de 2026
 
-O **Tranca-Bot** é um jogo de cartas para Android publicado por **Funny 'n Play Entertainment**. Contra os robôs
+O **Tranca-Bot** é um jogo de cartas para Android publicado por **Funny and Play**. Contra os robôs
 e no **multijogador local** (até 4 celulares próximos, sem internet) ele funciona **totalmente offline**: nada
 sai do seu celular. Só o **modo online**, que é opcional, envia dados para o nosso servidor (veja a seção
 "Modo online"). Em nenhum modo exibimos anúncios, usamos ferramentas de análise de uso (analytics) ou enviamos
@@ -153,4 +153,4 @@ política será atualizada **antes** do recurso chegar ao app, neste mesmo ender
 
 ## Contato
 
-Funny 'n Play Entertainment — contato@funnyandplay.com.br · contato@trancabot.funnyandplay.com.br
+Funny and Play — contato@funnyandplay.com.br · contato@trancabot.funnyandplay.com.br
