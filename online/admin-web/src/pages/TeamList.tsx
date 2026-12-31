@@ -10,6 +10,7 @@ import {
   type UpdateMemberRequest,
 } from '../api/types'
 import { useSession } from '../auth/SessionContext'
+import { ROLE_LABEL } from '../auth/roles'
 import { AppHeader } from '../components/AppHeader'
 import { newOperationId } from '../api/uuid'
 
@@ -226,8 +227,8 @@ export function TeamList() {
     <main className="accounts-page">
       <AppHeader title="Equipe" />
 
-      <div className="acoes-futuras" style={{ marginBottom: '1rem' }}>
-        <button type="button" onClick={openAdd}>
+      <div className="acoes-futuras acoes-topo">
+        <button type="button" className="primario" onClick={openAdd}>
           Adicionar membro
         </button>
       </div>
@@ -252,16 +253,18 @@ export function TeamList() {
               <tbody>
                 {data.items.map((member) => (
                   <tr key={member.id}>
-                    <td>{member.email}</td>
-                    <td>{member.role}</td>
-                    <td>{formatDate(member.createdMs)}</td>
+                    <td data-label="E-mail">{member.email}</td>
+                    <td data-label="Papel">{ROLE_LABEL[member.role]}</td>
+                    <td data-label="Cadastro">{formatDate(member.createdMs)}</td>
                     <td>
-                      <button type="button" onClick={() => openEdit(member)}>
-                        Trocar papel/senha
-                      </button>{' '}
-                      <button type="button" onClick={() => openRemove(member)}>
-                        Remover
-                      </button>
+                      <div className="acoes-futuras">
+                        <button type="button" onClick={() => openEdit(member)}>
+                          Trocar papel/senha
+                        </button>
+                        <button type="button" className="perigo" onClick={() => openRemove(member)}>
+                          Remover
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -317,7 +320,7 @@ export function TeamList() {
               <select id="add-role" value={addRole} onChange={(e) => setAddRole(e.target.value as Role)} disabled={addBusy}>
                 {ROLES.map((role) => (
                   <option key={role} value={role}>
-                    {role}
+                    {ROLE_LABEL[role]}
                   </option>
                 ))}
               </select>
@@ -356,7 +359,7 @@ export function TeamList() {
               <select id="edit-role" value={editRole} onChange={(e) => setEditRole(e.target.value as Role)} disabled={editBusy} autoFocus>
                 {ROLES.map((role) => (
                   <option key={role} value={role}>
-                    {role}
+                    {ROLE_LABEL[role]}
                   </option>
                 ))}
               </select>

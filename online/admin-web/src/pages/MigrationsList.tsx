@@ -76,9 +76,9 @@ export function MigrationsList() {
               <tbody>
                 {data.items.map((migration) => (
                   <tr key={migration.accountId}>
-                    <td>{migration.accountId}</td>
-                    <td>{migration.coins}</td>
-                    <td>{formatDate(migration.createdMs)}</td>
+                    <td data-label="Conta">{migration.accountId}</td>
+                    <td data-label="Moedas migradas">{migration.coins}</td>
+                    <td data-label="Quando">{formatDate(migration.createdMs)}</td>
                     <td>
                       <Link to={`/contas/${encodeURIComponent(migration.accountId)}`}>Ver conta</Link>
                     </td>

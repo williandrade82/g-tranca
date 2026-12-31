@@ -103,11 +103,11 @@ export function AccountsList() {
               <tbody>
                 {data.items.map((account) => (
                   <tr key={account.id}>
-                    <td>{account.name || '(sem nome)'}</td>
-                    <td>{KIND_LABEL[account.kind]}</td>
-                    <td>{account.email ?? '—'}</td>
-                    <td>{formatDate(account.createdMs)}</td>
-                    <td>{formatDate(account.lastSeenMs)}</td>
+                    <td data-label="Nome">{account.name || '(sem nome)'}</td>
+                    <td data-label="Método de login">{KIND_LABEL[account.kind]}</td>
+                    <td data-label="E-mail">{account.email ?? '—'}</td>
+                    <td data-label="Cadastro">{formatDate(account.createdMs)}</td>
+                    <td data-label="Último acesso">{formatDate(account.lastSeenMs)}</td>
                     <td>
                       <Link to={`/contas/${encodeURIComponent(account.id)}`}>Ver ficha</Link>
                     </td>

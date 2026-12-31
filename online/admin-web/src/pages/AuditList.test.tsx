@@ -66,7 +66,7 @@ describe('AuditList (Sec18.7, docs/telas-admin-web.md: auditoria - quem, quando,
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(200, PAGINA))
     renderAudit()
 
-    await waitFor(() => expect(screen.getByText('BLOQUEAR_CONTA')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Bloqueou uma conta')).toBeInTheDocument())
     expect(screen.getByText('admin@exemplo.com')).toBeInTheDocument()
     expect(screen.getByText('ana@exemplo.com')).toBeInTheDocument()
     expect(screen.getByText('Comportamento abusivo')).toBeInTheDocument()
@@ -98,10 +98,10 @@ describe('AuditList (Sec18.7, docs/telas-admin-web.md: auditoria - quem, quando,
     const user = userEvent.setup()
     renderAudit()
 
-    await waitFor(() => expect(screen.getByText('BLOQUEAR_CONTA')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Bloqueou uma conta')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Próxima' }))
 
-    await waitFor(() => expect(screen.getByText('DESBLOQUEAR_CONTA')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Desbloqueou uma conta')).toBeInTheDocument())
     const [url] = vi.mocked(fetch).mock.calls[1]
     expect(String(url)).toMatch(/offset=20/)
   })
