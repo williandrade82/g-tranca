@@ -7,7 +7,7 @@ import io.kotest.matchers.floats.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
-/** §11.3 mãos reveladas na batida (docs/telas-app.md 3.12.1): virada das cartas e disposição da mão ampliada. */
+/** §11.3 mãos reveladas no fim da partida (docs/telas-app.md 3.12.1): virada das cartas e disposição da mão ampliada. */
 class HandRevealTest {
 
     @Test

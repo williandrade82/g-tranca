@@ -315,7 +315,7 @@ enum class TableStage { PLAYING, ROUND_OVER, GAME_OVER }
  *   regra de compatibilidade de [openingPending]: lista vazia vira 7 por lado em [toPlayerView].
  * @property openingBurnedThisTurn §6.7 igual a [PlayerView.openingBurnedThisTurn]: so informativo (texto da vez).
  *   Servidor antigo: `false` (nenhuma tentativa queimada), o mesmo padrao de [PlayerView].
- * @property revealedHands §11.3 igual a [PlayerView.revealedHands]: as maos dos outros assentos, SO depois da batida e com
+ * @property revealedHands §11.3 igual a [PlayerView.revealedHands]: as maos dos outros assentos, SO depois do fim da partida e com
  *   `revealHandsOnGoOut` ligada na mesa. Sem bump de protocolo: app antigo ignora o campo; servidor antigo nunca o manda e
  *   as maos seguem viradas.
  */

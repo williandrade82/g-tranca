@@ -670,8 +670,8 @@
     <string name="rule_open_min_cards">Baixada mínima pra abrir depois da metade</string>
     <string name="rule_open_min_cards_switch">Baixada mínima pra abrir depois da metade da pontuação</string>
     <string name="rule_open_min_cards_help">Regra opcional: assim que a pontuação total do jogo de um lado passar da metade da pontuação-alvo, esse lado passa a precisar abrir cada partida seguinte baixando de uma vez, numa única jogada, jogos novos somando pelo menos 7 cartas; antes disso, baixar aos poucos fica proibido nessa partida. Cada vez que o lado desiste de uma tentativa (\"queima a jogada\"), esse mínimo soma mais 2 só nessa partida; na seguinte, volta a começar em 7.</string>
-    <string name="rule_reveal_hands">Mostrar as mãos quando alguém bate</string>
-    <string name="rule_reveal_hands_help">Ligado, quando alguém bate, as cartas que sobraram na mão de cada jogador são viradas na mesa final, para todos conferirem. Toque nelas para ampliar. Antes da batida ninguém vê a mão de ninguém, e a pontuação não muda.</string>
+    <string name="rule_reveal_hands">Mostrar as mãos no fim da partida</string>
+    <string name="rule_reveal_hands_help">Ligado, quando a partida termina (alguém bate ou o monte acaba), as cartas que sobraram na mão de cada jogador são viradas na mesa final, para todos conferirem. Toque nelas para ampliar. Antes disso ninguém vê a mão de ninguém, e a pontuação não muda.</string>
     <string name="hand_points">Mão: %1$s</string>
     <string name="revealed_hand">Cartas na mão: %1$s</string>
     <string name="revealed_hand_expand">ampliar as cartas</string>

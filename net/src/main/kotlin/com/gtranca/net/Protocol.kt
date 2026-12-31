@@ -30,7 +30,7 @@ import kotlinx.serialization.Serializable
  *
  * 24 (28/12/2026, §14.5): quatro códigos de robô novos; um aparelho antigo não os conhece e mostraria outro robô no lugar.
  * 25 (29/12/2026, §16.2): conexão de espera entre livres e estado do jogador por mensagem ([RecruitState]).
- * 26 (30/12/2026, §11.3): [SeatView.revealedHands] (mãos reveladas depois da batida); um aparelho antigo não as mostraria.
+ * 26 (30/12/2026, §11.3): [SeatView.revealedHands] (mãos reveladas depois do fim da partida); um aparelho antigo não as mostraria.
  */
 const val PROTOCOL_VERSION: Int = 26
 
@@ -122,7 +122,7 @@ enum class RejectReason {
 /**
  * Vista de **um** assento (§16.4), enviada só ao celular daquele assento: a [PlayerView] (a mesma que um robô recebe,
  * §14.5) **sem** o perfil de regras (ele foi uma vez, em [TableRules]) mais placar, vez e a última jogada de cada
- * assento. Nunca mãos alheias (fora [revealedHands], só depois da batida, §11.3), monte, mortos (só tamanhos e situação)
+ * assento. Nunca mãos alheias (fora [revealedHands], só depois do fim da partida, §11.3), monte, mortos (só tamanhos e situação)
  * nem semente.
  *
  * @property history partidas pontuadas; `null` = igual à última enviada (não se reenvia o que não mudou).
@@ -185,7 +185,7 @@ data class SeatView(
      * (a mão de cada um já chega certa por [hand]/[handSizes], calculada pelo anfitrião; só a encenação muda).
      */
     val dealStyle: DealStyle = DealStyle.ONE_BY_ONE,
-    /** §11.3 igual a [PlayerView.revealedHands]: as mãos dos outros, **só** depois da batida e com a regra ligada. */
+    /** §11.3 igual a [PlayerView.revealedHands]: as mãos dos outros, **só** depois do fim da partida e com a regra ligada. */
     val revealedHands: List<List<Card>> = emptyList(),
 ) {
     /** A [PlayerView] do assento, com as regras da mesa recebidas uma vez ([TableRules.rules]). */

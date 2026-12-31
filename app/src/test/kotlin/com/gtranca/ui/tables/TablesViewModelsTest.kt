@@ -297,7 +297,7 @@ class TablesViewModelsTest {
     }
 
     @Test
-    fun `§11_3 editor grava e recarrega a chave das maos reveladas na batida`() = withMain {
+    fun `§11_3 editor grava e recarrega a chave das maos reveladas no fim da partida`() = withMain {
         val settings = FakeSettings()
         val vm = RulesEditorViewModel(settings, defaultName = "Minhas regras")
         advanceUntilIdle()

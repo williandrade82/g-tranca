@@ -316,7 +316,7 @@ fun TableScreen(
      * dramatização da batida. */
     goOutWinnerOverlay: (@Composable ((AnimAnchor) -> Rect?) -> Unit)? = null,
     /** §11.3 (docs/telas-app.md 3.12.1): hora de virar as mãos dos outros jogadores na mesa final. Só tem efeito com
-     * `view.revealedHands` preenchida (regra ligada na mesa e partida encerrada por batida). */
+     * `view.revealedHands` preenchida (regra ligada na mesa e partida encerrada, com ou sem batida). */
     revealHands: Boolean = false,
 ) {
     CompositionLocalProvider(LocalHostSignal provides hostSeat?.takeIf { hostLinkQuality != null }?.let { it to hostLinkQuality!! }) {
@@ -512,7 +512,7 @@ private fun TableScreenContent(
         val dealLanded = state.dealFlightIds.all { id -> arrived[id] == true || state.flights.none { it.id == id } }
         LaunchedEffect(dealLanded) { if (dealLanded) events.onDealAnimationFinished() }
     }
-    // §11.3 mãos reveladas na batida (docs/telas-app.md 3.12.1): a mesa sobe até as pílulas e as cartas viram no lugar.
+    // §11.3 mãos reveladas no fim da partida (docs/telas-app.md 3.12.1): a mesa sobe até as pílulas e as cartas viram no lugar.
     val revealing = revealHands && view.revealedHands.isNotEmpty()
     val revealClock = rememberHandRevealClock(revealing, view.revealedHands.maxOfOrNull { it.size } ?: 0, state.animationMillis)
     var expandedHand by remember { mutableStateOf<Int?>(null) }
@@ -1170,7 +1170,7 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             // Mão representada: uma carta virada por carta, compactadas para caber na largura.
-            // §11.3 depois da batida, com a regra ligada: abertas no mesmo lugar, e um toque as amplia.
+            // §11.3 depois do fim da partida, com a regra ligada: abertas no mesmo lugar, e um toque as amplia.
             val revealed = LocalRevealedHands.current
             val openHand = revealed?.hands?.getOrNull(seat.index).orEmpty()
             val handDescription = if (openHand.isEmpty()) handText else {
@@ -1345,7 +1345,7 @@ private class RevealedHands(val hands: List<List<Card>>, val clock: androidx.com
 
 private val LocalRevealedHands = androidx.compose.runtime.compositionLocalOf<RevealedHands?> { null }
 
-/** §11.3, §17.11 valor (§12.2) da mão do assento [seat] depois da batida: só com a regra ligada e o b4 no jogo do jogador. */
+/** §11.3, §17.11 valor (§12.2) da mão do assento [seat] depois do fim da partida: só com a regra ligada e o b4 no jogo do jogador. */
 private fun revealedHandPoints(state: GameUiState, seat: Int): Int? {
     val view = state.snapshot.view
     if (view.revealedHands.isEmpty() || com.gtranca.engine.BoosterCatalog.SCOREBOARD !in state.boosters) return null
@@ -2185,7 +2185,7 @@ private fun HandArea(state: GameUiState, events: TableEvents, onChangeBoosters: 
             // §17.3 os boosters do jogo, à direita do avatar.
             BoosterStrip(state, onChangeBoosters)
             Spacer(Modifier.weight(1f))
-            // §11.3, §17.11 com o b4, o valor da própria mão depois da batida (as cartas não mudam).
+            // §11.3, §17.11 com o b4, o valor da própria mão depois do fim da partida (as cartas não mudam).
             if (LocalRevealedHands.current != null) {
                 revealedHandPoints(state, state.snapshot.viewerSeat.index)?.let {
                     HandPointsLabel(it, state.snapshot.viewerSeat.index, Modifier.padding(end = 8.dp))

@@ -5,7 +5,7 @@ import com.gtranca.game.HandOrder
 import com.gtranca.game.HandSort
 
 /**
- * §11.3 mãos reveladas na batida (docs/telas-app.md 3.12.1): tempos da virada das cartas e a disposição da mão
+ * §11.3 mãos reveladas no fim da partida (docs/telas-app.md 3.12.1): tempos da virada das cartas e a disposição da mão
  * ampliada. Lógica pura (sem Android), testável na JVM.
  */
 object HandReveal {

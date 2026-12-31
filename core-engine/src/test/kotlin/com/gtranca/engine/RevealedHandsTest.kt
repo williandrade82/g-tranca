@@ -13,7 +13,7 @@ import io.kotest.matchers.string.shouldNotContain
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 
-/** §11.3 / §14.2 `revealHandsOnGoOut`: as mãos dos outros entram na vista só depois da batida. */
+/** §11.3 / §14.2 `revealHandsOnGoOut`: as mãos dos outros entram na vista só depois do fim da partida. */
 class RevealedHandsTest {
 
     private val on = RuleSet.DEFAULT.copy(revealHandsOnGoOut = true)
@@ -36,8 +36,8 @@ class RevealedHandsTest {
     private fun RoundState.views(rules: RuleSet) = mode.seats.map { viewFor(it, rules) }
 
     @Test
-    fun `antes da batida ninguem recebe a mao de ninguem, mesmo com a regra ligada`() {
-        // §11.3, §16.4: a vista é a mesma de sempre até a batida
+    fun `antes do fim da partida ninguem recebe a mao de ninguem, mesmo com a regra ligada`() {
+        // §11.3, §16.4: a vista é a mesma de sempre até o fim da partida
         val before = table()
         before.views(on).forEach { it.revealedHands.shouldBeEmpty() }
         val text = Json.encodeToString(PlayerView.serializer(), before.viewFor(Seat(0), on))
@@ -65,9 +65,26 @@ class RevealedHandsTest {
     }
 
     @Test
-    fun `fim sem vencedor nao revela as maos`() {
-        // §11.2, §11.3 só a batida revela
-        table().copy(phase = Phase.FINISHED, result = RoundResult.NoWinner).views(on).forEach { it.revealedHands.shouldBeEmpty() }
+    fun `fim sem vencedor tambem revela as maos, so com a regra ligada`() {
+        // §10, §11.2 monte esgotado, sem morto, e ninguém bate; §11.3 todas as mãos são reveladas
+        val before = round(GameMode.DUPLAS) {
+            hand(0, "5H 6H")
+            hand(1, "KS")
+            hand(2, "9H 2D 3S")
+            hand(3, "7D")
+            stock("")
+            discard("4S")
+            mortoTaken(0, side = 0)
+            mortoTaken(1, side = 1)
+            current = 1
+            phase = Phase.AWAITING_DRAW
+        }
+        before.views(on).forEach { it.revealedHands.shouldBeEmpty() }
+        val after = before.act(1, Action.DeclineDraw)
+        after.result shouldBe RoundResult.NoWinner
+        after.viewFor(Seat(0), on).revealedHands shouldBe listOf(emptyList(), cards("KS"), cards("9H 2D 3S"), cards("7D"))
+        after.viewFor(Seat(1), on).revealedHands shouldBe listOf(cards("5H 6H"), emptyList(), cards("9H 2D 3S"), cards("7D"))
+        after.views(RuleSet.DEFAULT).forEach { it.revealedHands.shouldBeEmpty() }
     }
 
     @Test

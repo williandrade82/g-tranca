@@ -112,7 +112,7 @@ class SeatViewTest {
     }
 
     @Test
-    fun `§11_3 as maos reveladas depois da batida sobrevivem a ida e volta pela rede (protocolo 26)`() {
+    fun `§11_3 as maos reveladas no fim da partida sobrevivem a ida e volta pela rede (protocolo 26)`() {
         val hands = listOf(listOf("5H", "KD").map(com.gtranca.engine.model.Card::parse), emptyList())
         val seatView = seatViewOf(mortoGuessView().copy(revealedHands = hands))
         val decoded = ProtocolCodec().decode(ProtocolCodec().encode(1, ViewUpdate(seatView)))

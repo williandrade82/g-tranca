@@ -103,8 +103,9 @@ data class RuleSet(
     val openingMinCardsBase: Int = 7,
     /** §6.7 quanto o valor exigido aumenta a cada "queimada", dentro da mesma partida; fixo, não exposto ao jogador. */
     val openingMinCardsBurnStep: Int = 2,
-    /** §11.3 / §14.2 `revealHandsOnGoOut`: depois da batida, a vista de cada jogador traz as mãos dos outros
-     * ([PlayerView.revealedHands]). Não muda jogada nem pontuação. */
+    /** §11.3 / §14.2 `revealHandsOnGoOut`: depois do fim da partida (com ou sem batida), a vista de cada jogador traz
+     * as mãos dos outros ([PlayerView.revealedHands]). Não muda jogada nem pontuação. O nome é da 1ª versão da regra
+     * (só na batida), mantido por causa das regras já salvas. */
     val revealHandsOnGoOut: Boolean = false,
 ) {
     init {

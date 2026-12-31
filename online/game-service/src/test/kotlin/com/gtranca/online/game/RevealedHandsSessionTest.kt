@@ -12,7 +12,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 
-/** §11.3, §18.3: o servidor so manda as maos dos outros na vista de depois da batida, e so com a regra ligada. */
+/** §11.3, §18.3: o servidor so manda as maos dos outros na vista de depois do fim da partida, e so com a regra ligada. */
 class RevealedHandsSessionTest {
 
     /** Varios jogos (ninguem bate em toda partida entre robos faceis): ha partidas com batida e sem vencedor. */
@@ -27,13 +27,14 @@ class RevealedHandsSessionTest {
         players.flatMap { p -> p.received.filterIsInstance<SeatUpdate>().map { it.view } }
     }
 
-    private fun OnlineSeatView.wentOut() = phase == Phase.FINISHED && result is RoundResult.GoOut
+    private fun OnlineSeatView.finished() = phase == Phase.FINISHED
 
     @Test
-    fun `11_3 com a regra ligada as maos so aparecem depois da batida, com o tamanho certo`() {
+    fun `11_3 com a regra ligada as maos so aparecem depois do fim da partida, com ou sem batida, com o tamanho certo`() {
         val all = views("""{"revealHandsOnGoOut":true}""")
-        val (after, before) = all.partition { it.wentOut() }
-        after.size shouldBeGreaterThan 0
+        val (after, before) = all.partition { it.finished() }
+        after.count { it.result is RoundResult.GoOut } shouldBeGreaterThan 0
+        after.count { it.result == RoundResult.NoWinner } shouldBeGreaterThan 0
         before.forEach { it.revealedHands shouldBe emptyList() }
         after.forEach { v ->
             v.revealedHands.size shouldBe v.mode.seatCount
@@ -44,7 +45,7 @@ class RevealedHandsSessionTest {
     @Test
     fun `11_3 com a regra desligada nenhuma vista traz a mao dos outros`() {
         val all = views("{}")
-        all.count { it.wentOut() } shouldBeGreaterThan 0
+        all.count { it.finished() } shouldBeGreaterThan 0
         all.forEach { it.revealedHands shouldBe emptyList() }
     }
 }

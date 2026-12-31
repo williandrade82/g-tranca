@@ -39,7 +39,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** §11.3 mãos reveladas na batida (docs/telas-app.md 3.12.1): só com a regra, tocar amplia, tocar de novo volta. */
+/** §11.3 mãos reveladas no fim da partida (docs/telas-app.md 3.12.1): só com a regra, tocar amplia, tocar de novo volta. */
 @RunWith(AndroidJUnit4::class)
 class RevealedHandsScreenTest {
 
@@ -76,17 +76,17 @@ class RevealedHandsScreenTest {
     private val partner = cards("9H 2D 3S KC QC 4D 4C 8S JD AH 5S")
     private val right = cards("7D")
 
-    private fun state(revealed: Boolean, scoreboard: Boolean): GameUiState {
+    private fun state(revealed: Boolean, scoreboard: Boolean, noWinner: Boolean = false): GameUiState {
         val hand = cards("5H 6H KD")
-        // O assento 1 bateu (mão vazia); parceiro (2) e o outro adversário (3) ficaram com cartas.
+        // O assento 1 bateu (mão vazia) ou, sem vencedor (§11.2), ficou com um K; parceiro (2) e o outro adversário (3) ficaram com cartas.
         val view = PlayerView(
             mode = GameMode.DUPLAS, seat = Seat(0), side = Side(0), currentSeat = Seat(1), firstSeat = Seat(0),
-            phase = Phase.FINISHED, result = RoundResult.GoOut(Side(1), Seat(1)), hand = hand,
-            handSizes = listOf(3, 0, partner.size, right.size), discardPile = cards("4S"), stockSize = 20,
+            phase = Phase.FINISHED, result = if (noWinner) RoundResult.NoWinner else RoundResult.GoOut(Side(1), Seat(1)), hand = hand,
+            handSizes = listOf(3, if (noWinner) 1 else 0, partner.size, right.size), discardPile = cards("4S"), stockSize = 20,
             mortoStatus = listOf(MortoStatus.Available, MortoStatus.Taken(Side(1))), mortoSizes = listOf(11, 0),
             redThrees = listOf(emptyList(), emptyList()), tables = listOf(SideTable(), SideTable()),
             rules = RuleSet.DEFAULT.copy(revealHandsOnGoOut = revealed),
-            revealedHands = if (revealed) listOf(emptyList(), emptyList(), partner, right) else emptyList(),
+            revealedHands = if (revealed) listOf(emptyList(), if (noWinner) cards("KS") else emptyList(), partner, right) else emptyList(),
         )
         val snapshot = GameSnapshot(
             GameConfig(GameMode.DUPLAS, Difficulty.MEDIO, 3000), Seat(0), view, 1, listOf(0, 0), emptyList(),
@@ -127,6 +127,15 @@ class RevealedHandsScreenTest {
         rule.waitForIdle()
         rule.onAllNodesWithTag("revealed-hand").assertCountEquals(0)
         check(rule.onNodeWithTag("seat-hand-2", useUnmergedTree = true).getBoundsInRoot() == before) { "as cartas mudaram de lugar" }
+    }
+
+    @Test
+    fun semVencedorTodasAsMaosViram() {
+        show(state(revealed = true, scoreboard = true, noWinner = true))
+        rule.waitForIdle()
+        rule.onNodeWithTag("seat-hand-1", useUnmergedTree = true).assertContentDescriptionContains("Rei de espadas", substring = true)
+        rule.onNodeWithTag("seat-hand-3", useUnmergedTree = true).assertContentDescriptionContains("7 de ouros", substring = true)
+        rule.onNodeWithTag("hand-points-1", useUnmergedTree = true).assertTextEquals("Mão: −10")
     }
 
     @Test

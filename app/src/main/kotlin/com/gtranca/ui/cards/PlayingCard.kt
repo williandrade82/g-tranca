@@ -57,7 +57,7 @@ import com.gtranca.engine.model.Suit
  * preferência de fonte do sistema, para o desenho não estourar a carta.
  */
 enum class CardSize(val width: Dp, val height: Dp, val cornerFont: Dp, val centerFont: Dp, val showCenter: Boolean) {
-    /** Mãos dos outros assentos na pílula: versos e, depois da batida com a regra do §11.3, abertas (só o índice do canto). */
+    /** Mãos dos outros assentos na pílula: versos e, depois do fim da partida com a regra do §11.3, abertas (só o índice do canto). */
     TINY(16.dp, 24.dp, 8.dp, 10.dp, false),
 
     /** Exemplos de cartas na tabela de pontos (só o índice do canto). */

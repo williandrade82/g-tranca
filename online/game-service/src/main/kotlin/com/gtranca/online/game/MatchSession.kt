@@ -1263,7 +1263,7 @@ class MatchSession(
             // aparecia na mesa online, mesmo com openWithMinCardsPastHalfScore ligada e um lado ja tendo passado da
             // metade da pontuacao-alvo.
             openingPending = pv.openingPending, openingMinCards = pv.openingMinCards, openingBurnedThisTurn = pv.openingBurnedThisTurn,
-            // §11.3: vazia ate a batida (quem decide e o motor, em `viewFor`).
+            // §11.3: vazia ate o fim da partida (quem decide e o motor, em `viewFor`).
             revealedHands = pv.revealedHands,
             thinkingSeat = current.takeIf { stage == TableStage.PLAYING && slots[it.index] is Slot.Robot },
             legal = if (stage == TableStage.PLAYING && current.index == seat) {

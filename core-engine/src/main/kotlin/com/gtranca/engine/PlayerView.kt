@@ -53,8 +53,8 @@ import kotlinx.serialization.Serializable
  *   histórico da partida. Desde 19/12/2026 é só informativo, não condiciona mais se o descarte é legal (ver
  *   [RoundState.openingBurnedThisTurn]). Padrão `false` (JSON antigo).
  * @property revealedHands §11.3 / §14.2 `revealHandsOnGoOut`: as mãos dos **outros** assentos, por [Seat.index] (vazia
- *   no do próprio [seat], que já tem [hand]). Lista vazia enquanto não houver **batida** — durante a partida, no fim
- *   sem vencedor (§11.2) e sempre que a regra estiver desligada.
+ *   no do próprio [seat], que já tem [hand]). Lista vazia enquanto a partida não **terminar** (com batida, §11.1,
+ *   ou sem vencedor, §11.2) e sempre que a regra estiver desligada.
  */
 @Serializable
 data class PlayerView(
@@ -131,9 +131,9 @@ fun RoundState.viewFor(seat: Seat, rules: RuleSet = RuleSet.DEFAULT): PlayerView
     revealedHands = revealedHandsFor(seat, rules),
 )
 
-/** §11.3 as mãos dos outros assentos, só depois da batida e com a regra ligada; vazia em qualquer outro caso. */
+/** §11.3 as mãos dos outros assentos, só com a partida encerrada (§11.1, §11.2) e a regra ligada; vazia em qualquer outro caso. */
 private fun RoundState.revealedHandsFor(viewer: Seat, rules: RuleSet): List<List<Card>> =
-    if (rules.revealHandsOnGoOut && phase == Phase.FINISHED && result is RoundResult.GoOut) {
+    if (rules.revealHandsOnGoOut && phase == Phase.FINISHED) {
         mode.seats.map { if (it == viewer) emptyList() else handOf(it).toList() }
     } else {
         emptyList()
