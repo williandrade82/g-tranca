@@ -2,6 +2,7 @@ package com.gtranca.ui.online
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gtranca.data.GuestHint
 import com.gtranca.data.SettingsRepository
 import com.gtranca.engine.Coins
 import com.gtranca.online.client.EconomyApi
@@ -83,7 +84,14 @@ data class OnlineHomeUiState(
     val dailyGain: Long = Coins.DAILY_GAIN.toLong(),
     /** §18.9: pedidos de amizade recebidos ainda pendentes (selo no botão Amigos); só conta por e-mail. */
     val friendRequests: Int = 0,
+    /** §18.1 convite, uma única vez, para criar conta depois do 1º jogo online do convidado. */
+    val showGuestHint: Boolean = false,
+    /** Saindo da conta agora (evita toque duplo). */
+    val signingOut: Boolean = false,
 ) {
+    /** Conta por e-mail ou Google; senão, convidado deste aparelho (§18.1). */
+    val isAccount: Boolean get() = AccountLimits.isAccountId(myId)
+
     /** Mesa aberta em que eu já estou sentado (voltar à sala em vez de ocupar outro lugar). */
     val myTable: TableView? get() = tables?.firstOrNull { t -> t.state == TableState.ABERTA && t.seats.any { it.guestId == myId } }
 }
@@ -147,11 +155,17 @@ class OnlineHomeViewModel(
                 _uiState.value = OnlineHomeUiState(OnlineHomeStatus.NO_SERVER)
                 return@launch
             }
+            // §18.1: uma sessão dada como terminada é conferida de novo a cada entrada em Jogar online.
+            acc.recheckSession()
             val guest = attempt { acc.guest() }.getOrElse {
                 _uiState.value = OnlineHomeUiState(OnlineHomeStatus.ERROR, problem = it.problem())
                 return@launch
             }
-            _uiState.value = OnlineHomeUiState(OnlineHomeStatus.READY, name = guest.name, myId = guest.id)
+            val hint = settings.settings.catch { emit(com.gtranca.data.Settings()) }.first().onlineGuestHint
+            _uiState.value = OnlineHomeUiState(
+                OnlineHomeStatus.READY, name = guest.name, myId = guest.id,
+                showGuestHint = hint == GuestHint.PENDING && !AccountLimits.isAccountId(guest.id),
+            )
             // §18.5: saldo e se já resgatou hoje, uma vez (não entra no polling da lista de mesas).
             economy?.let { eco ->
                 // §14.6/§18.7: o valor ATUAL do ganho diário ANTES de publicar `canClaimDaily` (loadEconomy) — nunca
@@ -235,6 +249,24 @@ class OnlineHomeViewModel(
         }
     }
 
+    /** §18.1 o convite para criar conta foi visto: não volta mais. */
+    fun onGuestHintSeen() {
+        _uiState.update { it.copy(showGuestHint = false) }
+        viewModelScope.launch { settings.setOnlineGuestHint(GuestHint.SEEN) }
+    }
+
+    /** §18.1 "Sair da conta" (já confirmado): encerra a sessão deste aparelho e recarrega como convidado. */
+    fun onSignOut() {
+        val acc = account ?: return
+        if (_uiState.value.signingOut) return
+        _uiState.update { it.copy(signingOut = true) }
+        loadJob?.cancel()
+        viewModelScope.launch {
+            acc.signOut()
+            load()
+        }
+    }
+
     /** A minha mesa: reabre a sala ("Voltar à sala"). */
     fun onBackToRoom(table: TableView) {
         if (table.seats.any { it.guestId == _uiState.value.myId }) _uiState.update { it.copy(joinedId = table.id) }
@@ -284,6 +316,8 @@ data class OnlineAccountUiState(
     val problem: OnlineAccountProblem? = null,
     /** Entrou ou criou a conta agora: a tela volta a 3.21 (o nome e o saldo recarregam sozinhos lá). */
     val done: Boolean = false,
+    /** O aparelho ainda guarda uma conta (sessão terminada): oferece também "Sair da conta" (§18.1). */
+    val hasAccount: Boolean = false,
 ) {
     val emailValid: Boolean get() = email.isNotBlank() && email.contains('@')
     val passwordValid: Boolean get() = password.length >= AccountLimits.MIN_PASSWORD
@@ -306,6 +340,15 @@ class OnlineAccountViewModel(
     private val _uiState = MutableStateFlow(OnlineAccountUiState())
     val uiState: StateFlow<OnlineAccountUiState> = _uiState.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            val email = account.lastEmail()
+            val hasAccount = account.hasAccount()
+            // O que o jogador já digitou vale mais que o e-mail guardado.
+            _uiState.update { it.copy(email = it.email.ifEmpty { email.orEmpty() }, hasAccount = hasAccount) }
+        }
+    }
+
     fun onEmail(text: String) = _uiState.update { it.copy(email = text, problem = null) }
     fun onPassword(text: String) = _uiState.update { it.copy(password = text, problem = null) }
 
@@ -324,7 +367,7 @@ class OnlineAccountViewModel(
                 if (signup) api.registerEmail(email, s.password, null, guestToken) else api.loginEmail(email, s.password, guestToken)
             }.fold(
                 onSuccess = { login ->
-                    account.signIn(login)
+                    account.signIn(login, email)
                     _uiState.update { it.copy(busy = false, done = true) }
                 },
                 onFailure = { e ->
@@ -332,6 +375,16 @@ class OnlineAccountViewModel(
                     _uiState.update { it.copy(busy = false, problem = problem) }
                 },
             )
+        }
+    }
+
+    /** §18.1 "Sair da conta" (já confirmado): volta a 3.21 como convidado. */
+    fun onSignOut() {
+        if (_uiState.value.busy) return
+        _uiState.update { it.copy(busy = true, problem = null) }
+        viewModelScope.launch {
+            account.signOut()
+            _uiState.update { it.copy(busy = false, hasAccount = false, done = true) }
         }
     }
 

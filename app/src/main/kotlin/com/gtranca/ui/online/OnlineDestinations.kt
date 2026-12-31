@@ -61,6 +61,9 @@ private const val ONLINE_NOTICE = "online-notice"
 internal object OnlineServices {
     private var cached: OnlineClient? = null
 
+    /** A sessão online é uma só, para todas as telas (§18.1, docs/telas-app.md 3.21 "Fim da sessão"). */
+    val session = OnlineSession()
+
     @Synchronized
     fun client(server: String): OnlineClient? {
         // Sempre HTTPS/WSS (20/12/2026): o servidor é fixo e público ([com.gtranca.data.OnlineDefaults.SERVER]), também
@@ -80,7 +83,7 @@ internal class OnlineEnv(val account: OnlineAccount, val endpoint: OnlineEndpoin
 // internal (não private): reaproveitado também por OnlineInviteBanner.kt (outro arquivo do mesmo módulo, docs/telas-app.md 3.21c).
 internal fun accountFor(data: GameData, defaultName: String, server: String): OnlineEnv? {
     val client = OnlineServices.client(server) ?: return null
-    val account = OnlineAccount(client, data.settings) {
+    val account = OnlineAccount(client, data.settings, OnlineServices.session) {
         PlayerProfile.decode(data.settings.settings.first().profileId).name.trim().ifBlank { defaultName }
     }
     return OnlineEnv(account, client.endpoint, client)

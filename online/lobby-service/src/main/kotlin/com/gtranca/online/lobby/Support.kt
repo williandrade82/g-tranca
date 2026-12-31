@@ -143,6 +143,13 @@ class GuestRegistry(
         return hashes.size
     }
 
+    /** §18.1 "Sair da conta": invalida so ESTE token; os outros aparelhos da conta continuam. */
+    @Synchronized
+    fun revokeToken(token: String) {
+        val hash = hash(token)
+        if (byHash.remove(hash) != null) persistence?.deleteGuests(listOf(hash))
+    }
+
     private fun sweep() {
         val now = clock()
         val expired = byHash.filterValues { now - it.lastUsedMs > ttlMs }.keys

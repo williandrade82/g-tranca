@@ -57,6 +57,20 @@ class OnlineSettingsTest {
         repo.settings.first().onlineGuest shouldBe null
     }
 
+    // §18.1 o e-mail da última conta só preenche a tela Entrar, e "Sair da conta" o apaga
+    @Test
+    fun `o e-mail da ultima conta e o convite ao convidado fazem ida e volta`() = runBlocking<Unit> {
+        val repo = DataStoreSettingsRepository(MemoryDataStore())
+        repo.settings.first().onlineLastEmail shouldBe null
+        repo.settings.first().onlineGuestHint shouldBe GuestHint.NONE
+        repo.setOnlineLastEmail(" ana@example.com ")
+        repo.setOnlineGuestHint(GuestHint.SEEN)
+        repo.settings.first().onlineLastEmail shouldBe "ana@example.com"
+        repo.settings.first().onlineGuestHint shouldBe GuestHint.SEEN
+        repo.setOnlineLastEmail(null)
+        repo.settings.first().onlineLastEmail shouldBe null
+    }
+
     @Test
     fun `o token nao aparece no toString`() {
         OnlineGuest("g1", "Ana", "segredo").toString().contains("segredo") shouldBe false

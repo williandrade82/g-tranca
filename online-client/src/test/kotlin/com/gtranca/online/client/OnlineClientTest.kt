@@ -235,6 +235,18 @@ class OnlineClientTest {
         shouldThrow<OnlineException> { c.table("t", "ABC234") }.kind shouldBe OnlineErrorKind.UNAUTHENTICATED
     }
 
+    // §18.1 sair da conta
+    @Test
+    fun `sair encerra a sessao do token na rota do lobby`() = runBlocking<Unit> {
+        val calls = mutableListOf<Triple<String, String, String?>>()
+        val c = client { req ->
+            calls += Triple(req.method.value, req.url.encodedPath, req.headers["Authorization"])
+            respond(OnlineJson.encodeToString(com.gtranca.online.contracts.Health.serializer(), com.gtranca.online.contracts.Health()), HttpStatusCode.OK, json)
+        }
+        c.endSession("tok")
+        calls shouldBe listOf(Triple("DELETE", "/api/lobby/session", "Bearer tok"))
+    }
+
     @Test
     fun `sem rede vira NETWORK e retryable`() = runBlocking<Unit> {
         val c = client { throw IOException("sem rota") }
