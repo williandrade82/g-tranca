@@ -46,7 +46,14 @@ data class GameConfig(
     /** Tentativas de conexao (handshake) por IP por minuto. */
     val handshakePerMinute: Int = 60,
     val trustForwardedFor: Boolean = false,
+    /** Postgres da fila de resultados (§18.10). `null` = fila so na memoria. */
+    val dbUrl: String? = null,
+    val dbUser: String = "",
+    val dbPassword: String = "",
 ) {
+    /** Sem a senha do banco: um log da configuracao nunca a mostra. */
+    override fun toString(): String = "GameConfig(lobbyUrl=$lobbyUrl, economyUrl=$economyUrl, maxMatches=$maxMatches)"
+
     companion object {
         fun fromEnv(env: Map<String, String> = System.getenv()): GameConfig {
             val d = GameConfig()
@@ -70,6 +77,9 @@ data class GameConfig(
                 wsTimeoutMs = long("WS_TIMEOUT_MS", d.wsTimeoutMs),
                 handshakePerMinute = int("HANDSHAKE_PER_MINUTE", d.handshakePerMinute),
                 trustForwardedFor = env["TRUST_FORWARDED_FOR"] == "true",
+                dbUrl = env["DB_URL"]?.takeIf { it.isNotBlank() },
+                dbUser = env["DB_USER"].orEmpty(),
+                dbPassword = env["DB_PASSWORD"].orEmpty(),
             )
         }
     }

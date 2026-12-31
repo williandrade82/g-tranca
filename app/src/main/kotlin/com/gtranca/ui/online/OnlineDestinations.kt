@@ -47,6 +47,10 @@ object OnlineFriendsRoute
 @Serializable
 object OnlineRankingRoute
 
+/** §18.10 *Meus jogos online* (docs/telas-app.md 3.21e), aberta de [OnlineHomeRoute]; só conta. */
+@Serializable
+object OnlineHistoryRoute
+
 /** §18.2 (09/12/2026) *Criar mesa* (docs/telas-app.md 3.21d), aberta de [OnlineHomeRoute]. */
 @Serializable
 object OnlineCreateTableRoute
@@ -142,6 +146,7 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
             onBack = { navController.popBackStack() },
             onLogin = { navController.navigate(OnlineAccountRoute) { launchSingleTop = true } },
             onFriends = { navController.navigate(OnlineFriendsRoute) { launchSingleTop = true } },
+            onHistory = { navController.navigate(OnlineHistoryRoute) { launchSingleTop = true } },
             onCreateTable = { navController.navigate(OnlineCreateTableRoute) { launchSingleTop = true } },
             notice = notice?.let { name -> OnlineRoomEnd.entries.firstOrNull { it.name == name } },
         )
@@ -183,6 +188,13 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
         env?.getOrNull()?.let { online ->
             val vm = viewModel { OnlineRankingViewModel(online.account) }
             OnlineRankingScreen(vm, onBack = { navController.popBackStack() })
+        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
+    }
+    composable<OnlineHistoryRoute> {
+        val env = rememberOnlineEnv(data)
+        env?.getOrNull()?.let { online ->
+            val vm = viewModel { OnlineHistoryViewModel(online.account) }
+            OnlineHistoryScreen(vm, onBack = { navController.popBackStack() })
         } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
     }
     composable<OnlineAccountRoute> {

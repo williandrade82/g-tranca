@@ -58,12 +58,15 @@ servidor, e para isso o app envia e o servidor guarda:
 - **Perfil:** o nome e a foto de perfil que você escolheu no app, para aparecer nas mesas.
 - **Jogo:** as mesas e partidas em que você joga, a carteira de moedas online, o inventário e as compras de
   boosters online (sempre com moedas virtuais, nunca com dinheiro), e a nota de desempenho (XP) online.
+- **Histórico de jogos online** (só para quem tem conta): de cada jogo terminado guardamos a data, as opções da
+  mesa, o placar, o resultado e o nome de quem jogou (convidado aparece só como "Convidado"), nunca as cartas nem as jogadas. O detalhe é apagado depois
+  de **12 meses**; os totais (jogos, vitórias, derrotas e abandonos) ficam enquanto a conta existir.
 - **Amigos** (só conta por e-mail): seu código de amigo, os pedidos de amizade e a lista de amigos.
 - **Registros técnicos:** dados de conexão (como o endereço IP e o horário dos acessos), por segurança e para
   evitar fraudes e abusos, guardados por tempo limitado.
 
 **Quem vê o quê:** seu nome e sua foto aparecem para os outros jogadores na lista de mesas e nas mesas em que
-você joga; seus amigos veem também seu nível de XP no ranking. E-mail, senha, carteira e registros técnicos
+você joga; se você tem conta, seu nome fica no histórico de quem jogou com você; seus amigos veem também seu nível de XP no ranking. E-mail, senha, carteira e registros técnicos
 nunca são mostrados a outros jogadores.
 
 **Para que usamos:** para o modo online funcionar (entrar na conta, montar as mesas, guardar moedas e
@@ -113,7 +116,8 @@ qualquer momento, sem precisar do app:
 3. Respondemos confirmando o pedido e excluímos a conta em até **30 dias**.
 
 O que é excluído: a conta, o e-mail e a senha, o nome e a foto no servidor, a carteira, o inventário, o
-histórico de moedas e de partidas, o XP online e as amizades. O que pode ficar por mais tempo: os registros
+histórico de moedas e de partidas, o XP online e as amizades. No histórico de quem jogou com você, seu nome é
+trocado por "Jogador removido". O que pode ficar por mais tempo: os registros
 técnicos de acesso, pelo prazo limitado descrito acima, por segurança e prevenção de fraudes; e, se você recebeu
 e-mails nossos, o histórico do envio e o código da lista de saída, como explicado em "E-mails que enviamos". Os dados do jogo
 offline ficam no seu celular e não são afetados (para apagá-los, veja "Como apagar seus dados").

@@ -66,7 +66,8 @@ fun OnlineInviteBanner(data: GameData, navController: NavHostController, modifie
         destination.hasRoute<OnlineHomeRoute>() ||
             destination.hasRoute<OnlineRoomRoute>() ||
             destination.hasRoute<OnlineAccountRoute>() ||
-            destination.hasRoute<OnlineRankingRoute>()
+            destination.hasRoute<OnlineRankingRoute>() ||
+            destination.hasRoute<OnlineHistoryRoute>()
         )
     val vm = viewModel(key = "online-invite-watcher") { OnlineInviteWatcherViewModel() }
     LaunchedEffect(account) { vm.setAccount(account) }

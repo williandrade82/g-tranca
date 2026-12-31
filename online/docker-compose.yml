@@ -77,6 +77,10 @@ services:
       APP_SIGNING_KEY: ${APP_SIGNING_KEY:-}
       LOBBY_URL: http://lobby-service:8080
       ECONOMY_URL: http://economy-service:8080
+      # Fila dos resultados ainda nao entregues ao lobby (§18.10), no schema `game`.
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-gtranca}
+      DB_USER: ${POSTGRES_USER:-gtranca}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
       TRUST_FORWARDED_FOR: "true"
       BOT_DELAY_MS: "1200"
       ROUND_PAUSE_MS: "6000"

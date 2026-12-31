@@ -40,6 +40,7 @@ import com.gtranca.online.contracts.TableId
 import com.gtranca.online.contracts.TableRules
 import com.gtranca.online.contracts.TableListView
 import com.gtranca.online.contracts.TableView
+import com.gtranca.online.contracts.MatchHistoryView
 import com.gtranca.online.contracts.XpLevelView
 import com.gtranca.online.contracts.XpRankingView
 import io.ktor.client.HttpClient
@@ -243,6 +244,9 @@ class OnlineClient(
 
     override suspend fun xpRanking(token: String): XpRankingView =
         call(XpRankingView.serializer(), token, HttpMethod.Get, "xp/ranking")
+
+    override suspend fun matchHistory(token: String, cursor: String?): MatchHistoryView =
+        call(MatchHistoryView.serializer(), token, HttpMethod.Get, "history/me" + cursor?.let { "?cursor=$it" }.orEmpty())
 
     // ---------------------------------------------------------------------------------------------- EconomyApi
 

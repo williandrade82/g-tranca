@@ -1168,6 +1168,26 @@
     <string name="online_ranking_me">%1$s (você)</string>
     <string name="online_ranking_empty">Adicione amigos (Perfil) para comparar o nível no servidor.</string>
 
+    <!-- §18.10: histórico dos jogos online (docs/telas-app.md 3.21e). -->
+    <string name="online_history_title">Meus jogos online</string>
+    <string name="online_history_empty">Seus próximos jogos online vão aparecer aqui.</string>
+    <string name="online_history_more">Ver mais</string>
+    <string name="online_history_games">Jogos</string>
+    <string name="online_history_wins">Vitórias</string>
+    <string name="online_history_losses">Derrotas</string>
+    <string name="online_history_abandons">Abandonos</string>
+    <string name="online_history_win">Vitória</string>
+    <string name="online_history_loss">Derrota</string>
+    <string name="online_history_loss_left">Derrota por abandono</string>
+    <string name="online_history_none">Sem resultado</string>
+    <string name="online_history_score">%1$d × %2$d</string>
+    <string name="online_history_details">%1$s · %2$s · alvo %3$d</string>
+    <string name="online_history_partner">Parceiro: %1$s</string>
+    <string name="online_history_against">Contra: %1$s</string>
+    <string name="online_history_left">%1$s (saiu)</string>
+    <string name="online_history_guest">Convidado</string>
+    <string name="online_history_robot">Robô</string>
+
     <!-- profile_online_server/_hint/_invalid removidas 01/12/2026: o campo saiu do Perfil, o servidor é fixo (OnlineDefaults.SERVER). -->
     <string name="profile_friend_code_label">Código de amigo</string>
     <string name="profile_friend_code_hint">Compartilhe com quem quer te adicionar.</string>

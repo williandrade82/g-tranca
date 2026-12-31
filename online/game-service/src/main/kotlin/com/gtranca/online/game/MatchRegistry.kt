@@ -39,10 +39,16 @@ class MatchRegistry(
     private val xp: XpClient = XpClient.None,
     /** Fase 5: esperas entre as tentativas de relato de XP (rede falhando); so testavel passando um valor pequeno aqui. */
     private val xpReportRetryDelaysMs: List<Long> = listOf(1_000L, 5_000L, 15_000L),
+    /** Historico dos jogos (§18.10). `null` = nao registra (testes antigos). */
+    private val results: ResultSender? = null,
 ) {
     private val log = LoggerFactory.getLogger(MatchRegistry::class.java)
     private val sessions = ConcurrentHashMap<String, MatchSession>()
     private val secure = SecureRandom()
+
+    init {
+        results?.start(scope)
+    }
 
     val count: Int get() = sessions.size
 
@@ -114,6 +120,8 @@ class MatchRegistry(
                 xpMatchId = xpMatchId,
                 xpReportRetryDelaysMs = xpReportRetryDelaysMs,
                 onEnded = { end ->
+                    // §18.10: primeiro, para uma falha nos avisos abaixo nao custar o registro. O id do relato de XP e o do jogo.
+                    results?.submit(matchResult(xpMatchId, id, req, end))
                     scope.launch { notifyLobby(id, end.reason) }
                     if (bets != null && bets.second.isNotEmpty()) {
                         val payouts = settleBets(end, bets.second, req.rules.bet.toLong())
@@ -204,5 +212,6 @@ class MatchRegistry(
     fun close() {
         sessions.values.forEach { it.shutdown() }
         scope.cancel()
+        results?.saveRemaining()
     }
 }

@@ -348,6 +348,19 @@ class OnlineClientTest {
         calls shouldBe listOf("GET" to "/api/lobby/xp/me", "GET" to "/api/lobby/xp/ranking")
     }
 
+    // §18.10: a assinatura do app cobre o endereço com a página pedida, como o servidor confere (`request.uri`).
+    @Test
+    fun `historico pede a pagina pelo cursor`() = runBlocking<Unit> {
+        val calls = mutableListOf<String>()
+        val c = client { req ->
+            calls += req.url.encodedPathAndQuery
+            respond("""{"totals":{"games":2,"wins":1,"losses":1},"games":[],"next":"5~j1","novo":1}""", HttpStatusCode.OK, json)
+        }
+        c.matchHistory("t").next shouldBe "5~j1"
+        c.matchHistory("t", "5~ABC-xp-1z").totals.wins shouldBe 1
+        calls shouldBe listOf("/api/lobby/history/me", "/api/lobby/history/me?cursor=5~ABC-xp-1z")
+    }
+
     // §18 disponibilidade (pedido 19/12/2026, corrigido 20/12/2026): GET /api/lobby/health, sem cabeçalho de
     // protocolo nem assinatura (o lobby-service isenta esta rota do interceptor, Main.kt). Sob /api/lobby e não
     // /health puro porque o ingress/proxy só repassam /m e /api/lobby — um /health direto sempre batia 404.
