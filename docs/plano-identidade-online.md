@@ -1,0 +1,251 @@
+# Plano: identidade do jogador online, Perfil e incentivos
+
+Status: **proposta escrita em 30/12/2026 e revista em 31/12/2026, nenhuma fase iniciada**. Direção aprovada pelo usuário; as decisões em aberto
+(seção 3) são respondidas antes da fase que depende de cada uma.
+
+Este plano complementa o [plano-online.md](plano-online.md) (arquitetura) e o [plano-xp.md](plano-xp.md) (desempenho).
+Ele não altera regra do jogo, jogo offline nem multijogador local (§16). As regras de conta, amigos e nível entram em
+`definition.md` (§18) e as telas em [telas-app.md](telas-app.md), sempre **antes** do código de cada fase.
+
+## 1. Objetivo
+
+1. Entrar no online de forma fácil e segura, sem perder a conta por esquecer a senha.
+2. Reunir no Perfil quem o jogador é no aparelho e no online.
+3. Dar motivos para voltar todo dia e para jogar com amigos: nível, ranking semanal, comparação e missões.
+
+## 2. Decisões tomadas
+
+| # | Decisão | Origem |
+|---|---|---|
+| D1 | **A sessão online continua vencendo com 24 h sem uso.** É proposital: incentiva o uso diário, sobretudo durante a avaliação no Google Play. Nenhuma fase deste plano muda esse prazo. | Usuário, 30/12/2026 |
+| D2 | Moedas, inventário e XP **locais e online continuam separados** e nunca se somam. | §18.5, §18.6, plano-xp |
+| D3 | O **ranking é só entre amigos**, sem placar público. | Usuário, 30/11/2026 |
+| D4 | O ranking usa só dados que o **servidor** apurou, nunca números enviados pelo app. | plano-xp, "Fronteira de confiança" |
+| D5 | O jogo offline e o por perto continuam funcionando **sem conta**. | §18.1 |
+
+## 3. Decisões em aberto
+
+A coluna "Proposta" é a recomendação, não uma decisão.
+
+| # | Pergunta | Proposta | Antes da fase |
+|---|---|---|---|
+| A1 | Quando a sessão de 24 h de uma **conta** vence, o app avisa ou troca por um convidado sem dizer nada (como hoje)? | Manter as 24 h e mostrar **"Sua sessão terminou. Entre de novo"**, com o e-mail já preenchido. | 1 |
+| A2 | E o **convidado**, que depois de 24 h perde o acesso à carteira e recomeça com 1.000 moedas? | Manter, mas **avisar antes**: "Crie uma conta para não perder suas moedas". | 1 |
+| A3 | Conta com e-mail não confirmado pode jogar? | Sim. A confirmação só é exigida para recuperar a senha e para unir com o Google. | 1 |
+| A4 | O nome é um só no aparelho e no online? | Sim, o do Perfil. | 3 |
+| A5 | O amigo vê o quê? | Nome, foto, nível, estrelas, vitórias e confrontos **entre os dois**. Nunca e-mail, saldo ou jogos com terceiros. | 4 |
+| A6 | Valores de experiência, missões e recompensas | Tabelas das seções 7 e 8, a calibrar. | 4 e 5 |
+| A7 | Criar o projeto Firebase para avisos com o app fechado? | Sim, mas só na fase 5. | 5 |
+
+## 4. O que já existe (conferido no código em 30/12/2026)
+
+| Assunto | Situação |
+|---|---|
+| Login por e-mail e senha | Pronto (`EmailAccounts.kt`, tela 3.22). Sem confirmação de e-mail e sem recuperação pelo jogador. |
+| Login com Google | O servidor já valida o ID token (`POST /api/lobby/accounts/google`). Falta a tela no app e configurar `GOOGLE_CLIENT_ID`. |
+| Convidado | Pronto. A carteira passa para a conta no primeiro login se ela ainda não tem carteira (§18.5). |
+| Sessão | 24 h sem uso (`Support.kt`, `ttlMs`). Ao receber 401, o app cria um convidado novo sem avisar (`OnlineAccount.callWith`). A consulta automática de convites (`OnlineInviteWatcherViewModel`) passa pelo mesmo caminho: a troca pode acontecer sem o jogador tocar em nada. |
+| Dados da conta no aparelho | Só id, nome e token (`OnlineGuest`). O e-mail não é guardado. |
+| Sair da conta | `telas-app.md` diz que fica na tela 3.21, mas **não há botão no app**: `OnlineAccount.forget()` existe e ninguém a chama. |
+| Nome da conta | Fixado no cadastro. Não há rota para trocar. |
+| Excluir conta | Link para o site; a exclusão é manual, em até 30 dias. |
+| Amigos | Código, pedidos, presença, convite de mesa e aviso dentro do app (§18.9). Só conta por e-mail (`requireEmailAccount`). |
+| Desempenho online | Médias do Médio e do Difícil e estrelas, por conta (`xp_online`). Só conta por e-mail. |
+| Ranking | Tela 3.21b, ordenada por estrelas, Difícil e Médio. |
+| Histórico online | **Não existe.** O servidor não guarda vitória, parceiro, adversário nem placar. |
+| Envio de e-mail | Pronto no `admin-api` (SMTP, modelos, limite de 24 h, gatilhos), voltado a campanhas e avisos. |
+
+## 5. Fases
+
+| Fase | Entrega | Critério de aceite |
+|---|---|---|
+| **1. Conta segura** | confirmar e-mail, recuperar e trocar a senha, sair, fim de sessão claro | quem esqueceu a senha volta sozinho, com a mesma carteira |
+| **2. Google e histórico** | "Continuar com Google" e registro dos jogos online | entrar com Google em celular real; cada jogo terminado aparece uma única vez no histórico |
+| **3. Perfil novo** | cartão do jogador, conta online e preferências | nome trocado no Perfil aparece para os amigos e na próxima mesa |
+| **4. Nível e comparação** | nível que só sobe, ranking semanal, página do amigo | dois celulares veem os mesmos números; a semana vira na data certa |
+| **5. Trazer de volta** | link e QR de amigo, jogou há pouco, missões e avisos | convite recebido com o app fechado abre a mesa certa |
+
+O histórico entra cedo de propósito: o passado não se recupera, e as fases 4 e 5 dependem dele.
+
+### Fase 1: conta segura
+
+**Servidor (`online-backend-dev`)**
+- Migração nova no lobby: `email_confirmado_ms` em `conta_email` e uma tabela de códigos (conta, finalidade, **hash** do
+  código, validade, tentativas). Contas antigas começam como não confirmadas.
+- Código de 6 números, válido por 15 minutos, uso único, no máximo 5 tentativas. Um código novo invalida o anterior.
+- Rotas: pedir confirmação, confirmar, pedir recuperação, redefinir com código, trocar a senha estando logado e sair
+  (invalida só o token deste aparelho).
+- "Esqueci a senha" responde **sempre a mesma coisa**, exista ou não a conta, para não revelar quem está cadastrado.
+- O **cadastro continua respondendo "Esse e-mail já tem uma conta"**, como pede a §18.1. Ou seja, ainda dá para descobrir
+  por ali se um e-mail tem conta: é um risco já aceito (`seguranca-pendencias.md`, 02/11/2026). A resposta igual evita
+  abrir um segundo caminho; não promete sigilo completo.
+- Redefinir a senha encerra todas as sessões e confirma o e-mail.
+- Limites por conta, por IP e por hora para pedir códigos.
+
+**Envio do código**
+- É mensagem de serviço: sai mesmo para quem se descadastrou das novidades e não leva link de descadastro.
+- Precisa de **reserva no limite de 24 h do SMTP** e de prioridade, para uma campanha não impedir a recuperação de senha.
+- O código não pode ficar em texto puro na fila `evento_email` nem aparecer em log, histórico de envios ou console. O
+  caminho provável é uma rota interna direta do lobby para o `admin-api`; definir no início da fase.
+- **Não pode depender do botão que liga e desliga os envios no console:** hoje, desligar para a fila inteira
+  (`claimNext`). Os códigos continuam saindo com as campanhas desligadas. Sem SMTP configurado ou com o provedor fora do
+  ar, o app diz que não foi possível enviar agora, sem revelar se a conta existe.
+
+**App (`android-ui-dev`)**
+- Tela 3.22: **Esqueci a senha**, código, nova senha e botão para mostrar a senha.
+- Botão **Sair da conta**, com confirmação.
+- Fim de sessão conforme A1 e A2. O 401 de uma conta (`E_` ou `G_`) deixa de criar convidado, se A1 for aceita.
+  - Vale para **toda** chamada, inclusive as automáticas (convites, amigos, saldo): nenhuma delas pode trocar a conta
+    por um convidado. O aviso aparece uma vez só, mesmo com várias chamadas falhando juntas.
+  - Sessão encerrada pelo operador no console (§18.7) recebe código próprio do servidor, para o app mostrar "Sua sessão
+    foi encerrada. Entre de novo". Resolve a pendência de 03/11/2026 (`OnlineAccount.kt`, `callWith`).
+- Guardar no aparelho o **e-mail da última conta**, só para preencher a tela Entrar. Nunca a senha. **Sair da conta** o
+  apaga. Conferir se a política de privacidade precisa citar esse dado.
+- Convite para criar conta depois da primeira partida online do convidado.
+
+**Testes:** código vencido, errado, repetido e usado duas vezes; resposta igual para e-mail inexistente; sessões
+encerradas após a troca; sessão vencendo com 24 h exatamente como hoje; consulta automática com sessão vencida não troca
+a conta; sessão encerrada pelo operador mostra o aviso; código enviado com as campanhas desligadas.
+
+### Fase 2: Google e histórico
+
+**Login com Google**
+- Tela de entrada com três opções: **Continuar com Google**, **Entrar com e-mail** e **Jogar como convidado**.
+- App com Credential Manager. Com a sessão de 24 h (D1), voltar vira um toque, sem digitar senha.
+- Separar **conta** de **método de login**: uma conta pode ter Google e senha.
+- **União de contas:** só quando o e-mail da conta existente está **confirmado** e o Google também o declara verificado.
+  Sem isso, alguém poderia cadastrar antes o e-mail de outra pessoa e ficar com acesso à conta dela.
+- Se as duas contas já existem, com carteiras próprias, **não unir sozinho** nem somar saldos: o jogador escolhe qual usar.
+- Trocar as checagens "só `E_`" por "é conta" em amigos, XP e app (`FriendRegistry`, `MatchSession.reportXp`, Perfil e
+  Estatísticas).
+
+**Histórico de jogos online**
+- Ao terminar, o `game-service` envia ao lobby um resumo: id do jogo, início e fim, modo, regras, alvo, placar, motivo do
+  fim e, por assento, conta ou robô, lado, resultado e abandono.
+- Idempotente pelo id do jogo, como `xp_online_jogo`. Falha no envio nunca atrasa o fim da partida.
+- **O resumo não pode se perder.** O relato de XP tenta 4 vezes em cerca de 20 segundos e desiste, o que não serve aqui:
+  nível, ranking e missões saem do histórico. O resumo fica **gravado até o lobby confirmar** e é reenviado depois de
+  queda ou reinício. O `game-service` não tem banco hoje; decidir no início da fase onde gravar (com `k8s-ops`).
+- **Teste:** lobby fora do ar no fim do jogo e `game-service` reiniciado antes do envio; o jogo aparece uma única vez.
+- Quem abandonou fica com derrota; o robô que assumiu não conta como jogador. Mesa encerrada pelo operador não conta
+  para ninguém.
+- Não guarda cartas nem jogadas. Definir o prazo de guarda; proposta: 12 meses de detalhe e totais permanentes.
+
+**Privacidade:** atualizar a política ([docs/loja](loja/politica-de-privacidade.md) e site) e o formulário de segurança
+dos dados do Play **antes** de publicar a versão com Google e histórico.
+
+### Fase 3: Perfil novo
+
+A tela 3.6 passa a ter três partes:
+
+1. **Cartão do jogador:** foto, nome, cor, nível, estrelas e código de amigo com **Copiar** e **Compartilhar**.
+2. **Conta online:** como entrou, e-mail confirmado ou não, saldo online, trocar a senha, sair e excluir.
+   - Sem conta: só **Entrar / Criar conta** e uma frase com as vantagens.
+   - Sem internet: últimos dados lidos com "Sem conexão"; o resto do Perfil funciona normalmente.
+3. **Preferências:** sons, velocidade, tour, ações impedidas, fotos, Wi-Fi, cor do baralho e Minhas regras.
+
+- **Nome e foto:** rota nova para trocar o nome, com limite de frequência e a mesma limpeza de texto do cadastro. Trocar
+  no meio de uma partida só vale na próxima mesa. Remover a foto no Perfil também a remove no servidor.
+- **Excluir conta no app:** pede a senha ou o Google de novo, explica o que se perde e não pode ser desfeito. Apaga dados
+  no lobby **e** na economia, encerra sessões e desfaz amizades; no histórico dos outros aparece "Jogador removido". O
+  caminho pelo site continua, por exigência do Google Play.
+- Moedas e XP locais e online aparecem com rótulos claros, nunca somados (D2).
+
+### Fase 4: nível e comparação
+
+- **Nível por experiência** (seção 7), ao lado das estrelas. As estrelas medem qualidade e podem cair; o nível só sobe.
+- **Ranking** (3.21b) com três abas: **Semana** (experiência da semana), **Desempenho** (o atual) e **Vitórias**.
+- **Semana:** de segunda 00:00 a domingo, horário de Brasília, pelo relógio do servidor. Guardar o resultado da semana
+  anterior para mostrar o pódio.
+- **Página do amigo:** nível, estrelas, confrontos diretos, jogos e vitórias como dupla e **Convidar para a mesa**.
+- **Meu histórico:** últimos jogos online, com placar, parceiro e resultado.
+- Vitórias aparecem com o número de jogos; percentual só a partir de 10 jogos.
+- **Moedas não entram no ranking**, porque o ganho diário distorce a comparação.
+
+### Fase 5: trazer de volta
+
+- **Link e QR de amigo:** abre o app no pedido de amizade; sem o app, leva à loja. O pedido ainda precisa ser aceito.
+- **Jogou com você há pouco:** lista das últimas mesas, com **Adicionar**. Inclui opção de não aparecer nela.
+- **Presença:** "em partida" além de "online".
+- **Bloquear jogador:** impede pedidos e convites. Necessário antes de facilitar o contato entre desconhecidos.
+- **Missões e conquistas** (seção 8).
+- **Avisos com o app fechado:** convite de mesa, pedido de amizade e, no máximo, um lembrete diário. Cada tipo pode ser
+  desligado. O registro do aparelho pertence à **conta**, não à sessão: com 24 h de prazo, um aviso preso à sessão nunca
+  chegaria a quem parou de jogar. Sair da conta apaga esse registro.
+
+## 6. O que as 24 h exigem do resto do plano
+
+- Histórico, nível, ranking, missões e amigos ficam sempre ligados à **conta**, nunca ao token.
+- Voltar precisa ser rápido (Google ou e-mail já preenchido); senão o prazo afasta em vez de trazer.
+- O ganho diário, as missões e o ranking semanal são o motivo para voltar; o fim da sessão sozinho não é uma recompensa.
+- Uma partida em andamento não pode ser interrompida pelo vencimento: confirmar com teste na fase 1.
+- Rever D1 depois da avaliação do Google Play, com os números de retorno em mãos.
+
+## 7. Nível por experiência (valores a calibrar)
+
+| Situação, por jogo online terminado | Pontos |
+|---|---|
+| Terminar o jogo | 50 |
+| Vencer | +30 |
+| Cada outro humano na mesa | +10 |
+| Primeiro jogo do dia | +20 |
+| Abandonar | 0 |
+
+- Tabela no servidor e recompensa visual por faixa de nível (moldura, título). **Nenhum nível dá vantagem na mesa.**
+- **Contra abuso:** jogo só com robôs vale metade; número máximo de jogos pontuados por dia; duração mínima; repetição do
+  mesmo par no 1×1 passa a valer menos no mesmo dia.
+- Os valores consideram jogos de pontuação-alvo parecida. Antes de fixar, decidir se um jogo de alvo curto vale menos.
+
+## 8. Missões (exemplos a calibrar)
+
+| Missão | Prazo | Recompensa online |
+|---|---|---|
+| Termine 1 jogo online | Dia | 100 moedas |
+| Termine 2 jogos com um amigo | Semana | 1 booster |
+| Faça 3 canastras limpas | Semana | 200 moedas |
+
+As recompensas passam pelo livro-razão da economia, com id único por missão e período, para nunca pagar duas vezes. A
+missão de canastras exige contagem no `game-service`; as outras duas saem do histórico.
+
+## 9. Segurança e privacidade
+
+- Pendências de [seguranca-pendencias.md](seguranca-pendencias.md) que pesam mais com este plano:
+  - `APP_SIGNING_KEY` vazia no ambiente publicado: resolver **antes da fase 4**, porque facilita criar contas falsas.
+  - "Encerrar sessões" sem efeito visível no app (`OnlineAccount.callWith`): resolvida na fase 1.
+  - Limite próprio para tentativas de código de amigo: fase 5, junto com o link.
+  - Cadastro sem confirmação de e-mail: a fase 1 reduz o risco.
+- `docs/google-secrets/` não pode ir para o repositório nem para o app. O app usa só o client ID, que é público.
+- O nome aparece para outras pessoas: avaliar filtro de palavras e denúncia antes da fase 5.
+- Todo achado não corrigido na hora vai para o registro de pendências.
+
+## 10. O que depende do usuário
+
+| Item | Para a fase |
+|---|---|
+| Responder A1, A2 e A3 | 1 |
+| Conferir o limite diário do SMTP e quanto reservar para códigos | 1 |
+| Criar o client OAuth **Android** no Google Cloud, com o SHA-1 da chave de assinatura do Play e o de debug | 2 |
+| Informar `GOOGLE_CLIENT_ID` no ambiente publicado | 2 |
+| Atualizar o formulário de segurança dos dados no Play Console | 2 e 5 |
+| Preencher `APP_SIGNING_KEY` no ambiente publicado, com a mesma chave usada no app, e conferir antes que as versões em uso já assinam os pedidos | antes da 4 |
+| Criar o projeto Firebase e gerar o `google-services.json` | 5 |
+
+## 11. Como cada fase é executada
+
+1. Responder às decisões em aberto da fase.
+2. Atualizar `definition.md` (§18) e `telas-app.md`; corrigir nesta passagem o que já divergiu (ver abaixo).
+3. Servidor com testes (`online-backend-dev`); console, se precisar (`admin-console-dev`); implantação só por `k8s-ops`.
+4. **Servidor publicado antes do app**, aceitando a versão anterior (§18.8). Campos novos sempre opcionais.
+5. App com testes (`android-ui-dev`), depois teste em **dois celulares reais**.
+6. Uma branch e um PR por fase, ou por metade de fase quando ficar grande (a fase 2 tem duas metades independentes).
+
+**Documentos que já divergem do código:** `telas-app.md` 3.21 diz que o online fica escondido no `release`, mas ele está
+ligado em todos os builds desde 20/12/2026; 3.22 cita um **Sair da conta** que não existe; `definition.md` §18.1 ainda
+descreve o campo de servidor no Perfil, removido em 01/12/2026.
+
+## 12. Fora deste plano
+
+- Ranking público, temporadas com prêmio, clubes e bate-papo livre.
+- Compra de moedas com dinheiro real (§14.6 proíbe).
+- Unir carteiras ou XP locais e online.
+- Mudar o prazo de 24 h da sessão (D1).
