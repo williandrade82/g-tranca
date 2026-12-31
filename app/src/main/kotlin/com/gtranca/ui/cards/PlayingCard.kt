@@ -57,7 +57,7 @@ import com.gtranca.engine.model.Suit
  * preferência de fonte do sistema, para o desenho não estourar a carta.
  */
 enum class CardSize(val width: Dp, val height: Dp, val cornerFont: Dp, val centerFont: Dp, val showCenter: Boolean) {
-    /** Versos das mãos dos outros assentos (só [CardBack]). */
+    /** Mãos dos outros assentos na pílula: versos e, depois do fim da partida com a regra do §11.3, abertas (só o índice do canto). */
     TINY(16.dp, 24.dp, 8.dp, 10.dp, false),
 
     /** Exemplos de cartas na tabela de pontos (só o índice do canto). */
@@ -254,7 +254,7 @@ fun PlayingCard(
                     .padding(end = if (size == CardSize.SMALL) 2.dp else 0.dp, bottom = if (size == CardSize.SMALL) 1.dp else 0.dp),
             )
         }
-        if (size != CardSize.SMALL && size != CardSize.MINI && size != CardSize.COMPACT) {
+        if (size != CardSize.SMALL && size != CardSize.MINI && size != CardSize.COMPACT && size != CardSize.TINY) {
             CornerIndex(card, cornerStyle, Modifier.align(Alignment.BottomEnd).padding(end = 3.dp, bottom = 2.dp).rotate(180f))
         }
         if (emphasis == CardEmphasis.DIMMED) Box(Modifier.matchParentSize().background(GColors.CardDim))

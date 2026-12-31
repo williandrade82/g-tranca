@@ -52,6 +52,9 @@ import kotlinx.serialization.Serializable
  *   [currentSeat]) já queimou a tentativa de abertura. É sobre **a jogada atual**, não sobre um lado nem sobre o
  *   histórico da partida. Desde 19/12/2026 é só informativo, não condiciona mais se o descarte é legal (ver
  *   [RoundState.openingBurnedThisTurn]). Padrão `false` (JSON antigo).
+ * @property revealedHands §11.3 / §14.2 `revealHandsOnGoOut`: as mãos dos **outros** assentos, por [Seat.index] (vazia
+ *   no do próprio [seat], que já tem [hand]). Lista vazia enquanto a partida não **terminar** (com batida, §11.1,
+ *   ou sem vencedor, §11.2) e sempre que a regra estiver desligada.
  */
 @Serializable
 data class PlayerView(
@@ -81,6 +84,7 @@ data class PlayerView(
     val openingPending: List<Boolean> = List(mode.sideCount) { false },
     val openingMinCards: List<Int> = List(mode.sideCount) { 7 },
     val openingBurnedThisTurn: Boolean = false,
+    val revealedHands: List<List<Card>> = emptyList(),
 ) {
     /** §3.5 o [seat] já teve o início da sua primeira vez nesta partida. */
     fun hasBegunFirstTurn(seat: Seat): Boolean = hasBegunFirstTurn(mode, firstSeat, turnsBegun, seat)
@@ -124,7 +128,16 @@ fun RoundState.viewFor(seat: Seat, rules: RuleSet = RuleSet.DEFAULT): PlayerView
     openingPending = openingPending.toList(),
     openingMinCards = openingMinCards.toList(),
     openingBurnedThisTurn = openingBurnedThisTurn,
+    revealedHands = revealedHandsFor(seat, rules),
 )
+
+/** §11.3 as mãos dos outros assentos, só com a partida encerrada (§11.1, §11.2) e a regra ligada; vazia em qualquer outro caso. */
+private fun RoundState.revealedHandsFor(viewer: Seat, rules: RuleSet): List<List<Card>> =
+    if (rules.revealHandsOnGoOut && phase == Phase.FINISHED) {
+        mode.seats.map { if (it == viewer) emptyList() else handOf(it).toList() }
+    } else {
+        emptyList()
+    }
 
 /** Cópia de [SideTable] sem compartilhar nenhuma lista com o original. */
 internal fun SideTable.defensiveCopy(): SideTable =

@@ -315,6 +315,9 @@ enum class TableStage { PLAYING, ROUND_OVER, GAME_OVER }
  *   regra de compatibilidade de [openingPending]: lista vazia vira 7 por lado em [toPlayerView].
  * @property openingBurnedThisTurn §6.7 igual a [PlayerView.openingBurnedThisTurn]: so informativo (texto da vez).
  *   Servidor antigo: `false` (nenhuma tentativa queimada), o mesmo padrao de [PlayerView].
+ * @property revealedHands §11.3 igual a [PlayerView.revealedHands]: as maos dos outros assentos, SO depois do fim da partida e com
+ *   `revealHandsOnGoOut` ligada na mesa. Sem bump de protocolo: app antigo ignora o campo; servidor antigo nunca o manda e
+ *   as maos seguem viradas.
  */
 @Serializable
 data class OnlineSeatView(
@@ -355,6 +358,7 @@ data class OnlineSeatView(
     val openingPending: List<Boolean> = emptyList(),
     val openingMinCards: List<Int> = emptyList(),
     val openingBurnedThisTurn: Boolean = false,
+    val revealedHands: List<List<Card>> = emptyList(),
 ) {
     /** A [PlayerView] do assento, com as regras recebidas no [Welcome]. */
     fun toPlayerView(rules: RuleSet): PlayerView = PlayerView(
@@ -368,6 +372,7 @@ data class OnlineSeatView(
         openingPending = openingPending.ifEmpty { List(mode.sideCount) { false } },
         openingMinCards = openingMinCards.ifEmpty { List(mode.sideCount) { 7 } },
         openingBurnedThisTurn = openingBurnedThisTurn,
+        revealedHands = revealedHands,
     )
 }
 

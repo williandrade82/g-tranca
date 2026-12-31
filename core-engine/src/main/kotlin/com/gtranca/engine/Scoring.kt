@@ -144,6 +144,9 @@ fun tablePoints(melds: List<Meld>, redThrees: Int, mortoTaken: Boolean, rules: R
     return melds.sumOf { meldPoints(it, rules) } + redThrees * perRedThree + morto
 }
 
+/** §12.2 / §17.11 valor (zero ou negativo) de uma mão no fim da partida: a parcela dela em [scoreRound]. */
+fun handPoints(cards: List<Card>, rules: RuleSet = RuleSet.DEFAULT): Int = handPenalty(cards, rules).points
+
 /** §12.2 penalidade das cartas na mão, por categoria. */
 private fun handPenalty(cards: List<Card>, rules: RuleSet): HandPenalty {
     fun line(count: Int, points: Int) = ScoreLine(count, count * points)
