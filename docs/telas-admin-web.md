@@ -19,7 +19,7 @@ Regras de interface: ação destrutiva pede **confirmação e motivo**; toda lis
 
 **Menu** (30/12/2026): botão sanduíche (☰) no canto esquerdo da tela, em todas as telas depois de entrar. Abre um painel à esquerda, por cima do conteúdo, com todas as telas e a atual destacada. Fecha ao escolher uma tela, clicar fora ou apertar Esc. "Equipe" só aparece para administrador.
 
-**Visual** (30/12/2026): mesma paleta do site público (`online/site/public/style.css`): fundo azul-noite, títulos e botão principal em ouro, links em champanhe, campos em marfim. Botão que destrói ou bloqueia (Remover, Excluir, Bloquear, Encerrar mesa, Cancelar envio) tem o contorno avermelhado; a cor é só apoio, o texto diz a ação. A barra do topo (☰, título e sessão) acompanha a rolagem.
+**Visual** (30/12/2026): mesma paleta do site público (`online/site/public/style.css`): fundo azul-noite, títulos e botão principal em ouro, links em champanhe, campos em marfim. Botão que destrói ou bloqueia (Remover, Excluir, Bloquear, Encerrar mesa, Cancelar envio) tem o contorno avermelhado; a cor é só apoio, o texto diz a ação. A barra do topo (☰, título e sessão) acompanha a rolagem. **Marca** (31/12/2026): o logo da Funny and Play na tela Entrar, o ícone no alto do menu e o robô na aba do navegador; as imagens saem de `docs/marca/` por `py -3 tools/gerar_marca.py`.
 
 **No celular** (abaixo de 900 px de largura): cada linha das listas vira um cartão com o nome da coluna ao lado do valor (`data-label` em cada `<td>`; coluna nova precisa do seu); o e-mail, o papel e o botão **Sair** ficam no rodapé do menu; botões e campos têm pelo menos 44 px de altura; diálogos rolam por dentro quando não cabem. Nenhuma tela rola para o lado.
 

@@ -27,17 +27,33 @@ a {
     color: var(--champagne);
 }
 
+img {
+    max-width: 100%;
+    height: auto;
+}
+
+/* Teclado: o foco aparece em qualquer link ou botao. */
+:focus-visible {
+    outline: 3px solid var(--champagne);
+    outline-offset: 3px;
+}
+
 header {
-    padding: 2.5rem 1.5rem 1.5rem;
+    padding: 1.5rem 1.5rem 1rem;
     text-align: center;
 }
 
-header .crown {
-    font-size: 2.5rem;
+.marca {
+    display: inline-block;
+}
+
+.marca img {
+    display: block;
+    width: min(420px, 82vw);
 }
 
 header h1 {
-    margin: 0.25rem 0 0.25rem;
+    margin: 1.25rem 0 0.25rem;
     color: var(--gold);
     letter-spacing: 0.05em;
 }
@@ -47,19 +63,31 @@ header p.tagline {
     color: var(--sky);
 }
 
-nav {
-    text-align: center;
-    padding-bottom: 1rem;
+header nav,
+.atalhos {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25rem 0.5rem;
+    margin-top: 0.75rem;
 }
 
-nav a {
-    margin: 0 0.75rem;
+header nav a,
+.atalhos a {
+    padding: 0.5rem 0.75rem;
+    border-radius: 999px;
     text-decoration: none;
     font-weight: 600;
 }
 
-nav a:hover {
-    text-decoration: underline;
+header nav a:hover,
+.atalhos a:hover {
+    background: rgba(110, 184, 236, 0.18);
+}
+
+header nav a[aria-current="page"] {
+    background: var(--gold);
+    color: var(--midnight);
 }
 
 main {
@@ -95,6 +123,10 @@ footer {
     padding: 1.5rem;
     color: var(--sky);
     font-size: 0.9rem;
+}
+
+footer p {
+    margin: 0.4rem 0;
 }
 
 .policy main h2 {
@@ -205,4 +237,372 @@ ol {
     color: var(--sky);
     font-size: 0.9rem;
     margin-bottom: 0;
+}
+
+/* Botoes e Instagram. */
+.botao {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.7rem 1.4rem;
+    border-radius: 999px;
+    background: var(--gold);
+    color: var(--midnight);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.botao:hover {
+    background: var(--champagne);
+}
+
+.botao.instagram {
+    background: var(--ivory);
+}
+
+.botao.instagram:hover {
+    background: #fff;
+}
+
+.botao svg,
+.instagram-link svg {
+    flex: none;
+    width: 1.35em;
+    height: 1.35em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+}
+
+svg .ponto {
+    fill: currentColor;
+    stroke: none;
+}
+
+.instagram-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-weight: 600;
+}
+
+.botoes {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+}
+
+.chamada {
+    text-align: center;
+    border: 2px solid var(--gold);
+}
+
+.turma {
+    display: block;
+    width: min(620px, 100%);
+    margin: 0 auto -0.5rem;
+}
+
+/* Pagina "Conheca o jogo" (conheca-o-jogo.html). */
+.larga main {
+    max-width: 1000px;
+}
+
+.larga section {
+    scroll-margin-top: 1rem;
+}
+
+.larga section > p {
+    max-width: 65ch;
+}
+
+.larga .chamada > p {
+    margin-inline: auto;
+}
+
+.larga h3 {
+    margin: 0 0 0.4rem;
+    color: var(--champagne);
+}
+
+.larga section > h3 {
+    margin-top: 2rem;
+}
+
+.atalhos {
+    margin: 0 0 1.5rem;
+}
+
+.modos,
+.robos,
+.niveis,
+.especiais,
+.passos {
+    list-style: none;
+    margin: 1.25rem 0;
+    padding: 0;
+}
+
+.modos,
+.niveis {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+}
+
+.modos strong,
+.niveis strong {
+    display: block;
+    color: var(--gold);
+}
+
+.niveis li {
+    text-align: center;
+}
+
+.robos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 1rem;
+}
+
+.robo {
+    --pele: var(--sky);
+    display: flex;
+    flex-direction: column;
+    padding: 0 1.1rem 1.1rem;
+    border-radius: 16px;
+    background: var(--midnight);
+    overflow: hidden;
+}
+
+.robo.bolt { --pele: #69c9f0; }
+.robo.domino { --pele: #4f82dd; }
+.robo.turbo { --pele: #f28a2e; }
+.robo.zen { --pele: #93ad4c; }
+.robo.pixel { --pele: #b76be0; }
+.robo.dama { --pele: #d9455f; }
+.robo.faisca { --pele: #f3c21d; }
+.robo.luna { --pele: #37bdb1; }
+
+.robo img {
+    display: block;
+    width: calc(100% + 2.2rem);
+    max-width: none;
+    margin: 0 -1.1rem 0.9rem;
+    padding-top: 0.75rem;
+    background: var(--pele);
+    transition: transform 0.25s ease-out;
+    transform-origin: bottom;
+}
+
+.robo:hover img {
+    transform: scale(1.05);
+}
+
+.robo p {
+    margin: 0 0 0.6rem;
+}
+
+.robo .bordao {
+    color: var(--gold);
+    font-weight: 600;
+}
+
+.robo .dica {
+    margin: auto 0 0;
+    color: var(--sky);
+    font-size: 0.95rem;
+}
+
+/* Passo a passo: numero grande, texto e print do jogo. */
+.passos {
+    counter-reset: passo;
+}
+
+.passos > li {
+    counter-increment: passo;
+    display: grid;
+    grid-template-columns: 3rem 1fr 230px;
+    gap: 1.25rem;
+    align-items: center;
+    padding: 1.5rem 0;
+}
+
+.passos > li + li {
+    border-top: 1px solid rgba(110, 184, 236, 0.25);
+}
+
+.passos > li::before {
+    content: counter(passo);
+    align-self: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 50%;
+    background: var(--gold);
+    color: var(--midnight);
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 3rem;
+    text-align: center;
+}
+
+.passos p {
+    margin: 0 0 0.75rem;
+}
+
+.print {
+    margin: 0;
+    text-align: center;
+}
+
+.print img {
+    display: block;
+    width: 100%;
+    border: 6px solid #050d20;
+    border-radius: 24px;
+    outline: 1px solid rgba(110, 184, 236, 0.5);
+}
+
+.print figcaption {
+    margin-top: 0.6rem;
+    color: var(--sky);
+    font-size: 0.9rem;
+    line-height: 1.35;
+}
+
+.com-lado {
+    display: grid;
+    grid-template-columns: 1fr 230px;
+    gap: 1.25rem 2rem;
+    align-items: center;
+}
+
+.exemplo {
+    padding: 0.75rem 1rem;
+    border-radius: 10px;
+    background: var(--midnight);
+}
+
+/* Cartas de exemplo, desenhadas em texto. */
+.cartas {
+    display: flex;
+    margin: 0 0 0.75rem;
+}
+
+.carta {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 2.7rem;
+    height: 3.8rem;
+    border-radius: 6px;
+    background: #fff;
+    color: #16181d;
+    font-size: 1.2rem;
+    font-weight: 800;
+    line-height: 1.1;
+    box-shadow: 0 0 0 1px rgba(8, 22, 52, 0.35);
+}
+
+.carta + .carta {
+    margin-left: 0.25rem;
+}
+
+.carta b {
+    font-size: 1.35rem;
+}
+
+.carta.vermelha {
+    color: #c4161f;
+}
+
+.carta.coringa {
+    background: var(--champagne);
+}
+
+.especiais li {
+    display: grid;
+    grid-template-columns: 6rem 1fr;
+    gap: 1rem;
+    align-items: center;
+    padding: 0.6rem 0;
+}
+
+.especiais .cartas {
+    margin: 0;
+}
+
+.canastras {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 2rem;
+}
+
+@media (max-width: 720px) {
+    main {
+        padding-inline: 1rem;
+    }
+
+    section {
+        padding: 1.25rem 1rem;
+    }
+
+    .modos {
+        grid-template-columns: 1fr;
+    }
+
+    .niveis {
+        gap: 0.5rem;
+        font-size: 0.9rem;
+    }
+
+    .passos > li {
+        grid-template-columns: 2.5rem 1fr;
+        gap: 1rem;
+        align-items: start;
+    }
+
+    .passos > li::before {
+        align-self: start;
+        width: 2.5rem;
+        height: 2.5rem;
+        font-size: 1.25rem;
+        line-height: 2.5rem;
+    }
+
+    .com-lado {
+        grid-template-columns: 1fr;
+    }
+
+    .print {
+        grid-column: 1 / -1;
+        width: min(250px, 80%);
+        margin: 0 auto;
+    }
+
+    .carta {
+        width: 2.2rem;
+        height: 3.2rem;
+        font-size: 1.05rem;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    html {
+        scroll-behavior: smooth;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .robo img {
+        transition: none;
+    }
+
+    .robo:hover img {
+        transform: none;
+    }
 }

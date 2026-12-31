@@ -32,9 +32,7 @@ export function Login() {
     <main className="login-page">
       <form onSubmit={handleSubmit} aria-label="Entrar no console">
         <div className="login-marca">
-          <span className="coroa" aria-hidden="true">
-            ♕
-          </span>
+          <img src="/img/logo.webp" width={960} height={310} alt="Funny and Play" />
           <h1>TRANCA-BOT</h1>
           <p>Console de administração</p>
         </div>
