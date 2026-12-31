@@ -209,6 +209,16 @@ class LobbyHttpTest {
     }
 
     @Test
+    fun `18_2 no limite padrao uma casa com quatro celulares joga sem ser barrada, e cada jogador segue com 120 por minuto`() =
+        withApp(LobbyDeps(clock = { 10_000_000L })) {
+            val phones = (1..4).map { client.guest("Jogador $it").token }
+            suspend fun list(token: String) = client.call(HttpMethod.Get, "/api/lobby/tables", token).status
+            val perPhone = phones.map { t -> List(120) { list(t) } }
+            perPhone.flatten().toSet() shouldBe setOf(HttpStatusCode.OK)
+            list(phones.first()) shouldBe HttpStatusCode.TooManyRequests
+        }
+
+    @Test
     fun `seguranca criar convidados em rajada e limitado`() = withApp(LobbyDeps(guestCreationPerMinute = 3)) {
         val codes = (1..5).map { client.call(HttpMethod.Post, "/api/lobby/guests", body = """{"name":"A"}""").status.value }
         codes.take(3) shouldBe listOf(201, 201, 201)

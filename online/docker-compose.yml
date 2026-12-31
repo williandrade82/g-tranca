@@ -53,7 +53,7 @@ services:
       GAME_SERVICE_URL: http://game-service:8080
       ECONOMY_URL: http://economy-service:8080
       TRUST_FORWARDED_FOR: "true"
-      RATE_LIMIT_PER_MINUTE: "120"
+      RATE_LIMIT_PER_MINUTE: "600"
       GUEST_CREATION_PER_MINUTE: "10"
       TABLE_OPEN_TTL_MINUTES: "30"
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

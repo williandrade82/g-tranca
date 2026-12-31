@@ -20,7 +20,7 @@ declare -A PIDS STAMPS
 # dividem um, entao cada processo ganha a propria porta e os valores que divergem).
 service_env() {
   case "$1" in
-    lobby-service)   echo "PORT=8081 TRUST_FORWARDED_FOR=true RATE_LIMIT_PER_MINUTE=120 JAVA_OPTS=-Xmx384m" ;;
+    lobby-service)   echo "PORT=8081 TRUST_FORWARDED_FOR=true RATE_LIMIT_PER_MINUTE=600 JAVA_OPTS=-Xmx384m" ;;
     game-service)    echo "PORT=8082 TRUST_FORWARDED_FOR=true JAVA_OPTS=-Xmx384m" ;;
     economy-service) echo "PORT=8083 JAVA_OPTS=-Xmx256m" ;;
     admin-api)       echo "PORT=8084 TRUST_FORWARDED_FOR=false RATE_LIMIT_PER_MINUTE=60 JAVA_OPTS=-Xmx256m" ;;

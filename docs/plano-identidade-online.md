@@ -72,6 +72,7 @@ O histórico entra cedo de propósito: o passado não se recupera, e as fases 4 
 
 **Entregas, nesta ordem** (branch `feat/conta-segura`):
 1. **Limite por IP:** entrada própria do túnel no proxy (`8087`), com o endereço real de cada pessoa.
+   Limite de **600 pedidos por minuto por casa** (vários celulares no mesmo Wi-Fi) e 120 por jogador.
 2. **Fim de sessão e Sair da conta:** só app, exceto a rota de sair.
 3. **Códigos no servidor.**
 4. **Telas** de recuperar, confirmar e trocar a senha, publicadas depois do servidor.
@@ -230,7 +231,7 @@ missão de canastras exige contagem no `game-service`; as outras duas saem do hi
 | Item | Para a fase |
 |---|---|
 | Apontar o endereço da API no túnel da Cloudflare para `http://localhost:8087` (limite por IP) | 1, antes dos códigos |
-| Conferir no painel da Cloudflare se o envio de e-mails aceita os 100 por dia configurados | 1 |
+| ~~Conferir a cota de e-mails da Cloudflare~~ **Conferido em 31/12/2026:** 200 por dia; o console continua em 100 por dia | 1 |
 | Criar o client OAuth **Android** no Google Cloud, com o SHA-1 da chave de assinatura do Play e o de debug | 2 |
 | Informar `GOOGLE_CLIENT_ID` no ambiente publicado | 2 |
 | Atualizar o formulário de segurança dos dados no Play Console | 2 e 5 |

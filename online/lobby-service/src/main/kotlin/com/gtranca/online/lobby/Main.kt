@@ -124,7 +124,7 @@ fun main() {
         config = LobbyConfig(
             openTtlMs = (System.getenv("TABLE_OPEN_TTL_MINUTES")?.toLongOrNull() ?: 30L) * 60_000L,
         ),
-        ipLimitPerMinute = System.getenv("RATE_LIMIT_PER_MINUTE")?.toIntOrNull() ?: 120,
+        ipLimitPerMinute = System.getenv("RATE_LIMIT_PER_MINUTE")?.toIntOrNull() ?: 600,
         appKey = System.getenv("APP_SIGNING_KEY")?.takeIf { it.isNotBlank() }
             ?: null.also { System.err.println("AVISO: APP_SIGNING_KEY ausente; o lobby aceita pedidos sem assinatura do app") },
         guestCreationPerMinute = System.getenv("GUEST_CREATION_PER_MINUTE")?.toIntOrNull() ?: 10,
@@ -175,7 +175,7 @@ class LobbyDeps(
     val store: TableStore = InMemoryTableStore(),
     val config: LobbyConfig = LobbyConfig(),
     val trustForwardedFor: Boolean = false,
-    val ipLimitPerMinute: Int = 120,
+    val ipLimitPerMinute: Int = 600,
     val tokenLimitPerMinute: Int = 120,
     val guestCreationPerMinute: Int = 10,
     /** Passagem ao game-service ao iniciar (§18.3). `null` = so marca EM_JOGO (testes antigos; main exige o gateway). */
