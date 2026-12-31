@@ -1,7 +1,13 @@
 package com.gtranca.online.admin
 
+import com.gtranca.online.contracts.ADMIN_API_VERSION
+import com.gtranca.online.contracts.ADMIN_API_VERSION_HEADER
+import com.gtranca.online.contracts.ADMIN_SECRET_HEADER
+import com.gtranca.online.contracts.AccountCodeAvailability
+import com.gtranca.online.contracts.AccountLimits
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.Health
+import com.gtranca.online.contracts.SendAccountCodeRequest
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
@@ -12,6 +18,7 @@ import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
@@ -32,7 +39,23 @@ private fun ApplicationCall.limit() =
     request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, AdminLimits.MAX_PAGE_SIZE) ?: AdminLimits.DEFAULT_PAGE_SIZE
 private fun ApplicationCall.offset() = request.queryParameters["offset"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
 
-/** Comunicacao por e-mail (Sec18.7): /admin/email/... (console) e /sair (publica). */
+/** So o lobby-service chama /internal/... (o proxy publico nao repassa esse caminho); segredo e versao como em `/internal/admin`. */
+private suspend fun ApplicationCall.fromLobby(secret: String?, block: suspend () -> Unit) = try {
+    when {
+        secret == null -> adminError(ErrorCode.SERVICO_INDISPONIVEL, "Rotas internas desativadas.", 503)
+        !MessageDigest.isEqual(secret.toByteArray(), request.headers[ADMIN_SECRET_HEADER].orEmpty().toByteArray()) ->
+            adminError(ErrorCode.NAO_AUTENTICADO, "Não autorizado.", 401)
+        request.headers[ADMIN_API_VERSION_HEADER]?.toIntOrNull() != ADMIN_API_VERSION ->
+            adminError(ErrorCode.VERSAO_INCOMPATIVEL, "Versão diferente entre o lobby-service e o admin-api.", 426)
+        else -> block()
+    }
+} catch (e: AdminException) {
+    respondError(e)
+}
+
+private val ACCOUNT_CODE = Regex("[0-9]{${AccountLimits.CODE_DIGITS}}")
+
+/** Comunicacao por e-mail (Sec18.7): /admin/email/... (console), /internal/email/code (lobby) e /sair (publica). */
 internal fun Route.emailRoutes(deps: AdminDeps) {
     val store = deps.emailStore
 
@@ -41,6 +64,22 @@ internal fun Route.emailRoutes(deps: AdminDeps) {
     } catch (e: LobbyAdminGatewayException) {
         log.warn("lobby-service indisponivel (destinatarios de e-mail): {}", e.message)
         adminError(ErrorCode.SERVICO_INDISPONIVEL, "Contas e testadores indisponíveis agora. Tente de novo.", 503)
+    }
+
+    // Codigos de conta (Sec18.1, Sec18.7).
+    get("/internal/email/code") {
+        call.fromLobby(deps.internalSecret) { call.respondJson(AccountCodeAvailability(io { deps.emailWorker.canSendCode() })) }
+    }
+    post("/internal/email/code") {
+        call.fromLobby(deps.internalSecret) {
+            val req = call.receiveLimited<SendAccountCodeRequest>()
+            val email = normalizeEmail(req.email)
+            if (email == null || !ACCOUNT_CODE.matches(req.code)) adminError(ErrorCode.REQUISICAO_INVALIDA, "Pedido inválido.", 400)
+            if (!io { deps.emailWorker.sendCode(email, req.purpose, req.code) }) {
+                adminError(ErrorCode.SERVICO_INDISPONIVEL, "Não foi possível enviar o código agora.", 503)
+            }
+            call.respondJson(Health())
+        }
     }
 
     get("/admin/email/status") { call.authenticated(deps, Role.LEITOR) { call.respondJson(io { store.status() }) } }

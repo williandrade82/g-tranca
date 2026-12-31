@@ -143,6 +143,16 @@ class GuestRegistry(
         return hashes.size
     }
 
+    /** §18.1 "Trocar a senha": encerra as sessoes da conta, menos a de [keepToken] (o aparelho que trocou). */
+    @Synchronized
+    fun revokeOtherSessions(accountId: String, keepToken: String) {
+        val keep = hash(keepToken)
+        val hashes = byHash.filter { (h, e) -> e.guest.id == accountId && h != keep }.keys.toList()
+        if (hashes.isEmpty()) return
+        byHash.keys.removeAll(hashes.toSet())
+        persistence?.deleteGuests(hashes)
+    }
+
     /** §18.1 "Sair da conta": invalida so ESTE token; os outros aparelhos da conta continuam. */
     @Synchronized
     fun revokeToken(token: String) {

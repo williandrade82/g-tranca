@@ -173,7 +173,8 @@ export function EmailSettings() {
               <label htmlFor="limite-diario">Limite diário (e-mails a cada 24 horas)</label>
               <input id="limite-diario" type="number" min={1} max={100000} value={form.dailyLimit} onChange={(e) => set('dailyLimit', Number(e.target.value))} required />
               <small>
-                Nunca é ultrapassado: o que não couber sai quando houver vaga. Se a mesma conta de e-mail é usada para outras coisas, deixe
+                Nunca é ultrapassado: o que não couber sai quando houver vaga. 20% ficam guardados para os códigos de conta (confirmar
+                e-mail e recuperar senha), que saem mesmo com o envio desligado. Se a mesma conta de e-mail é usada para outras coisas, deixe
                 uma folga em relação ao limite do provedor.
               </small>
             </div>

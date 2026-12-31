@@ -327,3 +327,18 @@ data class PlayerEventsResponse(val events: List<PlayerEventDto>)
 /** POST /internal/admin/events/ack (lobby-service): ja gravados pelo admin-api; o lobby os apaga. Idempotente. */
 @Serializable
 data class AckPlayerEventsRequest(val ids: List<Long>)
+
+/** §18.1: para que serve o codigo enviado por e-mail. */
+@Serializable
+enum class AccountCodePurpose { CONFIRMAR_EMAIL, RECUPERAR_SENHA }
+
+/**
+ * POST /internal/email/code (admin-api, chamado pelo LOBBY com [ADMIN_SECRET_HEADER]): envia na hora o codigo da conta
+ * (§18.7 "Codigos de conta"). O codigo nunca e gravado nem registrado em log pelo admin-api.
+ */
+@Serializable
+data class SendAccountCodeRequest(val email: String, val purpose: AccountCodePurpose, val code: String)
+
+/** GET /internal/email/code: da para enviar um codigo agora? Perguntado ANTES de saber se a conta existe. */
+@Serializable
+data class AccountCodeAvailability(val available: Boolean)

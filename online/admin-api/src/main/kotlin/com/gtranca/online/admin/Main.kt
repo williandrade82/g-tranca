@@ -148,6 +148,7 @@ fun main() {
         lobbyAdmin = lobbyAdmin,
         economyAdmin = economyAdmin,
         mailSecret = adminInternalSecret,
+        internalSecret = adminInternalSecret,
     )
     deps.emailWorker.start()
     embeddedServer(Netty, port = port, host = "0.0.0.0") { adminModule(deps) }.start(wait = true)
@@ -174,6 +175,8 @@ class AdminDeps(
     val auditLog: AuditLog = AuditLog(store.db, clock),
     /** Comunicacao por e-mail (Sec18.7). [mailSecret] cifra a senha SMTP no banco; `null` = nao da para gravar senha. */
     mailSecret: String? = null,
+    /** Segredo das rotas /internal/... chamadas pelo lobby-service. `null` = rotas FECHADAS. */
+    val internalSecret: String? = null,
     val mailSender: MailSender = SmtpMailSender(),
     /** Pausa entre um e-mail e outro (substituida nos testes). */
     val mailSleep: (Long) -> Unit = Thread::sleep,

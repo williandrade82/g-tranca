@@ -883,8 +883,8 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
   - **Cadastro:** e-mail (único no servidor; **o cadastro não espera a confirmação**, ver abaixo) e senha (**mínimo de 6 caracteres**, sem outra exigência — baixa complexidade por ora). Uma conta tem **nome** e **foto** opcional de perfil (sem foto própria nesta fase, por não haver Google).
   - **Confirmar o e-mail (31/12/2026):** o jogador recebe um **código** no e-mail e o digita no app. **Não é obrigatório para jogar**; só será exigido para unir a conta com o Google.
   - **Esqueci a senha (31/12/2026):** o jogador pede um **código** por e-mail e, com ele, escolhe a senha nova. Isso **encerra todas as sessões** da conta e **confirma o e-mail**. A carteira, o inventário e os amigos continuam os mesmos. O pedido responde **sempre igual**, exista ou não a conta. O suporte ainda pode gerar uma **senha temporária** pelo console (§18.7).
-  - **Código:** 6 números, vale **15 minutos**, um uso só e no máximo **5 tentativas**; pedir outro cancela o anterior. O servidor guarda só o hash dele.
-  - **Trocar a senha:** com a conta aberta, informando a senha atual.
+  - **Código:** 6 números, vale **15 minutos**, um uso só e no máximo **5 tentativas**; pedir outro cancela o anterior. O servidor guarda só o hash dele. Cada e-mail pode pedir **1 código por minuto, 5 por hora e 10 por dia**, e cada casa, 10 por hora.
+  - **Trocar a senha:** com a conta aberta, informando a senha atual. Continua aberta **neste aparelho** e encerra as sessões dos outros.
   - **Sair da conta:** encerra a sessão **deste aparelho**; os outros continuam.
   - **Força bruta:** limite de tentativas de login erradas por e-mail, além do limite de taxa já existente por IP/token (§18.2).
 - **Sessão (31/12/2026):** vence com **24 horas sem uso**, para conta e para convidado.

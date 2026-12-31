@@ -73,8 +73,10 @@ O histórico entra cedo de propósito: o passado não se recupera, e as fases 4 
 **Entregas, nesta ordem** (branch `feat/conta-segura`):
 1. **Limite por IP (no ar desde 31/12/2026):** entrada própria do túnel no proxy (`8087`), com o endereço real de cada pessoa.
    Limite de **600 pedidos por minuto por casa** (vários celulares no mesmo Wi-Fi) e 120 por jogador.
-2. **Fim de sessão e Sair da conta:** só app, exceto a rota de sair (`DELETE /api/lobby/session`). Inclui o aviso ao convidado.
-3. **Códigos no servidor.**
+2. **Fim de sessão e Sair da conta (servidor no ar desde 31/12/2026; app na próxima versão):** só app, exceto a rota de sair (`DELETE /api/lobby/session`). Inclui o aviso ao convidado.
+3. **Códigos no servidor:** rotas `accounts/email/me`, `recover`, `reset`, `confirm/request`, `confirm` e `password` em `/api/lobby`;
+   o lobby pede o envio ao `admin-api` (`ADMIN_API_URL`). No cluster falta o `k8s-ops` definir essa variável e liberar
+   lobby → admin-api na NetworkPolicy; no ambiente publicado (Compose) já está.
 4. **Telas** de recuperar, confirmar e trocar a senha, publicadas depois do servidor.
 
 **Servidor (`online-backend-dev`)**

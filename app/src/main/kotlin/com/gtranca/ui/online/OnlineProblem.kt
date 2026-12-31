@@ -93,6 +93,8 @@ fun OnlineException.toProblem(): OnlineProblem = when (kind) {
         // §18.7: código genérico de 503 do lobby/economy; reaproveita o texto de manutenção (já é "serviço fora
         // do ar, tente depois"), sem precisar de string nova.
         ErrorCode.SERVICO_INDISPONIVEL -> OnlineProblem.MAINTENANCE
+        // §18.1: só nas telas de senha (3.22), que explicam cada um; aqui é a reserva.
+        ErrorCode.CODIGO_INVALIDO, ErrorCode.SENHA_INCORRETA -> OnlineProblem.INVALID_REQUEST
         ErrorCode.ASSENTO_ABANDONADO, null -> OnlineProblem.UNEXPECTED
     }
 }

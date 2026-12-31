@@ -1,66 +1,72 @@
 package com.gtranca.online.lobby
 
-import com.gtranca.online.contracts.AccountKind
-import com.gtranca.online.contracts.AccountLogin
-import com.gtranca.online.contracts.AccountLimits
 import com.gtranca.online.contracts.ADMIN_API_VERSION
 import com.gtranca.online.contracts.ADMIN_API_VERSION_HEADER
 import com.gtranca.online.contracts.ADMIN_SECRET_HEADER
+import com.gtranca.online.contracts.AccountCodePurpose
+import com.gtranca.online.contracts.AccountKind
+import com.gtranca.online.contracts.AccountLimits
+import com.gtranca.online.contracts.AccountLogin
+import com.gtranca.online.contracts.AckPlayerEventsRequest
+import com.gtranca.online.contracts.AddFriendRequest
 import com.gtranca.online.contracts.AdminAccountDetail
 import com.gtranca.online.contracts.AdminAccountsPage
 import com.gtranca.online.contracts.AdminBlockRequest
 import com.gtranca.online.contracts.AdminCloseTableRequest
-import com.gtranca.online.contracts.AckPlayerEventsRequest
 import com.gtranca.online.contracts.AdminPreviewTestersPage
 import com.gtranca.online.contracts.AdminResetPasswordResponse
 import com.gtranca.online.contracts.AdminRevokeSessionsResponse
 import com.gtranca.online.contracts.AdminTablesPage
 import com.gtranca.online.contracts.AdminUpdatePreviewTesterRequest
 import com.gtranca.online.contracts.ApiError
-import com.gtranca.online.contracts.AddFriendRequest
+import com.gtranca.online.contracts.AppSignature
+import com.gtranca.online.contracts.ChangePasswordRequest
+import com.gtranca.online.contracts.ConfirmEmailRequest
+import com.gtranca.online.contracts.CreateGuestRequest
+import com.gtranca.online.contracts.CreateTableRequest
+import com.gtranca.online.contracts.EmailAccountView
 import com.gtranca.online.contracts.EmailLoginRequest
 import com.gtranca.online.contracts.EmailRegisterRequest
+import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.FriendCodeView
 import com.gtranca.online.contracts.FriendRequestView
 import com.gtranca.online.contracts.FriendView
 import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GoogleLoginRequest
-import com.gtranca.online.contracts.AppSignature
-import com.gtranca.online.contracts.CreateGuestRequest
-import com.gtranca.online.contracts.CreateTableRequest
-import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.GuestPhoto
-import com.gtranca.online.contracts.INTERNAL_SECRET_HEADER
-import com.gtranca.online.contracts.MatchEndedNotice
-import com.gtranca.online.contracts.PassHostRequest
-import com.gtranca.online.contracts.PlayerEventType
-import com.gtranca.online.contracts.PlayerEventsResponse
-import com.gtranca.online.contracts.PreviewTesterStatus
-import com.gtranca.online.contracts.PlaceRobotRequest
-import com.gtranca.online.contracts.SwapSeatsRequest
-import com.gtranca.online.contracts.PresenceNotice
-import com.gtranca.online.contracts.ResetPasswordRequest
-import com.gtranca.online.contracts.ResetPasswordResponse
-import com.gtranca.online.contracts.ResolveGuestRequest
-import com.gtranca.online.contracts.ResolvedGuest
 import com.gtranca.online.contracts.Health
+import com.gtranca.online.contracts.INTERNAL_SECRET_HEADER
 import com.gtranca.online.contracts.JoinRequest
 import com.gtranca.online.contracts.LobbyLimits
+import com.gtranca.online.contracts.MIN_ONLINE_PROTOCOL_VERSION
+import com.gtranca.online.contracts.MatchEndedNotice
 import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.PROTOCOL_HEADER
-import com.gtranca.online.contracts.forProtocol
-import com.gtranca.online.contracts.TableView
-import com.gtranca.online.contracts.MIN_ONLINE_PROTOCOL_VERSION
+import com.gtranca.online.contracts.PassHostRequest
+import com.gtranca.online.contracts.PlaceRobotRequest
+import com.gtranca.online.contracts.PlayerEventType
+import com.gtranca.online.contracts.PlayerEventsResponse
+import com.gtranca.online.contracts.PresenceNotice
+import com.gtranca.online.contracts.PreviewTesterStatus
+import com.gtranca.online.contracts.RecoverPasswordRequest
+import com.gtranca.online.contracts.ResetPasswordRequest
+import com.gtranca.online.contracts.ResetPasswordResponse
+import com.gtranca.online.contracts.ResetWithCodeRequest
+import com.gtranca.online.contracts.ResolveGuestRequest
+import com.gtranca.online.contracts.ResolvedGuest
 import com.gtranca.online.contracts.ServerInfo
+import com.gtranca.online.contracts.SwapSeatsRequest
 import com.gtranca.online.contracts.TableId
 import com.gtranca.online.contracts.TableInviteRequest
 import com.gtranca.online.contracts.TableInviteView
 import com.gtranca.online.contracts.TableState
+import com.gtranca.online.contracts.TableView
 import com.gtranca.online.contracts.VersionCheck
 import com.gtranca.online.contracts.XpMatchReportRequest
 import com.gtranca.online.contracts.XpRankingEntry
 import com.gtranca.online.contracts.XpRankingView
 import com.gtranca.online.contracts.checkProtocolVersion
+import com.gtranca.online.contracts.forProtocol
 import com.gtranca.online.contracts.rateLimitAddress
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -90,10 +96,12 @@ import java.security.MessageDigest
 import java.util.Locale
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.readByteArray
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -166,6 +174,14 @@ fun main() {
                 else -> candidate
             }
         },
+        accountCodeStore = db?.let(::PostgresAccountCodeStore) ?: InMemoryAccountCodeStore(),
+        // §18.1/§18.7: o admin-api envia os codigos por e-mail. Sem o endereco ou o segredo, "Esqueci a senha" responde indisponivel.
+        codeMailer = run {
+            val url = System.getenv("ADMIN_API_URL")?.takeIf { it.isNotBlank() }
+            val adminSecret = System.getenv("ADMIN_INTERNAL_SECRET")?.takeIf { it.isNotBlank() && it != secret }
+            if (url != null && adminSecret != null) HttpAccountCodeMailer(url, adminSecret)
+            else null.also { System.err.println("AVISO: ADMIN_API_URL/ADMIN_INTERNAL_SECRET ausentes; codigos de conta por e-mail desligados.") }
+        },
     )
     embeddedServer(Netty, port = port, host = "0.0.0.0") { lobbyModule(deps) }.start(wait = true)
 }
@@ -221,7 +237,14 @@ class LobbyDeps(
     val previewSignupPerIpPerHour: Int = 5,
     /** Teto de inscricoes por hora somando todos os IPs (protege a tabela de uma enxurrada). */
     val previewSignupPerHour: Int = 300,
+    /** Codigos da conta (§18.1). Sem banco, so memoria (desenvolvimento e testes). */
+    val accountCodeStore: AccountCodeStore = InMemoryAccountCodeStore(),
+    /** Envio dos codigos por e-mail. `null` = desligado: os pedidos de codigo respondem "indisponivel". */
+    val codeMailer: AccountCodeMailer? = null,
 ) {
+    val codes = AccountCodes(accountCodeStore, internalSecret, clock)
+    val codeRequests = CodeRequestLimiter(clock)
+
     val guests = GuestRegistry(clock, persistence = guestPersistence)
     val emailAccounts = EmailAccountRegistry(emailAccountPersistence, emailPasswordCost, clock)
     val loginAttempts = FailedLoginLimiter(loginAttemptLimit, loginLockoutMinutes * 60_000L, clock)
@@ -298,6 +321,9 @@ private fun LobbyDeps.onlinePlayerIds(): Set<String> = guests.activeIds(ONLINE_W
 
 /** Jogador "online" (§18.2): usou o token neste intervalo (a lista e a sala consultam a cada poucos segundos). */
 private const val ONLINE_WINDOW_MS = 60_000L
+
+/** Quanto o pedido de confirmacao espera o e-mail sair. Menor que os 15 s do app. */
+private const val CODE_WAIT_MS = 8_000L
 
 private suspend fun ApplicationCall.respondError(e: LobbyException) {
     respondText(json.encodeToString(e.toApiError()), ContentType.Application.Json, HttpStatusCode.fromValue(e.status))
@@ -441,6 +467,32 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
 
     val service = deps.service
 
+    fun codeUnavailable(): Nothing =
+        lobbyError(ErrorCode.SERVICO_INDISPONIVEL, "Não foi possível enviar o código agora. Tente de novo em alguns minutos.", 503)
+
+    /** Tudo que recusa um pedido de codigo (§18.1), sem olhar se a conta existe. */
+    suspend fun ApplicationCall.checkCodeRequest(email: String, purpose: AccountCodePurpose): AccountCodeMailer {
+        val mailer = deps.codeMailer?.takeIf { it.available() } ?: codeUnavailable()
+        deps.codeRequests.check(rateLimitAddress(clientIp(deps.trustForwardedFor)), email, purpose)
+        return mailer
+    }
+
+    /** Fora do pedido HTTP: a falha aqui vira `false` e log, nunca derruba o servico. */
+    fun sendCode(mailer: AccountCodeMailer, purpose: AccountCodePurpose, account: () -> EmailAccountRegistry.Snapshot?) = async(Dispatchers.IO) {
+        try {
+            account()?.let { mailer.send(it.email, purpose, deps.codes.issue(it.id, purpose)) } ?: false
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LoggerFactory.getLogger("lobby.codes").warn("codigo de conta nao gerado: {}", e::class.simpleName)
+            false
+        }
+    }
+
+    /** §18.1: a conta por e-mail de quem esta logado (convidado e Google nao tem e-mail nem senha aqui). */
+    fun emailAccountOf(guest: Guest): EmailAccountRegistry.Snapshot = deps.emailAccounts.byId(guest.id)
+        ?: lobbyError(ErrorCode.SEM_PERMISSAO, "Só para contas com e-mail e senha.", 403)
+
     routing {
         get("/health") { call.respondJson(Health()) }
         get("/info") { call.respondJson(ServerInfo(SERVICE_NAME)) }
@@ -554,7 +606,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 } ?: false
                 val session = deps.guests.createSession(id, name)
                 call.respondJson(
-                    AccountLogin(session.id, session.name, session.token, kind = AccountKind.EMAIL, walletFromGuest = migrated),
+                    AccountLogin(session.id, session.name, session.token, kind = AccountKind.EMAIL, walletFromGuest = migrated, emailConfirmed = false),
                     HttpStatusCode.Created,
                 )
             }
@@ -589,8 +641,83 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 } ?: false
                 val session = deps.guests.createSession(id, name)
                 call.respondJson(
-                    AccountLogin(session.id, session.name, session.token, kind = AccountKind.EMAIL, walletFromGuest = migrated),
+                    AccountLogin(
+                        session.id, session.name, session.token, kind = AccountKind.EMAIL, walletFromGuest = migrated,
+                        emailConfirmed = deps.emailAccounts.byId(id)?.confirmed ?: false,
+                    ),
                 )
+            }
+        }
+        get("/api/lobby/accounts/email/me") {
+            call.guarded { guest -> emailAccountOf(guest).let { call.respondJson(EmailAccountView(it.email, it.confirmed)) } }
+        }
+        // §18.1 "Esqueci a senha". A resposta sai ANTES de procurar a conta: nem o texto nem o tempo dizem se ela existe.
+        post("/api/lobby/accounts/email/recover") {
+            call.guarded(authenticated = false) {
+                val email = normalizeEmail(call.receiveLimited<RecoverPasswordRequest>().email)
+                    ?: lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Informe um e-mail válido.", 400)
+                val mailer = call.checkCodeRequest(email, AccountCodePurpose.RECUPERAR_SENHA)
+                sendCode(mailer, AccountCodePurpose.RECUPERAR_SENHA) { deps.emailAccounts.byEmail(email) }
+                call.respondJson(Health())
+            }
+        }
+        post("/api/lobby/accounts/email/reset") {
+            call.guarded(authenticated = false) {
+                val req = call.receiveLimited<ResetWithCodeRequest>()
+                validatePassword(req.newPassword) // antes do codigo: uma senha curta nao gasta tentativa
+                val account = normalizeEmail(req.email)?.let(deps.emailAccounts::byEmail)
+                // Sem conta, consulta o banco do mesmo jeito: o tempo da recusa e o mesmo.
+                val ok = withContext(Dispatchers.IO) { deps.codes.redeem(account?.id ?: "-", AccountCodePurpose.RECUPERAR_SENHA, req.code) }
+                if (account == null || !ok) lobbyError(ErrorCode.CODIGO_INVALIDO, "Código inválido ou vencido.", 400)
+                withContext(Dispatchers.Default) { deps.emailAccounts.setPassword(account.id, req.newPassword) }
+                deps.emailAccounts.confirmEmail(account.id)
+                deps.guests.revokeSessions(account.id)
+                deps.loginAttempts.recordSuccess(account.email) // quem se bloqueou errando a senha antiga ja pode entrar
+                call.respondJson(Health())
+            }
+        }
+        post("/api/lobby/accounts/email/confirm/request") {
+            call.guarded { guest ->
+                val account = emailAccountOf(guest)
+                if (!account.confirmed) {
+                    val sending = sendCode(call.checkCodeRequest(account.email, AccountCodePurpose.CONFIRMAR_EMAIL), AccountCodePurpose.CONFIRMAR_EMAIL) { account }
+                    // Aqui a conta e de quem pede: da para contar a falha. Demorou = segue em segundo plano.
+                    if (withTimeoutOrNull(CODE_WAIT_MS) { sending.await() } == false) codeUnavailable()
+                }
+                call.respondJson(Health())
+            }
+        }
+        post("/api/lobby/accounts/email/confirm") {
+            call.guarded { guest ->
+                val account = emailAccountOf(guest)
+                val code = call.receiveLimited<ConfirmEmailRequest>().code
+                if (!account.confirmed) {
+                    if (!withContext(Dispatchers.IO) { deps.codes.redeem(account.id, AccountCodePurpose.CONFIRMAR_EMAIL, code) }) {
+                        lobbyError(ErrorCode.CODIGO_INVALIDO, "Código inválido ou vencido.", 400)
+                    }
+                    deps.emailAccounts.confirmEmail(account.id)
+                }
+                call.respondJson(EmailAccountView(account.email, true))
+            }
+        }
+        // §18.1 "Trocar a senha": pede a atual mesmo com a sessao aberta; este aparelho continua dentro, os outros saem.
+        post("/api/lobby/accounts/email/password") {
+            call.guarded { guest ->
+                val account = emailAccountOf(guest)
+                val req = call.receiveLimited<ChangePasswordRequest>()
+                validatePassword(req.newPassword)
+                val attemptKey = "trocar:${account.id}" // chave propria: errar aqui nao bloqueia o login
+                deps.loginAttempts.checkAllowed(attemptKey)
+                if (!withContext(Dispatchers.Default) { deps.emailAccounts.checkPassword(account.id, req.currentPassword) }) {
+                    deps.loginAttempts.recordFailure(attemptKey)
+                    // Nunca 401: o app leria como sessao terminada.
+                    lobbyError(ErrorCode.SENHA_INCORRETA, "A senha atual não confere.", 400)
+                }
+                deps.loginAttempts.recordSuccess(attemptKey)
+                withContext(Dispatchers.Default) { deps.emailAccounts.setPassword(account.id, req.newPassword) }
+                deps.codes.cancelRecovery(account.id)
+                deps.guests.revokeOtherSessions(account.id, call.bearer().orEmpty())
+                call.respondJson(Health())
             }
         }
         // §18.1 "Sair da conta": encerra a sessao deste aparelho (so o token do pedido).
@@ -880,7 +1007,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             }
         }
 
-        // Suporte, a mao (§18.1): sem recuperacao de senha pelo proprio jogador nesta fase. Gera uma senha
+        // Suporte, a mao (§18.1), para quem nao consegue usar "Esqueci a senha". Gera uma senha
         // temporaria nova para a conta do [email] informado; a antiga deixa de valer. Sem tela nem API publica.
         post("/internal/lobby/accounts/reset-password") {
             if (!call.internalAllowed(deps.internalSecret)) return@post
@@ -999,6 +1126,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 val temp = withContext(Dispatchers.Default) { deps.emailAccounts.resetPasswordById(id) }
                     ?: return@post call.respondError(LobbyException(ErrorCode.REQUISICAO_INVALIDA, "Conta não encontrada.", 404))
                 val revoked = deps.guests.revokeSessions(id)
+                deps.codes.cancelRecovery(id)
                 deps.adminAccounts.detail(id)?.let { deps.recordEvent(PlayerEventType.SENHA_REDEFINIDA, it.email, it.name) }
                 LoggerFactory.getLogger("lobby.admin").info("senha da conta {} redefinida ({} sessao(oes) encerrada(s))", id, revoked)
                 call.respondJson(AdminResetPasswordResponse(temp, revoked))

@@ -1,5 +1,7 @@
 package com.gtranca.online.admin
 
+import com.gtranca.online.contracts.AccountCodePurpose
+import com.gtranca.online.contracts.AccountLimits
 import com.gtranca.online.contracts.ErrorCode
 import java.net.URLEncoder
 import org.commonmark.Extension
@@ -136,17 +138,38 @@ object EmailTemplateRenderer {
         val content = content(body, format).also { fill(it, to) }
         val text = plain(content).replace(Regex("[ \t]*\n[ \t]*"), "\n").replace(Regex("\n{3,}"), "\n\n").trim()
         val why = "Você recebeu este e-mail porque tem uma conta ou uma inscrição de testador no Tranca-Bot."
-        val html = """<!doctype html>
+        val html = frame(content.html(), "$why\n<br><a href=\"${escape(unsubscribeUrl)}\" style=\"color:#14307F\">Sair da lista de e-mails</a>")
+        return RenderedEmail(filledSubject, "$text\n\n--\n$why\nPara sair da lista de e-mails: $unsubscribeUrl\n", html)
+    }
+
+    /**
+     * Codigo de conta (Sec18.1): texto fixo, sem o nome do jogador. O nome vem de cadastro publico, e o e-mail pode ir
+     * para alguem que nunca se cadastrou.
+     */
+    fun renderCode(purpose: AccountCodePurpose, code: String): RenderedEmail {
+        val (subject, action) = when (purpose) {
+            AccountCodePurpose.CONFIRMAR_EMAIL -> "Confirme seu e-mail no Tranca-Bot" to "confirmar o seu e-mail"
+            AccountCodePurpose.RECUPERAR_SENHA -> "Código para criar uma senha nova no Tranca-Bot" to "criar uma senha nova"
+        }
+        val intro = "Use este código no aplicativo para $action:"
+        val notes = "Ele vale por ${AccountLimits.CODE_TTL_MINUTES} minutos e só pode ser usado uma vez. " +
+            "Não passe este código a ninguém: a nossa equipe nunca pede."
+        val ignore = "Se não foi você que pediu, ignore este e-mail. Nada muda na conta."
+        val why = "Mensagem automática sobre uma conta do Tranca-Bot."
+        val html = frame(
+            "<p>$intro</p><p style=\"font-size:32px;font-weight:bold;letter-spacing:6px;color:#14307F\">$code</p><p>$notes</p><p>$ignore</p>", why,
+        )
+        return RenderedEmail(subject, "$intro\n\n$code\n\n$notes\n\n$ignore\n\n--\n$why\n", html)
+    }
+
+    private fun frame(content: String, footer: String) = """<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
 <body style="margin:0;padding:24px 12px;background:#F5EFE3;font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#081634">
 <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:8px;overflow:hidden">
 <div style="background:#14307F;color:#F5C542;padding:16px 24px;font-size:20px;font-weight:bold">TRANCA-BOT</div>
 <div style="padding:24px">
-${content.html()}
+$content
 </div>
-<div style="padding:16px 24px;border-top:1px solid #dddddd;font-size:13px;color:#555555">$why
-<br><a href="${escape(unsubscribeUrl)}" style="color:#14307F">Sair da lista de e-mails</a></div>
+<div style="padding:16px 24px;border-top:1px solid #dddddd;font-size:13px;color:#555555">$footer</div>
 </div></body></html>"""
-        return RenderedEmail(filledSubject, "$text\n\n--\n$why\nPara sair da lista de e-mails: $unsubscribeUrl\n", html)
-    }
 }

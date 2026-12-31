@@ -79,6 +79,7 @@ services:
       APP_SIGNING_KEY: ${APP_SIGNING_KEY:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       # lobby-service
+      ADMIN_API_URL: http://localhost:8084
       GAME_SERVICE_URL: http://localhost:8082
       ECONOMY_URL: http://localhost:8083
       GUEST_CREATION_PER_MINUTE: "10"

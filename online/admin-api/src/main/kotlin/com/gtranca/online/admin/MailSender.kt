@@ -38,7 +38,8 @@ sealed interface SendResult {
 
 interface MailConnection : AutoCloseable {
     val alive: Boolean
-    fun send(to: Recipient, mail: RenderedEmail, unsubscribeUrl: String): SendResult
+    /** [unsubscribeUrl] nulo = mensagem de servico (codigo de conta), sem link de saida. */
+    fun send(to: Recipient, mail: RenderedEmail, unsubscribeUrl: String?): SendResult
 }
 
 interface MailSender {
@@ -93,7 +94,7 @@ private fun short(e: Throwable) = (e.message ?: e::class.simpleName.orEmpty()).r
 private class SmtpConnection(private val session: Session, private val transport: Transport, private val config: MailServerConfig) : MailConnection {
     override val alive: Boolean get() = transport.isConnected
 
-    override fun send(to: Recipient, mail: RenderedEmail, unsubscribeUrl: String): SendResult {
+    override fun send(to: Recipient, mail: RenderedEmail, unsubscribeUrl: String?): SendResult {
         val message = try {
             MimeMessage(session).apply {
                 setFrom(InternetAddress(config.fromEmail, config.fromName, "UTF-8"))
@@ -102,8 +103,10 @@ private class SmtpConnection(private val session: Session, private val transport
                 setSubject(mail.subject, "UTF-8")
                 sentDate = Date()
                 // RFC 8058: o proprio programa de e-mail mostra "Cancelar inscricao" e faz o POST em /sair.
-                setHeader("List-Unsubscribe", "<$unsubscribeUrl>")
-                setHeader("List-Unsubscribe-Post", "List-Unsubscribe=One-Click")
+                if (unsubscribeUrl != null) {
+                    setHeader("List-Unsubscribe", "<$unsubscribeUrl>")
+                    setHeader("List-Unsubscribe-Post", "List-Unsubscribe=One-Click")
+                }
                 setContent(
                     MimeMultipart(
                         "alternative",

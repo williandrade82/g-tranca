@@ -88,6 +88,10 @@ Conta de convidado não tem e-mail e não recebe nada. Não mandamos propaganda 
 botão: você não recebe mais nenhum desses envios, e sua conta, o jogo e o teste continuam normalmente. Se
 preferir, peça pelo contato no fim desta página. Ainda podemos responder às mensagens que você nos mandar.
 
+**Códigos da conta:** quando alguém pede no app para confirmar o e-mail ou criar uma senha nova, mandamos um código
+para o e-mail da conta. É uma mensagem de serviço: não traz o link de saída, chega mesmo para quem saiu da lista e
+não entra no histórico de envios. O código vale 15 minutos, e guardamos só uma versão embaralhada dele.
+
 **Dados usados:** só o seu **nome** e o seu **e-mail**. Eles passam pelo provedor de e-mail que contratamos para
 entregar as mensagens, que pode ter servidores fora do Brasil e guardar registros da entrega pelo prazo dele. Não
 colocamos nos e-mails nenhum recurso para saber se você abriu a mensagem ou clicou em algo.
