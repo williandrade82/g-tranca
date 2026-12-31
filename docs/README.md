@@ -24,6 +24,7 @@ Um plano concluído ou substituído vai para `archive/`; os demais ficam aqui, a
 |---|---|---|---|
 | [plano-online.md](plano-online.md) | Jogo online (microsserviços) | Em execução | Backend fase 1 pronto (`online/lobby-service`, `game-service`, `economy-service`); servidor em ajuste na branch atual `fix/online-servidor`. O app ainda não expõe o modo ao jogador. O próprio arquivo diz "nada implementado" — está desatualizado, mas este é o único plano genuinamente incompleto hoje. |
 | [plano-multijogador-local.md](plano-multijogador-local.md) | Multijogador local (até 4 celulares, sem internet) | Quase concluído | Etapas 1 a 6 feitas (confirmado: módulos `:net` e `app/.../multiplayer` completos, protocolo v19); faltam 4 itens pontuais da etapa 6 e a etapa 7 (loja/privacidade + revisão final). |
+| [plano-identidade-online.md](plano-identidade-online.md) | Login, Perfil, nível e ranking do online | Proposta | Cinco fases, nenhuma iniciada; a sessão de 24 h é mantida por decisão do usuário (30/12/2026). |
 
 Os dois planos abaixo **foram verificados como executados** (branch mesclada em `HEAD` + código real) e
 foram arquivados — as linhas de `Status:` que diziam o contrário estavam desatualizadas:
