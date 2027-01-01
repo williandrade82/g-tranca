@@ -25,7 +25,7 @@ data class OnlineRankingUiState(
 }
 
 /**
- * Ranking entre amigos (§18.9, Fase 5 `docs/plano-xp.md`) pelo nível de XP do SERVIDOR (só Jogos online
+ * Ranking entre amigos (§18.9, Fase 5 `docs/plano-xp.md`) com o que o SERVIDOR apurou (§18.11, só Jogos online
  * verificados pelo `game-service`) — NUNCA o nível local do aparelho (`:data`, `XpRepository`, tela de
  * Estatísticas): os dois nunca se somam nem se combinam (decisão do usuário, 01/12/2026, "Fronteira de confiança").
  * Só acessível com conta por e-mail (mesma restrição de [OnlineFriendsViewModel]); consulta o servidor a cada

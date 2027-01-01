@@ -26,6 +26,7 @@ import com.gtranca.online.contracts.EconomyStateDto
 import com.gtranca.online.contracts.EmailAccountView
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.FriendCodeView
+import com.gtranca.online.contracts.PlayerLevelView
 import com.gtranca.online.contracts.XpLevelView
 import com.gtranca.ui.online.OnlineAccount
 import com.gtranca.ui.profile.ProfileOnline
@@ -69,7 +70,7 @@ class ProfileOnlineScreenTest {
             return EmailAccountView("ana@example.com", confirmed = true, google = true, name = serverName)
         }
         override suspend fun friendCode(token: String) = FriendCodeView("ABC234")
-        override suspend fun xpLevel(token: String) = XpLevelView(stars = 2)
+        override suspend fun xpLevel(token: String) = XpLevelView(stars = 2, progress = PlayerLevelView(3, 370, 120, 200))
         override suspend fun setName(token: String, name: String): String {
             problem?.let { throw it }
             return name.also { serverName = it }
@@ -110,7 +111,10 @@ class ProfileOnlineScreenTest {
         waitFor("profile-friend-code")
         shot("perfil-topo")
         rule.onNodeWithTag("profile-friend-code").performScrollTo().assertTextContains("ABC234")
-        rule.onNodeWithText("Nível online: ★★").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Nível online: 3").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("120 de 200 pontos para o nível 4").assertExists()
+        rule.onNodeWithText("Desempenho online: ★★").performScrollTo().assertIsDisplayed()
+        shot("perfil-nivel")
         rule.onNodeWithTag("profile-code-copy").performScrollTo().performClick()
         rule.onNodeWithText("Copiado").assertIsDisplayed()
         rule.onNodeWithTag("profile-online-manage").performScrollTo()

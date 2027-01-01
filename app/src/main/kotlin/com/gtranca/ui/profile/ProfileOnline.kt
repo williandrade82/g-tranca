@@ -77,13 +77,15 @@ class ProfileOnline(
             val code = async { attempt { api.friendCode(me.token).code } }
             val level = async { attempt { api.xpLevel(me.token) } }
             val state = async { attempt { economy.economyState(me.token, me.id) } }
-            val stars = level.await()
-            OnlineCard(
+            val xp = level.await()
+            val read = OnlineCard(
                 me.id, view.email, view.confirmed, view.google, view.password,
                 balance = state.await()?.balance ?: known.card?.balance,
                 friendCode = code.await() ?: known.card?.friendCode,
-                stars = if (stars != null) stars.stars else known.card?.stars,
+                stars = if (xp != null) xp.stars else known.card?.stars,
+                level = known.card?.level, intoLevel = known.card?.intoLevel ?: 0, levelSize = known.card?.levelSize ?: 0,
             )
+            xp?.progress?.let { read.copy(level = it.level, intoLevel = it.intoLevel, levelSize = it.levelSize) } ?: read
         }
         settings.setOnlineCard(card)
         // Saiu da conta com a leitura no ar: vale o que está guardado agora.

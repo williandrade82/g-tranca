@@ -1190,9 +1190,30 @@
     <!-- Fase 5 (docs/plano-xp.md): ranking entre amigos pelo nível de XP do SERVIDOR (3.21a, 3.21b). -->
     <string name="friends_ranking_button">Ranking</string>
     <string name="online_ranking_title">Ranking entre amigos</string>
-    <string name="online_ranking_hint">Nível no servidor, só de Jogos online verificados — não soma com o seu nível local, em Estatísticas.</string>
+    <string name="online_ranking_tab_week">Semana</string>
+    <string name="online_ranking_tab_performance">Desempenho</string>
+    <string name="online_ranking_tab_wins">Vitórias</string>
+    <string name="online_ranking_hint_week">Pontos dos jogos online desta semana. Recomeça toda segunda-feira.</string>
+    <string name="online_ranking_hint_performance">A qualidade das suas jogadas online. Não soma com o nível do aparelho, em Estatísticas.</string>
+    <string name="online_ranking_hint_wins">Todas as vitórias online.</string>
+    <string name="online_ranking_position">%1$dº</string>
+    <string name="online_ranking_level">Nível %1$d</string>
+    <plurals name="online_ranking_points">
+        <item quantity="one">%1$d ponto</item>
+        <item quantity="other">%1$d pontos</item>
+    </plurals>
+    <plurals name="online_ranking_games">
+        <item quantity="one">%1$d jogo</item>
+        <item quantity="other">%1$d jogos</item>
+    </plurals>
+    <plurals name="online_ranking_wins">
+        <item quantity="one">%1$d vitória</item>
+        <item quantity="other">%1$d vitórias</item>
+    </plurals>
+    <string name="online_ranking_percent">%1$d%%</string>
+    <string name="online_ranking_last_week">Semana passada</string>
     <string name="online_ranking_me">%1$s (você)</string>
-    <string name="online_ranking_empty">Adicione amigos (Perfil) para comparar o nível no servidor.</string>
+    <string name="online_ranking_empty">Adicione amigos pelo código, no Perfil, para comparar.</string>
 
     <!-- §18.10: histórico dos jogos online (docs/telas-app.md 3.21e). -->
     <string name="online_history_title">Meus jogos online</string>
@@ -1235,11 +1256,13 @@
     <string name="profile_online_loading">Lendo sua conta…</string>
     <string name="profile_online_offline">Sem conexão. Últimos dados lidos.</string>
     <string name="profile_online_offline_empty">Sem conexão. Não deu para ler sua conta agora.</string>
-    <string name="profile_online_stars">Nível online: %1$s</string>
-    <string name="profile_online_stars_none_spoken">Nível online: ainda sem jogo registrado</string>
+    <string name="profile_online_level">Nível online: %1$d</string>
+    <string name="profile_online_level_progress">%1$d de %2$d pontos para o nível %3$d</string>
+    <string name="profile_online_stars">Desempenho online: %1$s</string>
+    <string name="profile_online_stars_none_spoken">Desempenho online: ainda sem jogo registrado</string>
     <plurals name="profile_online_stars_spoken">
-        <item quantity="one">Nível online: %1$d estrela</item>
-        <item quantity="other">Nível online: %1$d estrelas</item>
+        <item quantity="one">Desempenho online: %1$d estrela</item>
+        <item quantity="other">Desempenho online: %1$d estrelas</item>
     </plurals>
 
     <!-- §1 docs/telas-app.md 3.8.2: mensagem simples antes do 1º palpite, com a quantidade de embaralhamentos -->

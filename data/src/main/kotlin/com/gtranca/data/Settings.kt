@@ -100,7 +100,7 @@ data class OnlineGuest(val id: String, val name: String, val token: String) {
 
 /**
  * Dados da conta online mostrados no Perfil (docs/telas-app.md 3.6), como lidos do servidor pela última vez. Vale só para
- * a conta [accountId]: sair dela ou entrar em outra apaga. [balance], [friendCode] e [stars] são `null` se não se sabe.
+ * a conta [accountId]: sair dela ou entrar em outra apaga. Os campos com `null` ainda não se sabe.
  */
 @kotlinx.serialization.Serializable
 data class OnlineCard(
@@ -112,6 +112,10 @@ data class OnlineCard(
     val balance: Long? = null,
     val friendCode: String? = null,
     val stars: Int? = null,
+    /** §18.11: nível por experiência; faltam [levelSize] - [intoLevel] pontos para o próximo. */
+    val level: Int? = null,
+    val intoLevel: Int = 0,
+    val levelSize: Int = 0,
 )
 
 interface SettingsRepository {
