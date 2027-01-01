@@ -301,7 +301,10 @@ class MatchSessionTest {
         owner.drain()
         owner.view!!.legal.size shouldBeGreaterThan 0
         owner.send(owner.view!!.legal.first(), withSeq = owner.welcome!!.lastSeq + 1)
-        run.session.inspect().version shouldBe frozen.version + 1
+        // A jogada foi aceita e o jogo andou; os robos seguintes podem ja ter jogado tambem.
+        (run.session.inspect().version > frozen.version) shouldBe true
+        owner.drain()
+        owner.rejections.shouldBeEmpty()
         run.stop()
     }
 
