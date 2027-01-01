@@ -7,6 +7,7 @@ import com.gtranca.game.PlayerProfile
 import com.gtranca.game.WriteQueue
 import com.gtranca.online.client.OnlineErrorKind
 import com.gtranca.online.client.OnlineException
+import com.gtranca.online.contracts.PlayerLevelView
 import com.gtranca.online.contracts.XpLevelView
 import com.gtranca.ui.online.FakeEconomy
 import com.gtranca.ui.online.FakeLobby
@@ -85,9 +86,9 @@ class ProfileOnlineTest {
     @Test
     fun `com conta mostra e guarda os dados, e sem internet mostra os ultimos lidos`() = runTest(dispatcher) {
         signIn()
-        lobby.xpLevels[guest!!.id] = XpLevelView(stars = 2)
+        lobby.xpLevels[guest!!.id] = XpLevelView(stars = 2, progress = PlayerLevelView(3, 270, 20, 200)) // §18.11
         val card = open().s.online.card!!
-        card shouldBe OnlineCard(guest!!.id, "ana@example.com", confirmed = false, google = false, password = true, 700, card.friendCode, 2)
+        card shouldBe OnlineCard(guest!!.id, "ana@example.com", confirmed = false, google = false, password = true, 700, card.friendCode, 2, 3, 20, 200)
         card.friendCode!!.isNotEmpty() shouldBe true
         lobby.failAll = offline
         economy.failNext = offline

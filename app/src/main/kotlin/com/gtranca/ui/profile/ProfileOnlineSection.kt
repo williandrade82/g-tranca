@@ -5,9 +5,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,10 +21,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -34,10 +40,27 @@ import com.gtranca.ui.theme.GPanel
 import com.gtranca.ui.theme.Spacing
 import kotlinx.coroutines.delay
 
-/** Cartão do jogador (docs/telas-app.md 3.6): estrelas do online e código de amigo, só com conta. */
+/** Cartão do jogador (docs/telas-app.md 3.6): nível, estrelas do online e código de amigo, só com conta. */
 @Composable
 internal fun ProfileOnlineIdentity(online: ProfileOnlineState) {
     val card = online.card?.takeIf { online.status == ProfileOnlineStatus.ACCOUNT } ?: return
+    card.level?.let { level ->
+        Column(Modifier.fillMaxWidth().testTag("profile-online-level").semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Text(stringResource(R.string.profile_online_level, level), style = MaterialTheme.typography.titleMedium)
+            LinearProgressIndicator(
+                progress = { if (card.levelSize > 0) card.intoLevel.toFloat() / card.levelSize else 0f },
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).clearAndSetSemantics {},
+                color = GColors.Gold,
+                trackColor = GColors.Midnight,
+                drawStopIndicator = {},
+            )
+            Text(
+                stringResource(R.string.profile_online_level_progress, card.intoLevel, card.levelSize, level + 1),
+                style = MaterialTheme.typography.bodySmall,
+                color = GColors.Steel,
+            )
+        }
+    }
     val stars = card.stars
     val spoken = if (stars == null) stringResource(R.string.profile_online_stars_none_spoken)
     else pluralStringResource(R.plurals.profile_online_stars_spoken, stars, stars)

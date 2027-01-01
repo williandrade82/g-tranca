@@ -1,8 +1,8 @@
 # Plano: identidade do jogador online, Perfil e incentivos
 
 Status: **proposta escrita em 30/12/2026 e revista em 31/12/2026. Fase 1 concluída e aprovada em celular em 31/12/2026**; fase 2: histórico no ar e
-login com Google **aprovados em celular em 31/12/2026** (falta o client OAuth da versão da loja). Fase 3 em andamento, em duas
-entregas: **1** Perfil novo, nome e foto (PR 68, **aprovada em celular em 01/01/2027**); **2** excluir a conta no app (branch `feat/excluir-conta`). Direção aprovada pelo usuário; as decisões em aberto
+login com Google **aprovados em celular em 31/12/2026** (falta o client OAuth da versão da loja). Fase 3 **concluída**, em duas
+entregas: **1** Perfil novo, nome e foto (PR 68, **aprovada em celular em 01/01/2027**); **2** excluir a conta no app (PR 69, **aprovada em celular em 01/01/2027**). Fase 4 em andamento, em duas entregas: **1** nível e ranking (branch `feat/nivel-ranking`); **2** página do amigo. Direção aprovada pelo usuário; as decisões em aberto
 (seção 3) são respondidas antes da fase que depende de cada uma.
 
 Este plano complementa o [plano-online.md](plano-online.md) (arquitetura) e o [plano-xp.md](plano-xp.md) (desempenho).
@@ -30,6 +30,8 @@ Ele não altera regra do jogo, jogo offline nem multijogador local (§16). As re
 | D9 | **20% do limite de e-mails** (20 de 100 em 24 h) fica reservado para os códigos. | Usuário, 31/12/2026 |
 | D10 | **O pacote da loja (`.aab`) só sai no final do plano.** Entre as fases, só o APK de teste (Tranca-Bot Dev). | Usuário, 31/12/2026 |
 | D11 | **A4:** o nome é **um só**. Trocar no Perfil troca o da conta; ao entrar numa conta, o Perfil recebe o nome dela. | Usuário, 31/12/2026 |
+| D12 | **A5:** o amigo vê nome, foto, nível, estrelas, jogos, vitórias e os confrontos **entre os dois**. | Usuário, 01/01/2027 |
+| D13 | **A6 (nível):** valores da seção 7, com jogo de alvo menor que 1.000 valendo metade e os limites contra abuso (§18.11). | Usuário, 01/01/2027 |
 
 ## 3. Decisões em aberto
 
@@ -37,8 +39,7 @@ A coluna "Proposta" é a recomendação, não uma decisão.
 
 | # | Pergunta | Proposta | Antes da fase |
 |---|---|---|---|
-| A5 | O amigo vê o quê? | Nome, foto, nível, estrelas, vitórias e confrontos **entre os dois**. Nunca e-mail, saldo ou jogos com terceiros. | 4 |
-| A6 | Valores de experiência, missões e recompensas | Tabelas das seções 7 e 8, a calibrar. | 4 e 5 |
+| A6 | Valores das missões e recompensas | Tabela da seção 8, a calibrar. | 5 |
 | A7 | Criar o projeto Firebase para avisos com o app fechado? | Sim, mas só na fase 5. | 5 |
 
 ## 4. O que já existe (conferido no código em 30/12/2026)
@@ -201,7 +202,7 @@ A tela 3.6 passa a ter três partes:
 - Uma partida em andamento não pode ser interrompida pelo vencimento: confirmar com teste na fase 1.
 - Rever D1 depois da avaliação do Google Play, com os números de retorno em mãos.
 
-## 7. Nível por experiência (valores a calibrar)
+## 7. Nível por experiência (valores fechados em 01/01/2027, D13; a regra completa está em `definition.md` §18.11)
 
 | Situação, por jogo online terminado | Pontos |
 |---|---|
@@ -214,7 +215,6 @@ A tela 3.6 passa a ter três partes:
 - Tabela no servidor e recompensa visual por faixa de nível (moldura, título). **Nenhum nível dá vantagem na mesa.**
 - **Contra abuso:** jogo só com robôs vale metade; número máximo de jogos pontuados por dia; duração mínima; repetição do
   mesmo par no 1×1 passa a valer menos no mesmo dia.
-- Os valores consideram jogos de pontuação-alvo parecida. Antes de fixar, decidir se um jogo de alvo curto vale menos.
 
 ## 8. Missões (exemplos a calibrar)
 
