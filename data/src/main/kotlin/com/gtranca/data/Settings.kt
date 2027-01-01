@@ -82,6 +82,8 @@ data class Settings(
     val onlineLastEmail: String? = null,
     /** §18.1 convite para criar conta depois do 1º jogo online do convidado (3.21). */
     val onlineGuestHint: GuestHint = GuestHint.NONE,
+    /** §18.1 últimos dados lidos da conta, para o Perfil (docs/telas-app.md 3.6) sem internet; `null` = nenhum. */
+    val onlineCard: OnlineCard? = null,
 )
 
 /** §18.1 o convite único para criar conta: ainda não devido, à espera de ser mostrado, ou já visto. */
@@ -95,6 +97,22 @@ enum class GuestHint { NONE, PENDING, SEEN }
 data class OnlineGuest(val id: String, val name: String, val token: String) {
     override fun toString() = "OnlineGuest(id=$id, name=$name, token=***)"
 }
+
+/**
+ * Dados da conta online mostrados no Perfil (docs/telas-app.md 3.6), como lidos do servidor pela última vez. Vale só para
+ * a conta [accountId]: sair dela ou entrar em outra apaga. [balance], [friendCode] e [stars] são `null` se não se sabe.
+ */
+@kotlinx.serialization.Serializable
+data class OnlineCard(
+    val accountId: String,
+    val email: String,
+    val confirmed: Boolean,
+    val google: Boolean,
+    val password: Boolean,
+    val balance: Long? = null,
+    val friendCode: String? = null,
+    val stars: Int? = null,
+)
 
 interface SettingsRepository {
     val settings: Flow<Settings>
@@ -138,6 +156,9 @@ interface SettingsRepository {
     suspend fun setOnlineLastEmail(email: String?) = Unit
 
     suspend fun setOnlineGuestHint(hint: GuestHint) = Unit
+
+    /** §18.1 guarda os dados da conta para o Perfil; ignorado se ela não é mais a deste aparelho. */
+    suspend fun setOnlineCard(card: OnlineCard) = Unit
 }
 
 /** Preferências no DataStore Preferences. */
@@ -166,6 +187,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             onlineServer = prefs[ONLINE_SERVER]?.takeIf { it.isNotBlank() } ?: OnlineDefaults.SERVER,
             onlineGuest = prefs[ONLINE_GUEST]?.let { text -> runCatching { RULES_JSON.decodeFromString(OnlineGuest.serializer(), text) }.getOrNull() },
             onlineLastEmail = prefs[ONLINE_LAST_EMAIL],
+            onlineCard = prefs[ONLINE_CARD]?.let { text -> runCatching { RULES_JSON.decodeFromString(OnlineCard.serializer(), text) }.getOrNull() },
             onlineGuestHint = prefs[ONLINE_GUEST_HINT]?.let { name -> GuestHint.entries.firstOrNull { it.name == name } } ?: GuestHint.NONE,
         )
     }
@@ -205,15 +227,26 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         store.edit {
             val clean = server.trim()
             // O convidado é do servidor: outro endereço, outro convidado.
-            if (clean != (it[ONLINE_SERVER] ?: "")) it.remove(ONLINE_GUEST)
+            if (clean != (it[ONLINE_SERVER] ?: "")) {
+                it.remove(ONLINE_GUEST)
+                it.remove(ONLINE_CARD)
+            }
             if (clean.isEmpty()) it.remove(ONLINE_SERVER) else it[ONLINE_SERVER] = clean
         }
     }
 
     override suspend fun setOnlineGuest(guest: OnlineGuest?) {
         store.edit {
+            if (guest?.id == null || guest.id != guestId(it)) it.remove(ONLINE_CARD)
             if (guest == null) it.remove(ONLINE_GUEST) else it[ONLINE_GUEST] = RULES_JSON.encodeToString(OnlineGuest.serializer(), guest)
         }
+    }
+
+    private fun guestId(prefs: Preferences): String? =
+        prefs[ONLINE_GUEST]?.let { runCatching { RULES_JSON.decodeFromString(OnlineGuest.serializer(), it).id }.getOrNull() }
+
+    override suspend fun setOnlineCard(card: OnlineCard) {
+        store.edit { if (card.accountId == guestId(it)) it[ONLINE_CARD] = RULES_JSON.encodeToString(OnlineCard.serializer(), card) }
     }
 
     override suspend fun setOnlineLastEmail(email: String?) {
@@ -263,6 +296,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         val TABLE_SETUP = stringPreferencesKey("table_setup")
         val ONLINE_SERVER = stringPreferencesKey("online_server")
         val ONLINE_GUEST = stringPreferencesKey("online_guest")
+        val ONLINE_CARD = stringPreferencesKey("online_card")
         val ONLINE_LAST_EMAIL = stringPreferencesKey("online_last_email")
         val ONLINE_GUEST_HINT = stringPreferencesKey("online_guest_hint")
         val TOURS_SEEN = androidx.datastore.preferences.core.stringSetPreferencesKey("tours_seen")

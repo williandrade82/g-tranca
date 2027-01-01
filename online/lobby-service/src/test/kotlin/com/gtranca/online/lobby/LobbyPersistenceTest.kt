@@ -82,6 +82,23 @@ class LobbyPersistenceTest {
     }
 
     @Test
+    fun `18_1 o nome novo sobrevive ao reinicio, no convidado e nas duas contas`() {
+        fun guests() = GuestRegistry({ now }, persistence = PostgresGuestPersistence(db))
+        fun emails() = EmailAccountRegistry(PostgresEmailAccountPersistence(db), 4) { now }
+        fun google() = GoogleAccountRegistry(PostgresGoogleLinkPersistence(db)) { now }
+        val token = guests().create("Ana").token
+        guests().let { it.rename(it.authenticate(token)!!.id, "Aninha") }
+        guests().authenticate(token)!!.name shouldBe "Aninha"
+        val (id, _) = emails().register("nome@example.com", "segredo1", "Bia")
+        emails().rename(id, "Beatriz")
+        emails().nameOf(id) shouldBe "Beatriz"
+        val user = GoogleUser("sub-do-nome")
+        google().link(user, user.accountId, "Caio")
+        google().rename(user.accountId, "Caio2")
+        google().account(user.accountId)!!.name shouldBe "Caio2"
+    }
+
+    @Test
     fun `18_2 o banco guarda so o hash do token`() {
         val g = registry().create("Beto")
         db.connection.use { c ->

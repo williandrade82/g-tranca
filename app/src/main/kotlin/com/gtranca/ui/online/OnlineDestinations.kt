@@ -1,5 +1,6 @@
 package com.gtranca.ui.online
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,8 +21,13 @@ import com.gtranca.game.PlayerProfile
 import com.gtranca.online.client.OnlineClient
 import com.gtranca.online.client.OnlineEndpoint
 import com.gtranca.ui.ProfileRoute
+import com.gtranca.ui.profile.ProfileOnline
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 /** Rotas do jogo online (docs/telas.md 3.21 e 3.23; sem criar mesa nem entrar por id nesta fase, §18.2). */
@@ -93,6 +99,21 @@ internal fun accountFor(data: GameData, defaultName: String, server: String): On
     return OnlineEnv(account, client.endpoint, client)
 }
 
+/** Mandar ao servidor o que o Perfil acabou de gravar não depende de a tela seguir aberta. */
+private val profileScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+/** §18.1 a conta online vista pelo Perfil (docs/telas-app.md 3.6). O servidor é fixo ([com.gtranca.data.OnlineDefaults]). */
+internal fun profileOnline(data: GameData, context: Context): ProfileOnline? {
+    val env = accountFor(data, context.getString(R.string.online_default_name), com.gtranca.data.OnlineDefaults.SERVER) ?: return null
+    return ProfileOnline(data.settings, env.client, env.client, env.account, profileScope) { myPhoto(data, context) }
+}
+
+/** A foto do Perfil reduzida para enviar (§18.2); `null` = sem foto. */
+private suspend fun myPhoto(data: GameData, context: Context): String? {
+    val profile = PlayerProfile.decode(data.settings.settings.catch { emit(com.gtranca.data.Settings()) }.first().profileId)
+    return withContext(Dispatchers.Default) { com.gtranca.multiplayer.SharedPhoto.encode(context, profile) }
+}
+
 /** Lê o servidor do Perfil uma vez; `null` enquanto carrega e `Unit`-vazio se o online está desligado.
  * `internal` (não `private`): o Inventário (docs/telas-app.md 3.18, [com.gtranca.ui.inventory.InventoryScreen])
  * também usa, de fora deste pacote, para saber se o grupo online do armário deve aparecer. */
@@ -124,10 +145,7 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
         val vm = viewModel {
             OnlineHomeViewModel(
                 data.settings,
-                myPhoto = {
-                    val profile = PlayerProfile.decode(data.settings.settings.catch { emit(com.gtranca.data.Settings()) }.first().profileId)
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.gtranca.multiplayer.SharedPhoto.encode(context, profile) }
-                },
+                myPhoto = { myPhoto(data, context) },
                 accountFor = { server -> accountFor(data, defaultName, server)?.account },
                 // §18.5: a mesma conexão (OnlineClient) também fala com o economy-service.
                 economyFor = { server -> accountFor(data, defaultName, server)?.client },

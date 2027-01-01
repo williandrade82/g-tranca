@@ -199,7 +199,7 @@ class LobbyAccountCodesTest {
     @Test
     fun `18_1 confirmar o e-mail - errado recusa, certo confirma e pedir de novo nao manda nada`() = app {
         val acc = client.register()
-        json.decodeFromString<EmailAccountView>(client.me(acc.token).bodyAsText()) shouldBe EmailAccountView(email, false)
+        json.decodeFromString<EmailAccountView>(client.me(acc.token).bodyAsText()) shouldBe EmailAccountView(email, false, name = "Ana")
         client.send("accounts/email/confirm/request", "", acc.token)
         val code = mailer.next().third
         client.send("accounts/email/confirm", ConfirmEmailRequest(wrong(code)), acc.token).error() shouldBe ErrorCode.CODIGO_INVALIDO

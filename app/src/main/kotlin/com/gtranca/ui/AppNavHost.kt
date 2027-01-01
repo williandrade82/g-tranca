@@ -356,13 +356,10 @@ fun AppNavHost() {
                 viewModel {
                     ProfileViewModel(
                         data.settings, WriteQueue.app, com.gtranca.ui.profile.ProfilePhoto(context.applicationContext),
-                        // §18.9/telas-app 6f: o código de amigo da conta por e-mail logada no servidor do Perfil.
-                        friendCodeApi = { guest ->
-                            val server = data.settings.settings.catch { emit(Settings()) }.first().onlineServer
-                            com.gtranca.ui.online.OnlineServices.client(server)?.friendCode(guest.token)?.code
-                        },
+                        online = com.gtranca.ui.online.profileOnline(data, context.applicationContext),
                     )
                 },
+                onAccount = { navController.navigate(com.gtranca.ui.online.OnlineAccountRoute) { launchSingleTop = true } },
                 onRules = { navController.navigate(RulesEditorRoute()) { launchSingleTop = true } },
                 accessGate = { ready, cancel -> com.gtranca.net.nearby.MultiplayerAccessGate(ready, cancel) },
             ) { navController.popBackStack() }

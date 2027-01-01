@@ -1,8 +1,8 @@
 # Plano: identidade do jogador online, Perfil e incentivos
 
 Status: **proposta escrita em 30/12/2026 e revista em 31/12/2026. Fase 1 concluída e aprovada em celular em 31/12/2026**; fase 2: histórico no ar e
-aprovado em celular em 31/12/2026; login com Google pronto no código (branch `feat/login-google`), falta o cadastro do
-app no Google Cloud e o teste em celular. Direção aprovada pelo usuário; as decisões em aberto
+login com Google **aprovados em celular em 31/12/2026** (falta o client OAuth da versão da loja). Fase 3 em andamento, em duas
+entregas: **1** Perfil novo, nome e foto (branch `feat/perfil-novo`); **2** excluir a conta no app. Direção aprovada pelo usuário; as decisões em aberto
 (seção 3) são respondidas antes da fase que depende de cada uma.
 
 Este plano complementa o [plano-online.md](plano-online.md) (arquitetura) e o [plano-xp.md](plano-xp.md) (desempenho).
@@ -29,6 +29,7 @@ Ele não altera regra do jogo, jogo offline nem multijogador local (§16). As re
 | D8 | **A3:** conta com e-mail não confirmado joga normalmente. Recuperar a senha já confirma o e-mail. | Usuário, 31/12/2026 |
 | D9 | **20% do limite de e-mails** (20 de 100 em 24 h) fica reservado para os códigos. | Usuário, 31/12/2026 |
 | D10 | **O pacote da loja (`.aab`) só sai no final do plano.** Entre as fases, só o APK de teste (Tranca-Bot Dev). | Usuário, 31/12/2026 |
+| D11 | **A4:** o nome é **um só**. Trocar no Perfil troca o da conta; ao entrar numa conta, o Perfil recebe o nome dela. | Usuário, 31/12/2026 |
 
 ## 3. Decisões em aberto
 
@@ -36,7 +37,6 @@ A coluna "Proposta" é a recomendação, não uma decisão.
 
 | # | Pergunta | Proposta | Antes da fase |
 |---|---|---|---|
-| A4 | O nome é um só no aparelho e no online? | Sim, o do Perfil. | 3 |
 | A5 | O amigo vê o quê? | Nome, foto, nível, estrelas, vitórias e confrontos **entre os dois**. Nunca e-mail, saldo ou jogos com terceiros. | 4 |
 | A6 | Valores de experiência, missões e recompensas | Tabelas das seções 7 e 8, a calibrar. | 4 e 5 |
 | A7 | Criar o projeto Firebase para avisos com o app fechado? | Sim, mas só na fase 5. | 5 |

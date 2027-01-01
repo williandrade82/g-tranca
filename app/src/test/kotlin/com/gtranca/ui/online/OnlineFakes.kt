@@ -51,6 +51,8 @@ class FakeSettings(initial: Settings = Settings()) : SettingsRepository {
     }
 
     override suspend fun setOnlineGuest(guest: OnlineGuest?) = state.update { it.copy(onlineGuest = guest) }
+    override suspend fun setProfile(id: String) = state.update { it.copy(profileId = id) }
+    override suspend fun setOnlineCard(card: com.gtranca.data.OnlineCard) = state.update { it.copy(onlineCard = card) }
     override suspend fun setOnlineLastEmail(email: String?) = state.update { it.copy(onlineLastEmail = email) }
     override suspend fun setOnlineGuestHint(hint: com.gtranca.data.GuestHint) = state.update { it.copy(onlineGuestHint = hint) }
 }
@@ -144,7 +146,23 @@ class FakeLobby : LobbyApi {
 
     override suspend fun emailAccount(token: String): EmailAccountView {
         enter("emailAccount", token)
-        return emailOf(token).let { EmailAccountView(it, it in confirmedEmails) }
+        val me = who(token)
+        googleAccounts.entries.firstOrNull { it.value == me.id && me.id.startsWith("G_") }?.let { (email, _) ->
+            return EmailAccountView(email, confirmed = true, google = true, password = false, name = me.name)
+        }
+        return emailOf(token).let { EmailAccountView(it, it in confirmedEmails, name = who(token).name) }
+    }
+
+    override suspend fun setName(token: String, name: String): String {
+        enter("setName", token)
+        rename(who(token).id, name)
+        return name
+    }
+
+    /** A conta [id] trocou de nome (também "em outro aparelho"). */
+    fun rename(id: String, name: String) {
+        guests[id] = guests.getValue(id).copy(name = name)
+        emailAccounts.entries.firstOrNull { it.value.id == id }?.let { it.setValue(it.value.copy(name = name)) }
     }
 
     override suspend fun requestPasswordCode(email: String) {
@@ -183,7 +201,7 @@ class FakeLobby : LobbyApi {
     /** Contas do Google por token (o token do teste é o próprio e-mail): o id da conta em que cada um entra. */
     val googleAccounts = mutableMapOf<String, String>()
 
-    override suspend fun loginGoogle(idToken: String, guestToken: String?, password: String?, separate: Boolean): AccountLogin {
+    override suspend fun loginGoogle(idToken: String, guestToken: String?, password: String?, separate: Boolean, name: String?): AccountLogin {
         enter("loginGoogle")
         val existing = emailAccounts[idToken]
         val id = googleAccounts.getOrPut(idToken) {
@@ -195,8 +213,9 @@ class FakeLobby : LobbyApi {
             }
         }
         val token = "tok-$id"
-        guests[id] = GuestIdentity(id, "Ana", token)
-        return AccountLogin(id, "Ana", token, kind = if (id.startsWith("G_")) AccountKind.GOOGLE else AccountKind.EMAIL)
+        val accountName = guests[id]?.name ?: name ?: "Jogador"
+        guests[id] = GuestIdentity(id, accountName, token)
+        return AccountLogin(id, accountName, token, kind = if (id.startsWith("G_")) AccountKind.GOOGLE else AccountKind.EMAIL)
     }
 
     override suspend fun loginEmail(email: String, password: String, guestToken: String?): AccountLogin {

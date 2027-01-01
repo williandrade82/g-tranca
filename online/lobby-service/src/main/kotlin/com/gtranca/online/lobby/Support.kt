@@ -20,7 +20,7 @@ class GuestRegistry(
     /** Copia duravel (plano 2.4). `null` = so memoria (testes e desenvolvimento). */
     private val persistence: GuestPersistence? = null,
 ) {
-    private class Entry(val guest: Guest, var lastUsedMs: Long, var persistedMs: Long = lastUsedMs)
+    private class Entry(var guest: Guest, var lastUsedMs: Long, var persistedMs: Long = lastUsedMs)
 
     private val byHash = HashMap<String, Entry>()
     private val secure = SecureRandom()
@@ -80,6 +80,13 @@ class GuestRegistry(
             runCatching { p.touch(hash(token), now) }.onSuccess { entry.persistedMs = now }
         }
         return entry.guest
+    }
+
+    /** §18.1 "Nome": todas as sessoes vivas de [id] passam a se apresentar com [name] (ja limpo por [accountName]). */
+    @Synchronized
+    fun rename(id: String, name: String) {
+        persistence?.renameGuest(id, name)
+        byHash.values.filter { it.guest.id == id }.forEach { it.guest = Guest(id, name) }
     }
 
     /** Guarda (ou tira, com `null`) a foto do convidado (§18.2). */

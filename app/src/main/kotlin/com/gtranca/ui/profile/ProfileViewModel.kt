@@ -2,12 +2,12 @@ package com.gtranca.ui.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.gtranca.data.OnlineGuest
 import com.gtranca.data.RefusalAlert
 import com.gtranca.data.SettingsRepository
 import com.gtranca.game.PlayerProfile
 import com.gtranca.game.WriteQueue
-import com.gtranca.online.contracts.AccountLimits
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,9 +41,8 @@ data class ProfileUiState(
     val importingPhoto: Boolean = false,
     /** A foto escolhida não pôde ser usada. */
     val photoError: Boolean = false,
-    /** §18.9/telas-app 6f: código de amigo (6 caracteres) da conta por e-mail logada; `null` = convidado, sem
-     * servidor, ou ainda carregando — a tela só mostra o painel quando este campo tem o código. */
-    val friendCode: String? = null,
+    /** §18.1 a conta online (docs/telas-app.md 3.6, parte 2). */
+    val online: ProfileOnlineState = ProfileOnlineState(),
 )
 
 /** Perfil do jogador (§14.1): edita um rascunho e grava ao salvar. Preferências ilegíveis: perfil padrão. */
@@ -52,44 +51,67 @@ class ProfileViewModel(
     private val writes: WriteQueue? = null,
     /** §14.1 fotos do perfil no aparelho (`null` = sem suporte a foto). */
     private val photos: com.gtranca.ui.profile.PhotoStore? = null,
-    /** §18.9/telas-app 6f: busca o código de amigo da conta logada no servidor (recebe o convidado/conta gravado);
-     * `null` nos testes que não cobrem isto, ou se der erro. Chamado só quando [OnlineGuest.id] já é de conta por
-     * e-mail ([AccountLimits.isAccountId]) — convidado nunca tem código. */
-    private val friendCodeApi: (suspend (OnlineGuest) -> String?)? = null,
+    /** §18.1 a conta online no Perfil; `null` nos testes que não cobrem isto. */
+    private val online: ProfileOnline? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(ProfileUiState(loaded = settings == null))
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
     /** O jogador já mexeu no rascunho: a leitura tardia do perfil gravado não o sobrescreve. */
     private var touched = false
+    private var onlineJob: Job? = null
+
+    /** A foto gravada no perfil ao abrir a tela, ou no último [onSave]. */
+    private var savedPhoto = false
 
     init {
         settings?.let { repo ->
             viewModelScope.launch {
                 val stored = repo.settings.catch { emit(com.gtranca.data.Settings()) }.first()
                 val saved = PlayerProfile.decode(stored.profileId)
+                savedPhoto = saved.hasPhoto
                 _uiState.update {
                     if (touched) {
                         it.copy(loaded = true, soundOn = stored.soundOn, slowAnimations = stored.slowAnimations, wifiOn = stored.wifiOn, showSharedPhotos = stored.showSharedPhotos, tourAuto = stored.tourAuto, refusalAlert = stored.refusalAlert)
                     } else {
                         val photo = if (saved.hasPhoto && photos != null) PhotoState.SAVED else PhotoState.NONE
-                        ProfileUiState(saved, loaded = true, soundOn = stored.soundOn, slowAnimations = stored.slowAnimations, wifiOn = stored.wifiOn, showSharedPhotos = stored.showSharedPhotos, tourAuto = stored.tourAuto, refusalAlert = stored.refusalAlert, photo = photo)
+                        it.copy(profile = saved, loaded = true, soundOn = stored.soundOn, slowAnimations = stored.slowAnimations, wifiOn = stored.wifiOn, showSharedPhotos = stored.showSharedPhotos, tourAuto = stored.tourAuto, refusalAlert = stored.refusalAlert, photo = photo)
                     }
                 }
             }
         }
-        // §18.9/telas-app 6f: código de amigo, separado da leitura acima (não depende de "touched"/rascunho).
-        if (friendCodeApi != null) {
-            settings?.let { repo ->
-                viewModelScope.launch {
-                    val guest = repo.settings.catch { emit(com.gtranca.data.Settings()) }.first().onlineGuest
-                    if (guest != null && AccountLimits.isAccountId(guest.id)) {
-                        val code = runCatching { friendCodeApi.invoke(guest) }.getOrNull()
-                        _uiState.update { it.copy(friendCode = code) }
-                    }
-                }
+    }
+
+    /**
+     * A conta online (docs/telas-app.md 3.6): primeiro o que o aparelho já sabe, depois o servidor. Chamado a cada entrada
+     * na tela, inclusive voltando de **Entrar** ou **Minha conta**, que podem ter trocado o nome do Perfil (§18.1).
+     */
+    fun refreshOnline() {
+        val source = online ?: return
+        onlineJob?.cancel()
+        onlineJob = viewModelScope.launch {
+            try {
+                adoptSavedName()
+                val known = source.stored()
+                _uiState.update { it.copy(online = known) }
+                val fresh = source.refresh()
+                _uiState.update { it.copy(online = fresh) }
+                adoptSavedName()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Preferências ilegíveis ou falha inesperada: o resto do Perfil segue funcionando.
+                _uiState.update { it.copy(online = it.online.copy(offline = true)) }
             }
         }
+    }
+
+    /** O nome gravado (ele pode ter vindo da conta), se o jogador não está no meio de uma edição. */
+    private suspend fun adoptSavedName() {
+        val repo = settings ?: return
+        val stored = (if (writes != null) writes.read { repo.settings.first() } else repo.settings.first()) ?: return
+        val name = PlayerProfile.decode(stored.profileId).name
+        if (!touched) _uiState.update { it.copy(profile = it.profile.copy(name = name)) }
     }
 
     private fun edit(change: (PlayerProfile) -> PlayerProfile) {
@@ -195,11 +217,20 @@ class ProfileViewModel(
                 PhotoState.SAVED -> Unit
             }
         }
+        var saving: Job? = null
         if (writes != null) {
             writes.enqueue { photoStep(); settings?.setProfile(encoded) }
         } else {
-            viewModelScope.launch { photoStep(); settings?.setProfile(encoded) }
+            saving = viewModelScope.launch { photoStep(); settings?.setProfile(encoded) }
         }
+        // §18.1 nome e foto são os mesmos no servidor.
+        val photoChanged = state.photo == PhotoState.DRAFT || (state.photo == PhotoState.NONE && savedPhoto)
+        savedPhoto = profile.hasPhoto
+        touched = false
+        _uiState.update {
+            it.copy(profile = profile, photo = if (state.photo == PhotoState.DRAFT) PhotoState.SAVED else state.photo)
+        }
+        online?.push(photoChanged) { if (writes != null) writes.run {} else saving?.join() }
         return profile
     }
 }

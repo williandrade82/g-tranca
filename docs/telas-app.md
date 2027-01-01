@@ -159,24 +159,36 @@ Voltar do jogo leva ao Início (as telas de mesa saem da pilha). Voltar da Sele�
 **Tags:** `groups-*`, `wilds-*`, `switch-*`, `points-*`, `help-*`, `rules-save`, `rules-back`.
 
 ### 3.6 Perfil (`ProfileScreen`)
-**Objetivo:** identidade e preferências do jogador (§14.1).
-**Visual:** acima do título, o **brasão** (`home_crest`) flutuando com um reflexo ocasional, sobre o topo do salão (fundo padrão da tela, §0); parado com as animações do sistema desligadas.
-**De cima para baixo:**
+**Objetivo:** quem é o jogador, no aparelho e no online, e as preferências dele (§14.1, §18.1).
+**Visual:** acima do título, o **brasão** (`home_crest`) flutuando com um reflexo ocasional, sobre o topo do salão (fundo padrão da tela, §0); parado com as animações do sistema desligadas. Três partes, cada uma com o seu título (31/12/2026, fase 3 da identidade online).
+
+**Parte 1, cartão do jogador** (tag `profile-card`):
 1. **Prévia do avatar** grande (foto ou medalhão com inicial).
 2. Botões de foto (escolher/trocar/remover da galeria, sem permissão).
-3. **Nome** (até 16 caracteres; vazio = "Você").
+3. **Nome** (até 16 caracteres; vazio = "Você"). É o mesmo no online (§18.1).
 4. **Cor do medalhão** (paleta).
-5. **Cor do baralho**: três versos de carta (azul, verde, vermelho); a escolhida leva aro dourado.
-6. Painel **Sons do jogo** (chave; toca um som ao ligar).
-6b. Chave **Ver fotos nas mesas compartilhadas** (grava na hora; ligada por padrão): na mesa multijogador, mostra as fotos dos outros jogadores; desligada, eles aparecem com a inicial. A própria foto vai à mesa de qualquer forma (§16.2). Tag `profile-shared-photos`.
-6c. Chave **Tour guiado** (mesmo estilo das chaves de Wi-Fi e fotos; grava na hora; ligada por padrão): ligada, cada tela (3.16) mostra o seu tour sozinha na primeira vez; desligada, o tour nunca aparece sozinho (o ícone "i" das telas continua funcionando). **Ligar** a chave zera o registro dos tours vistos, para eles aparecerem de novo. Tag `profile-tour`.
-6d. Painel **Ações impedidas** (três botões de escolha única; grava na hora; padrão **Explicar sempre**): o que a mesa faz quando o motor recusa uma jogada. **Não avisar**: nada aparece. **Aviso discreto**: o *aviso discreto* (faixa pequena na altura do último toque, logo acima do dedo, com uma frase simples do problema). **Explicar sempre**: o *modal de jogada não permitida* (o que aconteceu, regra da mesa, o que fazer). O modal tem os botões **Não avisar mais**, **Avisar discretamente** e **Continuar avisando**, que mudam esta mesma preferência na hora. Tags `profile-refusal-none`, `profile-refusal-subtle`, `profile-refusal-explain`.
-6e. (Removido 01/12/2026, pedido do usuário.) O campo **Servidor online** (texto editável, gravado só no aparelho) saiu do Perfil: o servidor é fixo (`trancabotapi.funnyandplay.com.br` desde 20/12/2026, antes `trancabot.funnyandplay.com.br`; `OnlineDefaults.SERVER`), sempre por HTTPS/WSS também no debug, e o jogador não escolhe mais. Histórico: era temporário, aceitava `ip`, `nome` ou `ip:porta` (sem esquema), texto puro (`http`/`ws`) em build de teste e `https`/`wss` em release; tag `profile-online-server`, agora removida.
-6f. **Código de amigo** (§18.9; só aparece com uma conta aberta, não com convidado): texto fixo de 6 caracteres (tag `profile-friend-code`) para compartilhar com quem quer te adicionar.
-6a. Painel **Wi-Fi do jogo** (chave; grava na hora): liga o multijogador por perto (§16). Ao ligar, passa pelo modal *Procurar mesas por perto* (explicação e permissões); recusar deixa a chave desligada. Tag `profile-wifi`.
+5. **Estrelas do online** (só com conta): "Nível online: ★★", o nível que o servidor apurou (o mesmo de 3.7, que mostra também o do aparelho); "—" sem jogo registrado. Nunca é somado ao do aparelho. Tag `profile-online-stars`.
+6. **Código de amigo** (§18.9; só com conta): 6 caracteres (tag `profile-friend-code`), com **Copiar** (`profile-code-copy`) e **Compartilhar** (`profile-code-share`, abre o compartilhar do Android com uma frase pronta).
+
+**Parte 2, conta online** (tag `profile-online`):
+- **Sem conta** (convidado ou nunca entrou): uma frase com as vantagens e **Entrar / Criar conta** (`profile-online-login`, abre 3.22).
+- **Com conta:** como entra ("E-mail e senha", "Google" ou os dois), o e-mail, se está confirmado, o **saldo online** ("Moedas online: N", separado das moedas do aparelho) e **Minha conta** (`profile-online-manage`, abre 3.22: confirmar o e-mail, trocar a senha e sair).
+- **Sessão terminada:** "Sua sessão terminou. Entre de novo" e **Entrar**. O modal de 3.21 não aparece aqui.
+- **Sem internet:** os últimos dados lidos, com **"Sem conexão. Últimos dados lidos."** (`profile-online-offline`). O resto do Perfil funciona normalmente. Abrir o Perfil nunca cria um convidado no servidor.
+
+**Parte 3, preferências:**
+1. **Cor do baralho**: três versos de carta (azul, verde, vermelho); a escolhida leva aro dourado.
+2. Painel **Sons do jogo** (chave; toca um som ao ligar).
+3. Painel **Wi-Fi do jogo** (chave; grava na hora): liga o multijogador por perto (§16). Ao ligar, passa pelo modal *Procurar mesas por perto* (explicação e permissões); recusar deixa a chave desligada. Tag `profile-wifi`.
+4. Chave **Ver fotos nas mesas compartilhadas** (grava na hora; ligada por padrão): na mesa multijogador, mostra as fotos dos outros jogadores; desligada, eles aparecem com a inicial. A própria foto vai à mesa de qualquer forma (§16.2). Tag `profile-shared-photos`.
+5. Chave **Tour guiado** (mesmo estilo das chaves de Wi-Fi e fotos; grava na hora; ligada por padrão): ligada, cada tela (3.16) mostra o seu tour sozinha na primeira vez; desligada, o tour nunca aparece sozinho (o ícone "i" das telas continua funcionando). **Ligar** a chave zera o registro dos tours vistos, para eles aparecerem de novo. Tag `profile-tour`.
+6. Painel **Ações impedidas** (três botões de escolha única; grava na hora; padrão **Explicar sempre**): o que a mesa faz quando o motor recusa uma jogada. **Não avisar**: nada aparece. **Aviso discreto**: o *aviso discreto* (faixa pequena na altura do último toque, logo acima do dedo, com uma frase simples do problema). **Explicar sempre**: o *modal de jogada não permitida* (o que aconteceu, regra da mesa, o que fazer). O modal tem os botões **Não avisar mais**, **Avisar discretamente** e **Continuar avisando**, que mudam esta mesma preferência na hora. Tags `profile-refusal-none`, `profile-refusal-subtle`, `profile-refusal-explain`.
 7. Painel **Velocidade das animações** (normal ou 30% mais lenta; grava na hora).
 8. Botão **Minhas regras**.
-9. **Salvar** (grava nome, foto, cores e baralho) e **Voltar**.
+
+No fim, **Salvar** (grava nome, foto, cores e baralho; com internet, manda o nome e a foto ao servidor) e **Voltar**. **Entrar** e **Minha conta** gravam antes o que foi mudado na tela, para não se perder.
+
+**Histórico:** o campo **Servidor online** saiu do Perfil em 01/12/2026: o servidor é fixo (`trancabotapi.funnyandplay.com.br` desde 20/12/2026; `OnlineDefaults.SERVER`), sempre por HTTPS/WSS também no debug.
 
 **Regras:** §14.1.
 **Tags:** `profile-screen`, `profile-preview`, `profile-name`, `medal-color-<n>`, `deck-color-<azul|verde|vermelho>`, `profile-sound`, `profile-speed-*`, `profile-rules`, `profile-save`.

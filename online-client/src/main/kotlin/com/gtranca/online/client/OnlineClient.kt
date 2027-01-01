@@ -27,6 +27,7 @@ import com.gtranca.online.contracts.JoinRequest
 import com.gtranca.online.contracts.TableInviteRequest
 import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.OnlineJson
+import com.gtranca.online.contracts.PlayerName
 import com.gtranca.online.contracts.PROTOCOL_HEADER
 import com.gtranca.online.contracts.AppSignature
 import com.gtranca.online.contracts.PassHostRequest
@@ -80,10 +81,14 @@ class OnlineClient(
         OnlineJson.encodeToString(CreateGuestRequest.serializer(), CreateGuestRequest(name)),
     )
 
-    override suspend fun loginGoogle(idToken: String, guestToken: String?, password: String?, separate: Boolean): AccountLogin = call(
+    override suspend fun loginGoogle(idToken: String, guestToken: String?, password: String?, separate: Boolean, name: String?): AccountLogin = call(
         AccountLogin.serializer(), null, HttpMethod.Post, "accounts/google",
-        OnlineJson.encodeToString(GoogleLoginRequest.serializer(), GoogleLoginRequest(idToken, guestToken, password, separate)),
+        OnlineJson.encodeToString(GoogleLoginRequest.serializer(), GoogleLoginRequest(idToken, guestToken, password, separate, name)),
     )
+
+    override suspend fun setName(token: String, name: String): String = call(
+        PlayerName.serializer(), token, HttpMethod.Put, "guests/me/name", OnlineJson.encodeToString(PlayerName.serializer(), PlayerName(name)),
+    ).name
 
     override suspend fun registerEmail(email: String, password: String, name: String?, guestToken: String?): AccountLogin = call(
         AccountLogin.serializer(), null, HttpMethod.Post, "accounts/email/register",

@@ -25,10 +25,13 @@ interface LobbyApi {
      * §18.1 / plano 2.6: entra com o Google. [idToken] vem do Credential Manager; [guestToken] é o do convidado deste
      * aparelho (a carteira dele passa para a conta se ela ainda não tem, §18.5). O token devolvido substitui o do convidado.
      * Já existe uma conta com o mesmo e-mail que o servidor não une sozinho = `EMAIL_JA_CADASTRADO`: repita com a
-     * [password] dela (une as duas) ou com [separate] (cria outra conta).
+     * [password] dela (une as duas) ou com [separate] (cria outra conta). [name] = nome do Perfil, para a conta nova.
      */
-    suspend fun loginGoogle(idToken: String, guestToken: String?, password: String? = null, separate: Boolean = false): AccountLogin =
+    suspend fun loginGoogle(idToken: String, guestToken: String?, password: String? = null, separate: Boolean = false, name: String? = null): AccountLogin =
         throw UnsupportedOperationException("loginGoogle")
+
+    /** §18.1 "Nome": troca o nome do jogador no servidor (conta ou convidado) e devolve como ele ficou. */
+    suspend fun setName(token: String, name: String): String = throw UnsupportedOperationException("setName")
 
     /**
      * §18.1 (mudanca de 02/11/2026): cria a conta com e-mail e senha. [name] e opcional (o nome do Perfil do

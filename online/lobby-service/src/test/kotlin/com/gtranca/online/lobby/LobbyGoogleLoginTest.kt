@@ -174,6 +174,7 @@ class LobbyGoogleLoginTest {
         val saved = mutableListOf<GoogleLink>()
         override fun loadAll() = saved.toList()
         override fun insert(link: GoogleLink) = saved.none { it.key == link.key }.also { if (it) saved += link }
+        override fun rename(key: String, name: String) = saved.replaceAll { if (it.key == key) it.copy(name = name) else it }
     }
 
     private fun joinDeps() = LobbyDeps(
@@ -200,7 +201,7 @@ class LobbyGoogleLoginTest {
             acc.id shouldBe id
             acc.kind shouldBe AccountKind.EMAIL
             acc.name shouldBe "Ana"
-            json.decodeFromString<EmailAccountView>(client.me(acc.token).bodyAsText()) shouldBe EmailAccountView("ana@gmail.com", true, google = true, password = true)
+            json.decodeFromString<EmailAccountView>(client.me(acc.token).bodyAsText()) shouldBe EmailAccountView("ana@gmail.com", true, google = true, password = true, name = "Ana")
         }
         // o vinculo sobrevive ao reinicio
         GoogleAccountRegistry(links).isLinked(id) shouldBe true
@@ -248,12 +249,13 @@ class LobbyGoogleLoginTest {
         testApplication {
             application { lobbyModule(deps) }
             val t = token(email = "ana@gmail.com")
-            val mine = client.login(GoogleLoginRequest(t, separate = true)).account()
+            val mine = client.login(GoogleLoginRequest(t, separate = true, name = "Ana G")).account() // o nome do Perfil
+            mine.name shouldBe "Ana G"
             mine.kind shouldBe AccountKind.GOOGLE
             deps.emailAccounts.confirmEmail(emailId)
             client.login(GoogleLoginRequest(t)).account().id shouldBe mine.id
             // conta do Google: sem senha, com e-mail confirmado, e com amigos (§18.9)
-            json.decodeFromString<EmailAccountView>(client.me(mine.token).bodyAsText()) shouldBe EmailAccountView("ana@gmail.com", true, google = true, password = false)
+            json.decodeFromString<EmailAccountView>(client.me(mine.token).bodyAsText()) shouldBe EmailAccountView("ana@gmail.com", true, google = true, password = false, name = "Ana G")
             deps.friends.codeOf(mine.id).length shouldBe 6
             deps.adminAccounts.detail(mine.id)!!.let { it.kind to it.email } shouldBe (AccountKind.GOOGLE to "ana@gmail.com")
         }

@@ -9,6 +9,7 @@ import kotlinx.serialization.Serializable
  *
  * [ErrorCode.EMAIL_JA_CADASTRADO] = ja existe uma conta com o mesmo e-mail que o servidor nao une sozinho. O jogador
  * escolhe e o app repete o pedido: com a [password] dela (une as duas) ou com [separate] (cria outra conta).
+ * [name] = nome do Perfil, para a conta que for criada agora; sem ele, o do convidado.
  */
 @Serializable
 data class GoogleLoginRequest(
@@ -16,6 +17,7 @@ data class GoogleLoginRequest(
     val guestToken: String? = null,
     val password: String? = null,
     val separate: Boolean = false,
+    val name: String? = null,
 ) {
     // Nunca o token nem a senha (ex.: logs de depuracao).
     override fun toString() = "GoogleLoginRequest(separate=$separate)"
@@ -61,10 +63,23 @@ data class AccountLogin(
 
 /**
  * GET /api/lobby/accounts/email/me (§18.1): situacao da conta de quem esta logado. [google] = entra tambem com o Google;
- * [password] = tem senha (a conta criada com o Google nao tem).
+ * [password] = tem senha (a conta criada com o Google nao tem). [name] = nome da conta (`null` = servidor antigo).
  */
 @Serializable
-data class EmailAccountView(val email: String, val confirmed: Boolean, val google: Boolean = false, val password: Boolean = true)
+data class EmailAccountView(
+    val email: String,
+    val confirmed: Boolean,
+    val google: Boolean = false,
+    val password: Boolean = true,
+    val name: String? = null,
+)
+
+/**
+ * PUT /api/lobby/guests/me/name (§18.1, "Nome"): troca o nome do jogador, com conta ou convidado. A resposta traz o nome
+ * como ficou no servidor. Vale para os amigos e para as proximas mesas; quem ja esta sentado continua com o de antes.
+ */
+@Serializable
+data class PlayerName(val name: String)
 
 /**
  * POST /api/lobby/accounts/email/recover (§18.1 "Esqueci a senha"): manda um codigo ao e-mail, se ele tiver conta. A

@@ -50,6 +50,7 @@ import com.gtranca.online.contracts.PlayerEventType
 import com.gtranca.online.contracts.PlayerEventsResponse
 import com.gtranca.online.contracts.PresenceNotice
 import com.gtranca.online.contracts.PreviewTesterStatus
+import com.gtranca.online.contracts.PlayerName
 import com.gtranca.online.contracts.RecoverPasswordRequest
 import com.gtranca.online.contracts.ResetPasswordRequest
 import com.gtranca.online.contracts.ResetPasswordResponse
@@ -262,6 +263,7 @@ class LobbyDeps(
     val ipLimiter = RateLimiter(ipLimitPerMinute, clock = clock)
     val tokenLimiter = RateLimiter(tokenLimitPerMinute, clock = clock)
     val guestLimiter = RateLimiter(guestCreationPerMinute, clock = clock)
+    val renameLimiter = RateLimiter(RENAMES_PER_HOUR, windowMs = 3_600_000L, clock = clock)
     val accountBlocks = AccountBlockRegistry(accountBlockPersistence, clock)
     val adminAccounts = AdminAccountDirectory(guests, emailAccounts, accountBlocks, googleAccounts)
     val friends = FriendRegistry(friendCodePersistence, friendshipPersistence, clock = clock)
@@ -283,6 +285,9 @@ class LobbyDeps(
     /** Nome de exibicao de uma conta (§18.9), para as listas de amigos/pedidos/convites. */
     fun friendAccountName(accountId: String): String = emailAccounts.nameOf(accountId) ?: googleAccounts.account(accountId)?.name ?: "Jogador"
 }
+
+/** §18.1 "Nome": trocas por jogador em uma hora. */
+private const val RENAMES_PER_HOUR = 10
 
 private val StartedAt = io.ktor.util.AttributeKey<Long>("lobby.startedAt")
 
@@ -619,7 +624,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                     lobbyError(ErrorCode.CONTA_BLOQUEADA, "Esta conta foi bloqueada. Entre em contato com o suporte.", 403)
                 }
                 val account = link ?: withContext(Dispatchers.IO) {
-                    deps.googleAccounts.link(user, id, joining?.name ?: accountName(guest?.name))
+                    deps.googleAccounts.link(user, id, joining?.name ?: accountName(req.name ?: guest?.name))
                 }
                 joining?.let { deps.emailAccounts.confirmEmail(it.id) }
                 val migrated = deps.walletLinker?.let { linker ->
@@ -707,8 +712,8 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             call.guarded { guest ->
                 val google = deps.googleAccounts.account(guest.id)
                 call.respondJson(
-                    if (google != null) EmailAccountView(google.email.orEmpty(), confirmed = true, google = true, password = false)
-                    else emailAccountOf(guest).let { EmailAccountView(it.email, it.confirmed, google = deps.googleAccounts.isLinked(it.id)) },
+                    if (google != null) EmailAccountView(google.email.orEmpty(), confirmed = true, google = true, password = false, name = google.name)
+                    else emailAccountOf(guest).let { EmailAccountView(it.email, it.confirmed, google = deps.googleAccounts.isLinked(it.id), name = it.name) },
                 )
             }
         }
@@ -758,7 +763,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                     }
                     deps.emailAccounts.confirmEmail(account.id)
                 }
-                call.respondJson(EmailAccountView(account.email, true, google = deps.googleAccounts.isLinked(account.id)))
+                call.respondJson(EmailAccountView(account.email, true, google = deps.googleAccounts.isLinked(account.id), name = account.name))
             }
         }
         // §18.1 "Trocar a senha": pede a atual mesmo com a sessao aberta; este aparelho continua dentro, os outros saem.
@@ -786,6 +791,25 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             call.guarded { _ ->
                 call.bearer()?.let(deps.guests::revokeToken)
                 call.respondJson(Health())
+            }
+        }
+        // §18.1 "Nome": um so no aparelho e no servidor. Quem ja esta sentado numa mesa continua nela com o de antes.
+        put("/api/lobby/guests/me/name") {
+            call.guarded { guest ->
+                val raw = call.receiveLimited<PlayerName>().name
+                if (raw.none { !it.isISOControl() && !it.isWhitespace() }) lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Informe um nome.", 400)
+                val name = accountName(raw)
+                if (name != guest.name) {
+                    if (!deps.renameLimiter.allow(guest.id)) {
+                        lobbyError(ErrorCode.LIMITE_DE_TAXA, "Você trocou de nome muitas vezes. Tente de novo mais tarde.", 429)
+                    }
+                    withContext(Dispatchers.IO) {
+                        deps.emailAccounts.rename(guest.id, name)
+                        deps.googleAccounts.rename(guest.id, name)
+                        deps.guests.rename(guest.id, name)
+                    }
+                }
+                call.respondJson(PlayerName(name))
             }
         }
         // §18.2: a foto do proprio jogador (reduzida no app) e a foto de outro jogador, so para quem tem token.
