@@ -1,7 +1,8 @@
 # Plano: identidade do jogador online, Perfil e incentivos
 
-Status: **proposta escrita em 30/12/2026 e revista em 31/12/2026. Fase 1 concluída e aprovada em celular em 31/12/2026**; fase 2 iniciada pelo
-histórico (branch `feat/historico-online`). Direção aprovada pelo usuário; as decisões em aberto
+Status: **proposta escrita em 30/12/2026 e revista em 31/12/2026. Fase 1 concluída e aprovada em celular em 31/12/2026**; fase 2: histórico no ar e
+aprovado em celular em 31/12/2026; login com Google pronto no código (branch `feat/login-google`), falta o cadastro do
+app no Google Cloud e o teste em celular. Direção aprovada pelo usuário; as decisões em aberto
 (seção 3) são respondidas antes da fase que depende de cada uma.
 
 Este plano complementa o [plano-online.md](plano-online.md) (arquitetura) e o [plano-xp.md](plano-xp.md) (desempenho).
@@ -127,6 +128,8 @@ a conta; sessão encerrada pelo operador mostra o aviso; código enviado com as 
 - Separar **conta** de **método de login**: uma conta pode ter Google e senha.
 - **União de contas:** só quando o e-mail da conta existente está **confirmado** e o Google também o declara verificado.
   Sem isso, alguém poderia cadastrar antes o e-mail de outra pessoa e ficar com acesso à conta dela.
+  **Como ficou (31/12/2026, §18.1):** une sozinho só com o e-mail confirmado e **garantido** pelo Google (Gmail ou
+  organização); nos outros casos pede a senha da conta ou cria outra. Vínculo em `lobby.conta_google` (V11).
 - Se as duas contas já existem, com carteiras próprias, **não unir sozinho** nem somar saldos: o jogador escolhe qual usar.
 - Trocar as checagens "só `E_`" por "é conta" em amigos, XP e app (`FriendRegistry`, `MatchSession.reportXp`, Perfil e
   Estatísticas).
@@ -165,7 +168,7 @@ A tela 3.6 passa a ter três partes:
   no meio de uma partida só vale na próxima mesa. Remover a foto no Perfil também a remove no servidor.
 - **Excluir conta no app:** pede a senha ou o Google de novo, explica o que se perde e não pode ser desfeito. Apaga dados
   no lobby **e** na economia, encerra sessões e desfaz amizades; no histórico dos outros aparece "Jogador removido" (em
-  `lobby.jogo_online_assento`, limpar `conta_id` e trocar `nome`; apagar a linha em `lobby.jogo_online_total`). O
+  `lobby.jogo_online_assento`, limpar `conta_id` e trocar `nome`; apagar a linha em `lobby.jogo_online_total`; apagar o vínculo em `lobby.conta_google`, por `conta_id`). O
   caminho pelo site continua, por exigência do Google Play.
 - Moedas e XP locais e online aparecem com rótulos claros, nunca somados (D2).
 
