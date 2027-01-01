@@ -65,12 +65,12 @@ servidor, e para isso o app envia e o servidor guarda:
 - **Histórico de jogos online** (só para quem tem conta): de cada jogo terminado guardamos a data, as opções da
   mesa, o placar, o resultado e o nome de quem jogou (convidado aparece só como "Convidado"), nunca as cartas nem as jogadas. O detalhe é apagado depois
   de **12 meses**; os totais (jogos, vitórias, derrotas e abandonos) ficam enquanto a conta existir.
-- **Amigos** (só para quem tem conta): seu código de amigo, os pedidos de amizade e a lista de amigos.
+- **Amigos** (só para quem tem conta): seu código de amigo, os pedidos de amizade, a lista de amigos, os jogadores que você bloqueou e se você quer aparecer para quem jogou com você.
 - **Registros técnicos:** dados de conexão (como o endereço IP e o horário dos acessos), por segurança e para
   evitar fraudes e abusos, guardados por tempo limitado.
 
 **Quem vê o quê:** seu nome e sua foto aparecem para os outros jogadores na lista de mesas e nas mesas em que
-você joga; se você tem conta, seu nome fica no histórico de quem jogou com você; seus amigos veem também seu nível, suas estrelas de desempenho, os pontos da semana, o número de jogos e vitórias online e o resultado dos jogos entre vocês. E-mail, senha, carteira e registros técnicos
+você joga; se você tem conta, seu nome fica no histórico de quem jogou com você; seus amigos veem também seu nível, suas estrelas de desempenho, os pontos da semana, o número de jogos e vitórias online e o resultado dos jogos entre vocês, e se você está online ou em partida. Se você tem conta, quem jogou com você vê seu nome e sua foto em "Jogou com você há pouco" por 7 dias e pode pedir sua amizade; dá para desligar isso em Amigos. Quem você bloqueia não é avisado. E-mail, senha, carteira e registros técnicos
 nunca são mostrados a outros jogadores.
 
 **Para que usamos:** para o modo online funcionar (entrar na conta, montar as mesas, guardar moedas e

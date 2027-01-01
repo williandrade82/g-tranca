@@ -70,6 +70,19 @@ class PlayerLevelTest {
     }
 
     private val won = MatchOutcome.VITORIA
+
+    @TestFactory
+    fun `18_9 jogou com voce ha pouco, so contas, 7 dias, a mais recente primeiro`() = both("recentes") { store ->
+        val h = MatchHistory(store, clock = { at("2027-01-10T12:00") })
+        h.record(game("2027-01-03T11:59", human("E_ana"), human("E_velho")))
+        h.record(game("2027-01-03T12:00", human("E_ana"), human("E_limite")))
+        h.record(game("2027-01-08T10:00", human("E_ana"), human("E_beto", left = true), robot, human(null)))
+        h.record(game("2027-01-09T10:00", human("E_ana"), human("E_caio")))
+        h.record(game("2027-01-09T11:00", human("E_outro"), human("E_caio")))
+        h.recentPlayers("E_ana") shouldBe listOf(
+            "E_caio" to at("2027-01-09T10:00"), "E_beto" to at("2027-01-08T10:00"), "E_limite" to at("2027-01-03T12:00"),
+        )
+    }
     private fun MatchHistory.points(id: String) = standings(listOf(id)).getValue(id).points
 
     @TestFactory

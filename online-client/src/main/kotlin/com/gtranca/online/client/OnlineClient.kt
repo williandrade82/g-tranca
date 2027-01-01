@@ -11,6 +11,9 @@ import com.gtranca.online.contracts.EconomyError
 import com.gtranca.online.contracts.EconomyLimits
 import com.gtranca.online.contracts.EconomyStateDto
 import com.gtranca.online.contracts.AddFriendRequest
+import com.gtranca.online.contracts.BlockPlayerRequest
+import com.gtranca.online.contracts.FriendSettings
+import com.gtranca.online.contracts.RecentPlayersView
 import com.gtranca.online.contracts.EmailAccountView
 import com.gtranca.online.contracts.EmailLoginRequest
 import com.gtranca.online.contracts.EmailRegisterRequest
@@ -228,6 +231,34 @@ class OnlineClient(
         call(
             com.gtranca.online.contracts.Health.serializer(), token, HttpMethod.Post, "friends/requests",
             OnlineJson.encodeToString(AddFriendRequest.serializer(), AddFriendRequest(code)),
+        )
+    }
+
+    override suspend fun addRecentPlayer(token: String, accountId: String) {
+        call(
+            com.gtranca.online.contracts.Health.serializer(), token, HttpMethod.Post, "friends/requests",
+            OnlineJson.encodeToString(AddFriendRequest.serializer(), AddFriendRequest(accountId = accountId)),
+        )
+    }
+
+    override suspend fun recentPlayers(token: String): RecentPlayersView =
+        call(RecentPlayersView.serializer(), token, HttpMethod.Get, "friends/recent")
+
+    override suspend fun blockPlayer(token: String, accountId: String) {
+        call(
+            com.gtranca.online.contracts.Health.serializer(), token, HttpMethod.Post, "friends/blocks",
+            OnlineJson.encodeToString(BlockPlayerRequest.serializer(), BlockPlayerRequest(accountId)),
+        )
+    }
+
+    override suspend fun unblockPlayer(token: String, accountId: String) {
+        call(com.gtranca.online.contracts.Health.serializer(), token, HttpMethod.Delete, "friends/blocks/$accountId")
+    }
+
+    override suspend fun setListedInRecent(token: String, listed: Boolean) {
+        call(
+            com.gtranca.online.contracts.Health.serializer(), token, HttpMethod.Put, "friends/settings",
+            OnlineJson.encodeToString(FriendSettings.serializer(), FriendSettings(listed)),
         )
     }
 

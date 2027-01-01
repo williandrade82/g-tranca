@@ -7,6 +7,7 @@ import com.gtranca.ui.sound.LocalSound
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,6 +15,7 @@ import android.graphics.Color
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import com.gtranca.ui.AppNavHost
+import com.gtranca.ui.online.FriendLink
 import com.gtranca.ui.theme.GTrancaTheme
 
 class MainActivity : ComponentActivity() {
@@ -22,7 +24,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         DebugCrashReport.install(this)
-        if (savedInstanceState == null) DebugCrashReport.showPending(this)
+        if (savedInstanceState == null) {
+            DebugCrashReport.showPending(this)
+            FriendLink.open(intent)
+        }
         // Cria os efeitos sonoros fora da thread principal, antes de o primeiro ser tocado.
         lifecycleScope.launch(Dispatchers.Default) { sound.warmUp() }
         // Todas as telas têm fundo verde escuro: ícones claros nas barras do sistema.
@@ -37,6 +42,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** O app já estava aberto (`singleTask`) quando o link foi tocado. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        FriendLink.open(intent)
     }
 
     override fun onDestroy() {

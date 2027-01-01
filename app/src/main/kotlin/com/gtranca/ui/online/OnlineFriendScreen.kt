@@ -61,15 +61,20 @@ fun OnlineFriendScreen(viewModel: OnlineFriendViewModel, onBack: () -> Unit, onI
         GButton(onInvite, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("friend-page-invite"), enabled = page.online) {
             Text(stringResource(R.string.friend_page_invite), style = MaterialTheme.typography.titleSmall)
         }
-        if (!page.online) {
+        if (!page.online || page.playing) {
             Text(
-                stringResource(R.string.friend_page_invite_offline, page.friend.name),
+                stringResource(if (page.online) R.string.friend_page_invite_playing else R.string.friend_page_invite_offline, page.friend.name),
                 Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.bodySmall,
                 color = GColors.Steel,
                 textAlign = TextAlign.Center,
             )
         }
+        GButton(
+            viewModel::onAskBlock, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("friend-page-block"),
+            enabled = !state.blocking, kind = GButtonKind.Text,
+        ) { Text(stringResource(R.string.friend_block), style = MaterialTheme.typography.labelLarge) }
+        if (state.confirmBlock) BlockDialog(page.friend.name, viewModel::onConfirmBlock, viewModel::onDismissBlock)
     }
 }
 
@@ -85,7 +90,7 @@ private fun FriendCard(page: FriendPageView, photoBytes: ByteArray?) = GSubPanel
         Column(Modifier.weight(1f)) {
             Text(friend.name, style = MaterialTheme.typography.titleLarge, color = GColors.White, fontWeight = FontWeight.Bold)
             Text(
-                stringResource(if (page.online) R.string.friend_page_online else R.string.friend_page_offline),
+                stringResource(if (page.playing) R.string.friend_playing else if (page.online) R.string.friend_page_online else R.string.friend_page_offline),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (page.online) GColors.Emerald else GColors.Steel,
             )

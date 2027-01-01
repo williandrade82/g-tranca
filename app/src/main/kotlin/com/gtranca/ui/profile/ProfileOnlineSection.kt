@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,10 +34,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.gtranca.R
 import com.gtranca.data.OnlineCard
+import com.gtranca.ui.online.FriendLink
+import com.gtranca.ui.online.QrCode
 import com.gtranca.ui.theme.GButton
 import com.gtranca.ui.theme.GButtonKind
 import com.gtranca.ui.theme.GColors
+import com.gtranca.ui.theme.GMessage
 import com.gtranca.ui.theme.GPanel
+import com.gtranca.ui.theme.MessageIllustration
 import com.gtranca.ui.theme.Spacing
 import kotlinx.coroutines.delay
 
@@ -76,8 +81,9 @@ internal fun ProfileOnlineIdentity(online: ProfileOnlineState) {
 private fun FriendCode(code: String) {
     val context = LocalContext.current
     val label = stringResource(R.string.profile_friend_code_label)
-    val invite = stringResource(R.string.profile_friend_code_share, code)
+    val invite = stringResource(R.string.profile_friend_code_share, code, FriendLink.url(code))
     var copied by remember { mutableStateOf(false) }
+    var showQr by remember { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {
             delay(2_500)
@@ -109,6 +115,21 @@ private fun FriendCode(code: String) {
             modifier = Modifier.weight(1.4f).heightIn(min = 48.dp).testTag("profile-code-share"),
             kind = GButtonKind.Secondary,
         ) { Text(stringResource(R.string.profile_code_share)) }
+    }
+    GButton(
+        onClick = { showQr = true },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("profile-code-qr"),
+        kind = GButtonKind.Secondary,
+    ) { Text(stringResource(R.string.profile_code_qr)) }
+    if (showQr) {
+        GMessage(
+            title = stringResource(R.string.profile_code_qr_title),
+            text = stringResource(R.string.profile_code_qr_text),
+            illustration = MessageIllustration.Info,
+            confirmText = stringResource(R.string.profile_code_qr_close),
+            onConfirm = { showQr = false },
+            onDismissRequest = { showQr = false },
+        ) { QrCode(FriendLink.url(code), stringResource(R.string.profile_code_qr_spoken, code), Modifier.widthIn(max = 220.dp).testTag("profile-code-qr-image")) }
     }
 }
 

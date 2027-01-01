@@ -18,6 +18,7 @@ class PostgresAccountEraser(private val db: DataSource) : AccountEraser {
             BY_ACCOUNT.forEach { c.update(it, accountId) }
             c.update("DELETE FROM lobby.pedido_amizade WHERE de_conta = ? OR para_conta = ?", accountId, accountId)
             c.update("DELETE FROM lobby.amizade WHERE conta_a = ? OR conta_b = ?", accountId, accountId)
+            c.update("DELETE FROM lobby.jogador_bloqueado WHERE de_conta = ? OR conta = ?", accountId, accountId)
             // A inscricao de testador e um consentimento a parte: os avisos dela continuam.
             emails.forEach { c.update("DELETE FROM lobby.evento_email WHERE email = ? AND tipo NOT LIKE 'TESTADOR%'", it) }
             c.commit()
@@ -55,6 +56,7 @@ class PostgresAccountEraser(private val db: DataSource) : AccountEraser {
     private companion object {
         val BY_ACCOUNT = listOf(
             "jogo_online_total" to "conta_id", "xp_online" to "conta_id", "xp_online_jogo" to "conta_id", "codigo_amigo" to "conta_id",
+            "recente_oculto" to "conta_id",
             "codigo_conta" to "conta_id", "foto" to "convidado_id", "convidado" to "id", "conta_google" to "conta_id", "conta_email" to "id",
         ).map { (table, column) -> "DELETE FROM lobby.$table WHERE $column = ?" }
     }

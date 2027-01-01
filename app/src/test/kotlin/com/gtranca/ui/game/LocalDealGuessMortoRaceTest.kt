@@ -156,7 +156,12 @@ class LocalDealGuessMortoRaceTest {
 
             // Só o que foi observado DEPOIS do toque interessa: antes dele, `dealGuessAwaitingServer == false` com
             // `dealGuessModalResult == null` é o estado normal de "ninguém tocou nada ainda" (não é o achado).
+            // O instante é o da OBSERVAÇÃO: com a máquina carregada, o monitor pode ver só depois do toque um estado
+            // publicado antes dele (`dealGuessSent` vazio, sem resultado). Esses primeiros saem da conta: para o
+            // `DealGuessModal` são iguais ao estado de antes do toque e não destravam nada. Um estado assim DEPOIS de
+            // o toque já ter aparecido continua sendo o defeito procurado.
             val afterClick = samples.filter { (t, _) -> t >= clickIssuedAtNanos }.map { it.second }
+                .dropWhile { it.dealGuessSent.isEmpty() && it.dealGuessModalResult == null }
 
             val firstResult = afterClick.firstOrNull { it.dealGuessModalResult != null }
                 ?: error("[seed=$seed, mode=$mode] o palpite nunca foi resolvido dentro do prazo")

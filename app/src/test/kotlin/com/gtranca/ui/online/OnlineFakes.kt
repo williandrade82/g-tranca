@@ -452,18 +452,62 @@ class FakeLobby : LobbyApi {
         return FriendCodeView(code)
     }
 
+    /** §18.9: quem aparece em "Jogou com você há pouco" de todos, e os bloqueios (de quem, a quem). */
+    val recents = mutableListOf<com.gtranca.online.contracts.RecentPlayerView>()
+    val playing = mutableSetOf<String>()
+    private val blocks = mutableSetOf<Pair<String, String>>()
+    private val unlisted = mutableSetOf<String>()
+
+    override suspend fun recentPlayers(token: String): com.gtranca.online.contracts.RecentPlayersView {
+        enter("recentPlayers", token)
+        val me = who(token).id
+        return com.gtranca.online.contracts.RecentPlayersView(
+            recents.filter { p ->
+                p.accountId != me && p.accountId !in friendsOf[me].orEmpty() && me to p.accountId !in blocks &&
+                    friendRequests.values.none { it.from == me && it.to == p.accountId }
+            },
+        )
+    }
+
+    override suspend fun addRecentPlayer(token: String, accountId: String) {
+        enter("addRecentPlayer", token)
+        if (recentPlayers(token).players.none { it.accountId == accountId }) error(ErrorCode.REQUISICAO_INVALIDA, 400)
+        val id = "freq${++requestCounter}"
+        friendRequests[id] = FriendRequest(id, who(token).id, accountId)
+    }
+
+    override suspend fun blockPlayer(token: String, accountId: String) {
+        enter("blockPlayer", token)
+        val me = who(token).id
+        blocks += me to accountId
+        friendsOf[me]?.remove(accountId)
+        friendsOf[accountId]?.remove(me)
+        friendRequests.values.removeIf { it.from == accountId && it.to == me || it.from == me && it.to == accountId }
+    }
+
+    override suspend fun unblockPlayer(token: String, accountId: String) {
+        enter("unblockPlayer", token)
+        blocks -= who(token).id to accountId
+    }
+
+    override suspend fun setListedInRecent(token: String, listed: Boolean) {
+        enter("setListedInRecent", token)
+        who(token).id.let { if (listed) unlisted -= it else unlisted += it }
+    }
+
     override suspend fun friendsOverview(token: String): FriendsOverview {
         enter("friendsOverview", token)
         val me = who(token).id
         fun nameOf(id: String) = guests[id]?.name ?: id
         val received = friendRequests.values.filter { it.to == me }.map { FriendRequestView(it.id, it.from, nameOf(it.from)) }
         val sent = friendRequests.values.filter { it.from == me }.map { FriendRequestView(it.id, it.to, nameOf(it.to)) }
-        val friendsList = friendsOf[me].orEmpty().sorted().map { id -> FriendView(id, nameOf(id), online = id in onlineAccounts) }
+        val friendsList = friendsOf[me].orEmpty().sorted().map { id -> FriendView(id, nameOf(id), online = id in onlineAccounts, playing = id in playing) }
         val pendingInvites = invites.values
             .filter { it.toAccountId == me }
             .filter { inv -> tables[inv.tableId]?.let { t -> t.state == TableState.ABERTA && t.seats.getOrNull(inv.seat)?.kind == SeatKind.VAGO } == true }
             .map { inv -> TableInviteView(inv.id, inv.tableId, tables[inv.tableId]?.name.orEmpty(), inv.seat, inv.fromAccountId, inv.fromName) }
-        return FriendsOverview(received, sent, friendsList, pendingInvites)
+        val blocked = blocks.filter { it.first == me }.map { com.gtranca.online.contracts.BlockedPlayerView(it.second, nameOf(it.second)) }
+        return FriendsOverview(received, sent, friendsList, pendingInvites, blocked, listedInRecent = me !in unlisted)
     }
 
     /** §18.9: mesmas recusas do servidor real (código inválido ou o próprio código, `ErrorCode.REQUISICAO_INVALIDA`). */
@@ -471,6 +515,7 @@ class FakeLobby : LobbyApi {
         enter("addFriendByCode", token)
         val me = who(token).id
         val target = codeOwners[code] ?: error(ErrorCode.REQUISICAO_INVALIDA, 400)
+        if (me to target in blocks) error(ErrorCode.JOGADOR_BLOQUEADO)
         if (target == me) error(ErrorCode.REQUISICAO_INVALIDA, 400)
         if (friendsOf[me]?.contains(target) == true) return
         if (friendRequests.values.any { it.from == me && it.to == target }) return

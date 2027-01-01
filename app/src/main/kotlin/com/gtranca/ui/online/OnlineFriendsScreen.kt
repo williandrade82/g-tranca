@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Switch
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +33,7 @@ import com.gtranca.R
 import com.gtranca.game.Persona
 import com.gtranca.online.contracts.FriendRequestView
 import com.gtranca.online.contracts.FriendView
+import com.gtranca.online.contracts.RecentPlayerView
 import com.gtranca.online.contracts.TableInviteView
 import com.gtranca.ui.persona.PersonaAvatar
 import com.gtranca.ui.tables.BottomButton
@@ -42,6 +47,9 @@ import com.gtranca.ui.theme.GSubPanel
 import com.gtranca.ui.theme.MessageIllustration
 import com.gtranca.ui.theme.MessageTone
 import com.gtranca.ui.theme.Spacing
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /**
  * Amigos e presença (docs/telas-app.md 3.21a, §18.9): código de amigo, pedidos, amigos (com presença) e convites de
@@ -99,6 +107,20 @@ fun OnlineFriendsScreen(
                     color = GColors.Ruby,
                 )
             }
+            state.added?.let { added ->
+                Text(
+                    stringResource(
+                        when (added) {
+                            FriendAdded.SENT -> R.string.friend_added_sent
+                            FriendAdded.FRIENDS -> R.string.friend_added_friends
+                            FriendAdded.NOTHING_NEW -> R.string.friend_added_nothing_new
+                        },
+                    ),
+                    Modifier.fillMaxWidth().testTag("friend-code-sent"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = GColors.Emerald,
+                )
+            }
         }
         state.problem?.let { ProblemText(it, "online-friends-error") }
         val overview = state.overview
@@ -112,7 +134,9 @@ fun OnlineFriendsScreen(
                 if (overview.received.isNotEmpty()) {
                     GSubPanel(Modifier.fillMaxWidth().testTag("friends-received")) {
                         Text(stringResource(R.string.friends_received_title), style = MaterialTheme.typography.titleMedium, color = GColors.Champagne)
-                        overview.received.forEach { req -> ReceivedRequestRow(req, state.busyId == req.id, viewModel::onAcceptRequest, viewModel::onRejectRequest) }
+                        overview.received.forEach { req ->
+                            ReceivedRequestRow(req, state.busyId == req.id, viewModel::onAcceptRequest, viewModel::onRejectRequest) { viewModel.onAskBlock(req.accountId, req.name) }
+                        }
                     }
                 }
                 if (overview.sent.isNotEmpty()) {
@@ -133,6 +157,53 @@ fun OnlineFriendsScreen(
                 }
             }
         }
+        if (state.recent.isNotEmpty()) {
+            GSubPanel(Modifier.fillMaxWidth().testTag("friends-recent")) {
+                Text(stringResource(R.string.friends_recent_title), style = MaterialTheme.typography.titleMedium, color = GColors.Champagne)
+                state.recent.forEach { p ->
+                    RecentRow(p, photos[p.accountId], state.busyId == p.accountId, { viewModel.onAddRecent(p.accountId) }) { viewModel.onAskBlock(p.accountId, p.name) }
+                }
+            }
+        }
+        if (overview != null) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("friends-show-recent")
+                    .toggleable(overview.listedInRecent, enabled = state.busyId == null, role = Role.Switch, onValueChange = viewModel::onListedInRecent),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.friends_listed), style = MaterialTheme.typography.titleMedium, color = GColors.White)
+                    Text(stringResource(R.string.friends_listed_hint), style = MaterialTheme.typography.bodySmall, color = GColors.Steel)
+                }
+                Switch(checked = overview.listedInRecent, onCheckedChange = null)
+            }
+            if (overview.blocked.isNotEmpty()) {
+                GSubPanel(Modifier.fillMaxWidth().testTag("friends-blocked")) {
+                    Text(stringResource(R.string.friends_blocked_title), style = MaterialTheme.typography.titleMedium, color = GColors.Champagne)
+                    overview.blocked.forEach { p ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = GColors.White)
+                            SmallAction(R.string.friend_unblock, "friend-unblock-${p.accountId}", state.busyId == null) { viewModel.onUnblock(p.accountId) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    state.confirmBlock?.let { BlockDialog(it.name, viewModel::onConfirmBlock, viewModel::onDismissBlock) }
+    state.linkCode?.let { code ->
+        GMessage(
+            modifier = Modifier.testTag("friend-link-dialog"),
+            title = stringResource(R.string.friend_link_title),
+            text = stringResource(R.string.friend_link_text, code),
+            illustration = MessageIllustration.Question,
+            confirmText = stringResource(R.string.friend_link_confirm),
+            confirmTag = "friend-link-confirm",
+            onConfirm = viewModel::onLinkConfirm,
+            dismissText = stringResource(R.string.mp_access_not_now),
+            onDismissRequest = viewModel::onLinkDismiss,
+        )
     }
     state.confirmRemove?.let { id ->
         val name = state.overview?.friends?.firstOrNull { it.accountId == id }?.name.orEmpty()
@@ -152,7 +223,7 @@ fun OnlineFriendsScreen(
 }
 
 @Composable
-private fun ReceivedRequestRow(req: FriendRequestView, busy: Boolean, onAccept: (String) -> Unit, onReject: (String) -> Unit) {
+private fun ReceivedRequestRow(req: FriendRequestView, busy: Boolean, onAccept: (String) -> Unit, onReject: (String) -> Unit, onBlock: () -> Unit) = Column(Modifier.fillMaxWidth()) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(req.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = GColors.White)
         if (busy) {
@@ -166,7 +237,67 @@ private fun ReceivedRequestRow(req: FriendRequestView, busy: Boolean, onAccept: 
             }
         }
     }
+    if (!busy) SmallAction(R.string.friend_block, "friend-request-block-${req.id}", onClick = onBlock)
 }
+
+@Composable
+private fun SmallAction(label: Int, tag: String, enabled: Boolean = true, onClick: () -> Unit) =
+    GButton(onClick, Modifier.heightIn(min = 44.dp).testTag(tag), enabled = enabled, kind = GButtonKind.Text) {
+        Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
+    }
+
+/** §18.9 "Jogou com você há pouco". */
+@Composable
+private fun RecentRow(
+    player: RecentPlayerView, photoBytes: ByteArray?, busy: Boolean, onAdd: () -> Unit, onBlock: () -> Unit,
+) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        PersonaAvatar(Persona(player.name, color = player.accountId.hashCode().mod(Persona.COLORS), photoBytes = photoBytes), 40.dp)
+        Column(Modifier.weight(1f)) {
+            Text(player.name, style = MaterialTheme.typography.bodyLarge, color = GColors.White)
+            val days = daysAgo(player.lastPlayedMs, System.currentTimeMillis())
+            Text(
+                when (days) {
+                    0 -> stringResource(R.string.friends_recent_today)
+                    1 -> stringResource(R.string.friends_recent_yesterday)
+                    else -> pluralStringResource(R.plurals.friends_recent_days, days, days)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = GColors.Steel,
+            )
+        }
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = GColors.Gold, strokeWidth = 2.dp)
+    }
+    if (!busy) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            GButton(onAdd, Modifier.heightIn(min = 44.dp).testTag("friend-recent-add-${player.accountId}"), kind = GButtonKind.Secondary) {
+                Text(stringResource(R.string.friend_code_add), style = MaterialTheme.typography.labelLarge)
+            }
+            SmallAction(R.string.friend_block, "friend-recent-block-${player.accountId}", onClick = onBlock)
+        }
+    }
+}
+
+/** Dias de calendário, no fuso do aparelho, entre [thenMs] e [nowMs]; relógio atrasado conta como hoje. */
+internal fun daysAgo(thenMs: Long, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Int {
+    fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+    return ChronoUnit.DAYS.between(day(thenMs), day(nowMs)).toInt().coerceAtLeast(0)
+}
+
+/** Confirmação de **Bloquear** (3.21a e 3.21f, §18.9). */
+@Composable
+internal fun BlockDialog(name: String, onConfirm: () -> Unit, onDismiss: () -> Unit) = GMessage(
+    modifier = Modifier.testTag("friend-block-dialog"),
+    title = stringResource(R.string.friend_block_title, name),
+    text = stringResource(R.string.friend_block_text),
+    illustration = MessageIllustration.Warning,
+    tone = MessageTone.Danger,
+    confirmText = stringResource(R.string.friend_block),
+    confirmTag = "friend-block-confirm",
+    onConfirm = onConfirm,
+    dismissText = stringResource(R.string.cancel),
+    onDismissRequest = onDismiss,
+)
 
 @Composable
 private fun SentRequestRow(req: FriendRequestView) {
@@ -216,7 +347,10 @@ private fun FriendRow(friend: FriendView, photoBytes: ByteArray?, busy: Boolean,
                 )
             }
         }
-        Text(friend.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = GColors.White)
+        Column(Modifier.weight(1f)) {
+            Text(friend.name, style = MaterialTheme.typography.bodyLarge, color = GColors.White)
+            if (friend.playing) Text(stringResource(R.string.friend_playing), style = MaterialTheme.typography.bodySmall, color = GColors.Gold)
+        }
         if (busy) {
             CircularProgressIndicator(Modifier.size(20.dp), color = GColors.Gold, strokeWidth = 2.dp)
         } else {

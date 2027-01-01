@@ -328,6 +328,14 @@ class LobbyService(
         return join(guest, tableId, invite.seat)
     }
 
+    /** §18.9 "Bloquear": apaga os convites de mesa entre as duas contas. */
+    fun dropInvitesBetween(a: String, b: String) = synchronized(lock) {
+        fun TableInvite.between() = (fromAccountId == a && toAccountId == b) || (fromAccountId == b && toAccountId == a)
+        store.all().filter { t -> t.invites.any { it.between() } }
+            .forEach { open -> store.update(open.id) { t -> t.copy(invites = t.invites.filterNot { it.between() }) } }
+        Unit
+    }
+
     private fun randomInviteId(): String {
         val bytes = ByteArray(16)
         random.nextBytes(bytes)

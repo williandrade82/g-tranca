@@ -72,7 +72,12 @@ data class TogetherView(
 
 /** GET /api/lobby/friends/{id} (§18.11, telas-app 3.21f): a página de um amigo. */
 @Serializable
-data class FriendPageView(val friend: XpRankingEntry, val online: Boolean = false, val together: TogetherView = TogetherView())
+data class FriendPageView(
+    val friend: XpRankingEntry,
+    val online: Boolean = false,
+    val together: TogetherView = TogetherView(),
+    val playing: Boolean = false,
+)
 
 /**
  * GET /api/lobby/xp/ranking (Fase 5, telas-app 3.21a "Amigos"): a própria conta ([me], para comparação - não

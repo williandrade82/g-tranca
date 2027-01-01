@@ -323,6 +323,7 @@ fun AppNavHost() {
         androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = com.gtranca.ui.theme.Spacing.md, vertical = com.gtranca.ui.theme.Spacing.xs),
     )
     com.gtranca.ui.online.OnlineSessionNotice(navController)
+    com.gtranca.ui.online.FriendLinkOpener(data.settings, navController, ready = welcome == false)
     NavHost(
         navController,
         startDestination = HomeRoute,

@@ -15,6 +15,8 @@ data class OnlineFriendUiState(
     /** `null` até a 1ª leitura; depois, uma falha de rede mantém a última leitura boa. */
     val page: FriendPageView? = null,
     val problem: OnlineProblem? = null,
+    val confirmBlock: Boolean = false,
+    val blocking: Boolean = false,
     /** A amizade foi desfeita: a tela volta para Amigos. */
     val gone: Boolean = false,
 )
@@ -37,6 +39,21 @@ class OnlineFriendViewModel(
                 refresh()
                 delay(pollMs)
             }
+        }
+    }
+
+    fun onAskBlock() = _uiState.update { it.copy(confirmBlock = true) }
+    fun onDismissBlock() = _uiState.update { it.copy(confirmBlock = false) }
+
+    /** §18.9 "Bloquear": desfaz a amizade, então a tela volta para Amigos. */
+    fun onConfirmBlock() {
+        if (_uiState.value.blocking) return
+        _uiState.update { it.copy(confirmBlock = false, blocking = true, problem = null) }
+        viewModelScope.launch {
+            attempt { account.call { api, guest -> api.blockPlayer(guest.token, friendId) } }.fold(
+                onSuccess = { _uiState.update { it.copy(blocking = false, gone = true) } },
+                onFailure = { e -> _uiState.update { it.copy(blocking = false, problem = e.problem()) } },
+            )
         }
     }
 

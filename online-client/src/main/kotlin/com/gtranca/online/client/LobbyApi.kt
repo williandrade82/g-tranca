@@ -8,6 +8,7 @@ import com.gtranca.online.contracts.FriendPageView
 import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GuestIdentity
 import com.gtranca.online.contracts.MatchHistoryView
+import com.gtranca.online.contracts.RecentPlayersView
 import com.gtranca.online.contracts.TableRules
 import com.gtranca.online.contracts.TableListView
 import com.gtranca.online.contracts.TableView
@@ -134,6 +135,20 @@ interface LobbyApi {
 
     /** Pede amizade pelo código de outra conta. */
     suspend fun addFriendByCode(token: String, code: String): Unit = throw UnsupportedOperationException("addFriendByCode")
+
+    /** Pede amizade a quem está em [recentPlayers], sem o código. */
+    suspend fun addRecentPlayer(token: String, accountId: String): Unit = throw UnsupportedOperationException("addRecentPlayer")
+
+    /** "Jogou com você há pouco": só quem pode aparecer para esta conta. */
+    suspend fun recentPlayers(token: String): RecentPlayersView = throw UnsupportedOperationException("recentPlayers")
+
+    /** Bloqueia o jogador (sem aviso a ele): desfaz a amizade, os pedidos e os convites entre os dois. */
+    suspend fun blockPlayer(token: String, accountId: String): Unit = throw UnsupportedOperationException("blockPlayer")
+
+    suspend fun unblockPlayer(token: String, accountId: String): Unit = throw UnsupportedOperationException("unblockPlayer")
+
+    /** Aparecer ou não em "Jogou com você há pouco" dos outros. */
+    suspend fun setListedInRecent(token: String, listed: Boolean): Unit = throw UnsupportedOperationException("setListedInRecent")
 
     /** Aceita um pedido de amizade recebido. */
     suspend fun acceptFriendRequest(token: String, requestId: String): Unit = throw UnsupportedOperationException("acceptFriendRequest")

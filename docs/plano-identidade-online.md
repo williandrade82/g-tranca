@@ -2,7 +2,7 @@
 
 Status: **proposta escrita em 30/12/2026 e revista em 31/12/2026. Fase 1 concluída e aprovada em celular em 31/12/2026**; fase 2: histórico no ar e
 login com Google **aprovados em celular em 31/12/2026** (falta o client OAuth da versão da loja). Fase 3 **concluída**, em duas
-entregas: **1** Perfil novo, nome e foto (PR 68, **aprovada em celular em 01/01/2027**); **2** excluir a conta no app (PR 69, **aprovada em celular em 01/01/2027**). Fase 4 em andamento, em duas entregas: **1** nível e ranking (PR 70, **aprovada em celular em 01/01/2027**); **2** página do amigo (branch `feat/pagina-amigo`). Direção aprovada pelo usuário; as decisões em aberto
+entregas: **1** Perfil novo, nome e foto (PR 68, **aprovada em celular em 01/01/2027**); **2** excluir a conta no app (PR 69, **aprovada em celular em 01/01/2027**). Fase 4 **concluída**, em duas entregas: **1** nível e ranking (PR 70, **aprovada em celular em 01/01/2027**); **2** página do amigo (PR 72, **aprovada em celular em 01/01/2027**). Fase 5 em andamento, em três entregas: **1** encontrar amigos: link e QR, jogou há pouco, bloquear e "em partida" (branch `feat/encontrar-amigos`); **2** missões (depende de A6); **3** avisos com o app fechado (depende de A7). Direção aprovada pelo usuário; as decisões em aberto
 (seção 3) são respondidas antes da fase que depende de cada uma.
 
 Este plano complementa o [plano-online.md](plano-online.md) (arquitetura) e o [plano-xp.md](plano-xp.md) (desempenho).
@@ -232,10 +232,10 @@ missão de canastras exige contagem no `game-service`; as outras duas saem do hi
 - Pendências de [seguranca-pendencias.md](seguranca-pendencias.md) que pesam mais com este plano:
   - ~~`APP_SIGNING_KEY` vazia no ambiente publicado~~ **Resolvida em 01/01/2027.**
   - "Encerrar sessões" sem efeito visível no app (`OnlineAccount.callWith`): resolvida na fase 1.
-  - Limite próprio para tentativas de código de amigo: fase 5, junto com o link.
+  - ~~Limite próprio para tentativas de código de amigo~~ **Resolvida** na fase 5, entrega 1.
   - Cadastro sem confirmação de e-mail: a fase 1 reduz o risco.
 - `docs/google-secrets/` não pode ir para o repositório nem para o app. O app usa só o client ID, que é público.
-- O nome aparece para outras pessoas: avaliar filtro de palavras e denúncia antes da fase 5.
+- O nome aparece para outras pessoas: avaliado em 01/01/2027: o bloqueio entrou na fase 5; a denúncia está em [seguranca-pendencias.md](seguranca-pendencias.md), a decidir antes do `.aab`.
 - Todo achado não corrigido na hora vai para o registro de pendências.
 
 ## 10. O que depende do usuário
@@ -249,6 +249,7 @@ missão de canastras exige contagem no `game-service`; as outras duas saem do hi
 | Atualizar o formulário de segurança dos dados no Play Console | 2 e 5 |
 | Preencher `APP_SIGNING_KEY` no ambiente publicado, com a mesma chave usada no app, e conferir antes que as versões em uso já assinam os pedidos | antes da 4 |
 | Criar o projeto Firebase e gerar o `google-services.json` | 5 |
+| Passar o **SHA-256** da assinatura do app no Play Console, para o link de amigo abrir direto na versão da loja (`online/site/public/.well-known/assetlinks.json`; hoje só o APK de teste está lá). Sem ele, o link abre a página do site, que tem o botão **Abrir no Tranca-Bot** | antes do `.aab` |
 
 ## 11. Como cada fase é executada
 
