@@ -167,7 +167,7 @@ Voltar do jogo leva ao Início (as telas de mesa saem da pilha). Voltar da Sele�
 2. Botões de foto (escolher/trocar/remover da galeria, sem permissão).
 3. **Nome** (até 16 caracteres; vazio = "Você"). É o mesmo no online (§18.1).
 4. **Cor do medalhão** (paleta).
-5. **Estrelas do online** (só com conta): "Nível online: ★★", o nível que o servidor apurou (o mesmo de 3.7, que mostra também o do aparelho); "—" sem jogo registrado. Nunca é somado ao do aparelho. Tag `profile-online-stars`.
+5. **Nível online** (só com conta; 01/01/2027, §18.11): "Nível online: 3", com uma barra e "120 de 200 pontos para o nível 4" (tag `profile-online-level`). Abaixo, as **estrelas de desempenho**: "Desempenho online: ★★", o mesmo valor de 3.7 no servidor; "—" sem jogo registrado (tag `profile-online-stars`). Nada disso se soma ao do aparelho.
 6. **Código de amigo** (§18.9; só com conta): 6 caracteres (tag `profile-friend-code`), com **Copiar** (`profile-code-copy`) e **Compartilhar** (`profile-code-share`, abre o compartilhar do Android com uma frase pronta).
 
 **Parte 2, conta online** (tag `profile-online`):
@@ -492,12 +492,17 @@ Se o jogo já terminou e o resultado ainda não foi recebido, o jogador recebe s
 **Regras:** §18.9.
 **Tags:** `online-friends-screen`, `online-title-globe`, `friend-code-input`, `friend-code-add`, `friend-request-accept-<id>`, `friend-request-reject-<id>`, `friend-online-<id>`, `friend-remove-<id>`, `friend-invite-join-<id>`, `friends-ranking`, `friends-back`.
 
-### 3.21b Ranking entre amigos (`OnlineRankingScreen`)
-**Objetivo:** comparar o nível de XP do SERVIDOR (Fase 5, `docs/plano-xp.md`) com os amigos — só Jogos online verificados pelo `game-service`, nunca o nível local (offline/multijogador local, `StatsScreen` 3.7); os dois nunca se somam. Só acessível com conta (mesma exigência de 3.21a), aberta de lá.
+### 3.21b Ranking entre amigos (`OnlineRankingScreen`, três abas desde 01/01/2027)
+**Objetivo:** comparar-se com os amigos (§18.11) — só com o que o servidor apurou nos jogos online, nunca o nível do aparelho (`StatsScreen` 3.7); os dois nunca se somam. Só acessível com conta (mesma exigência de 3.21a), aberta de lá.
 **Barra de título:** mesmo globo girando decorativo de 3.21 (tag `online-title-globe`).
-**Conteúdo:** aviso curto explicando a separação do nível local (não é um erro quando ele não aparecer em 3.7). Lista ordenada como a API já devolve (estrelas → Difícil → Médio; sem XP por último): a **própria linha** primeiro (`ranking-me`, nome em destaque com "(você)"), depois cada amigo (`ranking-friend-<id>`) — cada linha com **miniatura** (`PersonaAvatar`, foto se houver), **nome**, **nível em estrelas** e, por extenso, "Médio: N · Difícil: M" (mesmo formato de 3.7). Sem amigos ainda, uma mensagem convidando a adicionar pelo código (Perfil). Falha de rede não apaga a última lista boa (mesmo padrão de 3.21a); consulta de novo a cada ~10 s. Botão **Voltar** (`ranking-back`) leva a 3.21a.
-**Regras:** §18.9, Fase 5 `docs/plano-xp.md`.
-**Tags:** `online-ranking-screen`, `online-title-globe`, `ranking-list`, `ranking-me`, `ranking-friend-<id>`, `online-ranking-error`, `ranking-back`.
+**Conteúdo:** três abas, **Semana** (`ranking-tab-week`, a que abre), **Desempenho** (`ranking-tab-performance`) e **Vitórias** (`ranking-tab-wins`), com uma frase curta explicando a aba escolhida. Abaixo, uma lista só, você e os amigos juntos na ordem da aba: **posição** (empatados têm a mesma; quem não tem nada na aba mostra "—" e fica no fim), **miniatura** (`PersonaAvatar`, foto se houver), **nome**, **"Nível N"** e, à direita, o número da aba. A própria linha (`ranking-me`) tem o nome em destaque com "(você)"; as dos amigos são `ranking-friend-<id>`.
+- **Semana:** pontos de experiência da semana. Embaixo da lista, **Semana passada** (`ranking-podium`): os três primeiros que pontuaram, com medalha de ouro, prata e bronze; some se ninguém pontuou.
+- **Desempenho:** as estrelas e, por extenso, "Médio: N · Difícil: M" (mesmo formato de 3.7).
+- **Vitórias:** "N vitórias" à direita, "M jogos" embaixo do nome e, a partir de 10 jogos, o percentual.
+
+Sem amigos ainda, uma mensagem convidando a adicionar pelo código (Perfil). Falha de rede não apaga a última lista boa (mesmo padrão de 3.21a); consulta de novo a cada ~10 s. Botão **Voltar** (`ranking-back`) leva a 3.21a.
+**Regras:** §18.9, §18.11.
+**Tags:** `online-ranking-screen`, `online-title-globe`, `ranking-tab-week`, `ranking-tab-performance`, `ranking-tab-wins`, `ranking-list`, `ranking-me`, `ranking-friend-<id>`, `ranking-podium`, `online-ranking-error`, `ranking-back`.
 
 ### 3.21e Meus jogos online (`OnlineHistoryScreen`, 31/12/2026)
 **Objetivo:** ver os últimos jogos online da própria conta, registrados pelo servidor (§18.10). Aberta por **Meus jogos online** em 3.21; só para conta.

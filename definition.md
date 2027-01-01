@@ -1023,3 +1023,27 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 - Cada conta vê **só o próprio** histórico, com o nome (o daquele jogo) dos parceiros e adversários. Se uma dessas contas for excluída, o nome vira **"Jogador removido"**.
 - **Prazo:** o detalhe de cada jogo é apagado **12 meses** depois; os totais ficam enquanto a conta existir.
 - O histórico online é separado das Estatísticas do aparelho (offline e por perto) e nunca se soma a elas.
+
+### **18.11. Nível e ranking entre amigos (01/01/2027)**
+- **Nível:** cada conta tem um **nível** que começa em 1 e **só sobe**, com os **pontos de experiência** dos jogos online terminados. É diferente das **estrelas** de desempenho, que medem a qualidade das jogadas e podem cair. O nível aparece ao lado delas, **nunca dá vantagem na mesa** e não se mistura com nada do aparelho (offline e por perto).
+- **Quem apura é o servidor**, junto com o histórico (§18.10): cada jogo pontua uma única vez e o celular não envia nada. **Só conta** tem nível; o convidado não.
+- **Pontos por jogo com resultado** (vitória ou derrota, §18.10):
+
+| Situação | Pontos |
+|---|---|
+| Terminar o jogo | 50 |
+| Vencer | +30 |
+| Cada outro humano que ficou na mesa até o fim (conta ou convidado) | +10 |
+| Primeiro jogo que pontua no dia | +20 |
+
+- **Não pontua:** quem abandonou, jogo sem resultado e jogo com **menos de 5 minutos**.
+- **Vale metade** (arredondando para cima; se mais de um caso valer, a metade se aplica de novo):
+  - jogo com **pontuação-alvo menor que 1.000**;
+  - jogo que **só tinha robôs** além do jogador desde o começo;
+  - no individual, **do 4º jogo do dia em diante contra a mesma pessoa** (os convidados contam como uma pessoa só).
+- **No máximo 10 jogos pontuam por dia.**
+- **Subir de nível:** do nível 1 para o 2 são **100** pontos; cada nível seguinte pede **50 a mais** que o anterior (150, 200, 250…). Não há nível máximo.
+- **Dia e semana** seguem o relógio do servidor, no **horário de Brasília**, e valem pelo momento em que o jogo **terminou**. A semana vai de **segunda-feira 00:00** até o fim do domingo.
+- **Ranking:** só entre a própria conta e os **amigos** (§18.9), em três listas: **Semana** (pontos de experiência da semana), **Desempenho** (estrelas) e **Vitórias** (com o número de jogos; o percentual só aparece a partir de 10 jogos). O **pódio da semana passada** mostra os três primeiros que pontuaram. Moedas não entram no ranking.
+- **O que os amigos veem:** nome, foto, nível, estrelas, pontos da semana, jogos e vitórias. Nunca e-mail, saldo ou jogos com outras pessoas.
+- **Prazo:** os pontos de cada jogo são apagados **12 meses** depois, como o detalhe do histórico; o nível fica enquanto a conta existir. Os jogos terminados antes desta regra não pontuam.

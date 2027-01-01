@@ -1,6 +1,6 @@
 # Política de privacidade — Tranca-Bot
 
-Última atualização: 31 de dezembro de 2026
+Última atualização: 1º de janeiro de 2027
 
 O **Tranca-Bot** é um jogo de cartas para Android publicado por **Funny and Play**. Contra os robôs
 e no **multijogador local** (até 4 celulares próximos, sem internet) ele funciona **totalmente offline**: nada
@@ -61,7 +61,7 @@ servidor, e para isso o app envia e o servidor guarda:
   Google nem acessamos contatos, arquivos ou outros dados da conta.
 - **Perfil:** o nome e a foto de perfil que você escolheu no app, para aparecer nas mesas.
 - **Jogo:** as mesas e partidas em que você joga, a carteira de moedas online, o inventário e as compras de
-  boosters online (sempre com moedas virtuais, nunca com dinheiro), e a nota de desempenho (XP) online.
+  boosters online (sempre com moedas virtuais, nunca com dinheiro), a nota de desempenho (XP) online, e o nível e os pontos que você ganha nos jogos online.
 - **Histórico de jogos online** (só para quem tem conta): de cada jogo terminado guardamos a data, as opções da
   mesa, o placar, o resultado e o nome de quem jogou (convidado aparece só como "Convidado"), nunca as cartas nem as jogadas. O detalhe é apagado depois
   de **12 meses**; os totais (jogos, vitórias, derrotas e abandonos) ficam enquanto a conta existir.
@@ -70,7 +70,7 @@ servidor, e para isso o app envia e o servidor guarda:
   evitar fraudes e abusos, guardados por tempo limitado.
 
 **Quem vê o quê:** seu nome e sua foto aparecem para os outros jogadores na lista de mesas e nas mesas em que
-você joga; se você tem conta, seu nome fica no histórico de quem jogou com você; seus amigos veem também seu nível de XP no ranking. E-mail, senha, carteira e registros técnicos
+você joga; se você tem conta, seu nome fica no histórico de quem jogou com você; seus amigos veem também seu nível, suas estrelas de desempenho, os pontos da semana e o número de jogos e vitórias online. E-mail, senha, carteira e registros técnicos
 nunca são mostrados a outros jogadores.
 
 **Para que usamos:** para o modo online funcionar (entrar na conta, montar as mesas, guardar moedas e
