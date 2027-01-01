@@ -230,7 +230,7 @@ missão de canastras exige contagem no `game-service`; as outras duas saem do hi
 ## 9. Segurança e privacidade
 
 - Pendências de [seguranca-pendencias.md](seguranca-pendencias.md) que pesam mais com este plano:
-  - `APP_SIGNING_KEY` vazia no ambiente publicado: resolver **antes da fase 4**, porque facilita criar contas falsas.
+  - ~~`APP_SIGNING_KEY` vazia no ambiente publicado~~ **Resolvida em 01/01/2027.**
   - "Encerrar sessões" sem efeito visível no app (`OnlineAccount.callWith`): resolvida na fase 1.
   - Limite próprio para tentativas de código de amigo: fase 5, junto com o link.
   - Cadastro sem confirmação de e-mail: a fase 1 reduz o risco.

@@ -277,4 +277,36 @@ class LobbyHttpTest {
         json.decodeFromString<com.gtranca.online.contracts.GuestPhoto>(r.bodyAsText()).photoBase64 shouldBe jpeg
         client.call(HttpMethod.Get, url.substringBefore('?'), null).status shouldBe HttpStatusCode.Unauthorized
     }
+
+    /** O pior caso do app: 240 x 240 so de ruido, JPEG na qualidade 85 (`SharedPhoto.encode`). */
+    private fun noisyPhoto(): ByteArray {
+        val random = java.util.Random(7)
+        val image = java.awt.image.BufferedImage(240, 240, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        for (x in 0 until 240) for (y in 0 until 240) image.setRGB(x, y, random.nextInt(0x1000000))
+        val out = java.io.ByteArrayOutputStream()
+        val writer = javax.imageio.ImageIO.getImageWritersByFormatName("jpeg").next()
+        val quality = writer.defaultWriteParam.apply {
+            compressionMode = javax.imageio.ImageWriteParam.MODE_EXPLICIT
+            compressionQuality = 0.85f
+        }
+        javax.imageio.ImageIO.createImageOutputStream(out).use {
+            writer.output = it
+            writer.write(null, javax.imageio.IIOImage(image, null, null), quality)
+        }
+        return out.toByteArray()
+    }
+
+    @Test
+    fun `18_2 a foto mais detalhada que o app manda e aceita, e acima do limite e recusada`() = withApp {
+        val ana = client.guest("Ana")
+        suspend fun send(bytes: ByteArray) = client.call(
+            HttpMethod.Put, "/api/lobby/guests/me/photo", ana.token,
+            """{"photoBase64":"${java.util.Base64.getEncoder().encodeToString(bytes)}"}""",
+        ).status
+        val photo = noisyPhoto()
+        println("foto de ruido: ${photo.size * 4 / 3} caracteres")
+        send(photo) shouldBe HttpStatusCode.OK
+        send(photo.copyOf(48 * 1024 + 300)) shouldBe HttpStatusCode.BadRequest // passa do limite da foto
+        send(photo.copyOf(60 * 1024)) shouldBe HttpStatusCode.PayloadTooLarge
+    }
 }
