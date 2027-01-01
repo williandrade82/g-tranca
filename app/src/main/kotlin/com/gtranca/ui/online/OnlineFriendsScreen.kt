@@ -173,7 +173,7 @@ fun OnlineFriendsScreen(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.friends_listed), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.friends_listed), style = MaterialTheme.typography.titleMedium, color = GColors.White)
                     Text(stringResource(R.string.friends_listed_hint), style = MaterialTheme.typography.bodySmall, color = GColors.Steel)
                 }
                 Switch(checked = overview.listedInRecent, onCheckedChange = null)
@@ -248,7 +248,9 @@ private fun SmallAction(label: Int, tag: String, enabled: Boolean = true, onClic
 
 /** §18.9 "Jogou com você há pouco". */
 @Composable
-private fun RecentRow(player: RecentPlayerView, photoBytes: ByteArray?, busy: Boolean, onAdd: () -> Unit, onBlock: () -> Unit) = Column(Modifier.fillMaxWidth()) {
+private fun RecentRow(
+    player: RecentPlayerView, photoBytes: ByteArray?, busy: Boolean, onAdd: () -> Unit, onBlock: () -> Unit,
+) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         PersonaAvatar(Persona(player.name, color = player.accountId.hashCode().mod(Persona.COLORS), photoBytes = photoBytes), 40.dp)
         Column(Modifier.weight(1f)) {

@@ -13,7 +13,7 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.gtranca.BuildConfig
-import com.gtranca.data.GameData
+import com.gtranca.data.SettingsRepository
 import com.gtranca.online.contracts.AccountLimits
 import com.gtranca.online.contracts.FriendCode
 import com.gtranca.ui.GameRoute
@@ -65,10 +65,10 @@ private fun NavDestination.isBusy() = hasRoute<GameRoute>() || hasRoute<Multipla
 
 /** Leva um link de amigo até 3.21a, passando por 3.22 se ainda não há conta. [ready] = o jogador já tem nome (§14.1). */
 @Composable
-internal fun FriendLinkOpener(data: GameData, navController: NavHostController, ready: Boolean) {
+internal fun FriendLinkOpener(settings: SettingsRepository, navController: NavHostController, ready: Boolean) {
     val code by FriendLink.pending.collectAsStateWithLifecycle()
-    val hasAccount by remember(data) {
-        data.settings.settings.map { s -> s.onlineGuest?.let { AccountLimits.isAccountId(it.id) } == true }.catch { emit(false) }
+    val hasAccount by remember(settings) {
+        settings.settings.map { s -> s.onlineGuest?.let { AccountLimits.isAccountId(it.id) } == true }.catch { emit(false) }
     }.collectAsStateWithLifecycle(null)
     val entry by navController.currentBackStackEntryAsState()
     // Código que já levou à tela de entrar: voltar dela sem entrar não prende o jogador.
