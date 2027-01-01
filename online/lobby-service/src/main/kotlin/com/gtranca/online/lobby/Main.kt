@@ -967,22 +967,27 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         get("/api/lobby/xp/me") {
             call.guarded { guest ->
                 deps.friends.requireAccount(guest.id)
-                call.respondJson(deps.xp.levelOf(guest.id))
+                val standing = withContext(Dispatchers.IO) { deps.history.standings(listOf(guest.id)).getValue(guest.id) }
+                call.respondJson(deps.xp.levelOf(guest.id).copy(progress = LevelRules.progress(standing.points)))
             }
         }
-        // Fase 5: ranking entre amigos, pelo nivel do SERVIDOR (estrelas, depois Dificil, depois Medio - nunca o
-        // nivel local); reaproveita o grafo de amizade da Fase 4 (deps.friends.friendsOf).
+        // §18.11: ranking entre amigos, so com o que o SERVIDOR apurou. Sai na ordem do desempenho (estrelas, depois
+        // Dificil, depois Medio), a unica do app antigo; o novo reordena conforme a aba.
         get("/api/lobby/xp/ranking") {
             call.guarded { guest ->
                 deps.friends.requireAccount(guest.id)
+                val friendIds = deps.friends.friendsOf(guest.id)
+                val standings = withContext(Dispatchers.IO) { deps.history.standings(friendIds + guest.id) }
                 fun entry(id: String, name: String): XpRankingEntry {
                     val level = deps.xp.levelOf(id)
+                    val standing = standings.getValue(id)
                     return XpRankingEntry(
                         id, name, level.mediumLevel, level.hardLevel, level.stars,
                         deps.guests.photoVersion(id)?.let { v -> "/api/lobby/guests/$id/photo?v=$v" },
+                        LevelRules.progress(standing.points).level, standing.week, standing.lastWeek, standing.totals.games, standing.totals.wins,
                     )
                 }
-                val friends = deps.friends.friendsOf(guest.id).map { entry(it, deps.friendAccountName(it)) }
+                val friends = friendIds.map { entry(it, deps.friendAccountName(it)) }
                     .sortedWith(
                         compareByDescending<XpRankingEntry> { it.stars ?: -1 }
                             .thenByDescending { it.hardLevel ?: -1.0 }

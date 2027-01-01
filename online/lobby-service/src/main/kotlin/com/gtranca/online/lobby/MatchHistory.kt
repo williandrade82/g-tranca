@@ -27,12 +27,23 @@ data class HistoryCursor(val endedMs: Long, val matchId: String) {
     }
 }
 
-/** Onde o historico dos jogos online e gravado (§18.10). */
+/** §18.11: o que o nivel e o ranking mostram de uma conta. */
+data class Standing(
+    val points: Long = 0,
+    val week: Int = 0,
+    val lastWeek: Int = 0,
+    val totals: MatchHistoryTotals = MatchHistoryTotals(),
+)
+
+/** Onde o historico dos jogos online e gravado (§18.10), com os pontos de experiencia de cada jogo (§18.11). */
 interface MatchHistoryStore {
     /** Grava o jogo e soma os totais, tudo ou nada. `false` = esse jogo ja estava gravado; nada muda. */
     fun record(report: MatchResultReport): Boolean
 
     fun totals(accountId: String): MatchHistoryTotals
+
+    /** Uma entrada por conta pedida, mesmo sem jogo nenhum. */
+    fun standings(accountIds: Collection<String>, week: TimeSpan, lastWeek: TimeSpan): Map<String, Standing>
 
     /** Os jogos da conta, do mais recente para o mais antigo, depois de [after]. */
     fun games(accountId: String, limit: Int, after: HistoryCursor?): List<MatchHistoryGame>
@@ -65,10 +76,28 @@ private fun MatchResultReport.withoutAccounts(gone: (String) -> Boolean): MatchR
 class InMemoryMatchHistoryStore : MatchHistoryStore, AccountEraser {
     private val reports = LinkedHashMap<String, MatchResultReport>()
     private val totals = HashMap<String, MatchHistoryTotals>()
+    private val points = HashMap<String, Long>()
+    private val gamePoints = HashMap<String, Map<String, Int>>()
+
+    private fun pointsIn(accountId: String, span: TimeSpan): Map<MatchResultReport, Int> = reports.values.filter { it.endedMs in span }
+        .mapNotNull { r -> gamePoints[r.matchId]?.get(accountId)?.let { r to it } }.toMap()
 
     @Synchronized
     override fun record(report: MatchResultReport): Boolean {
-        if (reports.putIfAbsent(report.matchId, report) != null) return false
+        if (report.matchId in reports) return false
+        val scored = LevelRules.score(report) { account, rival ->
+            val day = pointsIn(account, LevelRules.dayOf(report.endedMs)).keys
+            DayGames(
+                day.size,
+                if (rival == null) 0 else day.count { r ->
+                    r.rules.mode == TableMode.INDIVIDUAL &&
+                        r.seats.any { it.robot == null && it.accountId == rival.accountId && it.accountId != account }
+                },
+            )
+        }
+        reports[report.matchId] = report
+        gamePoints[report.matchId] = scored
+        scored.forEach { (account, p) -> points.merge(account, p.toLong(), Long::plus) }
         report.seats.forEach { s ->
             val account = s.accountId ?: return@forEach
             val t = totals[account] ?: MatchHistoryTotals()
@@ -82,6 +111,12 @@ class InMemoryMatchHistoryStore : MatchHistoryStore, AccountEraser {
 
     @Synchronized
     override fun totals(accountId: String): MatchHistoryTotals = totals[accountId] ?: MatchHistoryTotals()
+
+    @Synchronized
+    override fun standings(accountIds: Collection<String>, week: TimeSpan, lastWeek: TimeSpan): Map<String, Standing> =
+        accountIds.associateWith { id ->
+            Standing(points[id] ?: 0, pointsIn(id, week).values.sum(), pointsIn(id, lastWeek).values.sum(), totals(id))
+        }
 
     @Synchronized
     override fun games(accountId: String, limit: Int, after: HistoryCursor?): List<MatchHistoryGame> =
@@ -101,6 +136,7 @@ class InMemoryMatchHistoryStore : MatchHistoryStore, AccountEraser {
     override fun purge(endedBeforeMs: Long): Int {
         val old = reports.values.filter { it.endedMs < endedBeforeMs }.map { it.matchId }
         old.forEach(reports::remove)
+        old.forEach(gamePoints::remove)
         return old.size
     }
 
@@ -108,6 +144,8 @@ class InMemoryMatchHistoryStore : MatchHistoryStore, AccountEraser {
     @Synchronized
     override fun erase(accountId: String, emails: Set<String>) {
         totals.remove(accountId)
+        points.remove(accountId)
+        gamePoints.replaceAll { _, p -> p - accountId }
         reports.replaceAll { _, r -> r.withoutAccounts { it == accountId } }
         reports.values.removeIf { r -> r.seats.all { it.accountId == null } }
     }
@@ -116,13 +154,16 @@ class InMemoryMatchHistoryStore : MatchHistoryStore, AccountEraser {
 class PostgresMatchHistoryStore(private val db: DataSource) : MatchHistoryStore {
     private val json = Json { encodeDefaults = true }
 
+    // Um de cada vez: dois jogos da mesma conta terminando juntos nao podem ser os dois "o primeiro do dia" (§18.11).
+    @Synchronized
     override fun record(report: MatchResultReport): Boolean = db.connection.use { c ->
         c.autoCommit = false
         try {
             val new = insertGame(c, report)
             if (new) {
-                insertSeats(c, report)
-                addTotals(c, report)
+                val points = LevelRules.score(report) { account, rival -> today(c, account, rival, report.endedMs) }
+                insertSeats(c, report, points)
+                addTotals(c, report, points)
             }
             c.commit()
             new
@@ -153,9 +194,27 @@ class PostgresMatchHistoryStore(private val db: DataSource) : MatchHistoryStore 
         st.executeUpdate() == 1
     }
 
-    private fun insertSeats(c: Connection, r: MatchResultReport) = c.prepareStatement(
-        "INSERT INTO lobby.jogo_online_assento (jogo_id, assento, lado, conta_id, nome, robo, robo_nivel, resultado, abandonou) " +
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    private fun today(c: Connection, accountId: String, rival: Rival?, endedMs: Long): DayGames = c.prepareStatement(
+        "SELECT count(*), count(*) FILTER (WHERE j.modo = ? AND EXISTS (SELECT 1 FROM lobby.jogo_online_assento o " +
+            "WHERE o.jogo_id = a.jogo_id AND o.assento <> a.assento AND o.robo IS NULL AND o.conta_id IS NOT DISTINCT FROM ?)) " +
+            "FROM lobby.jogo_online_assento a JOIN lobby.jogo_online j ON j.id = a.jogo_id " +
+            "WHERE a.conta_id = ? AND a.pontos > 0 AND j.fim_ms >= ? AND j.fim_ms < ?",
+    ).use { st ->
+        val day = LevelRules.dayOf(endedMs)
+        st.setString(1, TableMode.INDIVIDUAL.name)
+        st.setString(2, rival?.accountId)
+        st.setString(3, accountId)
+        st.setLong(4, day.fromMs)
+        st.setLong(5, day.toMs)
+        st.executeQuery().use { rs ->
+            rs.next()
+            DayGames(rs.getInt(1), if (rival == null) 0 else rs.getInt(2))
+        }
+    }
+
+    private fun insertSeats(c: Connection, r: MatchResultReport, points: Map<String, Int>) = c.prepareStatement(
+        "INSERT INTO lobby.jogo_online_assento (jogo_id, assento, lado, conta_id, nome, robo, robo_nivel, resultado, abandonou, pontos) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     ).use { st ->
         r.seats.forEachIndexed { i, s ->
             st.setString(1, r.matchId)
@@ -167,16 +226,17 @@ class PostgresMatchHistoryStore(private val db: DataSource) : MatchHistoryStore 
             st.setString(7, s.robotLevel?.name)
             st.setString(8, s.outcome?.name)
             st.setBoolean(9, s.abandoned)
+            st.setInt(10, points[s.accountId] ?: 0)
             st.addBatch()
         }
         st.executeBatch()
         Unit
     }
 
-    private fun addTotals(c: Connection, r: MatchResultReport) = c.prepareStatement(
-        "INSERT INTO lobby.jogo_online_total AS t (conta_id, vitorias, derrotas, abandonos) VALUES (?, ?, ?, ?) " +
+    private fun addTotals(c: Connection, r: MatchResultReport, points: Map<String, Int>) = c.prepareStatement(
+        "INSERT INTO lobby.jogo_online_total AS t (conta_id, vitorias, derrotas, abandonos, pontos) VALUES (?, ?, ?, ?, ?) " +
             "ON CONFLICT (conta_id) DO UPDATE SET vitorias = t.vitorias + EXCLUDED.vitorias, " +
-            "derrotas = t.derrotas + EXCLUDED.derrotas, abandonos = t.abandonos + EXCLUDED.abandonos",
+            "derrotas = t.derrotas + EXCLUDED.derrotas, abandonos = t.abandonos + EXCLUDED.abandonos, pontos = t.pontos + EXCLUDED.pontos",
     ).use { st ->
         // Em ordem de conta: dois jogos terminando juntos com as mesmas contas nao travam um ao outro.
         r.seats.filter { it.accountId != null && it.outcome != null && it.outcome != MatchOutcome.SEM_RESULTADO }
@@ -187,6 +247,7 @@ class PostgresMatchHistoryStore(private val db: DataSource) : MatchHistoryStore 
                 st.setInt(2, if (lost) 0 else 1)
                 st.setInt(3, if (lost) 1 else 0)
                 st.setInt(4, if (lost && s.abandoned) 1 else 0)
+                st.setInt(5, points[s.accountId] ?: 0)
                 st.executeUpdate()
             }
     }
@@ -199,6 +260,35 @@ class PostgresMatchHistoryStore(private val db: DataSource) : MatchHistoryStore 
                 else MatchHistoryTotals(rs.getInt(1) + rs.getInt(2), rs.getInt(1), rs.getInt(2), rs.getInt(3))
             }
         }
+    }
+
+    override fun standings(accountIds: Collection<String>, week: TimeSpan, lastWeek: TimeSpan): Map<String, Standing> = db.connection.use { c ->
+        val found = c.prepareStatement(
+            "SELECT t.conta_id, t.pontos, t.vitorias, t.derrotas, t.abandonos, COALESCE(s.atual, 0), COALESCE(s.passada, 0) " +
+                "FROM lobby.jogo_online_total t LEFT JOIN (SELECT a.conta_id, sum(a.pontos) FILTER (WHERE j.fim_ms >= ?) AS atual, " +
+                "sum(a.pontos) FILTER (WHERE j.fim_ms < ?) AS passada FROM lobby.jogo_online_assento a JOIN lobby.jogo_online j ON j.id = a.jogo_id " +
+                "WHERE a.conta_id = ANY (?) AND j.fim_ms >= ? AND j.fim_ms < ? GROUP BY a.conta_id) s ON s.conta_id = t.conta_id " +
+                "WHERE t.conta_id = ANY (?)",
+        ).use { st ->
+            val ids = c.createArrayOf("text", accountIds.toTypedArray())
+            st.setLong(1, week.fromMs)
+            st.setLong(2, week.fromMs) // a semana passada termina onde a atual comeca
+            st.setArray(3, ids)
+            st.setLong(4, lastWeek.fromMs)
+            st.setLong(5, week.toMs)
+            st.setArray(6, ids)
+            st.executeQuery().use { rs ->
+                buildMap {
+                    while (rs.next()) {
+                        val wins = rs.getInt(3)
+                        val losses = rs.getInt(4)
+                        val totals = MatchHistoryTotals(wins + losses, wins, losses, rs.getInt(5))
+                        put(rs.getString(1), Standing(rs.getLong(2), rs.getInt(6), rs.getInt(7), totals))
+                    }
+                }
+            }
+        }
+        accountIds.associateWith { found[it] ?: Standing() }
     }
 
     private class GameRow(val id: String, val startedMs: Long, val endedMs: Long, val mode: TableMode, val target: Int, val scores: List<Int>)
@@ -298,6 +388,11 @@ class MatchHistory(
             store.totals(accountId), page,
             next = if (games.size > PAGE) page.last().let { HistoryCursor(it.endedMs, it.matchId).toString() } else null,
         )
+    }
+
+    /** §18.11: pontos, semana e vitorias de cada conta, com a semana do relogio do servidor. */
+    fun standings(accountIds: Collection<String>): Map<String, Standing> = clock().let { now ->
+        store.standings(accountIds, LevelRules.weekOf(now), LevelRules.weekOf(now, back = 1))
     }
 
     fun purgeOld(): Int = store.purge(clock() - KEEP_MS)

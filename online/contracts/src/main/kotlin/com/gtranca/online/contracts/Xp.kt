@@ -32,9 +32,15 @@ data class XpLevelView(
     val hardLevel: Double? = null,
     /** Mesma regra de `XpState.stars` (`:data`); `null` sem XP nenhuma ainda (os dois níveis nulos). */
     val stars: Int? = null,
+    /** §18.11: nível por experiência, diferente das estrelas. `null` = servidor de versão anterior. */
+    val progress: PlayerLevelView? = null,
 )
 
-/** Uma linha do ranking entre amigos (Fase 5): ordenado pelo nível do SERVIDOR, nunca o local. */
+/** §18.11: [level] começa em 1 e só sobe; faltam [levelSize] - [intoLevel] pontos para o próximo. */
+@Serializable
+data class PlayerLevelView(val level: Int, val points: Long, val intoLevel: Int, val levelSize: Int)
+
+/** Uma linha do ranking entre amigos (§18.11), só com dados do SERVIDOR, nunca os locais. */
 @Serializable
 data class XpRankingEntry(
     val accountId: String,
@@ -43,6 +49,13 @@ data class XpRankingEntry(
     val hardLevel: Double? = null,
     val stars: Int? = null,
     val photoUrl: String? = null,
+    /** `null` = servidor de versão anterior. */
+    val level: Int? = null,
+    val weekPoints: Int = 0,
+    val lastWeekPoints: Int = 0,
+    /** Jogos com resultado (§18.10); inclui os [wins]. */
+    val games: Int = 0,
+    val wins: Int = 0,
 )
 
 /**
