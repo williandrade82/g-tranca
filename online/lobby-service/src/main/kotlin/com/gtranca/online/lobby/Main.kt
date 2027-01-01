@@ -25,6 +25,7 @@ import com.gtranca.online.contracts.ChangePasswordRequest
 import com.gtranca.online.contracts.ConfirmEmailRequest
 import com.gtranca.online.contracts.CreateGuestRequest
 import com.gtranca.online.contracts.CreateTableRequest
+import com.gtranca.online.contracts.DeleteAccountRequest
 import com.gtranca.online.contracts.EmailAccountView
 import com.gtranca.online.contracts.EmailLoginRequest
 import com.gtranca.online.contracts.EmailRegisterRequest
@@ -99,6 +100,7 @@ import java.security.MessageDigest
 import java.util.Locale
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -128,6 +130,7 @@ fun main() {
         LobbyDatabase.connect(it, System.getenv("DB_USER").orEmpty(), System.getenv("DB_PASSWORD").orEmpty())
             .also(LobbyDatabase::migrateWithRetry)
     } ?: null.also { System.err.println("AVISO: DB_URL ausente; convidados e mesas ficam so na memoria (perdidos ao reiniciar)") }
+    val wallets = System.getenv("ECONOMY_URL")?.takeIf { it.isNotBlank() }?.let { HttpAccountWalletLinker(it, secret) }
     val deps = LobbyDeps(
         store = db?.let { PersistentTableStore(PostgresTablePersistence(it)) } ?: InMemoryTableStore(),
         guestPersistence = db?.let(::PostgresGuestPersistence),
@@ -147,7 +150,9 @@ fun main() {
         google = System.getenv("GOOGLE_CLIENT_ID")?.takeIf { it.isNotBlank() }?.let {
             GoogleIdTokenVerifier(it, HttpJwksSource(System.getenv("GOOGLE_JWKS_URL")?.takeIf { u -> u.isNotBlank() } ?: "https://www.googleapis.com/oauth2/v3/certs"))
         } ?: null.also { System.err.println("AVISO: GOOGLE_CLIENT_ID ausente; login Google desligado") },
-        walletLinker = System.getenv("ECONOMY_URL")?.takeIf { it.isNotBlank() }?.let { HttpAccountWalletLinker(it, secret) },
+        walletLinker = wallets,
+        walletEraser = wallets,
+        accountEraser = db?.let(::PostgresAccountEraser),
         // §18.1 (mudanca de 02/11/2026): contas por e-mail e senha. Custo do bcrypt fixo em produção (12).
         emailAccountPersistence = db?.let(::PostgresEmailAccountPersistence),
         googleLinkPersistence = db?.let(::PostgresGoogleLinkPersistence),
@@ -251,6 +256,10 @@ class LobbyDeps(
     val accountCodeStore: AccountCodeStore = InMemoryAccountCodeStore(),
     /** Envio dos codigos por e-mail. `null` = desligado: os pedidos de codigo respondem "indisponivel". */
     val codeMailer: AccountCodeMailer? = null,
+    /** §18.1 "Excluir a conta", na economia. `null` = sem economia (desenvolvimento). */
+    val walletEraser: AccountWalletEraser? = null,
+    /** §18.1 "Excluir a conta", no banco do lobby. Sem banco, so o historico guarda algo alem da memoria dos registros. */
+    val accountEraser: AccountEraser? = historyStore as? AccountEraser,
 ) {
     val codes = AccountCodes(accountCodeStore, internalSecret, clock)
     val codeRequests = CodeRequestLimiter(clock)
@@ -268,7 +277,7 @@ class LobbyDeps(
     val adminAccounts = AdminAccountDirectory(guests, emailAccounts, accountBlocks, googleAccounts)
     val friends = FriendRegistry(friendCodePersistence, friendshipPersistence, clock = clock)
     val xp = XpRegistry(xpPersistence, clock)
-    val history = MatchHistory(historyStore, clock)
+    val history = MatchHistory(historyStore, ::accountExists, clock)
     val previewSignupIpLimiter = RateLimiter(previewSignupPerIpPerHour, windowMs = 3_600_000L, clock = clock)
     val previewSignupLimiter = RateLimiter(previewSignupPerHour, windowMs = 3_600_000L, clock = clock)
 
@@ -279,6 +288,33 @@ class LobbyDeps(
             withContext(Dispatchers.IO) { events.record(type, email, name, clock()) }
         } catch (e: java.sql.SQLException) {
             LoggerFactory.getLogger("lobby.events").warn("evento {} nao registrado: {}", type, e.toString())
+        }
+    }
+
+    /** A conta existe? (§18.1: um resumo de jogo pode chegar depois de ela ter sido excluida.) */
+    fun accountExists(id: String): Boolean = emailAccounts.nameOf(id) != null || googleAccounts.account(id) != null
+
+    /**
+     * §18.1 "Excluir a conta", ja conferido quem pede. A economia vai primeiro: se ela nao responder, nada se apagou no lobby
+     * e o jogador tenta de novo. Tudo vai outra vez no fim porque, ate as sessoes cairem, outro aparelho aberto na conta ainda
+     * pode gravar algo (consultar a carteira, por exemplo, a cria de novo).
+     */
+    suspend fun deleteAccount(id: String) {
+        service.releaseAccount(id)
+        walletEraser?.erase(id)
+        withContext(Dispatchers.IO) {
+            accountEraser?.erase(id, setOfNotNull(emailAccounts.byId(id)?.email, googleAccounts.emailOf(id)))
+        }
+        guests.forget(id)
+        emailAccounts.forget(id)
+        googleAccounts.forget(id)
+        friends.forget(id)
+        xp.forget(id)
+        try {
+            withContext(Dispatchers.IO) { accountEraser?.erase(id, emptySet()) }
+            walletEraser?.erase(id)
+        } catch (e: Exception) {
+            LoggerFactory.getLogger("lobby.accounts").warn("segunda limpeza da conta falhou: {}", e.message)
         }
     }
 
@@ -519,6 +555,31 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
     fun emailAccountOf(guest: Guest): EmailAccountRegistry.Snapshot = deps.emailAccounts.byId(guest.id)
         ?: lobbyError(ErrorCode.SEM_PERMISSAO, "Só para contas com e-mail e senha.", 403)
 
+    /** Quem o Google diz que e; `null` = token recusado. */
+    suspend fun googleUser(idToken: String): GoogleUser? {
+        val verifier = deps.google
+            ?: lobbyError(ErrorCode.LOGIN_INDISPONIVEL, "Entrar com o Google não está disponível neste servidor.", 503)
+        return try {
+            verifier.verify(idToken)
+        } catch (e: InvalidIdTokenException) {
+            LoggerFactory.getLogger("lobby.login").info("ID token recusado: {}", e.message)
+            null
+        } catch (e: JwksUnavailableException) {
+            lobbyError(ErrorCode.LOGIN_INDISPONIVEL, "Não foi possível falar com o Google agora. Tente de novo.", 503)
+        }
+    }
+
+    /** §18.1: confere a senha atual com a conta ja aberta. Nunca 401 (o app leria como sessao terminada). */
+    suspend fun checkOwnPassword(accountId: String, password: String, action: String) {
+        val attemptKey = "$action:$accountId" // chave propria: errar aqui nao bloqueia o login
+        deps.loginAttempts.checkAllowed(attemptKey)
+        if (!withContext(Dispatchers.Default) { deps.emailAccounts.checkPassword(accountId, password) }) {
+            deps.loginAttempts.recordFailure(attemptKey)
+            lobbyError(ErrorCode.SENHA_INCORRETA, "A senha atual não confere.", 400)
+        }
+        deps.loginAttempts.recordSuccess(attemptKey)
+    }
+
     /**
      * §18.1: a conta de e-mail e senha em que este Google (ainda sem vinculo) deve entrar, ou `null` para criar outra. Une
      * sozinho so com o e-mail confirmado na conta E garantido pelo Google; senao pede a senha dela. Sem isso, quem
@@ -604,16 +665,8 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         post("/api/lobby/accounts/google") {
             call.guarded(authenticated = false) {
                 val req = call.receiveLimited<GoogleLoginRequest>()
-                val verifier = deps.google
-                    ?: lobbyError(ErrorCode.LOGIN_INDISPONIVEL, "Entrar com o Google não está disponível neste servidor.", 503)
-                val user = try {
-                    verifier.verify(req.idToken)
-                } catch (e: InvalidIdTokenException) {
-                    LoggerFactory.getLogger("lobby.login").info("ID token recusado: {}", e.message)
-                    lobbyError(ErrorCode.NAO_AUTENTICADO, "Não foi possível confirmar a sua conta Google. Entre de novo.", 401)
-                } catch (e: JwksUnavailableException) {
-                    lobbyError(ErrorCode.LOGIN_INDISPONIVEL, "Não foi possível falar com o Google agora. Tente de novo.", 503)
-                }
+                val user = googleUser(req.idToken)
+                    ?: lobbyError(ErrorCode.NAO_AUTENTICADO, "Não foi possível confirmar a sua conta Google. Entre de novo.", 401)
                 val guest = req.guestToken?.takeIf { it.isNotBlank() }?.let(deps.guests::authenticate)
                     ?.takeIf { !AccountLimits.isAccountId(it.id) }
                 val link = deps.googleAccounts.find(user.accountId)
@@ -772,17 +825,42 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 val account = emailAccountOf(guest)
                 val req = call.receiveLimited<ChangePasswordRequest>()
                 validatePassword(req.newPassword)
-                val attemptKey = "trocar:${account.id}" // chave propria: errar aqui nao bloqueia o login
-                deps.loginAttempts.checkAllowed(attemptKey)
-                if (!withContext(Dispatchers.Default) { deps.emailAccounts.checkPassword(account.id, req.currentPassword) }) {
-                    deps.loginAttempts.recordFailure(attemptKey)
-                    // Nunca 401: o app leria como sessao terminada.
-                    lobbyError(ErrorCode.SENHA_INCORRETA, "A senha atual não confere.", 400)
-                }
-                deps.loginAttempts.recordSuccess(attemptKey)
+                checkOwnPassword(account.id, req.currentPassword, "trocar")
                 withContext(Dispatchers.Default) { deps.emailAccounts.setPassword(account.id, req.newPassword) }
                 deps.codes.cancelRecovery(account.id)
                 deps.guests.revokeOtherSessions(account.id, call.bearer().orEmpty())
+                call.respondJson(Health())
+            }
+        }
+        // §18.1 "Excluir a conta": na hora e sem volta. Pede a senha ou o Google de novo, mesmo com a sessao aberta.
+        post("/api/lobby/accounts/delete") {
+            call.guarded { guest ->
+                if (!AccountLimits.isAccountId(guest.id)) lobbyError(ErrorCode.SEM_PERMISSAO, "Só para quem tem conta.", 403)
+                // §18.7: excluir e criar outra com o mesmo Google desfaria o bloqueio.
+                if (deps.accountBlocks.isBlocked(guest.id)) {
+                    lobbyError(ErrorCode.CONTA_BLOQUEADA, "Esta conta foi bloqueada. Entre em contato com o suporte.", 403)
+                }
+                val req = call.receiveLimited<DeleteAccountRequest>()
+                val password = req.password
+                val idToken = req.idToken
+                when {
+                    password != null -> checkOwnPassword(emailAccountOf(guest).id, password, "excluir")
+                    idToken != null -> {
+                        val user = googleUser(idToken)
+                            ?: lobbyError(ErrorCode.LOGIN_INDISPONIVEL, "Não foi possível confirmar a sua conta Google. Tente de novo.", 400)
+                        if (deps.googleAccounts.find(user.accountId)?.accountId != guest.id) {
+                            lobbyError(ErrorCode.SEM_PERMISSAO, "Essa não é a conta do Google usada aqui.", 403)
+                        }
+                    }
+                    else -> lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Informe a senha ou confirme com o Google.", 400)
+                }
+                try {
+                    // Comecou, termina: o app fechado no meio do pedido nao deixa a conta pela metade.
+                    withContext(NonCancellable) { deps.deleteAccount(guest.id) }
+                } catch (e: EconomyGatewayException) {
+                    lobbyError(ErrorCode.SERVICO_INDISPONIVEL, "Não foi possível excluir a conta agora. Tente de novo.", 503)
+                }
+                LoggerFactory.getLogger("lobby.accounts").info("conta excluida pelo jogador")
                 call.respondJson(Health())
             }
         }
@@ -1092,7 +1170,9 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             if (!call.internalAllowed(deps.internalSecret)) return@post
             try {
                 val req = call.receiveLimited<XpMatchReportRequest>()
-                deps.xp.report(call.parameters["id"].orEmpty(), req.matchId, req.medium, req.hard)
+                val id = call.parameters["id"].orEmpty()
+                // Conta excluida enquanto o jogo seguia (§18.1): nao ha de quem guardar o nivel.
+                if (deps.accountExists(id)) deps.xp.report(id, req.matchId, req.medium, req.hard)
                 call.respondJson(Health())
             } catch (e: LobbyException) {
                 call.respondError(e)

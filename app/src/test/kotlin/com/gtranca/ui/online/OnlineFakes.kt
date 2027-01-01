@@ -198,6 +198,19 @@ class FakeLobby : LobbyApi {
         emailAccounts[key] = emailAccounts.getValue(key).copy(password = newPassword)
     }
 
+    override suspend fun deleteAccount(token: String, password: String?, idToken: String?) {
+        enter("deleteAccount", token)
+        val me = who(token)
+        when {
+            password != null -> if (emailAccounts.values.single { it.id == me.id }.password != password) error(ErrorCode.SENHA_INCORRETA, 400)
+            idToken != null -> if (googleAccounts[idToken] != me.id) error(ErrorCode.SEM_PERMISSAO, 403)
+            else -> error(ErrorCode.REQUISICAO_INVALIDA, 400)
+        }
+        emailAccounts.values.removeIf { it.id == me.id }
+        googleAccounts.values.removeIf { it == me.id }
+        forgotten += token
+    }
+
     /** Contas do Google por token (o token do teste é o próprio e-mail): o id da conta em que cada um entra. */
     val googleAccounts = mutableMapOf<String, String>()
 

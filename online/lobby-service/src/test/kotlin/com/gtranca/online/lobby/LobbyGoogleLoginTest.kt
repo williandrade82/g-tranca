@@ -118,6 +118,30 @@ class LobbyGoogleLoginTest {
     }
 
     @Test
+    fun `18_1 conta do Google so se exclui com o mesmo Google, e depois recomeca do zero`() {
+        val deps = LobbyDeps(clock = { now }, google = verifier, guestCreationPerMinute = 1_000)
+        testApplication {
+            application { lobbyModule(deps) }
+            val ana = json.decodeFromString<AccountLogin>(client.login(GoogleLoginRequest(token(), name = "Ana")).bodyAsText())
+            suspend fun erase(idToken: String) = client.post("/api/lobby/accounts/delete") {
+                header(PROTOCOL_HEADER, ONLINE_PROTOCOL_VERSION)
+                header(HttpHeaders.Authorization, "Bearer ${ana.token}")
+                setBody("{\"idToken\":\"$idToken\"}")
+            }
+            suspend fun HttpResponse.code() = json.decodeFromString<ApiError>(bodyAsText()).code
+            erase(token(sub = "outro")).code() shouldBe ErrorCode.SEM_PERMISSAO
+            val expired = erase(token(expSec = now / 1000 - 3600))
+            expired.status.value shouldBe 400 // nunca 401
+            expired.code() shouldBe ErrorCode.LOGIN_INDISPONIVEL
+            deps.accountExists(ana.id) shouldBe true
+            erase(token()).status.value shouldBe 200
+            deps.accountExists(ana.id) shouldBe false
+            deps.guests.authenticate(ana.token) shouldBe null
+            json.decodeFromString<AccountLogin>(client.login(GoogleLoginRequest(token(), name = "Nova")).bodyAsText()).name shouldBe "Nova"
+        }
+    }
+
+    @Test
     fun `18_5 login com o token do convidado vincula a carteira uma vez e o token da conta vale no lobby`() {
         val calls = mutableListOf<Pair<String, String?>>()
         val adopted = mutableSetOf<String>()

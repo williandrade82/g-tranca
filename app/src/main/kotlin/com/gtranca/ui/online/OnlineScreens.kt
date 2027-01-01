@@ -142,6 +142,8 @@ fun OnlineHomeScreen(
     onBack: () -> Unit,
     /** Abre 3.22 (§18.1): "Entrar / Criar conta" para o convidado, "Minha conta" para quem já entrou. */
     onLogin: () -> Unit = {},
+    /** Abre **Excluir minha conta** em 3.22 (§18.1); só com conta, o convidado vai ao site. */
+    onDeleteAccount: () -> Unit = {},
     /** Abre *Amigos* (3.21a, §18.9); só aparece com conta por e-mail. */
     onFriends: () -> Unit = {},
     /** Abre *Criar mesa* (3.21d, §18.2, 09/12/2026), acima da lista. */
@@ -274,14 +276,16 @@ fun OnlineHomeScreen(
                         // §18.1: confirmar o e-mail e trocar a senha (3.22).
                         AccountLink(stringResource(R.string.online_manage_account), "online-manage-account", enabled = !state.signingOut, onClick = onLogin)
                     }
-                    // Exigência do Google Play (docs/telas-app.md 3.21, 20/12/2026): caminho de exclusão da conta no app,
-                    // levando à página da política no site; o ID vai no e-mail de exclusão (convidado não tem e-mail).
+                    // Exigência do Google Play (docs/telas-app.md 3.21): a conta se exclui no app (3.22); o convidado, que não tem
+                    // senha nem Google, pede pelo site, e o ID vai no e-mail de exclusão.
                     val uriHandler = LocalUriHandler.current
                     Text(
                         stringResource(R.string.online_delete_account),
                         Modifier
                             .heightIn(min = 48.dp)
-                            .clickable { uriHandler.openUri(OnlineDefaults.ACCOUNT_DELETION_URL) }
+                            .clickable(enabled = !state.signingOut) {
+                                if (state.isAccount) onDeleteAccount() else uriHandler.openUri(OnlineDefaults.ACCOUNT_DELETION_URL)
+                            }
                             .wrapContentHeight()
                             .testTag("online-delete-account"),
                         style = MaterialTheme.typography.bodyMedium,

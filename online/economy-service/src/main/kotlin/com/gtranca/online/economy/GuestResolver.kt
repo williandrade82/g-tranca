@@ -25,6 +25,9 @@ class LobbyUnavailableException(message: String) : RuntimeException(message)
 fun interface GuestResolver {
     /** Id do convidado, ou `null` se o token e invalido/expirado. Lanca [LobbyUnavailableException] se o lobby nao responde. */
     suspend fun resolve(token: String): String?
+
+    /** §18.1: a conta foi excluida; os tokens dela guardados aqui deixam de valer. */
+    fun forget(accountId: String) = Unit
 }
 
 /** `/internal/guests/resolve` do lobby, com o segredo servico a servico (o mesmo Secret do lobby e do game). */
@@ -65,6 +68,10 @@ class CachedGuestResolver(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : GuestResolver {
     private val cache = ConcurrentHashMap<String, Pair<String, Long>>()
+
+    override fun forget(accountId: String) {
+        cache.values.removeIf { it.first == accountId }
+    }
 
     override suspend fun resolve(token: String): String? {
         val key = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }

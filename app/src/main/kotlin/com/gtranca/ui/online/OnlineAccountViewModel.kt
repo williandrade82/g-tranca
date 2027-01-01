@@ -30,6 +30,12 @@ enum class OnlineAccountStep {
     /** Conta aberta: confirmar o e-mail e trocar a senha. */
     MANAGE,
     CHANGE_PASSWORD,
+
+    /** Excluir a conta: o que se perde, e a senha ou o Google de novo. */
+    DELETE,
+
+    /** A conta foi excluída; só resta **Continuar**. */
+    DELETED,
 }
 
 /** O que deu certo, avisado na própria tela. */
@@ -72,6 +78,7 @@ data class OnlineAccountUiState(
     val canSendCode: Boolean get() = !busy && resendWait == 0 && emailValid
     val canReset: Boolean get() = !busy && emailValid && codeValid && newPasswordValid
     val canConfirm: Boolean get() = !busy && codeValid
+    val canDelete: Boolean get() = !busy && password.isNotEmpty()
     val canChangePassword: Boolean get() = !busy && password.isNotEmpty() && newPasswordValid
 
     // Nunca expõe senha nem código (ex.: logs de depuração), como [com.gtranca.data.OnlineGuest] já faz com o token.
@@ -83,11 +90,13 @@ data class OnlineAccountUiState(
  * por [OnlineAccount.call]: aquele caminho trata 401 como "token do convidado venceu" e criaria um convidado novo a cada
  * senha errada, trocando o guardado e dobrando a contagem do limitador de força bruta do servidor. Sucesso grava a conta
  * com [OnlineAccount.signIn] (a carteira já migrou no servidor, §18.5). Já confirmar o e-mail e trocar a senha são da
- * conta aberta e usam [OnlineAccount.call].
+ * conta aberta e usam [OnlineAccount.call]; excluir a conta usa [OnlineAccount.delete].
  */
 class OnlineAccountViewModel(
     private val account: OnlineAccount,
     private val api: LobbyApi,
+    /** Abre já em **Excluir minha conta** (o link de 3.21). */
+    private val startDeleting: Boolean = false,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(OnlineAccountUiState())
     val uiState: StateFlow<OnlineAccountUiState> = _uiState.asStateFlow()
@@ -103,7 +112,7 @@ class OnlineAccountViewModel(
                     // O que o jogador já digitou vale mais que o e-mail guardado.
                     email = it.email.ifEmpty { email.orEmpty() },
                     hasAccount = hasAccount,
-                    step = if (open) OnlineAccountStep.MANAGE else it.step,
+                    step = if (!open) it.step else if (startDeleting) OnlineAccountStep.DELETE else OnlineAccountStep.MANAGE,
                     ready = true,
                 )
             }
@@ -305,19 +314,60 @@ class OnlineAccountViewModel(
         if (s.busy) return true
         when (s.step) {
             OnlineAccountStep.FORGOT, OnlineAccountStep.JOIN_GOOGLE -> goTo(OnlineAccountStep.SIGN_IN)
-            OnlineAccountStep.CHANGE_PASSWORD -> goTo(OnlineAccountStep.MANAGE)
-            OnlineAccountStep.SIGN_IN, OnlineAccountStep.MANAGE -> return false
+            OnlineAccountStep.CHANGE_PASSWORD, OnlineAccountStep.DELETE -> goTo(OnlineAccountStep.MANAGE)
+            OnlineAccountStep.SIGN_IN, OnlineAccountStep.MANAGE, OnlineAccountStep.DELETED -> return false
         }
         return true
     }
+
+    // ---------- Excluir a conta ----------
+
+    fun onDelete() = goTo(OnlineAccountStep.DELETE)
+
+    /** **Excluir para sempre**, já confirmado, com a senha digitada. */
+    fun onDeleteWithPassword() {
+        val s = _uiState.value
+        if (s.canDelete) launchBusy { delete(password = s.password) }
+    }
+
+    /** **Confirmar com o Google**, já confirmado: [pick] abre a escolha de conta; `null` = desistiu, e nada é excluído. */
+    fun onDeleteWithGoogle(pick: suspend () -> GoogleAccountPick?) {
+        if (_uiState.value.busy) return
+        launchBusy {
+            val picked = try {
+                pick()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update { it.copy(problem = OnlineAccountProblem.GOOGLE_NOT_CONFIRMED) }
+                null
+            }
+            if (picked != null) delete(idToken = picked.idToken)
+        }
+    }
+
+    private suspend fun delete(password: String? = null, idToken: String? = null) {
+        attempt { account.delete(password, idToken) }.fold(
+            onSuccess = {
+                goTo(OnlineAccountStep.DELETED)
+                _uiState.update { it.copy(email = "", hasAccount = false) }
+            },
+            onFailure = { fail(it) { e -> e.toDeleteProblem() } },
+        )
+    }
+
+    /** **Continuar**, depois de excluída. */
+    fun onDeletedSeen() = _uiState.update { it.copy(done = true) }
 
     /** Troca de passo sem levar senha nem código de um para o outro; a espera de 1 minuto continua. */
     private fun goTo(step: OnlineAccountStep) = _uiState.update {
         it.copy(step = step, password = "", newPassword = "", code = "", codeSent = false, problem = null, notice = null)
     }
 
-    private fun fail(e: Throwable) {
-        val problem = (e as? OnlineException)?.toCodeProblem() ?: OnlineAccountProblem.UNEXPECTED
+    private fun fail(e: Throwable) = fail(e) { it.toCodeProblem() }
+
+    private fun fail(e: Throwable, translate: (OnlineException) -> OnlineAccountProblem) {
+        val problem = (e as? OnlineException)?.let(translate) ?: OnlineAccountProblem.UNEXPECTED
         // §18.1: a sessão terminou com a tela aberta; só resta entrar de novo (ou sair da conta).
         if (problem == OnlineAccountProblem.SESSION_ENDED) goTo(OnlineAccountStep.SIGN_IN)
         _uiState.update { it.copy(problem = problem) }

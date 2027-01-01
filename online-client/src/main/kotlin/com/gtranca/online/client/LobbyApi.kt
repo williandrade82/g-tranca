@@ -64,6 +64,13 @@ interface LobbyApi {
     suspend fun changePassword(token: String, currentPassword: String, newPassword: String): Unit =
         throw UnsupportedOperationException("changePassword")
 
+    /**
+     * §18.1 "Excluir a conta": na hora e sem volta. A [password] da conta ou o [idToken] do Google ligado a ela; sem nenhum dos
+     * dois o servidor recusa. Depois disso o [token] não vale mais.
+     */
+    suspend fun deleteAccount(token: String, password: String? = null, idToken: String? = null): Unit =
+        throw UnsupportedOperationException("deleteAccount")
+
     /** §18.1 "Sair da conta": encerra no servidor só a sessão deste aparelho ([token]). */
     suspend fun endSession(token: String): Unit = throw UnsupportedOperationException("endSession")
 

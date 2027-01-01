@@ -89,6 +89,16 @@ class GoogleAccountRegistry(
         byKey[link.key] = link.copy(name = name)
     }
 
+    /** §18.1 "Excluir a conta": so a memoria; o banco e com o [AccountEraser]. */
+    @Synchronized
+    fun forget(accountId: String) {
+        byKey.values.removeIf { it.accountId == accountId }
+    }
+
+    /** O e-mail do Google ligado a esta conta, se ele o garantiu. */
+    @Synchronized
+    fun emailOf(accountId: String): String? = byKey.values.firstOrNull { it.accountId == accountId }?.email
+
     /** O Google entra nesta conta? */
     @Synchronized
     fun isLinked(accountId: String): Boolean = byKey.values.any { it.accountId == accountId }

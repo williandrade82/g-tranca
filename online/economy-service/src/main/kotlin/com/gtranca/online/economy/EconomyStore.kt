@@ -129,6 +129,23 @@ class EconomyStore(private val db: DataSource, private val clock: () -> Long = S
         }
     }
 
+    /**
+     * §18.1 "Excluir a conta": apaga a conta e tudo dela, com o que sobrou do convidado que passou a carteira para ela
+     * (§18.5). Repetir nao muda nada.
+     */
+    fun deleteAccount(accountId: String) = tx { c ->
+        val ids = c.prepareStatement("SELECT id FROM conta WHERE id = ? OR migrada_para = ? ORDER BY id FOR UPDATE").use { st ->
+            st.setString(1, accountId)
+            st.setString(2, accountId)
+            st.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getString(1)) } }
+        }
+        fun run(sql: String) = c.prepareStatement(sql).use { it.setArray(1, c.createArrayOf("text", ids.toTypedArray())); it.executeUpdate() }
+        run("UPDATE conta SET migrada_para = NULL, origem_convidado = NULL WHERE id = ANY (?)")
+        listOf("marcacao_boosters", "aposta", "lancamento", "inventario", "carteira").forEach { run("DELETE FROM $it WHERE conta_id = ANY (?)") }
+        run("DELETE FROM conta WHERE id = ANY (?)")
+        Unit
+    }
+
     private fun insertAccount(c: Connection, accountId: String, kind: String): Boolean {
         val created = c.prepareStatement("INSERT INTO conta (id, tipo) VALUES (?, ?) ON CONFLICT (id) DO NOTHING").use {
             it.setString(1, accountId)
@@ -235,10 +252,12 @@ class EconomyStore(private val db: DataSource, private val clock: () -> Long = S
      * Liquida a aposta (§14.6, §16.13, §18.4): prêmio, devolução ou perda por conta, numa transação só. Aposta já
      * LIQUIDADA não muda (repetir por falha de rede nunca paga duas vezes). Conta sem aposta retida neste [betId] é
      * recusada (nunca se ganha sem apostar). Devolução = a aposta inteira; perda = 0; prêmio até 4× a aposta.
+     * Conta excluída no meio do jogo (§18.1) é pulada: a aposta dela se foi junto, e os outros recebem normalmente.
      * @return (liquidadas agora, já liquidadas antes).
      */
     fun settleBets(betId: String, payouts: List<BetPayout>): Pair<Int, Int> {
-        payouts.filter { it.kind == PayoutKind.DEVOLUCAO }.forEach { ensureAccount(it.accountId) }
+        // Só convidado: a conta ganha a carteira ao entrar; sem carteira, foi excluída e não pode renascer aqui.
+        payouts.filter { it.kind == PayoutKind.DEVOLUCAO && kindOf(it.accountId) == "CONVIDADO" }.forEach { ensureAccount(it.accountId) }
         return settleTx(betId, payouts)
     }
 
@@ -249,6 +268,7 @@ class EconomyStore(private val db: DataSource, private val clock: () -> Long = S
         var done = 0
         var before = 0
         for (p in payouts.sortedBy { it.accountId }) {
+            if (!walletExists(c, p.accountId)) { before++; continue }
             lockWallet(c, p.accountId)
             val row = betRow(c, betId, p.accountId, lock = true)
             if (row == null && p.kind == PayoutKind.DEVOLUCAO) {
@@ -598,6 +618,12 @@ class EconomyStore(private val db: DataSource, private val clock: () -> Long = S
                 if (!rs.next()) throw EconomyException(EconomyException.Code.CONTA_INEXISTENTE, "Conta não encontrada.")
                 rs.getLong(1) to rs.getLong(2).takeUnless { rs.wasNull() }
             }
+        }
+
+    private fun walletExists(c: Connection, accountId: String): Boolean =
+        c.prepareStatement("SELECT 1 FROM carteira WHERE conta_id = ? FOR UPDATE").use { st ->
+            st.setString(1, accountId)
+            st.executeQuery().use { it.next() }
         }
 
     private fun alreadyApplied(c: Connection, accountId: String, key: String): Boolean =

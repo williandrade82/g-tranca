@@ -104,6 +104,16 @@ data class ConfirmEmailRequest(val code: String)
 @Serializable
 data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
 
+/**
+ * POST /api/lobby/accounts/delete (§18.1 "Excluir a conta", logado): apaga a conta e tudo dela, na hora e sem volta. O dono
+ * prova de novo quem e, com a [password] ou com o [idToken] do Google ligado a esta conta. Erros: [ErrorCode.SENHA_INCORRETA];
+ * [ErrorCode.SEM_PERMISSAO] = outra conta do Google, ou convidado; [ErrorCode.MESA_JA_INICIADA] = ha um jogo em andamento.
+ */
+@Serializable
+data class DeleteAccountRequest(val password: String? = null, val idToken: String? = null) {
+    override fun toString() = "DeleteAccountRequest()" // nunca a senha nem o token
+}
+
 /** Interno lobby -> economy: garante a carteira da conta GOOGLE, adotando a do convidado se a conta ainda nao tem (§18.5). */
 @Serializable
 data class AdoptWalletRequest(val guestId: String? = null)

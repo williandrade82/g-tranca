@@ -134,7 +134,7 @@ class MatchHistoryTest {
     @TestFactory
     fun `18_10 depois de 12 meses o detalhe sai e os totais ficam`() = both("limpeza") { store ->
         var now = 10_000L
-        val history = MatchHistory(store) { now }
+        val history = MatchHistory(store, clock = { now })
         history.record(duplas("velho", 5_000))
         history.record(duplas("novo", 9_000))
         history.purgeOld() shouldBe 0

@@ -57,8 +57,12 @@ private fun gameView(
     )
 }
 
+/** Os lugares das contas que ja [gone] (excluidas, §18.1) ficam sem dono. */
+private fun MatchResultReport.withoutAccounts(gone: (String) -> Boolean): MatchResultReport =
+    copy(seats = seats.map { s -> if (s.accountId?.let(gone) == true) s.copy(accountId = null, name = REMOVED_PLAYER) else s })
+
 /** Sem banco (desenvolvimento e testes). */
-class InMemoryMatchHistoryStore : MatchHistoryStore {
+class InMemoryMatchHistoryStore : MatchHistoryStore, AccountEraser {
     private val reports = LinkedHashMap<String, MatchResultReport>()
     private val totals = HashMap<String, MatchHistoryTotals>()
 
@@ -98,6 +102,14 @@ class InMemoryMatchHistoryStore : MatchHistoryStore {
         val old = reports.values.filter { it.endedMs < endedBeforeMs }.map { it.matchId }
         old.forEach(reports::remove)
         return old.size
+    }
+
+    /** O mesmo que [PostgresAccountEraser] faz com o historico. */
+    @Synchronized
+    override fun erase(accountId: String, emails: Set<String>) {
+        totals.remove(accountId)
+        reports.replaceAll { _, r -> r.withoutAccounts { it == accountId } }
+        reports.values.removeIf { r -> r.seats.all { it.accountId == null } }
     }
 }
 
@@ -253,7 +265,12 @@ class PostgresMatchHistoryStore(private val db: DataSource) : MatchHistoryStore 
 }
 
 /** Historico dos jogos online (§18.10): quem apura e o game-service; aqui so se confere, grava e mostra ao dono. */
-class MatchHistory(private val store: MatchHistoryStore, private val clock: () -> Long = System::currentTimeMillis) {
+class MatchHistory(
+    private val store: MatchHistoryStore,
+    /** A conta ainda existe? O resumo pode chegar depois de ela ter sido excluida (§18.1): quem desistiu nao espera o fim do jogo. */
+    private val exists: (String) -> Boolean = { true },
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
 
     fun record(report: MatchResultReport) {
         fun bad(text: String): Nothing = lobbyError(ErrorCode.REQUISICAO_INVALIDA, text, 400)
@@ -265,8 +282,9 @@ class MatchHistory(private val store: MatchHistoryStore, private val clock: () -
         if (report.endedMs < report.startedMs) bad("Horário inválido.")
         val accounts = report.seats.mapNotNull { it.accountId }
         if (accounts.any { !AccountLimits.isAccountId(it) } || accounts.toSet().size != accounts.size) bad("Conta inválida.")
-        if (accounts.isEmpty()) return // so convidados: nao ha historico de ninguem para guardar
-        store.record(report)
+        val known = report.withoutAccounts { !exists(it) }
+        if (known.seats.all { it.accountId == null }) return // so convidados: nao ha historico de ninguem para guardar
+        store.record(known)
     }
 
     fun of(accountId: String, cursor: String?): MatchHistoryView {

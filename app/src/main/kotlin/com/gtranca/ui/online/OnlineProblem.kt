@@ -127,6 +127,13 @@ enum class OnlineAccountProblem {
 
     /** §18.1: o Google não confirmou a conta, ou o aparelho não tem como pedir a ele. */
     GOOGLE_UNAVAILABLE,
+
+    /** §18.1 excluir a conta: o Google não confirmou, ou a conta do Google escolhida não é a desta conta. */
+    GOOGLE_NOT_CONFIRMED,
+    GOOGLE_MISMATCH,
+
+    /** §18.1 excluir a conta: há um jogo em andamento. */
+    IN_GAME,
     SESSION_ENDED,
     NETWORK,
     MAINTENANCE,
@@ -180,6 +187,15 @@ fun OnlineException.toGoogleProblem(): OnlineAccountProblem = when (code) {
     ErrorCode.SENHA_INCORRETA -> OnlineAccountProblem.INVALID_CREDENTIALS
     ErrorCode.NAO_AUTENTICADO, ErrorCode.LOGIN_INDISPONIVEL -> OnlineAccountProblem.GOOGLE_UNAVAILABLE
     else -> toAccountProblem(signup = false)
+}
+
+/** Igual a [toCodeProblem], para **Excluir minha conta** (3.22, §18.1). */
+fun OnlineException.toDeleteProblem(): OnlineAccountProblem = when (code) {
+    ErrorCode.MESA_JA_INICIADA -> OnlineAccountProblem.IN_GAME
+    ErrorCode.SEM_PERMISSAO -> OnlineAccountProblem.GOOGLE_MISMATCH
+    ErrorCode.LOGIN_INDISPONIVEL -> OnlineAccountProblem.GOOGLE_NOT_CONFIRMED
+    ErrorCode.SERVICO_INDISPONIVEL -> OnlineAccountProblem.MAINTENANCE
+    else -> toCodeProblem()
 }
 
 /** Igual a [toAccountProblem], para os códigos por e-mail e a troca de senha (3.22, §18.1). */

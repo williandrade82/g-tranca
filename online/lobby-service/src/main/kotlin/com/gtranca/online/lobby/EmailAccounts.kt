@@ -264,6 +264,12 @@ class EmailAccountRegistry(
         entry.name = name
     }
 
+    /** §18.1 "Excluir a conta": so a memoria; o banco e com o [AccountEraser]. */
+    @Synchronized
+    fun forget(id: String) {
+        byEmail.values.removeIf { it.id == id }
+    }
+
     private fun randomAccountId(): String {
         val bytes = ByteArray(20)
         secure.nextBytes(bytes)

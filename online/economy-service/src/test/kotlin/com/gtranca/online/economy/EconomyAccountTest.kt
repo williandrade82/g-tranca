@@ -1,5 +1,7 @@
 package com.gtranca.online.economy
 
+import com.gtranca.online.contracts.BetPayout
+import com.gtranca.online.contracts.PayoutKind
 import io.kotest.matchers.shouldBe
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
 import org.junit.jupiter.api.AfterAll
@@ -85,6 +87,33 @@ class EconomyAccountTest {
         store.state("conv5").balance shouldBe 0
         // vinculo repetido (mesmo login de novo): nada muda
         store.adoptGuestWallet("E_a", "conv5") shouldBe (false to acc)
+    }
+
+    private fun rows(id: String): Int = db.connection.use { c ->
+        listOf("conta" to "id", "carteira" to "conta_id", "inventario" to "conta_id", "lancamento" to "conta_id", "aposta" to "conta_id", "marcacao_boosters" to "conta_id")
+            .sumOf { (t, col) -> c.createStatement().executeQuery("SELECT count(*) FROM $t WHERE $col = '$id'").use { it.next(); it.getInt(1) } } +
+            c.createStatement().executeQuery("SELECT count(*) FROM lancamento WHERE referencia = '$id'").use { it.next(); it.getInt(1) }
+    }
+
+    @Test
+    fun `18_1 excluir a conta apaga a carteira e o convidado de onde ela veio, e so eles`() {
+        store.ensureAccount("conv6")
+        store.adoptGuestWallet("E_a", "conv6")
+        store.setMarkedLoadout("E_a", listOf("b1"))
+        store.adoptGuestWallet("E_b", null)
+        store.holdBets("m1", 50, listOf("E_a", "E_b"))
+        store.deleteAccount("E_a")
+        rows("E_a") shouldBe 0
+        rows("conv6") shouldBe 0
+        store.deleteAccount("E_a") // repetir nao e erro
+        store.state("E_b").balance shouldBe 950
+
+        // O jogo em que ela apostou ainda paga os outros, e ela nao renasce, nem por devolucao.
+        store.settleBets("m1", listOf(BetPayout("E_a", PayoutKind.DEVOLUCAO, 50), BetPayout("E_b", PayoutKind.PREMIO, 100))) shouldBe (1 to 1)
+        store.state("E_b").balance shouldBe 1_050
+        rows("E_a") shouldBe 0
+        // Voltar com o mesmo Google ou e-mail comeca do zero.
+        store.adoptGuestWallet("E_a", null).second.balance shouldBe 1_000
     }
 
     @Test
