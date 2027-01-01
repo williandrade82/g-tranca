@@ -13,8 +13,11 @@ object LobbyLimits {
     const val MAX_BET = 1_000_000
     const val MAX_BODY_BYTES = 32 * 1024
 
-    /** Foto do jogador (JPEG pequeno em Base64), o mesmo teto da mesa local (§16.2). */
-    const val MAX_PHOTO_BASE64 = 20_480
+    /** Foto do jogador em Base64. O app manda um JPEG de ate 240 px, que fica bem abaixo disto ate com muito detalhe (§18.2). */
+    const val MAX_PHOTO_BASE64 = 64 * 1024
+
+    /** So o envio da foto aceita mais que [MAX_BODY_BYTES]. */
+    const val MAX_PHOTO_BODY_BYTES = MAX_PHOTO_BASE64 + 1024
 }
 
 /** Modo da mesa (§14.4): individual = 2 lugares, duplas = 4. */

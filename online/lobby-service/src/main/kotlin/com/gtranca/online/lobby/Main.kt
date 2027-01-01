@@ -392,8 +392,7 @@ private suspend fun ApplicationCall.respondTable(table: TableView, status: HttpS
 private fun ApplicationCall.appVersion(): Int = request.headers[PROTOCOL_HEADER]?.toIntOrNull() ?: MIN_ONLINE_PROTOCOL_VERSION
 
 /** Le o corpo com teto de tamanho (mesmo sem Content-Length) e decodifica. */
-private suspend inline fun <reified T> ApplicationCall.receiveLimited(): T {
-    val max = LobbyLimits.MAX_BODY_BYTES
+private suspend inline fun <reified T> ApplicationCall.receiveLimited(max: Int = LobbyLimits.MAX_BODY_BYTES): T {
     if ((request.contentLength() ?: 0L) > max) {
         lobbyError(ErrorCode.CORPO_GRANDE_DEMAIS, "Mensagem grande demais.", 413)
     }
@@ -893,7 +892,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         // §18.2: a foto do proprio jogador (reduzida no app) e a foto de outro jogador, so para quem tem token.
         put("/api/lobby/guests/me/photo") {
             call.guarded { guest ->
-                deps.guests.setPhoto(guest.id, call.receiveLimited<GuestPhoto>().photoBase64)
+                deps.guests.setPhoto(guest.id, call.receiveLimited<GuestPhoto>(LobbyLimits.MAX_PHOTO_BODY_BYTES).photoBase64)
                 call.respondJson(Health())
             }
         }
