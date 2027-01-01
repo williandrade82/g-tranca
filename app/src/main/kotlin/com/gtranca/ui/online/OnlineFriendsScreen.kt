@@ -1,6 +1,7 @@
 package com.gtranca.ui.online
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,8 @@ fun OnlineFriendsScreen(
     onJoined: (String) -> Unit,
     /** Abre o Ranking entre amigos (3.21b, Fase 5 `docs/plano-xp.md`), pelo nível do SERVIDOR. */
     onRanking: () -> Unit,
+    /** Abre a página de um amigo (3.21f). */
+    onFriend: (String) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val photos by viewModel.photos.collectAsStateWithLifecycle()
@@ -124,7 +127,7 @@ fun OnlineFriendsScreen(
                         // §18.9: convites de mesa pendentes, destacados no TOPO da lista de amigos.
                         overview.invites.forEach { invite -> InviteRow(invite, state.busyId == invite.id, viewModel::onJoinInvite) }
                         overview.friends.forEach { friend ->
-                            FriendRow(friend, photos[friend.accountId], state.busyId == friend.accountId, onRemove = { viewModel.onAskRemove(friend.accountId) })
+                            FriendRow(friend, photos[friend.accountId], state.busyId == friend.accountId, onOpen = { onFriend(friend.accountId) }, onRemove = { viewModel.onAskRemove(friend.accountId) })
                         }
                     }
                 }
@@ -195,9 +198,10 @@ private fun InviteRow(invite: TableInviteView, busy: Boolean, onJoin: (String) -
 }
 
 @Composable
-private fun FriendRow(friend: FriendView, photoBytes: ByteArray?, busy: Boolean, onRemove: () -> Unit) {
+private fun FriendRow(friend: FriendView, photoBytes: ByteArray?, busy: Boolean, onOpen: () -> Unit, onRemove: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().testTag("friend-online-${friend.accountId}"),
+        Modifier.fillMaxWidth().testTag("friend-online-${friend.accountId}")
+            .clickable(onClickLabel = stringResource(R.string.friend_page_open, friend.name), onClick = onOpen),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {

@@ -15,6 +15,8 @@ import com.gtranca.online.contracts.PROTOCOL_HEADER
 import com.gtranca.online.contracts.PlayerLevelView
 import com.gtranca.online.contracts.TableMode
 import com.gtranca.online.contracts.TableRules
+import com.gtranca.online.contracts.FriendPageView
+import com.gtranca.online.contracts.TogetherView
 import com.gtranca.online.contracts.XpLevelView
 import com.gtranca.online.contracts.XpRankingView
 import io.kotest.matchers.shouldBe
@@ -186,6 +188,31 @@ class PlayerLevelTest {
         at(2_700) shouldBe Triple(10, 0, 550)
     }
 
+    @TestFactory
+    fun `18_11 jogos entre dois amigos, contra e como dupla`() = both("entre os dois") { store ->
+        val h = MatchHistory(store, clock = { at("2027-01-06T12:00") })
+        h.together("E_ana", "E_beto") shouldBe TogetherView()
+        h.record(game("2027-01-04T10:00", human("E_ana", won), human("E_beto")))
+        h.record(game("2027-01-04T11:00", human("E_beto", won), human("E_ana")))
+        // Beto abandonou: a vitoria e so da Ana
+        h.record(game("2027-01-04T12:00", human("E_ana", won), human("E_beto", left = true)))
+        // os dois abandonaram: joga-se contra, ninguem vence
+        h.record(game("2027-01-04T13:00", human("E_ana", left = true), human("E_beto", left = true)))
+        // sem resultado para um deles: nao conta
+        h.record(game("2027-01-04T14:00", human("E_ana", MatchOutcome.SEM_RESULTADO), human("E_beto", left = true)))
+        h.together("E_ana", "E_beto") shouldBe TogetherView(myWins = 2, friendWins = 1, versusGames = 4)
+        // dupla: lugares 0 e 2
+        h.record(game("2027-01-05T10:00", human("E_ana", won), human("E_caio"), human("E_beto", won), robot))
+        h.record(game("2027-01-05T11:00", human("E_ana"), human("E_caio", won), human("E_beto"), robot))
+        h.record(game("2027-01-05T12:00", human("E_ana", won), robot, human("E_beto", left = true), robot))
+        // jogos com outras pessoas nao entram
+        h.record(game("2027-01-05T13:00", human("E_ana", won), human("E_caio")))
+        h.together("E_ana", "E_beto") shouldBe TogetherView(2, 1, 4, duoGames = 3, duoWins = 1)
+        h.together("E_beto", "E_ana") shouldBe TogetherView(1, 2, 4, duoGames = 3, duoWins = 1)
+        store.purge(at("2027-01-05T00:00"))
+        h.together("E_ana", "E_beto") shouldBe TogetherView(duoGames = 3, duoWins = 1) // so os ultimos 12 meses
+    }
+
     private suspend fun HttpClient.register(name: String): AccountLogin = OnlineJson.decodeFromString(
         post("/api/lobby/accounts/email/register") {
             header(PROTOCOL_HEADER, ONLINE_PROTOCOL_VERSION)
@@ -220,5 +247,20 @@ class PlayerLevelTest {
             listOf(it.level, it.weekPoints, it.lastWeekPoints, it.games, it.wins) shouldBe listOf(2, 120, 0, 1, 1)
         }
         OnlineJson.decodeFromString<XpLevelView>(client.fetch("xp/me", ana.token)).progress shouldBe PlayerLevelView(1, 90, 90, 100)
+
+        // a pagina do amigo: o mesmo do ranking, mais os jogos entre os dois
+        val page: FriendPageView = OnlineJson.decodeFromString(client.fetch("friends/${beto.id}", ana.token))
+        page.friend shouldBe view.friends.single()
+        page.online shouldBe true
+        page.together shouldBe TogetherView(myWins = 0, friendWins = 1, versusGames = 1)
+        // quem nao e amigo, ou deixou de ser, nao abre
+        suspend fun status(id: String) = client.get("/api/lobby/friends/$id") {
+            header(PROTOCOL_HEADER, ONLINE_PROTOCOL_VERSION)
+            header("Authorization", "Bearer ${ana.token}")
+        }.status.value
+        status(caio.id) shouldBe 403
+        status(ana.id) shouldBe 403
+        deps.friends.remove(beto.id, ana.id)
+        status(beto.id) shouldBe 403
     }
 }

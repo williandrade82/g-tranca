@@ -340,6 +340,8 @@ data class OnlineRoomUiState(
     val inviteTarget: String? = null,
     val inviteBusy: Boolean = false,
     val inviteError: OnlineProblem? = null,
+    /** Nome de quem acabou de ser convidado, para confirmar na sala. */
+    val inviteSent: String? = null,
 ) {
     /** Há lugar livre: o botão de início só sorteia os robôs (3.23, 2 passos como a Seleção 3.3). */
     val hasVacant: Boolean get() = table?.seats?.any { it.kind == SeatKind.VAGO } == true
@@ -373,6 +375,8 @@ class OnlineRoomViewModel(
     private val account: OnlineAccount,
     val tableId: String,
     private val pollMs: Long = 2_000,
+    /** Mesa criada na Página do amigo (3.21f): convida este amigo assim que a sala abre. */
+    private var inviteOnOpen: String? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(OnlineRoomUiState())
     val uiState: StateFlow<OnlineRoomUiState> = _uiState.asStateFlow()
@@ -402,6 +406,10 @@ class OnlineRoomViewModel(
         attempt { account.call { api, guest -> guest to api.table(guest.token, tableId) } }.fold(
             onSuccess = { (guest, table) ->
                 applyTable(table, guest.id)
+                if (_uiState.value.canInviteFriend) inviteOnOpen?.let { id ->
+                    inviteOnOpen = null
+                    openInvite(id)
+                }
                 photoCache.refresh(listOf(table))
             },
             onFailure = { e -> onRefreshFailed(e) },
@@ -553,9 +561,19 @@ class OnlineRoomViewModel(
     /** "Convidar amigo": abre a lista dos amigos ONLINE agora (sem push, §18.9: amigo offline não aparece). */
     fun onInviteTap() {
         if (!_uiState.value.canInviteFriend || _uiState.value.inviteFriends != null) return
+        openInvite()
+    }
+
+    /** Com [friendId] ainda online, segue direto para o convite dele; senão, mostra a lista normal. */
+    private fun openInvite(friendId: String? = null) {
+        _uiState.update { it.copy(inviteSent = null) }
         viewModelScope.launch {
             attempt { account.call { api, guest -> api.friendsOverview(guest.token) } }.fold(
-                onSuccess = { ov -> _uiState.update { it.copy(inviteFriends = ov.friends.filter { f -> f.online }, inviteError = null) } },
+                onSuccess = { ov ->
+                    val online = ov.friends.filter { it.online }
+                    _uiState.update { it.copy(inviteFriends = online, inviteError = null) }
+                    if (online.any { it.accountId == friendId }) onInviteFriendTap(friendId!!)
+                },
                 onFailure = { e -> _uiState.update { it.copy(problem = e.problem()) } },
             )
         }
@@ -580,7 +598,12 @@ class OnlineRoomViewModel(
         _uiState.update { it.copy(inviteBusy = true, inviteError = null) }
         viewModelScope.launch {
             attempt { account.call { api, guest -> api.inviteFriendToTable(guest.token, tableId, seat, accountId) } }.fold(
-                onSuccess = { _uiState.update { it.copy(inviteBusy = false, inviteFriends = null, inviteTarget = null) } },
+                onSuccess = {
+                    _uiState.update { s ->
+                        val name = s.inviteFriends?.firstOrNull { it.accountId == accountId }?.name
+                        s.copy(inviteBusy = false, inviteFriends = null, inviteTarget = null, inviteSent = name)
+                    }
+                },
                 onFailure = { e ->
                     // §18.2/§18.9: a mesma corrida de ocupação de lugar do join (TABLE_FULL aqui é "este lugar já foi ocupado").
                     val problem = e.problem().let { if (it == OnlineProblem.TABLE_FULL) OnlineProblem.SEAT_TAKEN else it }

@@ -737,6 +737,15 @@ fun OnlineRoomScreen(
                     Text(stringResource(R.string.online_table_invite), style = MaterialTheme.typography.titleSmall)
                 }
             }
+            state.inviteSent?.takeIf { !state.started }?.let {
+                Text(
+                    stringResource(R.string.online_invite_sent, it),
+                    Modifier.fillMaxWidth().testTag("online-invite-sent"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = GColors.Gold,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
         TableSummary(table)
         state.problem?.let { ProblemText(it, "online-table-error") }

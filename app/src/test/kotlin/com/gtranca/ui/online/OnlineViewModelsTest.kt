@@ -873,6 +873,43 @@ class OnlineViewModelsTest {
         vm.viewModelScope.cancel()
     }
 
+    /** Ana com uma mesa de duplas e o Beto como amigo. */
+    private suspend fun anaAndBeto(): Triple<OnlineAccount, String, String> {
+        val ana = emailAccount("Ana", "ana@example.com")
+        val beto = emailAccount("Beto", "beto@example.com")
+        beto.call { api, g -> api.addFriendByCode(g.token, ana.call { a, me -> a.friendCode(me.token) }.code) }
+        ana.call { api, g -> api.acceptFriendRequest(g.token, api.friendsOverview(g.token).received.single().id) }
+        return Triple(ana, beto.guest().id, hostedTable(ana))
+    }
+
+    // §18.11, telas-app 3.21f: a sala aberta pela página do amigo já segue com o convite dele, uma vez só
+    @Test
+    fun `sala aberta pela pagina do amigo ja pergunta o lugar dele`() = runTest(dispatcher) {
+        val (ana, betoId, id) = anaAndBeto()
+        val vm = OnlineRoomViewModel(ana, id, inviteOnOpen = betoId)
+        runCurrent()
+        vm.uiState.value.inviteTarget shouldBe betoId
+        vm.onInviteSeatTap(2)
+        runCurrent()
+        vm.uiState.value.inviteFriends shouldBe null
+        vm.uiState.value.inviteSent shouldBe "Beto"
+        advanceTimeBy(5_000) // as próximas consultas não convidam de novo
+        runCurrent()
+        vm.uiState.value.inviteFriends shouldBe null
+        vm.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `amigo que ficou offline no caminho cai na lista normal`() = runTest(dispatcher) {
+        val (ana, betoId, id) = anaAndBeto()
+        lobby.onlineAccounts -= betoId
+        val vm = OnlineRoomViewModel(ana, id, inviteOnOpen = betoId)
+        runCurrent()
+        vm.uiState.value.inviteTarget shouldBe null
+        vm.uiState.value.inviteFriends shouldBe emptyList()
+        vm.viewModelScope.cancel()
+    }
+
     // §18.9/§18.2: lugar ocupado por outro antes do convite ser enviado mostra o mesmo aviso de corrida
     @Test
     fun `convite para lugar que foi ocupado antes mostra aviso`() = runTest(dispatcher) {

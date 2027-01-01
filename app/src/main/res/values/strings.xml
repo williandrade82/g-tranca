@@ -1186,6 +1186,22 @@
     <string name="online_invite_friend_title">Convidar amigo para a mesa</string>
     <string name="online_invite_friend_empty">Nenhum amigo online agora.</string>
     <string name="online_invite_friend_pick_seat">Escolha o lugar</string>
+    <string name="online_invite_sent">Convite enviado para %1$s</string>
+    <!-- Página do amigo (docs/telas-app.md 3.21f, §18.11) -->
+    <string name="friend_page_title">Página do amigo</string>
+    <string name="friend_page_open">Ver a página de %1$s</string>
+    <string name="friend_page_online">Online agora</string>
+    <string name="friend_page_offline">Offline</string>
+    <string name="friend_page_week">Nesta semana</string>
+    <string name="friend_page_together">Vocês dois</string>
+    <string name="friend_page_versus">Um contra o outro</string>
+    <string name="friend_page_versus_score">Você %1$d × %2$d %3$s</string>
+    <string name="friend_page_duo">Como dupla</string>
+    <string name="friend_page_duo_score">%1$s em %2$s</string>
+    <string name="friend_page_no_games">Nenhum jogo ainda</string>
+    <string name="friend_page_together_hint">Jogos online dos últimos 12 meses.</string>
+    <string name="friend_page_invite">Convidar para a mesa</string>
+    <string name="friend_page_invite_offline">Dá para convidar quando %1$s estiver online.</string>
 
     <!-- Fase 5 (docs/plano-xp.md): ranking entre amigos pelo nível de XP do SERVIDOR (3.21a, 3.21b). -->
     <string name="friends_ranking_button">Ranking</string>

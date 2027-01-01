@@ -31,6 +31,7 @@ import com.gtranca.online.contracts.EmailLoginRequest
 import com.gtranca.online.contracts.EmailRegisterRequest
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.FriendCodeView
+import com.gtranca.online.contracts.FriendPageView
 import com.gtranca.online.contracts.FriendRequestView
 import com.gtranca.online.contracts.FriendView
 import com.gtranca.online.contracts.FriendsOverview
@@ -320,6 +321,16 @@ class LobbyDeps(
 
     /** Nome de exibicao de uma conta (§18.9), para as listas de amigos/pedidos/convites. */
     fun friendAccountName(accountId: String): String = emailAccounts.nameOf(accountId) ?: googleAccounts.account(accountId)?.name ?: "Jogador"
+
+    /** §18.11: o que os amigos veem de uma conta. */
+    internal fun rankingEntry(id: String, name: String, standing: Standing): XpRankingEntry {
+        val level = xp.levelOf(id)
+        return XpRankingEntry(
+            id, name, level.mediumLevel, level.hardLevel, level.stars,
+            guests.photoVersion(id)?.let { v -> "/api/lobby/guests/$id/photo?v=$v" },
+            LevelRules.progress(standing.points).level, standing.week, standing.lastWeek, standing.totals.games, standing.totals.wins,
+        )
+    }
 }
 
 /** §18.1 "Nome": trocas por jogador em uma hora. */
@@ -977,15 +988,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 deps.friends.requireAccount(guest.id)
                 val friendIds = deps.friends.friendsOf(guest.id)
                 val standings = withContext(Dispatchers.IO) { deps.history.standings(friendIds + guest.id) }
-                fun entry(id: String, name: String): XpRankingEntry {
-                    val level = deps.xp.levelOf(id)
-                    val standing = standings.getValue(id)
-                    return XpRankingEntry(
-                        id, name, level.mediumLevel, level.hardLevel, level.stars,
-                        deps.guests.photoVersion(id)?.let { v -> "/api/lobby/guests/$id/photo?v=$v" },
-                        LevelRules.progress(standing.points).level, standing.week, standing.lastWeek, standing.totals.games, standing.totals.wins,
-                    )
-                }
+                fun entry(id: String, name: String) = deps.rankingEntry(id, name, standings.getValue(id))
                 val friends = friendIds.map { entry(it, deps.friendAccountName(it)) }
                     .sortedWith(
                         compareByDescending<XpRankingEntry> { it.stars ?: -1 }
@@ -993,6 +996,19 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                             .thenByDescending { it.mediumLevel ?: -1.0 },
                     )
                 call.respondJson(XpRankingView(entry(guest.id, guest.name), friends))
+            }
+        }
+
+        // §18.11: a pagina de um amigo. So para quem e amigo agora.
+        get("/api/lobby/friends/{id}") {
+            call.guarded { guest ->
+                deps.friends.requireAccount(guest.id)
+                val id = call.parameters["id"].orEmpty()
+                if (!deps.friends.isFriend(guest.id, id)) lobbyError(ErrorCode.SEM_PERMISSAO, "Vocês não são mais amigos.", 403)
+                val (standing, together) = withContext(Dispatchers.IO) {
+                    deps.history.standings(listOf(id)).getValue(id) to deps.history.together(guest.id, id)
+                }
+                call.respondJson(FriendPageView(deps.rankingEntry(id, deps.friendAccountName(id), standing), id in deps.onlinePlayerIds(), together))
             }
         }
 

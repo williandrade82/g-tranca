@@ -35,7 +35,11 @@ import kotlinx.serialization.Serializable
 object OnlineHomeRoute
 
 @Serializable
-data class OnlineRoomRoute(val tableId: String)
+data class OnlineRoomRoute(
+    val tableId: String,
+    /** Amigo a convidar assim que a sala abrir (3.21f). */
+    val inviteId: String? = null,
+)
 
 /** A partida online da mesa (etapa B, §18.3). */
 @Serializable
@@ -52,6 +56,10 @@ data class OnlineAccountRoute(
 @Serializable
 object OnlineFriendsRoute
 
+/** §18.11 *Página do amigo* (docs/telas-app.md 3.21f), aberta de [OnlineFriendsRoute]; só conta. */
+@Serializable
+data class OnlineFriendRoute(val friendId: String)
+
 /** Fase 5 *Ranking entre amigos* (docs/telas-app.md 3.21b, `docs/plano-xp.md`), aberta de [OnlineFriendsRoute]; só conta por e-mail. */
 @Serializable
 object OnlineRankingRoute
@@ -62,7 +70,7 @@ object OnlineHistoryRoute
 
 /** §18.2 (09/12/2026) *Criar mesa* (docs/telas-app.md 3.21d), aberta de [OnlineHomeRoute]. */
 @Serializable
-object OnlineCreateTableRoute
+data class OnlineCreateTableRoute(val inviteId: String? = null)
 
 /** Chave, na entrada de [OnlineHomeRoute], do aviso de volta de uma sala (um [OnlineRoomEnd]). */
 private const val ONLINE_NOTICE = "online-notice"
@@ -140,6 +148,8 @@ private fun rememberSelf(data: GameData): com.gtranca.game.Persona {
     return PlayerProfile.decode(profileId.profileId).persona(PlayerProfile.DEFAULT_NAME, photo)
 }
 
+private const val INVITED = "invited"
+
 fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData) {
     composable<OnlineHomeRoute> { entry ->
         val defaultName = LocalContext.current.getString(R.string.online_default_name)
@@ -169,7 +179,7 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
             onDeleteAccount = { navController.navigate(OnlineAccountRoute(delete = true)) { launchSingleTop = true } },
             onFriends = { navController.navigate(OnlineFriendsRoute) { launchSingleTop = true } },
             onHistory = { navController.navigate(OnlineHistoryRoute) { launchSingleTop = true } },
-            onCreateTable = { navController.navigate(OnlineCreateTableRoute) { launchSingleTop = true } },
+            onCreateTable = { navController.navigate(OnlineCreateTableRoute()) { launchSingleTop = true } },
             notice = notice?.let { name -> OnlineRoomEnd.entries.firstOrNull { it.name == name } },
         )
     }
@@ -187,7 +197,7 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
             }
             OnlineCreateTableScreen(
                 vm,
-                onCreated = { id -> navController.navigate(OnlineRoomRoute(id)) { launchSingleTop = true } },
+                onCreated = { id -> navController.navigate(OnlineRoomRoute(id, entry.toRoute<OnlineCreateTableRoute>().inviteId)) { launchSingleTop = true } },
                 onCustomize = { navController.navigate(com.gtranca.ui.RulesEditorRoute(fromCreate = true)) { launchSingleTop = true } },
                 onBack = { navController.popBackStack() },
             )
@@ -202,6 +212,19 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
                 onBack = { navController.popBackStack() },
                 onJoined = { id -> navController.navigate(OnlineRoomRoute(id)) { launchSingleTop = true } },
                 onRanking = { navController.navigate(OnlineRankingRoute) { launchSingleTop = true } },
+                onFriend = { id -> navController.navigate(OnlineFriendRoute(id)) { launchSingleTop = true } },
+            )
+        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
+    }
+    composable<OnlineFriendRoute> { entry ->
+        val friendId = entry.toRoute<OnlineFriendRoute>().friendId
+        val env = rememberOnlineEnv(data)
+        env?.getOrNull()?.let { online ->
+            val vm = viewModel { OnlineFriendViewModel(online.account, friendId) }
+            OnlineFriendScreen(
+                vm,
+                onBack = { navController.popBackStack() },
+                onInvite = { navController.navigate(OnlineCreateTableRoute(friendId)) { launchSingleTop = true } },
             )
         } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
     }
@@ -231,7 +254,12 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
         val route = entry.toRoute<OnlineRoomRoute>()
         val env = rememberOnlineEnv(data)
         env?.getOrNull()?.let { online ->
-            val vm = viewModel { OnlineRoomViewModel(online.account, route.tableId) }
+            val vm = viewModel {
+                // Uma vez só: se o Android fechar o app e reabrir a sala, não convida de novo.
+                val invite = route.inviteId.takeIf { entry.savedStateHandle.get<Boolean>(INVITED) == null }
+                entry.savedStateHandle[INVITED] = true
+                OnlineRoomViewModel(online.account, route.tableId, inviteOnOpen = invite)
+            }
             val state by vm.uiState.collectAsStateWithLifecycle()
             val leaveRoom = {
                 // Voltar sai da mesa (o anfitrião também: o cargo passa ao próximo, §18.2); assim ninguém fica esquecido nela.
