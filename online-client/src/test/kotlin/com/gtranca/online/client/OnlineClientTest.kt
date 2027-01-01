@@ -280,9 +280,11 @@ class OnlineClientTest {
         c.requestEmailConfirmation("tok")
         c.confirmEmail("tok", "123456").email shouldBe "a@x.com"
         c.changePassword("tok", "antiga", "novinha")
+        c.deleteAccount("tok", password = "novinha")
         calls shouldBe listOf(
             Triple("POST", "recover", null), Triple("POST", "reset", null), Triple("GET", "me", "Bearer tok"),
             Triple("POST", "confirm/request", "Bearer tok"), Triple("POST", "confirm", "Bearer tok"), Triple("POST", "password", "Bearer tok"),
+            Triple("POST", "/api/lobby/accounts/delete", "Bearer tok"),
         )
     }
 

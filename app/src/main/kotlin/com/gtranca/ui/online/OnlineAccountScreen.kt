@@ -54,7 +54,10 @@ import com.gtranca.ui.tables.TableFrame
 import com.gtranca.ui.theme.GButton
 import com.gtranca.ui.theme.GButtonKind
 import com.gtranca.ui.theme.GColors
+import com.gtranca.ui.theme.GMessage
 import com.gtranca.ui.theme.GPanel
+import com.gtranca.ui.theme.MessageIllustration
+import com.gtranca.ui.theme.MessageTone
 import com.gtranca.ui.theme.Spacing
 
 /** 3.22 Conta online: texto do que deu errado (§18.1). */
@@ -71,6 +74,9 @@ private fun OnlineAccountProblem.textRes(): Int = when (this) {
     OnlineAccountProblem.TOO_MANY_REQUESTS -> R.string.online_account_problem_too_many
     OnlineAccountProblem.CODE_UNAVAILABLE -> R.string.online_account_problem_code_unavailable
     OnlineAccountProblem.GOOGLE_UNAVAILABLE -> R.string.online_account_problem_google
+    OnlineAccountProblem.GOOGLE_NOT_CONFIRMED -> R.string.online_account_problem_google_confirm
+    OnlineAccountProblem.GOOGLE_MISMATCH -> R.string.online_account_problem_google_mismatch
+    OnlineAccountProblem.IN_GAME -> R.string.online_account_problem_in_game
     OnlineAccountProblem.SESSION_ENDED -> R.string.online_session_ended_title
     OnlineAccountProblem.NETWORK -> R.string.online_problem_network
     OnlineAccountProblem.MAINTENANCE -> R.string.online_problem_maintenance
@@ -114,11 +120,13 @@ fun OnlineAccountScreen(
         OnlineAccountStep.FORGOT -> R.string.online_account_forgot_title
         OnlineAccountStep.MANAGE -> R.string.online_account_mine_title
         OnlineAccountStep.CHANGE_PASSWORD -> R.string.online_account_change_password
+        OnlineAccountStep.DELETE, OnlineAccountStep.DELETED -> R.string.online_delete_account
     }
     TableFrame(
         stringResource(title),
         "online-account",
-        bottom = { BottomButton(stringResource(R.string.back), "online-account-back", GButtonKind.Secondary, enabled = !state.busy, onClick = back) },
+        // Conta já excluída: só resta Continuar.
+        bottom = { if (state.step != OnlineAccountStep.DELETED) BottomButton(stringResource(R.string.back), "online-account-back", GButtonKind.Secondary, enabled = !state.busy, onClick = back) },
         online = true,
     ) {
         if (!state.ready) {
@@ -133,6 +141,8 @@ fun OnlineAccountScreen(
                 OnlineAccountStep.FORGOT -> Forgot(state, viewModel)
                 OnlineAccountStep.MANAGE -> Manage(state, viewModel)
                 OnlineAccountStep.CHANGE_PASSWORD -> ChangePassword(state, viewModel)
+                OnlineAccountStep.DELETE -> DeleteAccount(state, viewModel, pickGoogle = { pickGoogle(activity) })
+                OnlineAccountStep.DELETED -> Deleted(viewModel)
             }
         }
         if (state.busy) Busy()
@@ -247,6 +257,69 @@ private fun ColumnScope.Manage(state: OnlineAccountUiState, viewModel: OnlineAcc
     if (state.hasPassword) {
         MainButton(R.string.online_account_change_password, "online-account-change-password", !state.busy, GButtonKind.Secondary, viewModel::onChangePassword)
     }
+    AccountLink(
+        stringResource(R.string.online_delete_account), "online-account-delete",
+        Modifier.align(Alignment.CenterHorizontally), enabled = !state.busy, onClick = viewModel::onDelete,
+    )
+}
+
+/** §18.1 "Excluir a conta": o que se perde e o que fica; depois a senha ou o Google, e a confirmação. */
+@Composable
+private fun ColumnScope.DeleteAccount(state: OnlineAccountUiState, viewModel: OnlineAccountViewModel, pickGoogle: suspend () -> GoogleAccountPick?) {
+    var visible by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf<(() -> Unit)?>(null) }
+    if (state.email.isNotEmpty()) Text(state.email, style = MaterialTheme.typography.titleMedium, color = GColors.Gold)
+    Text(stringResource(R.string.online_account_delete_forever), style = MaterialTheme.typography.titleMedium, color = GColors.Ruby)
+    Hint(stringResource(R.string.online_account_delete_lost))
+    Hint(stringResource(R.string.online_account_delete_kept))
+    // Até saber como a conta entra, não pede nem senha nem Google.
+    if (state.emailConfirmed == null) {
+        if (state.problem != null && !state.busy) MainButton(R.string.online_retry, "online-account-retry", true, onClick = viewModel::onRetry)
+        else if (!state.busy) Busy()
+        return
+    }
+    if (state.hasPassword) {
+        PasswordField(state.password, viewModel::onPassword, R.string.online_account_password, "online-account-password", visible, !state.busy)
+        ShowPassword(visible) { visible = !visible }
+        MainButton(R.string.online_account_delete_password, "online-account-delete-password", state.canDelete, GButtonKind.Danger) {
+            confirming = viewModel::onDeleteWithPassword
+        }
+    }
+    if (state.google) {
+        Hint(stringResource(if (state.hasPassword) R.string.online_account_delete_or_google else R.string.online_account_delete_google_hint))
+        MainButton(R.string.online_account_delete_google, "online-account-delete-google", !state.busy, GButtonKind.Danger) {
+            confirming = { viewModel.onDeleteWithGoogle(pickGoogle) }
+        }
+    }
+    confirming?.let { action ->
+        GMessage(
+            modifier = Modifier.testTag("online-account-delete-dialog"),
+            title = stringResource(R.string.online_account_delete_title),
+            text = stringResource(R.string.online_account_delete_text),
+            illustration = MessageIllustration.Trash,
+            tone = MessageTone.Danger,
+            confirmText = stringResource(R.string.online_account_delete_confirm),
+            confirmTag = "online-account-delete-confirm",
+            onConfirm = {
+                confirming = null
+                action()
+            },
+            dismissText = stringResource(R.string.cancel),
+            onDismissRequest = { confirming = null },
+        )
+    }
+}
+
+@Composable
+private fun ColumnScope.Deleted(viewModel: OnlineAccountViewModel) {
+    Text(
+        stringResource(R.string.online_account_deleted),
+        Modifier.testTag("online-account-deleted"),
+        style = MaterialTheme.typography.titleMedium,
+        color = GColors.Gold,
+    )
+    Hint(stringResource(R.string.online_account_deleted_hint))
+    MainButton(R.string.online_account_deleted_ok, "online-account-deleted-ok", true, onClick = viewModel::onDeletedSeen)
 }
 
 @Composable

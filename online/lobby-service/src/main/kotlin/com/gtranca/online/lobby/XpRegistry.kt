@@ -97,6 +97,13 @@ class XpRegistry(
         persistence?.save(XpPersistence.StoredLevel(accountId, level.medium, level.hard))
     }
 
+    /** §18.1 "Excluir a conta": so a memoria; o banco e com o [AccountEraser]. */
+    @Synchronized
+    fun forget(accountId: String) {
+        levels.remove(accountId)
+        recordedMatches.remove(accountId)
+    }
+
     @Synchronized
     fun levelOf(accountId: String): XpLevelView {
         val level = levels[accountId]

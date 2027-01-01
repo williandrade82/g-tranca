@@ -13,7 +13,8 @@ da empresa; quando isso acontecer, revisar as seções "Anúncios", "Compras no 
 > online** (§18) aparece também no release. Por isso o app tem o link **Excluir minha conta** (exigência do Google
 > Play para apps que criam conta) e a política e a Segurança dos dados descrevem o que vai para o servidor.
 >
-> **Pedido de exclusão de conta:** chega por e-mail (contato@funnyandplay.com.br ou contato@trancabot.funnyandplay.com.br, os endereços da política) com o e-mail ou o ID da conta; a
+> **Exclusão de conta:** desde 01/01/2027, quem tem conta a exclui na hora pelo app (§18.1). O pedido do convidado, ou de
+> quem está sem o app, chega por e-mail (contato@funnyandplay.com.br ou contato@trancabot.funnyandplay.com.br, os endereços da política) com o e-mail ou o ID da conta; a
 > política promete excluir em até **30 dias**. Ainda não há botão de exclusão no console de gerenciamento: até
 > existir, o operador apaga a conta direto no banco (lobby-service e economy-service). Antes, confira na console, em
 > **Comunicação › Envios**, se há envio em andamento com a pessoa na fila: a lista já foi fechada e ela ainda

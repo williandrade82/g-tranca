@@ -18,6 +18,7 @@ import com.gtranca.online.contracts.FriendCodeView
 import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GoogleLoginRequest
 import com.gtranca.online.contracts.ChangePasswordRequest
+import com.gtranca.online.contracts.DeleteAccountRequest
 import com.gtranca.online.contracts.ConfirmEmailRequest
 import com.gtranca.online.contracts.CreateGuestRequest
 import com.gtranca.online.contracts.CreateTableRequest
@@ -130,6 +131,13 @@ class OnlineClient(
         call(
             Health.serializer(), token, HttpMethod.Post, "accounts/email/password",
             OnlineJson.encodeToString(ChangePasswordRequest.serializer(), ChangePasswordRequest(currentPassword, newPassword)),
+        )
+    }
+
+    override suspend fun deleteAccount(token: String, password: String?, idToken: String?) {
+        call(
+            Health.serializer(), token, HttpMethod.Post, "accounts/delete",
+            OnlineJson.encodeToString(DeleteAccountRequest.serializer(), DeleteAccountRequest(password, idToken)),
         )
     }
 

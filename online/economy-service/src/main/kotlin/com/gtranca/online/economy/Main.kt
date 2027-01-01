@@ -54,6 +54,7 @@ import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respondText
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
@@ -496,6 +497,17 @@ private fun io.ktor.server.routing.Routing.internalEconomyRoutes(deps: EconomyDe
             req.guestId?.let { checkAccounts(listOf(it)) }
             val (migrated, state) = withContext(Dispatchers.IO) { store.adoptGuestWallet(id, req.guestId) }
             call.respondJson(AdoptWalletResponse(migrated, state.toDto()))
+        }
+    }
+    // §18.1 "Excluir a conta", pelo lobby, que ja conferiu o dono.
+    delete("/internal/economy/accounts/{accountId}") {
+        call.internal {
+            val id = call.parameters["accountId"].orEmpty()
+            checkAccounts(listOf(id))
+            if (store.kindOf(id) == "CONVIDADO") throw HttpFail(400, EconomyErrorCode.REQUISICAO_INVALIDA, "Conta inválida.")
+            withContext(Dispatchers.IO) { store.deleteAccount(id) }
+            deps.guests?.forget(id)
+            call.respondJson(Health())
         }
     }
     post("/internal/economy/bets/{betId}/hold") {

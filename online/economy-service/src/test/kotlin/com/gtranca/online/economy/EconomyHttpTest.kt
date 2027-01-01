@@ -10,6 +10,7 @@ import com.gtranca.online.contracts.EconomyErrorCode
 import com.gtranca.online.contracts.EconomyStateDto
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -79,6 +80,24 @@ class EconomyHttpTest {
 
     private suspend fun HttpResponse.state() = json.decodeFromString<EconomyStateDto>(bodyAsText())
     private suspend fun HttpResponse.error() = json.decodeFromString<EconomyError>(bodyAsText())
+
+    @Test
+    fun `18_1 so o lobby exclui uma conta, nunca um convidado, e o token guardado deixa de valer`() = testApplication {
+        val valid = mutableMapOf("tok" to "E_a")
+        val store = EconomyStore(db, clock = { now })
+        application {
+            economyModule(EconomyDeps(store, clock = { now }, internalSecret = secret, guests = CachedGuestResolver({ valid[it] }, clock = { now })))
+        }
+        suspend fun erase(id: String, s: String?) = client.delete("/internal/economy/accounts/$id") { s?.let { header(INTERNAL_SECRET_HEADER, it) } }.status.value
+        suspend fun wallet() = client.get("/economy/E_a") { header(HttpHeaders.Authorization, "Bearer tok") }.status.value
+        wallet() shouldBe 200
+        erase("E_a", null) shouldBe 401
+        erase("g1", secret) shouldBe 400
+        valid.clear() // o lobby ja encerrou as sessoes
+        erase("E_a", secret) shouldBe 200
+        wallet() shouldBe 401 // sem isto, outro aparelho recriaria a carteira
+        erase("E_a", secret) shouldBe 200
+    }
 
     @Test
     fun `18_2 assinatura invalida, ausente ou vencida e recusada`() = app {

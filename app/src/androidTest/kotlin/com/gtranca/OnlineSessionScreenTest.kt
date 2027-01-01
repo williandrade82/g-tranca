@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import androidx.lifecycle.viewModelScope
 import com.gtranca.data.GuestHint
 import com.gtranca.data.OnlineGuest
@@ -100,7 +101,7 @@ class OnlineSessionScreenTest {
         override suspend fun endSession(token: String) = check()
         override suspend fun emailAccount(token: String): EmailAccountView {
             check()
-            return EmailAccountView("ana@example.com", confirmed)
+            return EmailAccountView("ana@example.com", confirmed, google = true)
         }
         override suspend fun requestEmailConfirmation(token: String) = check()
         override suspend fun confirmEmail(token: String, code: String): EmailAccountView {
@@ -109,6 +110,10 @@ class OnlineSessionScreenTest {
             return EmailAccountView("ana@example.com", true)
         }
         override suspend fun changePassword(token: String, currentPassword: String, newPassword: String) = check()
+        override suspend fun deleteAccount(token: String, password: String?, idToken: String?) {
+            check()
+            if (password != "segredo1" && idToken == null) throw OnlineException(OnlineErrorKind.API, ErrorCode.SENHA_INCORRETA, 400)
+        }
         override suspend fun requestPasswordCode(email: String) = Unit
         override suspend fun resetPassword(email: String, code: String, newPassword: String) = Unit
         override suspend fun loginGoogle(idToken: String, guestToken: String?, password: String?, separate: Boolean, name: String?): AccountLogin {
@@ -156,14 +161,15 @@ class OnlineSessionScreenTest {
                 NavHost(nav, startDestination = HomeRoute) {
                     composable<HomeRoute> { Text("INICIO"); androidx.compose.runtime.LaunchedEffect(Unit) { if (first) { first = false; nav.navigate(OnlineHomeRoute) } } }
                     composable<OnlineHomeRoute> {
-                        OnlineHomeScreen(home, Persona("Ana"), onJoined = {}, onProfile = {}, onBack = {}, onLogin = { nav.navigate(OnlineAccountRoute) { launchSingleTop = true } }, onHistory = { nav.navigate(OnlineHistoryRoute) })
+                        OnlineHomeScreen(home, Persona("Ana"), onJoined = {}, onProfile = {}, onBack = {}, onLogin = { nav.navigate(OnlineAccountRoute()) { launchSingleTop = true } }, onDeleteAccount = { nav.navigate(OnlineAccountRoute(delete = true)) }, onHistory = { nav.navigate(OnlineHistoryRoute) })
                     }
                     composable<OnlineHistoryRoute> {
                         val vm = androidx.lifecycle.viewmodel.compose.viewModel { OnlineHistoryViewModel(account) }
                         OnlineHistoryScreen(vm, onBack = { nav.popBackStack() })
                     }
-                    composable<OnlineAccountRoute> {
-                        val vm = androidx.lifecycle.viewmodel.compose.viewModel { OnlineAccountViewModel(account, lobby) }
+                    composable<OnlineAccountRoute> { entry ->
+                        val delete = entry.toRoute<OnlineAccountRoute>().delete
+                        val vm = androidx.lifecycle.viewmodel.compose.viewModel { OnlineAccountViewModel(account, lobby, startDeleting = delete) }
                         OnlineAccountScreen(vm, onDone = { nav.popBackStack() }, onBack = { nav.popBackStack() }, pickGoogle = { GoogleAccountPick("jwt", "ana@gmail.com") })
                     }
                 }
@@ -226,6 +232,43 @@ class OnlineSessionScreenTest {
         assertEquals("g1", settings.settings.value.onlineGuest?.id)
         assertNull(settings.settings.value.onlineLastEmail)
         rule.onNodeWithTag("online-sign-out").assertDoesNotExist()
+    }
+
+    /** §18.1 (3.22): cancelar não exclui, senha errada também não; excluída, volta a 3.21 como convidado. */
+    @Test
+    fun excluirAContaConfirmaEViraConvidado() {
+        open(conta)
+        waitFor("online-sign-out")
+        tap("online-delete-account")
+        waitFor("online-account-delete-password")
+        rule.onNodeWithTag("online-account-delete-google").performScrollTo().assertIsDisplayed()
+        shot("excluir-fim")
+        type("online-account-password", "errada1")
+        tap("online-account-delete-password")
+        waitFor("online-account-delete-dialog")
+        shot("excluir-confirma")
+        rule.onNodeWithText("Cancelar").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("online-account-error").assertDoesNotExist()
+        tap("online-account-delete-password")
+        waitFor("online-account-delete-confirm")
+        rule.onNodeWithTag("online-account-delete-confirm").performClick()
+        waitFor("online-account-error")
+        assertEquals("E_1", settings.settings.value.onlineGuest?.id)
+        rule.onNodeWithTag("online-account-password").performTextClearance()
+        type("online-account-password", "segredo1")
+        tap("online-account-delete-password")
+        waitFor("online-account-delete-confirm")
+        rule.onNodeWithTag("online-account-delete-confirm").performClick()
+        waitFor("online-account-deleted")
+        Thread.sleep(700) // o teclado fecha
+        shot("excluida")
+        // A lista de mesas, atrás, pode já ter criado o convidado: o que importa é a conta não estar mais aqui.
+        assertEquals(false, settings.settings.value.onlineGuest?.id == "E_1")
+        tap("online-account-deleted-ok")
+        waitFor("online-guest-warning")
+        assertEquals("g1", settings.settings.value.onlineGuest?.id)
+        rule.onNodeWithTag("online-session-ended").assertDoesNotExist()
     }
 
     private fun type(tag: String, text: String) {

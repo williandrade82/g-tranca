@@ -216,6 +216,26 @@ class LobbyService(
         if (idx < 0) t else t.vacate(idx)
     }
 
+    /**
+     * §18.1 "Excluir a conta": tira a conta das mesas abertas, e os convites dela. Recusa, sem mexer em nada, se ela esta
+     * jogando. Quem ja desistiu nao conta: o robo segue no lugar.
+     */
+    fun releaseAccount(accountId: String) = synchronized(lock) {
+        maintainLocked()
+        val live = store.all().filter { it.state != TableState.ENCERRADA }
+        if (live.any { it.seatOf(accountId) >= 0 && accountId !in it.abandoned && (it.starting || it.state == TableState.EM_JOGO) }) {
+            lobbyError(ErrorCode.MESA_JA_INICIADA, "Você está num jogo em andamento. Termine ou desista dele antes de excluir a conta.", 409)
+        }
+        live.filter { it.state == TableState.ABERTA }.forEach { open ->
+            store.update(open.id) { t ->
+                val idx = t.seatOf(accountId)
+                val left = if (idx >= 0) t.vacate(idx).touched(clock()) else t
+                left.copy(invites = left.invites.filter { it.toAccountId != accountId && it.fromAccountId != accountId })
+            }
+        }
+        maintainLocked()
+    }
+
     fun removeHuman(guest: Guest, rawId: String, seat: Int): TableView = mutate(rawId) { t ->
         requireHost(t, guest)
         requireOpen(t)

@@ -111,8 +111,10 @@ gerado a partir do e-mail, que não mostra o endereço, e a data em que você sa
 
 ## Excluir sua conta online
 
-Você pode pedir a exclusão da sua conta online (de convidado, com o Google ou por e-mail) e de todos os dados dela a
-qualquer momento, sem precisar do app:
+**Pelo app, na hora:** quem tem conta (com o Google ou por e-mail) abre Jogar online, toca em **Excluir minha conta** e
+confirma com a senha ou com o Google. A exclusão é imediata e não pode ser desfeita.
+
+**Sem o app, ou com conta de convidado:** você pode pedir a exclusão da conta e de todos os dados dela a qualquer momento:
 
 1. Envie um e-mail para **contato@funnyandplay.com.br** ou **contato@trancabot.funnyandplay.com.br** com o assunto **"Excluir minha conta do Tranca-Bot"**.
 2. Informe o **e-mail da conta** ou o **ID da conta**, que aparece na tela Jogar online, logo abaixo do link
@@ -123,10 +125,11 @@ O que é excluído: a conta, o e-mail e a senha, o nome e a foto no servidor, a 
 histórico de moedas e de partidas, o XP online e as amizades. No histórico de quem jogou com você, seu nome é
 trocado por "Jogador removido". O que pode ficar por mais tempo: os registros
 técnicos de acesso, pelo prazo limitado descrito acima, por segurança e prevenção de fraudes; e, se você recebeu
-e-mails nossos, o histórico do envio e o código da lista de saída, como explicado em "E-mails que enviamos". Os dados do jogo
-offline ficam no seu celular e não são afetados (para apagá-los, veja "Como apagar seus dados").
+e-mails nossos, o histórico do envio e o código da lista de saída, como explicado em "E-mails que enviamos". Também fica o
+registro das ações da nossa equipe sobre a conta (por exemplo, uma senha redefinida a seu pedido), e a inscrição de testador,
+feita à parte, só sai se você pedir. Os dados do jogo offline ficam no seu celular e não são afetados (para apagá-los, veja "Como apagar seus dados").
 
-No app, o link **Excluir minha conta**, na tela Jogar online, abre esta seção.
+Para a conta de convidado, o link **Excluir minha conta**, na tela Jogar online, abre esta seção.
 
 ## Como apagar seus dados
 

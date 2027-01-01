@@ -51,6 +51,83 @@ class OnlineAccountCodesTest {
 
     private val OnlineAccountViewModel.s get() = uiState.value
 
+    // ---------- Excluir a conta ----------
+
+    // §18.1 excluir pede a senha de novo; errada, nada muda; certa, o aparelho volta a ser convidado
+    @Test
+    fun `excluir a conta pede a senha e limpa o aparelho`() = runTest(dispatcher) {
+        val vm = openAccount()
+        vm.onDelete()
+        vm.s.step shouldBe OnlineAccountStep.DELETE
+        vm.s.canDelete shouldBe false
+        vm.onDeleteWithPassword() // sem senha não chama o servidor
+        advanceUntilIdle()
+        lobby.calls.any { "deleteAccount" in it } shouldBe false
+        vm.onPassword("errada1")
+        vm.onDeleteWithPassword()
+        advanceUntilIdle()
+        vm.s.problem shouldBe OnlineAccountProblem.WRONG_CURRENT_PASSWORD
+        vm.s.step shouldBe OnlineAccountStep.DELETE
+        (stored == null) shouldBe false
+        vm.onPassword("segredo1")
+        vm.onDeleteWithPassword()
+        advanceUntilIdle()
+        vm.s.step shouldBe OnlineAccountStep.DELETED
+        vm.s.password shouldBe ""
+        stored shouldBe null
+        settings.state.value.onlineLastEmail shouldBe null
+        vm.s.done shouldBe false
+        vm.onDeletedSeen()
+        vm.s.done shouldBe true
+        account.guest().id.startsWith("E_") shouldBe false
+    }
+
+    // §18.1 a conta do Google confirma com ele: desistir ou escolher outra conta não exclui
+    @Test
+    fun `excluir com o Google exige a mesma conta do Google`() = runTest(dispatcher) {
+        account.signIn(lobby.loginGoogle("bia@gmail.com", null, null, false, "Bia"), null)
+        val vm = screen()
+        vm.onDelete()
+        vm.onDeleteWithGoogle { null }
+        advanceUntilIdle()
+        vm.s.problem shouldBe null
+        vm.onDeleteWithGoogle { error("sem Play Services") }
+        advanceUntilIdle()
+        vm.s.problem shouldBe OnlineAccountProblem.GOOGLE_NOT_CONFIRMED
+        vm.onDeleteWithGoogle { pick("outra@gmail.com") }
+        advanceUntilIdle()
+        vm.s.problem shouldBe OnlineAccountProblem.GOOGLE_MISMATCH
+        (stored == null) shouldBe false
+        vm.onDeleteWithGoogle { pick("bia@gmail.com") }
+        advanceUntilIdle()
+        vm.s.step shouldBe OnlineAccountStep.DELETED
+        stored shouldBe null
+    }
+
+    // §18.1 jogo em andamento e servidor fora explicam o motivo, e a conta continua
+    @Test
+    fun `recusas de excluir explicam o motivo e voltar leva a Minha conta`() = runTest(dispatcher) {
+        account.signIn(signUp(), "ana@example.com")
+        val vm = OnlineAccountViewModel(account, lobby, startDeleting = true)
+        advanceUntilIdle()
+        vm.s.step shouldBe OnlineAccountStep.DELETE // aberto direto pelo link de 3.21
+        vm.onPassword("segredo1")
+        listOf(
+            OnlineException(OnlineErrorKind.API, ErrorCode.MESA_JA_INICIADA, 409) to OnlineAccountProblem.IN_GAME,
+            OnlineException(OnlineErrorKind.MAINTENANCE, ErrorCode.SERVICO_INDISPONIVEL, 503) to OnlineAccountProblem.MAINTENANCE,
+            OnlineException(OnlineErrorKind.API, ErrorCode.CONTA_BLOQUEADA, 403) to OnlineAccountProblem.ACCOUNT_BLOCKED,
+            OnlineException(OnlineErrorKind.NETWORK) to OnlineAccountProblem.NETWORK,
+        ).forEach { (failure, problem) ->
+            lobby.failNext = failure
+            vm.onDeleteWithPassword()
+            advanceUntilIdle()
+            vm.s.problem shouldBe problem
+            (stored == null) shouldBe false
+        }
+        vm.onBack() shouldBe true
+        vm.s.step shouldBe OnlineAccountStep.MANAGE
+    }
+
     // ---------- Google ----------
 
     private suspend fun pick(email: String) = GoogleAccountPick(email, email)

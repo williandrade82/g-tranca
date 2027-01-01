@@ -43,7 +43,10 @@ data class OnlineGameRoute(val tableId: String)
 
 /** §18.1 *Conta online* (docs/telas.md 3.22), aberta de [OnlineHomeRoute] enquanto a conta ainda é convidado. */
 @Serializable
-object OnlineAccountRoute
+data class OnlineAccountRoute(
+    /** Abre já em **Excluir minha conta**. */
+    val delete: Boolean = false,
+)
 
 /** §18.9 fase 4 *Amigos* (docs/telas-app.md 3.21a), aberta de [OnlineHomeRoute]; só conta por e-mail. */
 @Serializable
@@ -162,7 +165,8 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
             },
             onProfile = { navController.navigate(ProfileRoute) { launchSingleTop = true } },
             onBack = { navController.popBackStack() },
-            onLogin = { navController.navigate(OnlineAccountRoute) { launchSingleTop = true } },
+            onLogin = { navController.navigate(OnlineAccountRoute()) { launchSingleTop = true } },
+            onDeleteAccount = { navController.navigate(OnlineAccountRoute(delete = true)) { launchSingleTop = true } },
             onFriends = { navController.navigate(OnlineFriendsRoute) { launchSingleTop = true } },
             onHistory = { navController.navigate(OnlineHistoryRoute) { launchSingleTop = true } },
             onCreateTable = { navController.navigate(OnlineCreateTableRoute) { launchSingleTop = true } },
@@ -215,10 +219,11 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
             OnlineHistoryScreen(vm, onBack = { navController.popBackStack() })
         } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
     }
-    composable<OnlineAccountRoute> {
+    composable<OnlineAccountRoute> { entry ->
+        val delete = entry.toRoute<OnlineAccountRoute>().delete
         val env = rememberOnlineEnv(data)
         env?.getOrNull()?.let { online ->
-            val vm = viewModel { OnlineAccountViewModel(online.account, online.client) }
+            val vm = viewModel { OnlineAccountViewModel(online.account, online.client, startDeleting = delete) }
             OnlineAccountScreen(vm, onDone = { navController.popBackStack() }, onBack = { navController.popBackStack() })
         } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
     }

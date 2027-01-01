@@ -252,6 +252,17 @@ class FriendRegistry(
         friendshipPersistence?.deleteFriendship(a, b)
     }
 
+    /** §18.1 "Excluir a conta": so a memoria; o banco e com o [AccountEraser]. */
+    @Synchronized
+    fun forget(accountId: String) {
+        codeByAccount.remove(accountId)?.let(accountByCode::remove)
+        requestsById.values.filter { it.from == accountId || it.to == accountId }.forEach {
+            requestsById.remove(it.id)
+            requestIdByPair.remove(it.from to it.to)
+        }
+        friendsOf.remove(accountId)?.forEach { friendsOf[it]?.remove(accountId) }
+    }
+
     private fun link(a: String, b: String) {
         friendsOf.getOrPut(a) { linkedSetOf() }.add(b)
         friendsOf.getOrPut(b) { linkedSetOf() }.add(a)

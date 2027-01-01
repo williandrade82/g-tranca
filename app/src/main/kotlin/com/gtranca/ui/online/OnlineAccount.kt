@@ -166,9 +166,32 @@ class OnlineAccount(
                     }
                 }
             }
-            settings.setOnlineGuest(null)
-            settings.setOnlineLastEmail(null)
-            session.reset()
+            forget()
+        }
+    }
+
+    /** O aparelho esquece a conta e volta a ser convidado. Só com a trava de [session]. */
+    private suspend fun forget() {
+        settings.setOnlineGuest(null)
+        settings.setOnlineLastEmail(null)
+        session.reset()
+    }
+
+    /**
+     * "Excluir a conta" (§18.1), com a [password] ou o [idToken] do Google; lança [OnlineException] se o servidor recusar, e aí
+     * nada muda aqui. Não para no meio: fechar a tela não pode deixar o aparelho com uma conta que já não existe. A trava
+     * segura as consultas em andamento, como em [signOut].
+     */
+    suspend fun delete(password: String? = null, idToken: String? = null) = withContext(NonCancellable) {
+        session.mutex.withLock {
+            val me = stored().onlineGuest ?: throw OnlineException(OnlineErrorKind.UNAUTHENTICATED, ErrorCode.NAO_AUTENTICADO, 401)
+            try {
+                api.deleteAccount(me.token, password, idToken)
+            } catch (e: OnlineException) {
+                if (e.kind == OnlineErrorKind.UNAUTHENTICATED || e.code == ErrorCode.NAO_AUTENTICADO) session.markEnded(me.token)
+                throw e
+            }
+            forget()
         }
     }
 

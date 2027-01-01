@@ -49,7 +49,7 @@ fun OnlineSessionNotice(navController: NavHostController) {
         onConfirm = {
             OnlineServices.session.dismissNotice()
             navController.popBackStack(OnlineHomeRoute, inclusive = false)
-            navController.navigate(OnlineAccountRoute) { launchSingleTop = true }
+            navController.navigate(OnlineAccountRoute()) { launchSingleTop = true }
         },
         dismissText = stringResource(R.string.mp_access_not_now),
         dismissTag = "online-session-ended-later",

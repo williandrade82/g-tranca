@@ -6,6 +6,7 @@ import com.gtranca.online.contracts.OnlineJson
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -58,7 +59,12 @@ fun interface AccountWalletLinker {
     suspend fun adopt(accountId: String, guestId: String?): Boolean
 }
 
-class HttpAccountWalletLinker(private val baseUrl: String, private val secret: String) : AccountWalletLinker {
+/** §18.1 "Excluir a conta": apaga a carteira e tudo da conta na economia. Repetir nao muda nada. Lanca [EconomyGatewayException]. */
+fun interface AccountWalletEraser {
+    suspend fun erase(accountId: String)
+}
+
+class HttpAccountWalletLinker(private val baseUrl: String, private val secret: String) : AccountWalletLinker, AccountWalletEraser {
     private val client by lazy {
         HttpClient(CIO) {
             install(HttpTimeout) {
@@ -82,5 +88,16 @@ class HttpAccountWalletLinker(private val baseUrl: String, private val secret: S
         }
         if (response.status.value != 200) throw EconomyGatewayException("economia respondeu ${response.status.value}")
         return OnlineJson.decodeFromString(AdoptWalletResponse.serializer(), response.bodyAsText()).migrated
+    }
+
+    override suspend fun erase(accountId: String) {
+        val response = try {
+            client.delete("${baseUrl.trimEnd('/')}/internal/economy/accounts/$accountId") { header(INTERNAL_SECRET_HEADER, secret) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw EconomyGatewayException("economia inacessivel: ${e::class.simpleName}")
+        }
+        if (response.status.value != 200) throw EconomyGatewayException("economia respondeu ${response.status.value}")
     }
 }

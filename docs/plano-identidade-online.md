@@ -2,7 +2,7 @@
 
 Status: **proposta escrita em 30/12/2026 e revista em 31/12/2026. Fase 1 concluída e aprovada em celular em 31/12/2026**; fase 2: histórico no ar e
 login com Google **aprovados em celular em 31/12/2026** (falta o client OAuth da versão da loja). Fase 3 em andamento, em duas
-entregas: **1** Perfil novo, nome e foto (branch `feat/perfil-novo`); **2** excluir a conta no app. Direção aprovada pelo usuário; as decisões em aberto
+entregas: **1** Perfil novo, nome e foto (PR 68, **aprovada em celular em 01/01/2027**); **2** excluir a conta no app (branch `feat/excluir-conta`). Direção aprovada pelo usuário; as decisões em aberto
 (seção 3) são respondidas antes da fase que depende de cada uma.
 
 Este plano complementa o [plano-online.md](plano-online.md) (arquitetura) e o [plano-xp.md](plano-xp.md) (desempenho).
@@ -166,7 +166,7 @@ A tela 3.6 passa a ter três partes:
 
 - **Nome e foto:** rota nova para trocar o nome, com limite de frequência e a mesma limpeza de texto do cadastro. Trocar
   no meio de uma partida só vale na próxima mesa. Remover a foto no Perfil também a remove no servidor.
-- **Excluir conta no app:** pede a senha ou o Google de novo, explica o que se perde e não pode ser desfeito. Apaga dados
+- **Excluir conta no app** (entrega 2, regras em §18.1; a conta de convidado e a bloqueada seguem pelo site): pede a senha ou o Google de novo, explica o que se perde e não pode ser desfeito. Apaga dados
   no lobby **e** na economia, encerra sessões e desfaz amizades; no histórico dos outros aparece "Jogador removido" (em
   `lobby.jogo_online_assento`, limpar `conta_id` e trocar `nome`; apagar a linha em `lobby.jogo_online_total`; apagar o vínculo em `lobby.conta_google`, por `conta_id`). O
   caminho pelo site continua, por exigência do Google Play.

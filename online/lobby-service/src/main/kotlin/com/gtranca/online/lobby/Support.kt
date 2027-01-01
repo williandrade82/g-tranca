@@ -150,6 +150,13 @@ class GuestRegistry(
         return hashes.size
     }
 
+    /** §18.1 "Excluir a conta": so a memoria; o banco e com o [AccountEraser]. */
+    @Synchronized
+    fun forget(accountId: String) {
+        byHash.values.removeIf { it.guest.id == accountId }
+        photos.remove(accountId)
+    }
+
     /** §18.1 "Trocar a senha": encerra as sessoes da conta, menos a de [keepToken] (o aparelho que trocou). */
     @Synchronized
     fun revokeOtherSessions(accountId: String, keepToken: String) {
