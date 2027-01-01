@@ -58,7 +58,8 @@ services:
       RATE_LIMIT_PER_MINUTE: "600"
       GUEST_CREATION_PER_MINUTE: "10"
       TABLE_OPEN_TTL_MINUTES: "30"
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      # Client Web do projeto Google (publico, o mesmo do chart); o app usa este id ao pedir o token (§18.1).
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-765029986627-a6s73siqbj8a812rpdo5frv1lvffhn3b.apps.googleusercontent.com}
       LOGIN_ATTEMPT_LIMIT: "5"
       LOGIN_LOCKOUT_MINUTES: "15"
     depends_on:

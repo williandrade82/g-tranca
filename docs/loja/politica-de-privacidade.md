@@ -55,13 +55,17 @@ servidor, e para isso o app envia e o servidor guarda:
 - **Conta:** ao entrar no online pela primeira vez, o app cria uma conta de **convidado** (um identificador
   aleatório guardado no seu celular, sem e-mail). Se você criar uma **conta por e-mail**, guardamos o e-mail e a
   senha, esta só como hash (embaralhada de forma irreversível; ninguém, nem nós, consegue lê-la).
+- **Conta com o Google:** se você tocar em **Continuar com Google**, o Google confirma ao nosso servidor quem você é.
+  Guardamos o e-mail e uma versão embaralhada do identificador da sua conta Google, para você entrar de novo. Junto
+  chegam o seu nome e o endereço da sua foto no Google, que não usamos nem guardamos. Não recebemos a sua senha do
+  Google nem acessamos contatos, arquivos ou outros dados da conta.
 - **Perfil:** o nome e a foto de perfil que você escolheu no app, para aparecer nas mesas.
 - **Jogo:** as mesas e partidas em que você joga, a carteira de moedas online, o inventário e as compras de
   boosters online (sempre com moedas virtuais, nunca com dinheiro), e a nota de desempenho (XP) online.
 - **Histórico de jogos online** (só para quem tem conta): de cada jogo terminado guardamos a data, as opções da
   mesa, o placar, o resultado e o nome de quem jogou (convidado aparece só como "Convidado"), nunca as cartas nem as jogadas. O detalhe é apagado depois
   de **12 meses**; os totais (jogos, vitórias, derrotas e abandonos) ficam enquanto a conta existir.
-- **Amigos** (só conta por e-mail): seu código de amigo, os pedidos de amizade e a lista de amigos.
+- **Amigos** (só para quem tem conta): seu código de amigo, os pedidos de amizade e a lista de amigos.
 - **Registros técnicos:** dados de conexão (como o endereço IP e o horário dos acessos), por segurança e para
   evitar fraudes e abusos, guardados por tempo limitado.
 
@@ -85,7 +89,7 @@ Podemos mandar e-mails para:
 - **quem se inscreveu como testador:** só mensagens sobre o teste (convite, versões novas para testar, pedidos de
   opinião e o encerramento do teste).
 
-Conta de convidado não tem e-mail e não recebe nada. Não mandamos propaganda de outras empresas.
+Conta de convidado não tem e-mail e não recebe nada; quem criou a conta com o Google não recebe avisos nem novidades. Não mandamos propaganda de outras empresas.
 
 **Como parar de receber:** todo e-mail desses traz o link **Sair da lista de e-mails**. Abra o link e confirme no
 botão: você não recebe mais nenhum desses envios, e sua conta, o jogo e o teste continuam normalmente. Se
@@ -107,7 +111,7 @@ gerado a partir do e-mail, que não mostra o endereço, e a data em que você sa
 
 ## Excluir sua conta online
 
-Você pode pedir a exclusão da sua conta online (de convidado ou por e-mail) e de todos os dados dela a
+Você pode pedir a exclusão da sua conta online (de convidado, com o Google ou por e-mail) e de todos os dados dela a
 qualquer momento, sem precisar do app:
 
 1. Envie um e-mail para **contato@funnyandplay.com.br** ou **contato@trancabot.funnyandplay.com.br** com o assunto **"Excluir minha conta do Tranca-Bot"**.

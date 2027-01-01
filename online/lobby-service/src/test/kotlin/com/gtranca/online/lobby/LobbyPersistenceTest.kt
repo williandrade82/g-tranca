@@ -60,6 +60,28 @@ class LobbyPersistenceTest {
     }
 
     @Test
+    fun `18_1 o vinculo com o Google sobrevive ao reinicio e nao guarda o identificador do Google`() {
+        fun google() = GoogleAccountRegistry(PostgresGoogleLinkPersistence(db)) { now }
+        val ana = GoogleUser("sub-da-ana", "ana@gmail.com", true)
+        val bia = GoogleUser("sub-da-bia")
+        val other = google()
+        google().run {
+            link(ana, ana.accountId, "Ana")
+            link(bia, "E_bia", "Bia")
+        }
+        val after = google()
+        after.account(ana.accountId) shouldBe GoogleLink(ana.accountId, ana.accountId, "ana@gmail.com", "Ana", now)
+        after.hasAccountWith("ana@gmail.com") shouldBe true
+        after.find(bia.accountId)?.accountId shouldBe "E_bia"
+        after.account("E_bia") shouldBe null
+        // outra instancia ja gravou: nao troca o vinculo, pede para tentar de novo
+        runCatching { other.link(bia, "E_outra", "Outra") }.isFailure shouldBe true
+        db.connection.use { c ->
+            c.createStatement().executeQuery("SELECT count(*) FROM lobby.conta_google g WHERE g::text LIKE '%sub-da-%'").use { it.next(); it.getInt(1) } shouldBe 0
+        }
+    }
+
+    @Test
     fun `18_2 o banco guarda so o hash do token`() {
         val g = registry().create("Beto")
         db.connection.use { c ->

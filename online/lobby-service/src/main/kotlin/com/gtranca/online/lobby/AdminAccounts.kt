@@ -6,29 +6,24 @@ import com.gtranca.online.contracts.AdminAccountSummary
 import java.util.Locale
 
 /**
- * §18.7: visao de LEITURA das contas para o console de gerenciamento, juntando as sessoes vivas ([GuestRegistry],
- * convidados e contas Google) com as contas de e-mail ([EmailAccountRegistry], que tem e-mail e data de criacao
- * reais). Nunca expoe o token da sessao nem o hash da senha.
+ * §18.7: visao de LEITURA das contas para o console de gerenciamento, juntando as sessoes vivas ([GuestRegistry])
+ * com as contas de e-mail ([EmailAccountRegistry]) e as criadas com o Google ([GoogleAccountRegistry]), que tem e-mail e
+ * data de criacao reais. Nunca expoe o token da sessao nem o hash da senha.
  *
- * Contas GOOGLE nao tem registro proprio nesta fase (§18.1 deixou o login Google no backlog): o lobby so sabe
- * delas enquanto uma sessao estiver viva (24 h de inatividade, ver [GuestRegistry]); por isso [AdminAccountSummary.createdMs]
- * fica `null` para elas (e para convidados) e uma conta Google sem sessao viva simplesmente nao aparece na busca.
- * Isso e uma lacuna conhecida, registrada no relatorio desta etapa (recomendacao: uma tabela `conta_google`
- * durável, como a `conta_email` da §18.1).
- *
- * [blocks] e INDEPENDENTE desta juncao (§18.7): guarda por id, nao por "conta conhecida aqui" - por isso uma
- * conta Google sem sessao viva pode estar bloqueada no banco sem aparecer nesta busca (so volta a aparecer
- * quando logar de novo, e ai ja chega bloqueada).
+ * O convidado so existe enquanto a sessao esta viva (24 h de inatividade); por isso [AdminAccountSummary.createdMs] fica
+ * `null` para ele. [blocks] e INDEPENDENTE desta juncao (§18.7): guarda por id, nao por "conta conhecida aqui".
  */
 class AdminAccountDirectory(
     private val guests: GuestRegistry,
     private val emailAccounts: EmailAccountRegistry,
     private val blocks: AccountBlockRegistry,
+    private val googleAccounts: GoogleAccountRegistry = GoogleAccountRegistry(),
 ) {
     private fun merged(): List<AdminAccountSummary> {
         val sessionsById = guests.snapshot().groupBy { it.id }
         val emailById = emailAccounts.snapshot().associateBy { it.id }
-        return (sessionsById.keys + emailById.keys).map { id ->
+        val googleById = googleAccounts.accounts().associateBy { it.accountId }
+        return (sessionsById.keys + emailById.keys + googleById.keys).map { id ->
             val sessions = sessionsById[id].orEmpty()
             val latestSession = sessions.maxByOrNull { it.lastUsedMs }
             val lastSeenMs = sessions.maxOfOrNull { it.lastUsedMs }
@@ -43,7 +38,8 @@ class AdminAccountDirectory(
                 // entrada em conta_email (banco inconsistente, ou emailAccountPersistence ausente apos um
                 // reinicio) continua EMAIL, nunca GOOGLE por exclusao.
                 id.startsWith(AccountLimits.GOOGLE_ID_PREFIX) -> AdminAccountSummary(
-                    id = id, kind = AccountKind.GOOGLE, name = latestSession?.name.orEmpty(), lastSeenMs = lastSeenMs, blocked = blocked,
+                    id = id, kind = AccountKind.GOOGLE, name = latestSession?.name ?: googleById[id]?.name.orEmpty(),
+                    email = googleById[id]?.email, createdMs = googleById[id]?.createdMs, lastSeenMs = lastSeenMs, blocked = blocked,
                 )
                 id.startsWith(AccountLimits.EMAIL_ID_PREFIX) -> AdminAccountSummary(
                     id = id, kind = AccountKind.EMAIL, name = latestSession?.name.orEmpty(), lastSeenMs = lastSeenMs, blocked = blocked,
@@ -72,7 +68,7 @@ class AdminAccountDirectory(
         return all.size to page
     }
 
-    /** A ficha de uma conta, ou `null` se nao existe (nem sessao viva, nem conta de e-mail) (§18.7). */
+    /** A ficha de uma conta, ou `null` se nao existe (nem sessao viva, nem conta) (§18.7). */
     fun detail(id: String): AdminAccountSummary? = merged().firstOrNull { it.id == id }
 
     companion object {

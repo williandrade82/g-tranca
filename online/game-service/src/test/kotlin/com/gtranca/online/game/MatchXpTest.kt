@@ -6,7 +6,6 @@ import com.gtranca.online.contracts.BotProfile
 import com.gtranca.online.contracts.CreateMatchRequest
 import com.gtranca.online.contracts.SeatSpec
 import com.gtranca.online.contracts.TableMode
-import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.delay
@@ -67,7 +66,7 @@ class MatchXpTest {
     }
 
     @Test
-    fun `fase5 sem nenhuma conta por e-mail na mesa, nada e reportado`() = runBlocking {
+    fun `fase5 conta com o Google e reportada e convidado nao`() = runBlocking {
         val xp = FakeXp()
         val reg = MatchRegistry(cheapConfig, xp = xp)
         val seats = listOf(SeatSpec.Human("anon1", "Ana"), SeatSpec.Human("G_beto", "Beto"))
@@ -81,8 +80,9 @@ class MatchXpTest {
             launch { b.playToEnd() }
         }
         withTimeout(10_000) { while (session.inspect().end == null) delay(10) }
+        withTimeout(10_000) { while (xp.reports.isEmpty()) delay(10) }
         delay(200) // tempo para um relato indevido aparecer, se houvesse
-        xp.reports.shouldBeEmpty()
+        xp.reports.map { it.accountId } shouldBe listOf("G_beto")
         reg.close()
     }
 

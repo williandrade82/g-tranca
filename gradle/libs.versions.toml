@@ -15,6 +15,9 @@ navigation = "2.10.2"
 coroutines = "1.11.0"
 serialization = "1.11.0"
 playServicesNearby = "19.5.1"
+# Continuar com Google (§18.1): escolha de conta do Android e o ID token
+credentials = "1.6.0"
+googleid = "1.2.1"
 # Jogo online (online/ usa a mesma versão do Ktor)
 ktor = "3.6.0"
 zxing = "3.5.4"
@@ -50,6 +53,11 @@ androidx-navigation-compose = { module = "androidx.navigation:navigation-compose
 
 # Multijogador local (Nearby Connections, P2P_STAR; §16)
 play-services-nearby = { module = "com.google.android.gms:play-services-nearby", version.ref = "playServicesNearby" }
+
+# Continuar com Google (§18.1)
+androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
+androidx-credentials-play = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 
 # Compose (versões vindas do BOM)
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }

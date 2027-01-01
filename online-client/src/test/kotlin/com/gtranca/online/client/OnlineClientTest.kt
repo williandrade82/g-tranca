@@ -102,6 +102,24 @@ class OnlineClientTest {
 
     // §18.1
     @Test
+    fun `loginGoogle manda o token, o convidado e a escolha do jogador`() = runBlocking<Unit> {
+        val bodies = mutableListOf<String>()
+        val c = client { req ->
+            req.url.encodedPath shouldBe "/api/lobby/accounts/google"
+            bodies += String(req.body.toByteArray())
+            respond("""{"id":"G_1","name":"Ana","token":"tok"}""", HttpStatusCode.OK, json)
+        }
+        c.loginGoogle("jwt", "guest-tok").id shouldBe "G_1"
+        c.loginGoogle("jwt", null, password = "segredo1")
+        c.loginGoogle("jwt", null, separate = true)
+        bodies.map { OnlineJson.decodeFromString(com.gtranca.online.contracts.GoogleLoginRequest.serializer(), it) } shouldBe listOf(
+            com.gtranca.online.contracts.GoogleLoginRequest("jwt", "guest-tok"),
+            com.gtranca.online.contracts.GoogleLoginRequest("jwt", password = "segredo1"),
+            com.gtranca.online.contracts.GoogleLoginRequest("jwt", separate = true),
+        )
+    }
+
+    @Test
     fun `loginEmail manda email, senha e o token do convidado para accounts_email_login`() = runBlocking<Unit> {
         var body = ""
         val c = client { req ->

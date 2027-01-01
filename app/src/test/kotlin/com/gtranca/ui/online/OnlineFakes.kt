@@ -180,6 +180,25 @@ class FakeLobby : LobbyApi {
         emailAccounts[key] = emailAccounts.getValue(key).copy(password = newPassword)
     }
 
+    /** Contas do Google por token (o token do teste é o próprio e-mail): o id da conta em que cada um entra. */
+    val googleAccounts = mutableMapOf<String, String>()
+
+    override suspend fun loginGoogle(idToken: String, guestToken: String?, password: String?, separate: Boolean): AccountLogin {
+        enter("loginGoogle")
+        val existing = emailAccounts[idToken]
+        val id = googleAccounts.getOrPut(idToken) {
+            when {
+                existing == null || separate -> "G_${++counter}"
+                password == null -> error(ErrorCode.EMAIL_JA_CADASTRADO)
+                password != existing.password -> error(ErrorCode.SENHA_INCORRETA, 400)
+                else -> existing.id
+            }
+        }
+        val token = "tok-$id"
+        guests[id] = GuestIdentity(id, "Ana", token)
+        return AccountLogin(id, "Ana", token, kind = if (id.startsWith("G_")) AccountKind.GOOGLE else AccountKind.EMAIL)
+    }
+
     override suspend fun loginEmail(email: String, password: String, guestToken: String?): AccountLogin {
         enter("loginEmail")
         failLogin?.let { failLogin = null; throw it }

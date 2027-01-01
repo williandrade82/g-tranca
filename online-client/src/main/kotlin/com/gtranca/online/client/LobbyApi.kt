@@ -18,14 +18,16 @@ import com.gtranca.online.contracts.XpRankingView
  * ViewModels serem testados com um servidor falso em memória.
  */
 interface LobbyApi {
-    /** Identidade provisória de convidado (a fase 2 troca por login Google). O token só aparece nesta resposta. */
+    /** Identidade provisória de convidado (quem entra numa conta deixa de usá-la). O token só aparece nesta resposta. */
     suspend fun createGuest(name: String): GuestIdentity
 
     /**
      * §18.1 / plano 2.6: entra com o Google. [idToken] vem do Credential Manager; [guestToken] é o do convidado deste
      * aparelho (a carteira dele passa para a conta se ela ainda não tem, §18.5). O token devolvido substitui o do convidado.
+     * Já existe uma conta com o mesmo e-mail que o servidor não une sozinho = `EMAIL_JA_CADASTRADO`: repita com a
+     * [password] dela (une as duas) ou com [separate] (cria outra conta).
      */
-    suspend fun loginGoogle(idToken: String, guestToken: String?): AccountLogin =
+    suspend fun loginGoogle(idToken: String, guestToken: String?, password: String? = null, separate: Boolean = false): AccountLogin =
         throw UnsupportedOperationException("loginGoogle")
 
     /**

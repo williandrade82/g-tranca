@@ -124,6 +124,9 @@ enum class OnlineAccountProblem {
     /** §18.1: pediu códigos demais (1 por minuto, 5 por hora, 10 por dia). */
     TOO_MANY_REQUESTS,
     CODE_UNAVAILABLE,
+
+    /** §18.1: o Google não confirmou a conta, ou o aparelho não tem como pedir a ele. */
+    GOOGLE_UNAVAILABLE,
     SESSION_ENDED,
     NETWORK,
     MAINTENANCE,
@@ -170,6 +173,13 @@ fun OnlineException.toEconomyProblem(): OnlineProblem = when (kind) {
         null,
         -> OnlineProblem.UNEXPECTED
     }
+}
+
+/** Igual a [toAccountProblem], para **Continuar com Google** (3.22, §18.1): aqui 401 é o Google recusado, não a senha. */
+fun OnlineException.toGoogleProblem(): OnlineAccountProblem = when (code) {
+    ErrorCode.SENHA_INCORRETA -> OnlineAccountProblem.INVALID_CREDENTIALS
+    ErrorCode.NAO_AUTENTICADO, ErrorCode.LOGIN_INDISPONIVEL -> OnlineAccountProblem.GOOGLE_UNAVAILABLE
+    else -> toAccountProblem(signup = false)
 }
 
 /** Igual a [toAccountProblem], para os códigos por e-mail e a troca de senha (3.22, §18.1). */

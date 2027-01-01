@@ -1047,7 +1047,17 @@
 
     <!-- 3.22 Conta online: entrar ou criar conta por e-mail e senha (§18.1) -->
     <string name="online_account_title">Conta online</string>
-    <string name="online_account_offline_hint">O jogo offline continua sem conta. A conta é para o jogo online. Também podemos mandar avisos e novidades do jogo para esse e-mail; dá para sair da lista quando quiser.</string>
+    <string name="online_account_google">Continuar com Google</string>
+    <string name="online_account_or_email">ou entre com e-mail e senha</string>
+    <string name="online_account_guest">Jogar como convidado</string>
+    <string name="online_account_join_title">Juntar com o Google</string>
+    <string name="online_account_join_hint">Já existe uma conta com esse e-mail. Digite a senha dela para juntar: depois, você entra com o Google ou com a senha.</string>
+    <string name="online_account_join">Juntar e entrar</string>
+    <string name="online_account_separate_hint">Se preferir, crie outra conta. As duas ficam separadas para sempre, cada uma com as suas moedas e os seus amigos.</string>
+    <string name="online_account_separate">Criar outra conta</string>
+    <string name="online_account_google_linked">Você entra com o Google.</string>
+    <string name="online_account_problem_google">Não deu para entrar com o Google agora. Tente de novo ou entre com e-mail e senha.</string>
+    <string name="online_account_offline_hint">O jogo offline continua sem conta. A conta é para o jogo online. Quem cria conta por e-mail também pode receber avisos e novidades do jogo; dá para sair da lista quando quiser.</string>
     <string name="online_account_email">E-mail</string>
     <string name="online_account_password">Senha</string>
     <string name="online_account_password_hint">Mínimo de %1$d caracteres.</string>
@@ -1083,7 +1093,7 @@
     <string name="online_account_problem_too_many">Muitos pedidos em pouco tempo. Espere um pouco e tente de novo.</string>
     <string name="online_account_problem_code_unavailable">Não deu para enviar o código agora. Tente de novo em alguns minutos.</string>
     <string name="online_account_problem_invalid_credentials">E-mail ou senha incorretos.</string>
-    <string name="online_account_problem_email_registered">Esse e-mail já tem uma conta. Toque em Entrar.</string>
+    <string name="online_account_problem_email_registered">Esse e-mail já tem uma conta. Toque em Entrar ou em Continuar com Google.</string>
     <string name="online_account_problem_wallet_pending">Sua conta foi criada, mas a carteira não abriu agora. Toque em Entrar para concluir.</string>
     <string name="online_account_problem_invalid_request">Confira o e-mail e a senha (mínimo de 6 caracteres).</string>
 

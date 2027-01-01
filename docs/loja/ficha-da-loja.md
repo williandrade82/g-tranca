@@ -115,7 +115,7 @@ local vão direto entre os celulares, sem servidor):
   **Prevenção de fraudes, segurança e conformidade**):
   - Informações pessoais › **Nome** (o nome de exibição do perfil): obrigatório para o online. Marcar também
     **Mensagens do desenvolvedor** (vai na saudação dos e-mails).
-  - Informações pessoais › **Endereço de e-mail**: opcional (só quem cria conta por e-mail). Marcar também
+  - Informações pessoais › **Endereço de e-mail**: opcional (só quem cria conta, com o Google ou por e-mail). Marcar também
     **Mensagens do desenvolvedor** (avisos e novidades do jogo, com link para sair da lista; desde 29/12/2026).
   - Informações pessoais › **IDs do usuário** (id da conta, inclusive convidado): obrigatório; também segurança.
   - Fotos e vídeos › **Fotos** (foto de perfil): opcional (só se o jogador escolheu uma foto).

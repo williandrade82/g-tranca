@@ -879,13 +879,18 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 
 ### **18.1. Servidor e conta**
 - O **servidor online é fixo** no aplicativo (o campo do Perfil saiu em 01/12/2026). Sem conexão com ele, as telas online mostram o que falta e o resto do app segue normal.
-- **Conta: entra-se com e-mail e senha** (mudança de 02/11/2026). O servidor **nunca guarda a senha em texto puro**, só o hash. *Login com Google fica no backlog*: o servidor já sabe verificar o ID token, mas o app não tem a tela; revisar depois.
-  - **Cadastro:** e-mail (único no servidor; **o cadastro não espera a confirmação**, ver abaixo) e senha (**mínimo de 6 caracteres**, sem outra exigência — baixa complexidade por ora). Uma conta tem **nome** e **foto** opcional de perfil (sem foto própria nesta fase, por não haver Google).
-  - **Confirmar o e-mail (31/12/2026):** o jogador recebe um **código** no e-mail e o digita no app. **Não é obrigatório para jogar**; só será exigido para unir a conta com o Google.
+- **Conta: entra-se com o Google ou com e-mail e senha** (e-mail e senha desde 02/11/2026; Google desde 31/12/2026). O servidor **nunca guarda a senha em texto puro**, só o hash.
+  - **Cadastro:** e-mail (único no servidor; **o cadastro não espera a confirmação**, ver abaixo) e senha (**mínimo de 6 caracteres**, sem outra exigência — baixa complexidade por ora). Uma conta tem **nome** e **foto** opcional de perfil (sem foto própria nesta fase).
+  - **Confirmar o e-mail (31/12/2026):** o jogador recebe um **código** no e-mail e o digita no app. **Não é obrigatório para jogar**; sem ele, o Google só se une à conta com a senha dela (abaixo).
   - **Esqueci a senha (31/12/2026):** o jogador pede um **código** por e-mail e, com ele, escolhe a senha nova. Isso **encerra todas as sessões** da conta e **confirma o e-mail**. A carteira, o inventário e os amigos continuam os mesmos. O pedido responde **sempre igual**, exista ou não a conta. O suporte ainda pode gerar uma **senha temporária** pelo console (§18.7).
   - **Código:** 6 números, vale **15 minutos**, um uso só e no máximo **5 tentativas**; pedir outro cancela o anterior. O servidor guarda só o hash dele. Cada e-mail pode pedir **1 código por minuto, 5 por hora e 10 por dia**, e cada casa, 10 por hora.
   - **Trocar a senha:** com a conta aberta, informando a senha atual. Continua aberta **neste aparelho** e encerra as sessões dos outros.
   - **Sair da conta:** encerra a sessão **deste aparelho**; os outros continuam.
+  - **Google (31/12/2026):** **Continuar com Google** entra na conta ou a cria. O servidor confere a identidade com o Google e guarda só um código derivado dela, o e-mail e o nome usado no jogo; a foto do Google não é usada. O nome da conta nova é o do convidado deste aparelho.
+    - **Uma conta pode ter os dois jeitos de entrar.** Se já existe uma conta com o mesmo e-mail, **confirmado**, e o Google **garante** esse e-mail (Gmail ou e-mail de organização administrada por ele), o Google passa a entrar **nela**.
+    - Se faltar uma dessas garantias, o app **não une sozinho**: o jogador escolhe entre **digitar a senha** da conta, que une as duas e confirma o e-mail, e **criar outra conta**, separada. Isso impede que alguém cadastre antes o e-mail de outra pessoa e fique com acesso à conta dela.
+    - **Duas contas que já existem nunca se juntam** e os saldos nunca se somam: cada jeito de entrar abre a sua.
+    - Conta criada com o Google não tem senha e tem o e-mail já confirmado. O cadastro por e-mail e senha recusa um e-mail que já entra com o Google.
   - **Força bruta:** limite de tentativas de login erradas por e-mail, além do limite de taxa já existente por IP/token (§18.2).
 - **Sessão (31/12/2026):** vence com **24 horas sem uso**, para conta e para convidado.
   - **Conta:** o app avisa **"Sua sessão terminou. Entre de novo"** e **nunca** a troca sozinho por um convidado. O mesmo aviso vale quando o operador encerra a sessão (§18.7). Nada da conta se perde.
@@ -987,8 +992,8 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 - O robô que assume o lugar de quem abandonou (§18.4) é sempre um dos originais que ainda não estão na mesa.
 
 ### **18.9. Amigos e presença (fase 4, decisões de 18/11/2026)**
-- **Só conta por e-mail:** a lista de amigos pertence à **conta** (`E_`, §18.1); o **convidado** não tem amigos (consistente com a carteira dele não migrar sozinha, §18.5).
-- **Código de amigo:** toda conta `E_` tem um **código** de 6 caracteres (mesmo alfabeto do id da mesa, §18.2: letras e números sem 0/O, 1/I/L), único entre as contas, mostrado no **Perfil**. Para adicionar alguém, o jogador digita o **código** do outro.
+- **Só conta** (com o Google ou por e-mail, §18.1): a lista de amigos pertence à conta; o **convidado** não tem amigos (consistente com a carteira dele não migrar sozinha, §18.5).
+- **Código de amigo:** toda conta tem um **código** de 6 caracteres (mesmo alfabeto do id da mesa, §18.2: letras e números sem 0/O, 1/I/L), único entre as contas, mostrado no **Perfil**. Para adicionar alguém, o jogador digita o **código** do outro.
 - **Pedido de amizade:** vira **pendente** até o destinatário **aceitar** ou **recusar**; quem enviou vê "pendente" até lá. A lista de amigos mostra separadamente os **pedidos recebidos**, os **enviados** e os **amigos já aceitos**. Recusar não avisa quem enviou (sem mensagem de rejeição) nem impede um novo pedido depois.
 - **Remover amigo:** ação unilateral e sem aviso ao outro lado (como bloquear, mas sem impedir pedido novo de nenhum dos dois).
 - **Presença ("online agora"):** um amigo aparece **online** enquanto a conta dele tem uma **sessão ativa** no servidor (conectado ao lobby ou numa partida); a lista de amigos atualiza ao vivo. Cair a conexão por 90 segundos (§18.4) tira o "online".

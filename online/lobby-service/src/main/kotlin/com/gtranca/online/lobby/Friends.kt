@@ -101,15 +101,14 @@ class PostgresFriendshipPersistence(private val db: DataSource) : FriendshipPers
 }
 
 /**
- * Amigos e presenca (§18.9, fase 4): codigo de amigo, pedidos pendentes e amizades aceitas. So conta por e-mail
- * (prefixo [AccountLimits.EMAIL_ID_PREFIX]) tem amigos; convidado e conta Google (backlog) sao recusados por
- * [requireEmailAccount].
+ * Amigos e presenca (§18.9, fase 4): codigo de amigo, pedidos pendentes e amizades aceitas. So conta (Google ou
+ * e-mail) tem amigos; o convidado e recusado por [requireAccount].
  *
  * Cache em memoria, com copia duravel quando ha persistencia (plano 2.4, mesmo esquema do resto do lobby); sem
  * ela, so memoria (desenvolvimento e testes rapidos).
  *
  * DECISAO (sem secao propria no definition.md, implementacao): o codigo de uma conta e gerado na 1a LEITURA
- * (lazy), nao na criacao da conta - assim toda conta E_ criada antes desta funcionalidade tambem ganha um codigo
+ * (lazy), nao na criacao da conta - assim toda conta criada antes desta funcionalidade tambem ganha um codigo
  * na primeira vez que o Perfil o mostrar, sem precisar de uma migracao/backfill em lote.
  *
  * DECISAO (idem): um pedido de amizade cruzado (B ja tinha pedido para A; A agora pede para B) aceita os dois
@@ -146,9 +145,9 @@ class FriendRegistry(
         friendshipPersistence?.loadFriendships()?.forEach { link(it.a, it.b) }
     }
 
-    /** §18.9: so conta por e-mail tem amigos. */
-    fun requireEmailAccount(accountId: String) {
-        if (!accountId.startsWith(AccountLimits.EMAIL_ID_PREFIX)) {
+    /** §18.9: so conta (nao convidado) tem amigos. */
+    fun requireAccount(accountId: String) {
+        if (!AccountLimits.isAccountId(accountId)) {
             lobbyError(ErrorCode.SEM_PERMISSAO, "Essa conta não tem amigos.", 403)
         }
     }
@@ -156,7 +155,7 @@ class FriendRegistry(
     /** O codigo de [accountId] (gerado agora, se ainda nao tiver um - ver decisao na doc da classe). */
     @Synchronized
     fun codeOf(accountId: String): String {
-        requireEmailAccount(accountId)
+        requireAccount(accountId)
         codeByAccount[accountId]?.let { return it }
         repeat(MAX_CODE_ATTEMPTS) {
             val candidate = TableId.generate(random)
@@ -196,7 +195,7 @@ class FriendRegistry(
      */
     @Synchronized
     fun request(from: String, to: String) {
-        requireEmailAccount(from)
+        requireAccount(from)
         if (from == to) lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Esse código é o seu.", 400)
         if (isFriend(from, to)) return
         if (requestIdByPair.containsKey(from to to)) return
