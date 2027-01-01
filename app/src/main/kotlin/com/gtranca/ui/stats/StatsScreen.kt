@@ -139,9 +139,9 @@ class StatsViewModel(
     /**
      * Nível de XP do SERVIDOR (Fase 5, `docs/plano-xp.md`, "Fronteira de confiança" — decisão de 01/12/2026): um
      * dado SEPARADO do nível local acima ([xp]), nunca somado nem combinado com ele. `null` enquanto não há
-     * resultado (sem [settings]/[lobbyApi], sem conta por e-mail GUARDADA, ou falha de rede) — a tela então mostra
+     * resultado (sem [settings]/[lobbyApi], sem conta GUARDADA, ou falha de rede) — a tela então mostra
      * só o nível local, como antes desta extensão. Nunca cria uma conta nova para ler isto (diferente de
-     * [com.gtranca.ui.online.OnlineAccount.call]): só lê se já existir uma conta por e-mail salva no aparelho.
+     * [com.gtranca.ui.online.OnlineAccount.call]): só lê se já existir uma conta salva no aparelho.
      */
     val onlineXp: StateFlow<XpLevelView?> = _onlineXp.asStateFlow()
 
@@ -150,7 +150,7 @@ class StatsViewModel(
             viewModelScope.launch {
                 try {
                     val guest = settings.settings.first().onlineGuest
-                    if (guest != null && guest.id.startsWith(AccountLimits.EMAIL_ID_PREFIX)) {
+                    if (guest != null && AccountLimits.isAccountId(guest.id)) {
                         _onlineXp.value = lobbyApi.xpLevel(guest.token)
                     }
                 } catch (error: CancellationException) {

@@ -4,7 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gtranca.online.client.LobbyApi
 import com.gtranca.online.client.OnlineException
+import com.gtranca.online.contracts.AccountKind
 import com.gtranca.online.contracts.AccountLimits
+import com.gtranca.online.contracts.ErrorCode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +20,9 @@ import kotlinx.coroutines.launch
 enum class OnlineAccountStep {
     /** E-mail e senha: entrar ou criar conta. */
     SIGN_IN,
+
+    /** O Google tem o e-mail de uma conta que já existe: a senha dela junta as duas, ou cria outra conta. */
+    JOIN_GOOGLE,
 
     /** "Esqueci a senha": o e-mail e, com o código enviado, a senha nova. */
     FORGOT,
@@ -46,6 +52,9 @@ data class OnlineAccountUiState(
     val emailConfirmed: Boolean? = null,
     /** Chamando o servidor agora (bcrypt é lento de propósito): os botões ficam desabilitados. */
     val busy: Boolean = false,
+    /** Só com a conta aberta: entra também com o Google? Tem senha (a criada com o Google não tem)? */
+    val google: Boolean = false,
+    val hasPassword: Boolean = true,
     val problem: OnlineAccountProblem? = null,
     val notice: OnlineAccountNotice? = null,
     /** Entrou, criou a conta ou saiu dela agora: a tela volta a 3.21 (o nome e o saldo recarregam sozinhos lá). */
@@ -58,6 +67,7 @@ data class OnlineAccountUiState(
     private val newPasswordValid: Boolean get() = newPassword.length >= AccountLimits.MIN_PASSWORD
     private val codeValid: Boolean get() = code.length == AccountLimits.CODE_DIGITS
 
+    val canJoin: Boolean get() = !busy && password.isNotEmpty()
     val canSubmit: Boolean get() = !busy && emailValid && passwordValid
     val canSendCode: Boolean get() = !busy && resendWait == 0 && emailValid
     val canReset: Boolean get() = !busy && emailValid && codeValid && newPasswordValid
@@ -69,7 +79,7 @@ data class OnlineAccountUiState(
 }
 
 /**
- * Conta online por e-mail e senha (3.22, §18.1). Entrar, criar conta e recuperar a senha chamam [LobbyApi] direto, nunca
+ * Conta online, com o Google ou por e-mail e senha (3.22, §18.1). Entrar, criar conta e recuperar a senha chamam [LobbyApi] direto, nunca
  * por [OnlineAccount.call]: aquele caminho trata 401 como "token do convidado venceu" e criaria um convidado novo a cada
  * senha errada, trocando o guardado e dobrando a contagem do limitador de força bruta do servidor. Sucesso grava a conta
  * com [OnlineAccount.signIn] (a carteira já migrou no servidor, §18.5). Já confirmar o e-mail e trocar a senha são da
@@ -139,6 +149,62 @@ class OnlineAccountViewModel(
         }
     }
 
+    // ---------- Google ----------
+
+    /** O token da conta Google escolhida, enquanto o jogador decide entre juntar e criar outra. */
+    private var googleToken: String? = null
+
+    /** **Continuar com Google**: [pick] abre a escolha de conta do Android; `null` = o jogador desistiu. */
+    fun onGoogle(pick: suspend () -> GoogleAccountPick?) {
+        if (_uiState.value.busy) return
+        launchBusy {
+            // Não [attempt]: a falha aqui é do Android ou do Google, nunca uma [OnlineException].
+            val picked = try {
+                pick()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update { it.copy(problem = OnlineAccountProblem.GOOGLE_UNAVAILABLE) }
+                null
+            }
+            if (picked != null) {
+                googleToken = picked.idToken
+                enterGoogle(picked.email)
+            }
+        }
+    }
+
+    /** **Juntar e entrar**: a senha da conta que já existe. */
+    fun onJoinGoogle() {
+        val s = _uiState.value
+        if (s.canJoin) launchBusy { enterGoogle(s.email, password = s.password) }
+    }
+
+    /** **Criar outra conta**, separada da que já existe. */
+    fun onSeparateGoogle() {
+        val s = _uiState.value
+        if (!s.busy) launchBusy { enterGoogle(s.email, separate = true) }
+    }
+
+    private suspend fun enterGoogle(email: String, password: String? = null, separate: Boolean = false) {
+        val token = googleToken ?: return goTo(OnlineAccountStep.SIGN_IN)
+        val guestToken = attempt { account.guest() }.getOrNull()?.token
+        attempt {
+            val login = api.loginGoogle(token, guestToken, password, separate)
+            // O e-mail só preenche a tela de quem tem senha.
+            account.signIn(login, email.takeIf { login.kind == AccountKind.EMAIL })
+            googleToken = null
+            _uiState.update { it.copy(done = true) }
+        }.onFailure { e ->
+            if ((e as? OnlineException)?.code == ErrorCode.EMAIL_JA_CADASTRADO) {
+                goTo(OnlineAccountStep.JOIN_GOOGLE)
+                _uiState.update { it.copy(email = email) }
+            } else {
+                _uiState.update { it.copy(problem = (e as? OnlineException)?.toGoogleProblem() ?: OnlineAccountProblem.UNEXPECTED) }
+            }
+        }
+    }
+
     // ---------- Esqueci a senha ----------
 
     fun onForgot() = goTo(OnlineAccountStep.FORGOT)
@@ -190,7 +256,7 @@ class OnlineAccountViewModel(
 
     private suspend fun loadAccount() {
         attempt { account.call { api, me -> api.emailAccount(me.token) } }.fold(
-            onSuccess = { view -> _uiState.update { it.copy(email = view.email, emailConfirmed = view.confirmed) } },
+            onSuccess = { view -> _uiState.update { it.copy(email = view.email, emailConfirmed = view.confirmed, google = view.google, hasPassword = view.password) } },
             onFailure = ::fail,
         )
     }
@@ -238,7 +304,7 @@ class OnlineAccountViewModel(
         val s = _uiState.value
         if (s.busy) return true
         when (s.step) {
-            OnlineAccountStep.FORGOT -> goTo(OnlineAccountStep.SIGN_IN)
+            OnlineAccountStep.FORGOT, OnlineAccountStep.JOIN_GOOGLE -> goTo(OnlineAccountStep.SIGN_IN)
             OnlineAccountStep.CHANGE_PASSWORD -> goTo(OnlineAccountStep.MANAGE)
             OnlineAccountStep.SIGN_IN, OnlineAccountStep.MANAGE -> return false
         }

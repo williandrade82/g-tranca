@@ -42,6 +42,7 @@ import com.gtranca.online.contracts.TableMode
 import com.gtranca.ui.HomeRoute
 import com.gtranca.ui.online.OnlineAccount
 import com.gtranca.ui.online.OnlineAccountRoute
+import com.gtranca.ui.online.GoogleAccountPick
 import com.gtranca.ui.online.OnlineAccountScreen
 import com.gtranca.ui.online.OnlineAccountViewModel
 import com.gtranca.ui.online.OnlineHistoryRoute
@@ -110,6 +111,10 @@ class OnlineSessionScreenTest {
         override suspend fun changePassword(token: String, currentPassword: String, newPassword: String) = check()
         override suspend fun requestPasswordCode(email: String) = Unit
         override suspend fun resetPassword(email: String, code: String, newPassword: String) = Unit
+        override suspend fun loginGoogle(idToken: String, guestToken: String?, password: String?, separate: Boolean): AccountLogin {
+            if (password == null) throw OnlineException(OnlineErrorKind.API, ErrorCode.EMAIL_JA_CADASTRADO, 409)
+            return AccountLogin("E_1", "Ana", "tok-E1c", kind = AccountKind.EMAIL)
+        }
         override suspend fun loginEmail(email: String, password: String, guestToken: String?) =
             AccountLogin("E_1", "Ana", "tok-E1b", kind = AccountKind.EMAIL)
         override suspend fun matchHistory(token: String, cursor: String?): MatchHistoryView {
@@ -159,7 +164,7 @@ class OnlineSessionScreenTest {
                     }
                     composable<OnlineAccountRoute> {
                         val vm = androidx.lifecycle.viewmodel.compose.viewModel { OnlineAccountViewModel(account, lobby) }
-                        OnlineAccountScreen(vm, onDone = { nav.popBackStack() }, onBack = { nav.popBackStack() })
+                        OnlineAccountScreen(vm, onDone = { nav.popBackStack() }, onBack = { nav.popBackStack() }, pickGoogle = { GoogleAccountPick("jwt", "ana@gmail.com") })
                     }
                 }
             }
@@ -306,6 +311,26 @@ class OnlineSessionScreenTest {
         type("online-account-code", "123456")
         type("online-account-new-password", "outraSenha1")
         tap("online-account-reset")
+        waitFor("online-manage-account")
+        assertEquals("E_1", settings.settings.value.onlineGuest?.id)
+    }
+
+    /** §18.1 (3.22): já existe conta com o e-mail do Google: a senha dela junta as duas e entra. */
+    @Test
+    fun continuarComGoogleJuntaComASenha() {
+        open(Settings(onlineGuest = OnlineGuest("g1", "Ana", "tok-g1"), onlineGuestHint = GuestHint.SEEN))
+        waitFor("online-login")
+        tap("online-login")
+        waitFor("online-account-google")
+        rule.onNodeWithTag("online-account-guest").performScrollTo().assertIsDisplayed()
+        shot("google-entrar-fim")
+        tap("online-account-google")
+        waitFor("online-account-join")
+        rule.onNodeWithText("ana@gmail.com").assertIsDisplayed()
+        Thread.sleep(400)
+        shot("google-juntar")
+        type("online-account-password", "segredo1")
+        tap("online-account-join")
         waitFor("online-manage-account")
         assertEquals("E_1", settings.settings.value.onlineGuest?.id)
     }

@@ -51,6 +51,81 @@ class OnlineAccountCodesTest {
 
     private val OnlineAccountViewModel.s get() = uiState.value
 
+    // ---------- Google ----------
+
+    private suspend fun pick(email: String) = GoogleAccountPick(email, email)
+
+    // §18.1 sem conta com esse e-mail: um toque cria a conta e entra
+    @Test
+    fun `continuar com Google entra, e o e-mail nao preenche a tela de senha`() = runTest(dispatcher) {
+        val vm = screen()
+        vm.onGoogle { pick("bia@gmail.com") }
+        advanceUntilIdle()
+        vm.s.done shouldBe true
+        stored!!.id.startsWith("G_") shouldBe true
+        settings.state.value.onlineLastEmail shouldBe null
+    }
+
+    // §18.1 desistir da escolha não é erro; Google fora do ar é, e nenhum dos dois troca a conta
+    @Test
+    fun `desistir da escolha nao mostra erro e a falha do Google mostra`() = runTest(dispatcher) {
+        val vm = screen()
+        vm.onGoogle { null }
+        advanceUntilIdle()
+        vm.s.problem shouldBe null
+        vm.onGoogle { error("sem Play Services") }
+        advanceUntilIdle()
+        vm.s.problem shouldBe OnlineAccountProblem.GOOGLE_UNAVAILABLE
+        // o servidor recusou o token: não é "e-mail ou senha incorretos", e o convidado continua
+        val guest = account.guest()
+        lobby.failNext = OnlineException(OnlineErrorKind.UNAUTHENTICATED, ErrorCode.NAO_AUTENTICADO, 401)
+        vm.onGoogle { pick("bia@gmail.com") }
+        advanceUntilIdle()
+        vm.s.problem shouldBe OnlineAccountProblem.GOOGLE_UNAVAILABLE
+        vm.s.done shouldBe false
+        stored!!.id shouldBe guest.id
+        vm.s.busy shouldBe false
+    }
+
+    // §18.1 já existe conta com o e-mail: só junta com a senha dela
+    @Test
+    fun `conta com o mesmo e-mail pede a senha e junta`() = runTest(dispatcher) {
+        val id = signUp().id
+        val vm = screen()
+        vm.onGoogle { pick("ana@example.com") }
+        advanceUntilIdle()
+        vm.s.step shouldBe OnlineAccountStep.JOIN_GOOGLE
+        vm.s.email shouldBe "ana@example.com"
+        vm.s.done shouldBe false
+        vm.onPassword("errada1")
+        vm.onJoinGoogle()
+        advanceUntilIdle()
+        vm.s.problem shouldBe OnlineAccountProblem.INVALID_CREDENTIALS
+        vm.s.step shouldBe OnlineAccountStep.JOIN_GOOGLE
+        vm.onPassword("segredo1")
+        vm.onJoinGoogle()
+        advanceUntilIdle()
+        vm.s.done shouldBe true
+        stored!!.id shouldBe id
+        settings.state.value.onlineLastEmail shouldBe "ana@example.com"
+    }
+
+    @Test
+    fun `criar outra conta fica separada, e voltar desiste de juntar`() = runTest(dispatcher) {
+        val id = signUp().id
+        val vm = screen()
+        vm.onGoogle { pick("ana@example.com") }
+        advanceUntilIdle()
+        vm.onBack() shouldBe true
+        vm.s.step shouldBe OnlineAccountStep.SIGN_IN
+        vm.onGoogle { pick("ana@example.com") }
+        advanceUntilIdle()
+        vm.onSeparateGoogle()
+        advanceUntilIdle()
+        vm.s.done shouldBe true
+        (stored!!.id == id) shouldBe false
+    }
+
     // ---------- Esqueci a senha ----------
 
     // §18.1 com o código, a senha nova já entra na conta

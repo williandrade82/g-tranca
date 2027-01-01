@@ -80,9 +80,9 @@ class OnlineClient(
         OnlineJson.encodeToString(CreateGuestRequest.serializer(), CreateGuestRequest(name)),
     )
 
-    override suspend fun loginGoogle(idToken: String, guestToken: String?): AccountLogin = call(
+    override suspend fun loginGoogle(idToken: String, guestToken: String?, password: String?, separate: Boolean): AccountLogin = call(
         AccountLogin.serializer(), null, HttpMethod.Post, "accounts/google",
-        OnlineJson.encodeToString(GoogleLoginRequest.serializer(), GoogleLoginRequest(idToken, guestToken)),
+        OnlineJson.encodeToString(GoogleLoginRequest.serializer(), GoogleLoginRequest(idToken, guestToken, password, separate)),
     )
 
     override suspend fun registerEmail(email: String, password: String, name: String?, guestToken: String?): AccountLogin = call(

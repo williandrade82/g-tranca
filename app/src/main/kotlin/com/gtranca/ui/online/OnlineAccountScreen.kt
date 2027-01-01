@@ -1,20 +1,27 @@
 package com.gtranca.ui.online
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,8 +31,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +70,7 @@ private fun OnlineAccountProblem.textRes(): Int = when (this) {
     OnlineAccountProblem.WRONG_CURRENT_PASSWORD -> R.string.online_account_problem_current_password
     OnlineAccountProblem.TOO_MANY_REQUESTS -> R.string.online_account_problem_too_many
     OnlineAccountProblem.CODE_UNAVAILABLE -> R.string.online_account_problem_code_unavailable
+    OnlineAccountProblem.GOOGLE_UNAVAILABLE -> R.string.online_account_problem_google
     OnlineAccountProblem.SESSION_ENDED -> R.string.online_session_ended_title
     OnlineAccountProblem.NETWORK -> R.string.online_problem_network
     OnlineAccountProblem.MAINTENANCE -> R.string.online_problem_maintenance
@@ -73,7 +85,7 @@ private fun OnlineAccountNotice.textRes(): Int = when (this) {
 }
 
 /**
- * Conta online por e-mail e senha (docs/telas-app.md 3.22, §18.1): entrar, criar conta e recuperar a senha; com a conta
+ * Conta online (docs/telas-app.md 3.22, §18.1): entrar com o Google ou por e-mail, criar conta e recuperar a senha; com a conta
  * aberta, confirmar o e-mail e trocar a senha.
  */
 @Composable
@@ -81,7 +93,9 @@ fun OnlineAccountScreen(
     viewModel: OnlineAccountViewModel,
     onDone: () -> Unit,
     onBack: () -> Unit,
+    pickGoogle: suspend (Context) -> GoogleAccountPick? = ::pickGoogleAccount,
 ) {
+    val activity = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(state.done) {
         if (state.done) {
@@ -96,6 +110,7 @@ fun OnlineAccountScreen(
     BackHandler(onBack = back)
     val title = when (state.step) {
         OnlineAccountStep.SIGN_IN -> R.string.online_account_title
+        OnlineAccountStep.JOIN_GOOGLE -> R.string.online_account_join_title
         OnlineAccountStep.FORGOT -> R.string.online_account_forgot_title
         OnlineAccountStep.MANAGE -> R.string.online_account_mine_title
         OnlineAccountStep.CHANGE_PASSWORD -> R.string.online_account_change_password
@@ -113,7 +128,8 @@ fun OnlineAccountScreen(
         state.notice?.let { Message(it.textRes(), "online-account-notice", GColors.Gold) }
         GPanel(Modifier.fillMaxWidth()) {
             when (state.step) {
-                OnlineAccountStep.SIGN_IN -> SignIn(state, viewModel)
+                OnlineAccountStep.SIGN_IN -> SignIn(state, viewModel, onGoogle = { viewModel.onGoogle { pickGoogle(activity) } }, onGuest = onBack)
+                OnlineAccountStep.JOIN_GOOGLE -> JoinGoogle(state, viewModel)
                 OnlineAccountStep.FORGOT -> Forgot(state, viewModel)
                 OnlineAccountStep.MANAGE -> Manage(state, viewModel)
                 OnlineAccountStep.CHANGE_PASSWORD -> ChangePassword(state, viewModel)
@@ -128,9 +144,15 @@ fun OnlineAccountScreen(
 }
 
 @Composable
-private fun ColumnScope.SignIn(state: OnlineAccountUiState, viewModel: OnlineAccountViewModel) {
+private fun ColumnScope.SignIn(state: OnlineAccountUiState, viewModel: OnlineAccountViewModel, onGoogle: () -> Unit, onGuest: () -> Unit) {
     var visible by remember { mutableStateOf(false) }
-    Hint(stringResource(R.string.online_account_offline_hint))
+    GoogleButton(enabled = !state.busy, onClick = onGoogle)
+    Text(
+        stringResource(R.string.online_account_or_email),
+        Modifier.align(Alignment.CenterHorizontally),
+        style = MaterialTheme.typography.bodyMedium,
+        color = GColors.Champagne,
+    )
     EmailField(state, viewModel)
     PasswordField(state.password, viewModel::onPassword, R.string.online_account_password, "online-account-password", visible, !state.busy, hint = true)
     ShowPassword(visible) { visible = !visible }
@@ -140,6 +162,30 @@ private fun ColumnScope.SignIn(state: OnlineAccountUiState, viewModel: OnlineAcc
         stringResource(R.string.online_account_forgot_password), "online-account-forgot",
         Modifier.align(Alignment.CenterHorizontally), enabled = !state.busy, onClick = viewModel::onForgot,
     )
+    if (!state.hasAccount) {
+        AccountLink(
+            stringResource(R.string.online_account_guest), "online-account-guest",
+            Modifier.align(Alignment.CenterHorizontally), enabled = !state.busy, onClick = onGuest,
+        )
+    }
+    Hint(stringResource(R.string.online_account_offline_hint))
+}
+
+/** §18.1 já existe uma conta com o e-mail do Google: o jogador junta as duas com a senha, ou cria outra. */
+@Composable
+private fun ColumnScope.JoinGoogle(state: OnlineAccountUiState, viewModel: OnlineAccountViewModel) {
+    var visible by remember { mutableStateOf(false) }
+    Text(state.email, style = MaterialTheme.typography.titleMedium, color = GColors.Gold)
+    Hint(stringResource(R.string.online_account_join_hint))
+    PasswordField(state.password, viewModel::onPassword, R.string.online_account_password, "online-account-password", visible, !state.busy)
+    ShowPassword(visible) { visible = !visible }
+    MainButton(R.string.online_account_join, "online-account-join", state.canJoin, onClick = viewModel::onJoinGoogle)
+    AccountLink(
+        stringResource(R.string.online_account_forgot_password), "online-account-forgot",
+        Modifier.align(Alignment.CenterHorizontally), enabled = !state.busy, onClick = viewModel::onForgot,
+    )
+    Hint(stringResource(R.string.online_account_separate_hint))
+    MainButton(R.string.online_account_separate, "online-account-separate", !state.busy, GButtonKind.Secondary, viewModel::onSeparateGoogle)
 }
 
 @Composable
@@ -190,7 +236,17 @@ private fun ColumnScope.Manage(state: OnlineAccountUiState, viewModel: OnlineAcc
             Busy()
         }
     }
-    MainButton(R.string.online_account_change_password, "online-account-change-password", !state.busy, GButtonKind.Secondary, viewModel::onChangePassword)
+    if (state.google) {
+        Text(
+            stringResource(R.string.online_account_google_linked),
+            Modifier.testTag("online-account-google-linked"),
+            style = MaterialTheme.typography.bodyMedium,
+            color = GColors.Champagne,
+        )
+    }
+    if (state.hasPassword) {
+        MainButton(R.string.online_account_change_password, "online-account-change-password", !state.busy, GButtonKind.Secondary, viewModel::onChangePassword)
+    }
 }
 
 @Composable
@@ -205,11 +261,29 @@ private fun ColumnScope.ChangePassword(state: OnlineAccountUiState, viewModel: O
 
 // ---------- peças ----------
 
+/** Botão no padrão que o Google pede: fundo branco e o "G" colorido. */
+@Composable
+private fun GoogleButton(enabled: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        color = Color.White,
+        contentColor = Color(0xFF1F1F1F),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).alpha(if (enabled) 1f else 0.5f).testTag("online-account-google"),
+    ) {
+        Row(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm), Arrangement.Center, Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.ic_google), contentDescription = null, Modifier.size(20.dp))
+            Text(stringResource(R.string.online_account_google), Modifier.padding(start = Spacing.sm), style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
 @Composable
 private fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = GColors.Champagne)
 
 @Composable
-private fun Message(@StringRes text: Int, tag: String, color: androidx.compose.ui.graphics.Color) {
+private fun Message(@StringRes text: Int, tag: String, color: Color) {
     val requester = remember { BringIntoViewRequester() }
     LaunchedEffect(text) { requester.bringIntoView() }
     Text(
