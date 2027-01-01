@@ -72,6 +72,21 @@ class OnlineFriendViewModelTest {
         vm.viewModelScope.cancel()
     }
 
+    // §18.9: bloquear pede confirmação, desfaz a amizade e fecha a página
+    @Test
+    fun `18_9 bloquear fecha a pagina`() = runTest(dispatcher) {
+        val (ana, betoId) = friends()
+        val vm = OnlineFriendViewModel(ana, betoId)
+        runCurrent()
+        vm.onAskBlock()
+        vm.uiState.value.confirmBlock shouldBe true
+        vm.onConfirmBlock()
+        runCurrent()
+        vm.uiState.value.gone shouldBe true
+        ana.call { api, g -> api.friendsOverview(g.token) }.blocked.single().accountId shouldBe betoId
+        vm.viewModelScope.cancel()
+    }
+
     @Test
     fun `falha de rede mantem a ultima leitura boa`() = runTest(dispatcher) {
         val (ana, betoId) = friends()

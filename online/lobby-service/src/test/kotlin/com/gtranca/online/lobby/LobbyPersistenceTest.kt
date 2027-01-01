@@ -26,7 +26,7 @@ class LobbyPersistenceTest {
         db.connection.use {
             it.createStatement().execute(
                 "TRUNCATE lobby.convidado, lobby.foto, lobby.mesa, lobby.conta_email, " +
-                    "lobby.codigo_amigo, lobby.pedido_amizade, lobby.amizade",
+                    "lobby.codigo_amigo, lobby.pedido_amizade, lobby.amizade, lobby.jogador_bloqueado, lobby.recente_oculto",
             )
         }
     }
@@ -211,7 +211,7 @@ class LobbyPersistenceTest {
         io.kotest.assertions.throwables.shouldThrow<LobbyException> { outraInstancia.register("ana@exemplo.com", "outrasenha", "Outra") }
     }
 
-    private fun friends() = FriendRegistry(PostgresFriendCodePersistence(db), PostgresFriendshipPersistence(db), clock = { now })
+    private fun friends() = FriendRegistry(PostgresFriendCodePersistence(db), PostgresFriendshipPersistence(db), clock = { now }, privacyPersistence = PostgresPlayerPrivacyPersistence(db))
 
     @Test
     fun `18_9 o codigo de amigo e a amizade sobrevivem ao reinicio`() {
@@ -247,6 +247,30 @@ class LobbyPersistenceTest {
         val after = friends()
         after.isFriend("E_ana", "E_beto") shouldBe false
         after.isFriend("E_beto", "E_ana") shouldBe false
+    }
+
+    @Test
+    fun `18_9 bloqueio, pedido que nao chega e escolha dos recentes sobrevivem ao reinicio`() {
+        friends().request("E_ana", "E_beto")
+        friends().accept("E_beto", friends().receivedRequests("E_beto").single().id)
+        friends().block("E_ana", "E_beto")
+        friends().setListedInRecent("E_ana", false)
+        friends().isFriend("E_ana", "E_beto") shouldBe false
+        friends().request("E_beto", "E_ana")
+        friends().run {
+            blockedOf("E_ana") shouldBe setOf("E_beto")
+            listedInRecent("E_ana") shouldBe false
+            sentRequests("E_beto").size shouldBe 1
+            receivedRequests("E_ana") shouldBe emptyList()
+            unblock("E_ana", "E_beto")
+            setListedInRecent("E_ana", true)
+        }
+        friends().run {
+            blockedOf("E_ana") shouldBe emptySet()
+            listedInRecent("E_ana") shouldBe true
+            sentRequests("E_beto") shouldBe emptyList()
+            receivedRequests("E_ana") shouldBe emptyList()
+        }
     }
 
     @Test

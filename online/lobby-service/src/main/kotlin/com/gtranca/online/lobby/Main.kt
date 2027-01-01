@@ -35,6 +35,11 @@ import com.gtranca.online.contracts.FriendPageView
 import com.gtranca.online.contracts.FriendRequestView
 import com.gtranca.online.contracts.FriendView
 import com.gtranca.online.contracts.FriendsOverview
+import com.gtranca.online.contracts.FriendSettings
+import com.gtranca.online.contracts.BlockPlayerRequest
+import com.gtranca.online.contracts.BlockedPlayerView
+import com.gtranca.online.contracts.RecentPlayerView
+import com.gtranca.online.contracts.RecentPlayersView
 import com.gtranca.online.contracts.GoogleLoginRequest
 import com.gtranca.online.contracts.GuestPhoto
 import com.gtranca.online.contracts.Health
@@ -162,6 +167,7 @@ fun main() {
         // §18.9 (fase 4): amigos, codigo e presenca.
         friendCodePersistence = db?.let(::PostgresFriendCodePersistence),
         friendshipPersistence = db?.let(::PostgresFriendshipPersistence),
+        playerPrivacyPersistence = db?.let(::PostgresPlayerPrivacyPersistence),
         // Fase 5 (docs/plano-xp.md): nivel de desempenho no servidor.
         xpPersistence = db?.let(::PostgresXpPersistence),
         // §18.10: historico dos jogos online.
@@ -239,6 +245,8 @@ class LobbyDeps(
     val friendCodePersistence: FriendCodePersistence? = null,
     /** Pedidos e amizades no banco (§18.9). `null` = so memoria (desenvolvimento e testes). */
     val friendshipPersistence: FriendshipPersistence? = null,
+    /** Bloqueios entre jogadores e a escolha dos recentes, no banco (§18.9). `null` = so memoria. */
+    val playerPrivacyPersistence: PlayerPrivacyPersistence? = null,
     /** Niveis de XP online e jogos ja contabilizados no banco (Fase 5, docs/plano-xp.md). `null` = so memoria (desenvolvimento e testes). */
     val xpPersistence: XpPersistence? = null,
     /** Historico dos jogos online (§18.10). Sem banco, so memoria (desenvolvimento e testes). */
@@ -274,9 +282,11 @@ class LobbyDeps(
     val tokenLimiter = RateLimiter(tokenLimitPerMinute, clock = clock)
     val guestLimiter = RateLimiter(guestCreationPerMinute, clock = clock)
     val renameLimiter = RateLimiter(RENAMES_PER_HOUR, windowMs = 3_600_000L, clock = clock)
+    val friendAddLimiter = RateLimiter(FRIEND_REQUESTS_PER_HOUR, windowMs = 3_600_000L, clock = clock)
+    val friendAddIpLimiter = RateLimiter(FRIEND_REQUESTS_PER_IP_PER_HOUR, windowMs = 3_600_000L, clock = clock)
     val accountBlocks = AccountBlockRegistry(accountBlockPersistence, clock)
     val adminAccounts = AdminAccountDirectory(guests, emailAccounts, accountBlocks, googleAccounts)
-    val friends = FriendRegistry(friendCodePersistence, friendshipPersistence, clock = clock)
+    val friends = FriendRegistry(friendCodePersistence, friendshipPersistence, clock = clock, privacyPersistence = playerPrivacyPersistence)
     val xp = XpRegistry(xpPersistence, clock)
     val history = MatchHistory(historyStore, ::accountExists, clock)
     val previewSignupIpLimiter = RateLimiter(previewSignupPerIpPerHour, windowMs = 3_600_000L, clock = clock)
@@ -322,12 +332,20 @@ class LobbyDeps(
     /** Nome de exibicao de uma conta (§18.9), para as listas de amigos/pedidos/convites. */
     fun friendAccountName(accountId: String): String = emailAccounts.nameOf(accountId) ?: googleAccounts.account(accountId)?.name ?: "Jogador"
 
+    fun photoUrl(accountId: String): String? = guests.photoVersion(accountId)?.let { v -> "/api/lobby/guests/$accountId/photo?v=$v" }
+
+    /** §18.9 "Jogou com voce ha pouco": so quem pode aparecer para [accountId], com o fim do ultimo jogo. */
+    suspend fun recentPlayers(accountId: String): List<RecentPlayerView> =
+        withContext(Dispatchers.IO) { history.recentPlayers(accountId) }
+            .filter { (id, _) -> friends.canSuggest(accountId, id) && accountExists(id) }
+            .take(MAX_RECENT_PLAYERS)
+            .map { (id, ms) -> RecentPlayerView(id, friendAccountName(id), photoUrl(id), ms) }
+
     /** §18.11: o que os amigos veem de uma conta. */
     internal fun rankingEntry(id: String, name: String, standing: Standing): XpRankingEntry {
         val level = xp.levelOf(id)
         return XpRankingEntry(
-            id, name, level.mediumLevel, level.hardLevel, level.stars,
-            guests.photoVersion(id)?.let { v -> "/api/lobby/guests/$id/photo?v=$v" },
+            id, name, level.mediumLevel, level.hardLevel, level.stars, photoUrl(id),
             LevelRules.progress(standing.points).level, standing.week, standing.lastWeek, standing.totals.games, standing.totals.wins,
         )
     }
@@ -335,6 +353,11 @@ class LobbyDeps(
 
 /** §18.1 "Nome": trocas por jogador em uma hora. */
 private const val RENAMES_PER_HOUR = 10
+
+/** §18.9: pedidos de amizade em uma hora, certos ou errados (o codigo e curto e permanente). */
+private const val FRIEND_REQUESTS_PER_HOUR = 20
+private const val FRIEND_REQUESTS_PER_IP_PER_HOUR = 60
+private const val MAX_RECENT_PLAYERS = 10
 
 private val StartedAt = io.ktor.util.AttributeKey<Long>("lobby.startedAt")
 
@@ -923,6 +946,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             call.guarded { guest ->
                 deps.friends.requireAccount(guest.id)
                 val onlineIds = deps.onlinePlayerIds()
+                val playing = service.connectedInGame()
                 fun view(info: FriendRegistry.RequestInfo) = FriendRequestView(info.id, info.otherAccountId, deps.friendAccountName(info.otherAccountId))
                 call.respondJson(
                     FriendsOverview(
@@ -931,21 +955,60 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                         friends = deps.friends.friendsOf(guest.id).map { id ->
                             FriendView(
                                 id, deps.friendAccountName(id),
-                                photoUrl = deps.guests.photoVersion(id)?.let { v -> "/api/lobby/guests/$id/photo?v=$v" },
+                                photoUrl = deps.photoUrl(id),
                                 online = id in onlineIds,
+                                playing = id in playing,
                             )
                         },
                         invites = service.pendingInvites(guest.id).map { (t, invite) -> TableInviteView(invite.id, t.id, t.name, invite.seat, invite.fromAccountId, invite.fromName) },
+                        blocked = deps.friends.blockedOf(guest.id).map { BlockedPlayerView(it, deps.friendAccountName(it)) },
+                        listedInRecent = deps.friends.listedInRecent(guest.id),
                     ),
                 )
             }
         }
         post("/api/lobby/friends/requests") {
             call.guarded { guest ->
-                val code = call.receiveLimited<AddFriendRequest>().code
-                val target = deps.friends.accountOfCode(code)
-                    ?: lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Código de amigo inválido.", 400)
+                deps.friends.requireAccount(guest.id)
+                val req = call.receiveLimited<AddFriendRequest>()
+                if (!deps.friendAddLimiter.allow(guest.id) || !deps.friendAddIpLimiter.allow(rateLimitAddress(call.clientIp(deps.trustForwardedFor)))) {
+                    lobbyError(ErrorCode.LIMITE_DE_TAXA, "Muitos pedidos de amizade. Tente de novo mais tarde.", 429)
+                }
+                val target = when (val id = req.accountId) {
+                    null -> deps.friends.accountOfCode(req.code) ?: lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Código de amigo inválido.", 400)
+                    // So quem esta na lista dos recentes pode ser pedido sem o codigo.
+                    else -> id.takeIf { deps.recentPlayers(guest.id).any { p -> p.accountId == it } }
+                        ?: lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Esse jogador não está mais na lista.", 400)
+                }
                 deps.friends.request(guest.id, target)
+                call.respondJson(Health())
+            }
+        }
+        get("/api/lobby/friends/recent") {
+            call.guarded { guest ->
+                deps.friends.requireAccount(guest.id)
+                call.respondJson(RecentPlayersView(deps.recentPlayers(guest.id)))
+            }
+        }
+        post("/api/lobby/friends/blocks") {
+            call.guarded { guest ->
+                val target = call.receiveLimited<BlockPlayerRequest>().accountId
+                deps.friends.requireAccount(guest.id)
+                if (!deps.accountExists(target)) lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Jogador não encontrado.", 404)
+                deps.friends.block(guest.id, target)
+                service.dropInvitesBetween(guest.id, target)
+                call.respondJson(Health())
+            }
+        }
+        delete("/api/lobby/friends/blocks/{id}") {
+            call.guarded { guest ->
+                deps.friends.unblock(guest.id, call.parameters["id"].orEmpty())
+                call.respondJson(Health())
+            }
+        }
+        put("/api/lobby/friends/settings") {
+            call.guarded { guest ->
+                deps.friends.setListedInRecent(guest.id, call.receiveLimited<FriendSettings>().listedInRecent)
                 call.respondJson(Health())
             }
         }
@@ -1008,7 +1071,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 val (standing, together) = withContext(Dispatchers.IO) {
                     deps.history.standings(listOf(id)).getValue(id) to deps.history.together(guest.id, id)
                 }
-                call.respondJson(FriendPageView(deps.rankingEntry(id, deps.friendAccountName(id), standing), id in deps.onlinePlayerIds(), together))
+                call.respondJson(FriendPageView(deps.rankingEntry(id, deps.friendAccountName(id), standing), id in deps.onlinePlayerIds(), together, playing = id in service.connectedInGame()))
             }
         }
 

@@ -1178,6 +1178,28 @@
     <string name="friend_remove_confirm_title">Remover %1$s da lista de amigos?</string>
     <string name="friend_invite_text">%1$s te chamou para a mesa %2$s</string>
     <string name="friend_invite_join">Entrar</string>
+    <string name="friend_playing">Em partida</string>
+    <string name="friend_block">Bloquear</string>
+    <string name="friend_unblock">Desbloquear</string>
+    <string name="friend_block_title">Bloquear %1$s?</string>
+    <string name="friend_block_text">Vocês deixam de ser amigos e os pedidos e convites dessa pessoa não chegam mais. Ela não é avisada. Vocês ainda podem se encontrar nas mesas abertas a todos.</string>
+    <string name="friend_link_title">Adicionar amigo?</string>
+    <string name="friend_link_text">O link trouxe o código %1$s. O pedido vai para o dono desse código, que ainda precisa aceitar.</string>
+    <string name="friend_link_confirm">Enviar pedido</string>
+    <string name="friend_added_sent">Pedido enviado. Agora é esperar o aceite.</string>
+    <string name="friend_added_friends">Pronto, vocês agora são amigos!</string>
+    <string name="friend_added_nothing_new">Vocês já são amigos ou o pedido já foi enviado.</string>
+    <string name="friends_recent_title">Jogou com você há pouco</string>
+    <string name="friends_recent_today">Hoje</string>
+    <string name="friends_recent_yesterday">Ontem</string>
+    <plurals name="friends_recent_days">
+        <item quantity="one">Há %1$d dia</item>
+        <item quantity="other">Há %1$d dias</item>
+    </plurals>
+    <string name="friends_listed">Aparecer para quem jogou comigo</string>
+    <string name="friends_listed_hint">Seu nome e sua foto aparecem por 7 dias para quem dividiu uma mesa online com você.</string>
+    <string name="friends_blocked_title">Bloqueados</string>
+    <string name="online_problem_player_blocked">Você bloqueou este jogador. Desbloqueie no fim desta tela antes de adicionar.</string>
     <string name="friends_empty_hint">Adicione um amigo pelo código dele, no Perfil.</string>
     <!-- Banner de convite de mesa fora da tela Amigos (docs/telas-app.md 3.21c); reaproveita friend_invite_text/friend_invite_join. -->
     <string name="online_invite_banner_dismiss">Agora não</string>
@@ -1201,6 +1223,8 @@
     <string name="friend_page_no_games">Nenhum jogo ainda</string>
     <string name="friend_page_together_hint">Jogos online dos últimos 12 meses.</string>
     <string name="friend_page_invite">Convidar para a mesa</string>
+    <string name="friend_page_invite_playing">%1$s está em partida e só verá o convite quando sair dela.</string>
+    <string name="online_invite_friend_playing">%1$s (em partida)</string>
     <string name="friend_page_invite_offline">Dá para convidar quando %1$s estiver online.</string>
 
     <!-- Fase 5 (docs/plano-xp.md): ranking entre amigos pelo nível de XP do SERVIDOR (3.21a, 3.21b). -->
@@ -1254,7 +1278,12 @@
     <!-- profile_online_server/_hint/_invalid removidas 01/12/2026: o campo saiu do Perfil, o servidor é fixo (OnlineDefaults.SERVER). -->
     <string name="profile_friend_code_label">Código de amigo</string>
     <string name="profile_friend_code_hint">Compartilhe com quem quer te adicionar.</string>
-    <string name="profile_friend_code_share">Vamos jogar Tranca online no Tranca-Bot? Meu código de amigo é %1$s.</string>
+    <string name="profile_friend_code_share">Vamos jogar Tranca online no Tranca-Bot? Meu código de amigo é %1$s. Para me adicionar, abra: %2$s</string>
+    <string name="profile_code_qr">Mostrar QR Code</string>
+    <string name="profile_code_qr_title">Aponte a câmera aqui</string>
+    <string name="profile_code_qr_text">Seu amigo lê com a câmera do celular e o pedido de amizade já abre com o seu código.</string>
+    <string name="profile_code_qr_close">Fechar</string>
+    <string name="profile_code_qr_spoken">QR Code do seu código de amigo, %1$s</string>
     <string name="profile_code_copy">Copiar</string>
     <string name="profile_code_copied">Copiado</string>
     <string name="profile_code_share">Compartilhar</string>

@@ -207,6 +207,8 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
         val env = rememberOnlineEnv(data)
         env?.getOrNull()?.let { online ->
             val vm = viewModel { OnlineFriendsViewModel(online.account) }
+            val link by FriendLink.pending.collectAsStateWithLifecycle()
+            LaunchedEffect(link) { FriendLink.take()?.let(vm::onLink) }
             OnlineFriendsScreen(
                 vm,
                 onBack = { navController.popBackStack() },

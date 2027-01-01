@@ -18,17 +18,44 @@ object FriendCode {
 @Serializable
 data class FriendCodeView(val code: String)
 
-/** POST /api/lobby/friends/requests (§18.9): pede amizade pelo codigo de outra conta. */
+/**
+ * POST /api/lobby/friends/requests (§18.9): pede amizade pelo [code] de outra conta ou, para quem esta em "Jogou com
+ * voce ha pouco" ([RecentPlayersView]), pelo [accountId].
+ */
 @Serializable
-data class AddFriendRequest(val code: String)
+data class AddFriendRequest(val code: String = "", val accountId: String? = null)
+
+/** GET /api/lobby/friends/recent (§18.9): contas com quem o jogador dividiu uma mesa, a mais recente primeiro. */
+@Serializable
+data class RecentPlayersView(val players: List<RecentPlayerView> = emptyList())
+
+@Serializable
+data class RecentPlayerView(val accountId: String, val name: String, val photoUrl: String? = null, val lastPlayedMs: Long)
+
+/** POST /api/lobby/friends/blocks (§18.9): bloqueia a conta; DELETE /api/lobby/friends/blocks/{id} desbloqueia. */
+@Serializable
+data class BlockPlayerRequest(val accountId: String)
+
+@Serializable
+data class BlockedPlayerView(val accountId: String, val name: String)
+
+/** PUT /api/lobby/friends/settings (§18.9): aparecer em "Jogou com voce ha pouco" dos outros. */
+@Serializable
+data class FriendSettings(val listedInRecent: Boolean)
 
 /** Um pedido de amizade pendente (§18.9); [id] identifica o pedido (para aceitar/recusar). */
 @Serializable
 data class FriendRequestView(val id: String, val accountId: String, val name: String)
 
-/** Um amigo ja aceito (§18.9); [online] = sessao ativa agora (lobby ou partida). */
+/** Um amigo ja aceito (§18.9); [online] = sessao ativa agora (lobby ou partida); [playing] = conectado a um jogo. */
 @Serializable
-data class FriendView(val accountId: String, val name: String, val photoUrl: String? = null, val online: Boolean = false)
+data class FriendView(
+    val accountId: String,
+    val name: String,
+    val photoUrl: String? = null,
+    val online: Boolean = false,
+    val playing: Boolean = false,
+)
 
 /**
  * Convite de mesa pendente recebido (§18.9): [seat] e o lugar reservado naquela mesa especifica. Some da lista de
@@ -51,6 +78,8 @@ data class FriendsOverview(
     val sent: List<FriendRequestView> = emptyList(),
     val friends: List<FriendView> = emptyList(),
     val invites: List<TableInviteView> = emptyList(),
+    val blocked: List<BlockedPlayerView> = emptyList(),
+    val listedInRecent: Boolean = true,
 )
 
 /**

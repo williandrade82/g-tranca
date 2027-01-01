@@ -114,6 +114,7 @@ fun OnlineProblem.textRes(): Int = when (this) {
     OnlineProblem.ACCOUNT_BLOCKED -> R.string.online_problem_account_blocked
     OnlineProblem.WALLET_NOT_YOURS -> R.string.online_problem_wallet_not_yours
     OnlineProblem.SHOP_INVALID_REQUEST -> R.string.online_problem_shop_invalid
+    OnlineProblem.PLAYER_BLOCKED -> R.string.online_problem_player_blocked
     OnlineProblem.UNEXPECTED -> R.string.online_problem_unexpected
 }
 
@@ -809,7 +810,12 @@ fun OnlineRoomScreen(
                             Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-invite-friend-${friend.accountId}"),
                             kind = GButtonKind.Secondary,
                             enabled = !state.inviteBusy,
-                        ) { Text(friend.name, style = MaterialTheme.typography.titleMedium) }
+                        ) {
+                            Text(
+                                if (friend.playing) stringResource(R.string.online_invite_friend_playing, friend.name) else friend.name,
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
                     }
                 }
                 else -> state.vacantSeats.forEach { seat ->

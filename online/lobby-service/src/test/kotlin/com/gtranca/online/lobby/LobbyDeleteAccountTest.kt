@@ -46,6 +46,7 @@ class LobbyDeleteAccountTest {
 
     private val tables = listOf(
         "convidado", "foto", "mesa", "conta_email", "conta_google", "codigo_conta", "bloqueio_conta", "codigo_amigo", "pedido_amizade", "amizade",
+        "jogador_bloqueado", "recente_oculto",
         "xp_online", "xp_online_jogo", "evento_email", "jogo_online", "jogo_online_assento", "jogo_online_total",
     )
 
@@ -66,6 +67,7 @@ class LobbyDeleteAccountTest {
         guestPersistence = PostgresGuestPersistence(db), emailAccountPersistence = PostgresEmailAccountPersistence(db),
         googleLinkPersistence = PostgresGoogleLinkPersistence(db), accountBlockPersistence = PostgresAccountBlockPersistence(db),
         friendCodePersistence = PostgresFriendCodePersistence(db), friendshipPersistence = PostgresFriendshipPersistence(db),
+        playerPrivacyPersistence = PostgresPlayerPrivacyPersistence(db),
         xpPersistence = PostgresXpPersistence(db), historyStore = PostgresMatchHistoryStore(db), events = PostgresPlayerEventStore(db),
         accountCodeStore = PostgresAccountCodeStore(db), accountEraser = PostgresAccountEraser(db),
         walletEraser = { id -> if (economyDown) throw EconomyGatewayException("fora") else erased += id },
@@ -116,6 +118,10 @@ class LobbyDeleteAccountTest {
         deps.friends.request(ana, bia)
         deps.friends.accept(bia, deps.friends.receivedRequests(bia).single().id)
         deps.friends.request(caio, ana)
+        val (davi, _) = account("Davi")
+        deps.friends.block(ana, davi)
+        deps.friends.block(davi, ana)
+        deps.friends.setListedInRecent(ana, false)
         deps.xp.report(ana, "j1", listOf(80.0), emptyList())
         deps.codes.issue(ana, AccountCodePurpose.CONFIRMAR_EMAIL)
         deps.events.record(PlayerEventType.CONTA_CRIADA, "ana@example.com", "Ana", 1)

@@ -61,6 +61,9 @@ enum class OnlineProblem {
     /** §18.7: o operador do console bloqueou esta conta. Só impede login/entrar numa mesa nova; nunca aparece
      * durante uma partida em andamento (bloquear não ejeta ninguém). */
     ACCOUNT_BLOCKED,
+
+    /** §18.9: pedido de amizade para quem a própria conta bloqueou. */
+    PLAYER_BLOCKED,
     UNEXPECTED,
 }
 
@@ -89,6 +92,7 @@ fun OnlineException.toProblem(): OnlineProblem = when (kind) {
         ErrorCode.LOGIN_INDISPONIVEL -> OnlineProblem.MAINTENANCE
         ErrorCode.EMAIL_JA_CADASTRADO -> OnlineProblem.EMAIL_ALREADY_REGISTERED
         ErrorCode.LOGIN_BLOQUEADO -> OnlineProblem.LOGIN_LOCKED
+        ErrorCode.JOGADOR_BLOQUEADO -> OnlineProblem.PLAYER_BLOCKED
         ErrorCode.CONTA_BLOQUEADA -> OnlineProblem.ACCOUNT_BLOCKED
         // §18.7: código genérico de 503 do lobby/economy; reaproveita o texto de manutenção (já é "serviço fora
         // do ar, tente depois"), sem precisar de string nova.

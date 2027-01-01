@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "br.com.funnyandplay.trancabot.dev",
+      "sha256_cert_fingerprints": ["25:D6:DA:BE:4E:F3:4D:EC:68:EE:52:19:27:CD:B7:CF:FC:23:5F:01:6C:12:87:6B:C6:24:25:07:26:88:B3:F1"]
+    }
+  }
+]

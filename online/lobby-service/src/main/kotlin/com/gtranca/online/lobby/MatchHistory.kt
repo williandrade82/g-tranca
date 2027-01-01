@@ -49,6 +49,9 @@ interface MatchHistoryStore {
     /** §18.11: os jogos com resultado para as duas contas, vistos por [accountId]. */
     fun together(accountId: String, friendId: String): TogetherView
 
+    /** §18.9: as outras contas dos jogos de [accountId] terminados desde [sinceMs], com o fim do ultimo; a mais recente primeiro. */
+    fun recentPlayers(accountId: String, sinceMs: Long): List<Pair<String, Long>>
+
     /** Os jogos da conta, do mais recente para o mais antigo, depois de [after]. */
     fun games(accountId: String, limit: Int, after: HistoryCursor?): List<MatchHistoryGame>
 
@@ -134,6 +137,13 @@ class InMemoryMatchHistoryStore : MatchHistoryStore, AccountEraser {
             duoGames = duo.size, duoWins = duo.count { it.first.won() && it.second.won() },
         )
     }
+
+    @Synchronized
+    override fun recentPlayers(accountId: String, sinceMs: Long): List<Pair<String, Long>> =
+        reports.values.filter { r -> r.endedMs >= sinceMs && r.seats.any { it.accountId == accountId } }
+            .flatMap { r -> r.seats.mapNotNull { s -> s.accountId?.takeIf { it != accountId }?.let { it to r.endedMs } } }
+            .groupBy({ it.first }, { it.second }).map { (id, ends) -> id to ends.max() }
+            .sortedWith(compareByDescending<Pair<String, Long>> { it.second }.thenBy { it.first })
 
     @Synchronized
     override fun games(accountId: String, limit: Int, after: HistoryCursor?): List<MatchHistoryGame> =
@@ -326,6 +336,18 @@ class PostgresMatchHistoryStore(private val db: DataSource) : MatchHistoryStore 
         }
     }
 
+    override fun recentPlayers(accountId: String, sinceMs: Long): List<Pair<String, Long>> = db.connection.use { c ->
+        c.prepareStatement(
+            "SELECT o.conta_id, max(j.fim_ms) FROM lobby.jogo_online_assento e JOIN lobby.jogo_online j ON j.id = e.jogo_id " +
+                "JOIN lobby.jogo_online_assento o ON o.jogo_id = e.jogo_id AND o.conta_id <> e.conta_id " +
+                "WHERE e.conta_id = ? AND j.fim_ms >= ? GROUP BY o.conta_id ORDER BY 2 DESC, 1",
+        ).use { st ->
+            st.setString(1, accountId)
+            st.setLong(2, sinceMs)
+            st.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getString(1) to rs.getLong(2)) } }
+        }
+    }
+
     private class GameRow(val id: String, val startedMs: Long, val endedMs: Long, val mode: TableMode, val target: Int, val scores: List<Int>)
 
     override fun games(accountId: String, limit: Int, after: HistoryCursor?): List<MatchHistoryGame> = db.connection.use { c ->
@@ -433,10 +455,14 @@ class MatchHistory(
     /** §18.11: os jogos entre a conta e um amigo; quem chama confere a amizade. */
     fun together(accountId: String, friendId: String): TogetherView = store.together(accountId, friendId)
 
+    /** §18.9 "Jogou com voce ha pouco"; quem chama tira quem nao pode aparecer. */
+    fun recentPlayers(accountId: String): List<Pair<String, Long>> = store.recentPlayers(accountId, clock() - RECENT_MS)
+
     fun purgeOld(): Int = store.purge(clock() - KEEP_MS)
 
     companion object {
         const val PAGE = 20
+        const val RECENT_MS = 7L * 24 * 3_600_000L
 
         /** 12 meses de detalhe (§18.10); os totais ficam. */
         const val KEEP_MS = 365L * 24 * 3_600_000L

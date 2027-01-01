@@ -2,6 +2,7 @@ package com.gtranca.ui.online
 
 import androidx.lifecycle.viewModelScope
 import com.gtranca.data.Settings
+import com.gtranca.online.contracts.RecentPlayerView
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -15,6 +16,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.time.OffsetDateTime
+import java.time.ZoneId
 
 /**
  * Amigos e presença (docs/telas-app.md 3.21a, §18.9): pedidos, amigos e convites de mesa. Cada jogador simulado tem
@@ -67,6 +70,108 @@ class OnlineFriendsViewModelTest {
         vmAna.uiState.value.overview!!.friends.single().accountId shouldBe betoId
         vmAna.viewModelScope.cancel()
         vmBeto.viewModelScope.cancel()
+    }
+
+    // §18.9: o link só abre a confirmação; quem pede é o jogador
+    @Test
+    fun `link de amigo espera a confirmacao`() = runTest(dispatcher) {
+        val (ana, _) = accountOf("Ana")
+        val (_, betoId) = accountOf("Beto")
+        val code = lobby.friendCode("tok-$betoId").code
+        val vm = vm(ana)
+        runCurrent()
+        vm.onLink(code)
+        runCurrent()
+        vm.uiState.value.linkCode shouldBe code
+        lobby.calls.count { it == "addFriendByCode" } shouldBe 0
+        vm.onLinkDismiss()
+        vm.uiState.value.linkCode shouldBe null
+        vm.onLink(code)
+        vm.onLinkConfirm()
+        runCurrent()
+        vm.uiState.value.run {
+            linkCode shouldBe null
+            added shouldBe FriendAdded.SENT
+            overview!!.sent.single().accountId shouldBe betoId
+        }
+        vm.onLink(code) // o mesmo link de novo
+        vm.onLinkConfirm()
+        runCurrent()
+        vm.uiState.value.added shouldBe FriendAdded.NOTHING_NEW
+        vm.viewModelScope.cancel()
+    }
+
+    // §18.9: o outro já tinha pedido: viram amigos na hora
+    @Test
+    fun `link de quem ja tinha pedido vira amizade`() = runTest(dispatcher) {
+        val (ana, anaId) = accountOf("Ana")
+        val (_, betoId) = accountOf("Beto")
+        lobby.addFriendByCode("tok-$betoId", lobby.friendCode("tok-$anaId").code)
+        val vm = vm(ana)
+        vm.onLink(lobby.friendCode("tok-$betoId").code) // antes da primeira leitura
+        vm.onLinkConfirm()
+        runCurrent()
+        vm.uiState.value.added shouldBe FriendAdded.FRIENDS
+        vm.viewModelScope.cancel()
+    }
+
+    // §18.9: jogou com você há pouco, adicionar e bloquear
+    @Test
+    fun `adiciona e bloqueia quem jogou ha pouco`() = runTest(dispatcher) {
+        val (ana, _) = accountOf("Ana")
+        val (_, betoId) = accountOf("Beto")
+        val (_, caioId) = accountOf("Caio")
+        lobby.recents += RecentPlayerView(betoId, "Beto", lastPlayedMs = 2)
+        lobby.recents += RecentPlayerView(caioId, "Caio", lastPlayedMs = 1)
+        val vm = vm(ana)
+        runCurrent()
+        vm.uiState.value.recent.map { it.name } shouldBe listOf("Beto", "Caio")
+        vm.onAddRecent(betoId)
+        runCurrent()
+        vm.uiState.value.overview!!.sent.single().accountId shouldBe betoId
+        vm.uiState.value.recent.map { it.name } shouldBe listOf("Caio")
+        vm.onAskBlock(caioId, "Caio")
+        lobby.calls.count { it == "blockPlayer" } shouldBe 0
+        vm.onConfirmBlock()
+        runCurrent()
+        vm.uiState.value.run {
+            confirmBlock shouldBe null
+            recent shouldBe emptyList()
+            overview!!.blocked.single().name shouldBe "Caio"
+        }
+        vm.onCodeChange(lobby.friendCode("tok-$caioId").code)
+        vm.onAddFriend()
+        runCurrent()
+        vm.uiState.value.addError shouldBe OnlineProblem.PLAYER_BLOCKED
+        vm.onUnblock(caioId)
+        runCurrent()
+        vm.uiState.value.overview!!.blocked shouldBe emptyList()
+        vm.onListedInRecent(false)
+        runCurrent()
+        vm.uiState.value.overview!!.listedInRecent shouldBe false
+        vm.viewModelScope.cancel()
+    }
+
+    // §18.9: dias de calendário, não períodos de 24 horas
+    @Test
+    fun `quando foi o ultimo jogo`() {
+        val zone = ZoneId.of("America/Sao_Paulo")
+        fun ms(text: String) = OffsetDateTime.parse("$text:00-03:00").toInstant().toEpochMilli()
+        daysAgo(ms("2027-01-05T23:50"), ms("2027-01-06T00:10"), zone) shouldBe 1
+        daysAgo(ms("2027-01-06T00:10"), ms("2027-01-06T23:50"), zone) shouldBe 0
+        daysAgo(ms("2026-12-31T12:00"), ms("2027-01-06T08:00"), zone) shouldBe 6
+        daysAgo(ms("2027-01-07T12:00"), ms("2027-01-06T08:00"), zone) shouldBe 0
+    }
+
+    // §18.9: códigos do link do site e do botão da página
+    @Test
+    fun `le o codigo do link`() {
+        FriendLink.codeOf(FriendLink.url("ABC234")) shouldBe "ABC234"
+        FriendLink.codeOf("trancabot://amigo/abc234") shouldBe "ABC234"
+        FriendLink.codeOf("https://www.funnyandplay.com.br/amigo") shouldBe null
+        FriendLink.codeOf("https://www.funnyandplay.com.br/amigo#ABC10O") shouldBe null
+        FriendLink.codeOf("https://outro.example/amigo#ABC234") shouldBe null
+        FriendLink.codeOf(null) shouldBe null
     }
 
     // §18.9: código inválido ou o próprio código mostra erro inline, sem travar o campo

@@ -202,6 +202,9 @@ enum class ErrorCode {
 
     /** §18.1 "Trocar a senha": a senha atual nao confere (a sessao continua aberta). */
     SENHA_INCORRETA,
+
+    /** §18.9: pedido de amizade para quem a propria conta bloqueou. */
+    JOGADOR_BLOQUEADO,
 }
 
 @Serializable

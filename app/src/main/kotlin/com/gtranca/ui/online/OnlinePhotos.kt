@@ -1,6 +1,7 @@
 package com.gtranca.ui.online
 
 import com.gtranca.online.contracts.FriendView
+import com.gtranca.online.contracts.RecentPlayerView
 import com.gtranca.online.contracts.SeatKind
 import com.gtranca.online.contracts.TableView
 import com.gtranca.online.contracts.XpRankingEntry
@@ -30,6 +31,9 @@ class OnlinePhotos(private val account: OnlineAccount) {
 
     /** §18.9: fotos da lista de Amigos (3.21a), pelo mesmo caminho ([FriendView.photoUrl]) que a mesa já usa. */
     suspend fun refreshFriends(friends: List<FriendView>) = refreshUrls(friends.associate { it.accountId to it.photoUrl })
+
+    /** §18.9 "Jogou com você há pouco". */
+    suspend fun refreshRecent(players: List<RecentPlayerView>) = refreshUrls(players.associate { it.accountId to it.photoUrl })
 
     /** Fase 5 (`docs/plano-xp.md`, 3.21b Ranking): fotos das linhas de amigo, pelo mesmo caminho ([XpRankingEntry.photoUrl]). */
     suspend fun refreshXpRanking(entries: List<XpRankingEntry>) = refreshUrls(entries.associate { it.accountId to it.photoUrl })
