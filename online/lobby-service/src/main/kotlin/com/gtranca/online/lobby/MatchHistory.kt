@@ -11,6 +11,7 @@ import com.gtranca.online.contracts.MatchOutcome
 import com.gtranca.online.contracts.MatchResultReport
 import com.gtranca.online.contracts.MatchResultSeat
 import com.gtranca.online.contracts.TableMode
+import com.gtranca.online.contracts.TogetherView
 import kotlinx.serialization.json.Json
 import java.sql.Connection
 import javax.sql.DataSource
@@ -44,6 +45,9 @@ interface MatchHistoryStore {
 
     /** Uma entrada por conta pedida, mesmo sem jogo nenhum. */
     fun standings(accountIds: Collection<String>, week: TimeSpan, lastWeek: TimeSpan): Map<String, Standing>
+
+    /** §18.11: os jogos com resultado para as duas contas, vistos por [accountId]. */
+    fun together(accountId: String, friendId: String): TogetherView
 
     /** Os jogos da conta, do mais recente para o mais antigo, depois de [after]. */
     fun games(accountId: String, limit: Int, after: HistoryCursor?): List<MatchHistoryGame>
@@ -117,6 +121,19 @@ class InMemoryMatchHistoryStore : MatchHistoryStore, AccountEraser {
         accountIds.associateWith { id ->
             Standing(points[id] ?: 0, pointsIn(id, week).values.sum(), pointsIn(id, lastWeek).values.sum(), totals(id))
         }
+
+    @Synchronized
+    override fun together(accountId: String, friendId: String): TogetherView {
+        fun MatchResultReport.seatOf(id: String) =
+            seats.firstOrNull { it.accountId == id && it.outcome != null && it.outcome != MatchOutcome.SEM_RESULTADO }
+        val pairs = reports.values.mapNotNull { r -> r.seatOf(accountId)?.let { me -> r.seatOf(friendId)?.let { me to it } } }
+        val (duo, versus) = pairs.partition { (me, friend) -> me.side == friend.side }
+        fun MatchResultSeat.won() = outcome == MatchOutcome.VITORIA
+        return TogetherView(
+            myWins = versus.count { it.first.won() }, friendWins = versus.count { it.second.won() }, versusGames = versus.size,
+            duoGames = duo.size, duoWins = duo.count { it.first.won() && it.second.won() },
+        )
+    }
 
     @Synchronized
     override fun games(accountId: String, limit: Int, after: HistoryCursor?): List<MatchHistoryGame> =
@@ -291,6 +308,24 @@ class PostgresMatchHistoryStore(private val db: DataSource) : MatchHistoryStore 
         accountIds.associateWith { found[it] ?: Standing() }
     }
 
+    override fun together(accountId: String, friendId: String): TogetherView = db.connection.use { c ->
+        c.prepareStatement(
+            "SELECT count(*) FILTER (WHERE e.lado <> o.lado AND e.resultado = 'VITORIA'), " +
+                "count(*) FILTER (WHERE e.lado <> o.lado AND o.resultado = 'VITORIA'), count(*) FILTER (WHERE e.lado <> o.lado), " +
+                "count(*) FILTER (WHERE e.lado = o.lado), " +
+                "count(*) FILTER (WHERE e.lado = o.lado AND e.resultado = 'VITORIA' AND o.resultado = 'VITORIA') " +
+                "FROM lobby.jogo_online_assento e JOIN lobby.jogo_online_assento o ON o.jogo_id = e.jogo_id " +
+                "WHERE e.conta_id = ? AND o.conta_id = ? AND e.resultado IN ('VITORIA', 'DERROTA') AND o.resultado IN ('VITORIA', 'DERROTA')",
+        ).use { st ->
+            st.setString(1, accountId)
+            st.setString(2, friendId)
+            st.executeQuery().use { rs ->
+                rs.next()
+                TogetherView(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getInt(5))
+            }
+        }
+    }
+
     private class GameRow(val id: String, val startedMs: Long, val endedMs: Long, val mode: TableMode, val target: Int, val scores: List<Int>)
 
     override fun games(accountId: String, limit: Int, after: HistoryCursor?): List<MatchHistoryGame> = db.connection.use { c ->
@@ -394,6 +429,9 @@ class MatchHistory(
     fun standings(accountIds: Collection<String>): Map<String, Standing> = clock().let { now ->
         store.standings(accountIds, LevelRules.weekOf(now), LevelRules.weekOf(now, back = 1))
     }
+
+    /** §18.11: os jogos entre a conta e um amigo; quem chama confere a amizade. */
+    fun together(accountId: String, friendId: String): TogetherView = store.together(accountId, friendId)
 
     fun purgeOld(): Int = store.purge(clock() - KEEP_MS)
 

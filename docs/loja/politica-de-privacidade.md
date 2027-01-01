@@ -70,7 +70,7 @@ servidor, e para isso o app envia e o servidor guarda:
   evitar fraudes e abusos, guardados por tempo limitado.
 
 **Quem vê o quê:** seu nome e sua foto aparecem para os outros jogadores na lista de mesas e nas mesas em que
-você joga; se você tem conta, seu nome fica no histórico de quem jogou com você; seus amigos veem também seu nível, suas estrelas de desempenho, os pontos da semana e o número de jogos e vitórias online. E-mail, senha, carteira e registros técnicos
+você joga; se você tem conta, seu nome fica no histórico de quem jogou com você; seus amigos veem também seu nível, suas estrelas de desempenho, os pontos da semana, o número de jogos e vitórias online e o resultado dos jogos entre vocês. E-mail, senha, carteira e registros técnicos
 nunca são mostrados a outros jogadores.
 
 **Para que usamos:** para o modo online funcionar (entrar na conta, montar as mesas, guardar moedas e

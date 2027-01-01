@@ -548,6 +548,18 @@ class FakeLobby : LobbyApi {
         return XpRankingView(entryOf(me), friendsOf[me].orEmpty().sorted().map(::entryOf))
     }
 
+    /** §18.11: jogos entre duas contas, por id do amigo. */
+    val togetherWith = mutableMapOf<String, com.gtranca.online.contracts.TogetherView>()
+
+    override suspend fun friendPage(token: String, friendAccountId: String): com.gtranca.online.contracts.FriendPageView {
+        enter("friendPage", token)
+        if (friendAccountId !in friendsOf[who(token).id].orEmpty()) error(ErrorCode.SEM_PERMISSAO, 403)
+        return com.gtranca.online.contracts.FriendPageView(
+            xpRanking(token).friends.single { it.accountId == friendAccountId }, friendAccountId in onlineAccounts,
+            togetherWith[friendAccountId] ?: com.gtranca.online.contracts.TogetherView(),
+        )
+    }
+
     /** §18.10: histórico por conta, já na ordem do servidor; páginas de 2 jogos. */
     val histories = mutableMapOf<String, List<com.gtranca.online.contracts.MatchHistoryGame>>()
 

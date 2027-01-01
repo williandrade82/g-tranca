@@ -15,6 +15,7 @@ import com.gtranca.online.contracts.EmailAccountView
 import com.gtranca.online.contracts.EmailLoginRequest
 import com.gtranca.online.contracts.EmailRegisterRequest
 import com.gtranca.online.contracts.FriendCodeView
+import com.gtranca.online.contracts.FriendPageView
 import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GoogleLoginRequest
 import com.gtranca.online.contracts.ChangePasswordRequest
@@ -257,6 +258,9 @@ class OnlineClient(
 
     override suspend fun xpRanking(token: String): XpRankingView =
         call(XpRankingView.serializer(), token, HttpMethod.Get, "xp/ranking")
+
+    override suspend fun friendPage(token: String, friendAccountId: String): FriendPageView =
+        call(FriendPageView.serializer(), token, HttpMethod.Get, "friends/$friendAccountId")
 
     override suspend fun matchHistory(token: String, cursor: String?): MatchHistoryView =
         call(MatchHistoryView.serializer(), token, HttpMethod.Get, "history/me" + cursor?.let { "?cursor=$it" }.orEmpty())

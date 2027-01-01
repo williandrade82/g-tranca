@@ -2,7 +2,7 @@
 
 Status: **proposta escrita em 30/12/2026 e revista em 31/12/2026. Fase 1 concluída e aprovada em celular em 31/12/2026**; fase 2: histórico no ar e
 login com Google **aprovados em celular em 31/12/2026** (falta o client OAuth da versão da loja). Fase 3 **concluída**, em duas
-entregas: **1** Perfil novo, nome e foto (PR 68, **aprovada em celular em 01/01/2027**); **2** excluir a conta no app (PR 69, **aprovada em celular em 01/01/2027**). Fase 4 em andamento, em duas entregas: **1** nível e ranking (branch `feat/nivel-ranking`); **2** página do amigo. Direção aprovada pelo usuário; as decisões em aberto
+entregas: **1** Perfil novo, nome e foto (PR 68, **aprovada em celular em 01/01/2027**); **2** excluir a conta no app (PR 69, **aprovada em celular em 01/01/2027**). Fase 4 em andamento, em duas entregas: **1** nível e ranking (PR 70, **aprovada em celular em 01/01/2027**); **2** página do amigo (branch `feat/pagina-amigo`). Direção aprovada pelo usuário; as decisões em aberto
 (seção 3) são respondidas antes da fase que depende de cada uma.
 
 Este plano complementa o [plano-online.md](plano-online.md) (arquitetura) e o [plano-xp.md](plano-xp.md) (desempenho).

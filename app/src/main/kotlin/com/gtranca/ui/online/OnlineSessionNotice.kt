@@ -29,6 +29,7 @@ fun OnlineSessionNotice(navController: NavHostController) {
     val eligible = destination.hasRoute<OnlineHomeRoute>() ||
         destination.hasRoute<OnlineRoomRoute>() ||
         destination.hasRoute<OnlineFriendsRoute>() ||
+        destination.hasRoute<OnlineFriendRoute>() ||
         destination.hasRoute<OnlineRankingRoute>() ||
         destination.hasRoute<OnlineHistoryRoute>() ||
         destination.hasRoute<OnlineCreateTableRoute>()

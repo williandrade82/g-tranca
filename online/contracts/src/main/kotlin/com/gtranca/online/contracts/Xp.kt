@@ -58,6 +58,22 @@ data class XpRankingEntry(
     val wins: Int = 0,
 )
 
+/** §18.11: jogos entre a própria conta e um amigo nos últimos 12 meses, só os que tiveram resultado para os dois. */
+@Serializable
+data class TogetherView(
+    /** Em lados opostos. */
+    val myWins: Int = 0,
+    val friendWins: Int = 0,
+    val versusGames: Int = 0,
+    /** Do mesmo lado; [duoWins] = os dois venceram. */
+    val duoGames: Int = 0,
+    val duoWins: Int = 0,
+)
+
+/** GET /api/lobby/friends/{id} (§18.11, telas-app 3.21f): a página de um amigo. */
+@Serializable
+data class FriendPageView(val friend: XpRankingEntry, val online: Boolean = false, val together: TogetherView = TogetherView())
+
 /**
  * GET /api/lobby/xp/ranking (Fase 5, telas-app 3.21a "Amigos"): a própria conta ([me], para comparação - não
  * repetida dentro de [friends]) e os amigos, já ordenados pelo nível do SERVIDOR (estrelas, depois Difícil,

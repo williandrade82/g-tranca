@@ -1046,4 +1046,9 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 - **Dia e semana** seguem o relógio do servidor, no **horário de Brasília**, e valem pelo momento em que o jogo **terminou**. A semana vai de **segunda-feira 00:00** até o fim do domingo.
 - **Ranking:** só entre a própria conta e os **amigos** (§18.9), em três listas: **Semana** (pontos de experiência da semana), **Desempenho** (estrelas) e **Vitórias** (com o número de jogos; o percentual só aparece a partir de 10 jogos). O **pódio da semana passada** mostra os três primeiros que pontuaram. Moedas não entram no ranking.
 - **O que os amigos veem:** nome, foto, nível, estrelas, pontos da semana, jogos e vitórias. Nunca e-mail, saldo ou jogos com outras pessoas.
+- **Página do amigo:** além do que já aparece no ranking, mostra os jogos **entre os dois**, contados pelo servidor a partir do histórico (§18.10), ou seja, os dos **últimos 12 meses**:
+  - **Um contra o outro:** em lados opostos, as vitórias de cada um;
+  - **Como dupla:** do mesmo lado, quantos jogos e quantas vitórias dos dois juntos.
+  - Só contam os jogos em que **os dois** tiveram resultado. Vale o resultado de cada um: quem abandonou leva derrota (§18.10), e a dupla só vence se os dois vencerem. Jogos de antes da amizade também contam.
+  - Só se abre a página de quem **é amigo agora**; desfeita a amizade, ela deixa de abrir para os dois.
 - **Prazo:** os pontos de cada jogo são apagados **12 meses** depois, como o detalhe do histórico; o nível fica enquanto a conta existir. Os jogos terminados antes desta regra não pontuam.

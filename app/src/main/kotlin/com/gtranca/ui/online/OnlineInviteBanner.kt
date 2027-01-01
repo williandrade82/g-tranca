@@ -66,6 +66,7 @@ fun OnlineInviteBanner(data: GameData, navController: NavHostController, modifie
         destination.hasRoute<OnlineHomeRoute>() ||
             destination.hasRoute<OnlineRoomRoute>() ||
             destination.hasRoute<OnlineAccountRoute>() ||
+            destination.hasRoute<OnlineFriendRoute>() ||
             destination.hasRoute<OnlineRankingRoute>() ||
             destination.hasRoute<OnlineHistoryRoute>()
         )
