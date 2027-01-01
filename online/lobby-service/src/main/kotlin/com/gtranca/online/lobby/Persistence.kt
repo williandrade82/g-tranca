@@ -67,6 +67,8 @@ interface GuestPersistence {
     fun saveGuest(g: StoredGuest)
     fun touch(tokenHash: String, lastUsedMs: Long)
     fun deleteGuests(tokenHashes: Collection<String>)
+    /** §18.1 "Nome": em todas as sessoes de [id]. */
+    fun renameGuest(id: String, name: String)
     fun savePhoto(p: StoredPhoto)
     fun deletePhotos(guestIds: Collection<String>)
 }
@@ -75,6 +77,14 @@ class PostgresGuestPersistence(private val db: DataSource) : GuestPersistence {
     override fun loadGuests() = db.connection.use { c ->
         c.prepareStatement("SELECT token_hash, id, nome, ultimo_uso FROM lobby.convidado").executeQuery().use { rs ->
             buildList { while (rs.next()) add(GuestPersistence.StoredGuest(rs.getString(1), rs.getString(2), rs.getString(3), rs.getLong(4))) }
+        }
+    }
+
+    override fun renameGuest(id: String, name: String): Unit = db.connection.use { c ->
+        c.prepareStatement("UPDATE lobby.convidado SET nome = ? WHERE id = ?").use { st ->
+            st.setString(1, name)
+            st.setString(2, id)
+            st.executeUpdate()
         }
     }
 

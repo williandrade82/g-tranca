@@ -66,6 +66,9 @@ interface EmailAccountPersistence {
 
     /** §18.1: o jogador provou que o e-mail e dele. */
     fun confirmEmail(id: String, nowMs: Long)
+
+    /** §18.1 "Nome": o jogador trocou de nome. */
+    fun rename(id: String, name: String)
 }
 
 class PostgresEmailAccountPersistence(private val db: DataSource) : EmailAccountPersistence {
@@ -108,6 +111,14 @@ class PostgresEmailAccountPersistence(private val db: DataSource) : EmailAccount
             st.executeUpdate()
         }
     }
+
+    override fun rename(id: String, name: String): Unit = db.connection.use { c ->
+        c.prepareStatement("UPDATE lobby.conta_email SET nome = ? WHERE id = ?").use { st ->
+            st.setString(1, name)
+            st.setString(2, id)
+            st.executeUpdate()
+        }
+    }
 }
 
 /**
@@ -121,7 +132,7 @@ class EmailAccountRegistry(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     // passwordHash e lido fora de bloco sincronizado em login(); volatile garante que o reset (noutra thread) seja visto.
-    private class Entry(val id: String, val email: String, @Volatile var passwordHash: String, val name: String, val createdMs: Long, @Volatile var confirmed: Boolean = false)
+    private class Entry(val id: String, val email: String, @Volatile var passwordHash: String, @Volatile var name: String, val createdMs: Long, @Volatile var confirmed: Boolean = false)
 
     /** Resumo publico de uma conta (§18.7, console de gerenciamento): nunca o hash da senha. */
     data class Snapshot(val id: String, val email: String, val name: String, val createdMs: Long, val confirmed: Boolean = false)
@@ -244,6 +255,13 @@ class EmailAccountRegistry(
         if (entry.confirmed) return
         persistence?.confirmEmail(id, clock())
         entry.confirmed = true
+    }
+
+    /** §18.1 "Nome": [name] ja limpo por [accountName]. Id de outro tipo de conta: nada a fazer. */
+    fun rename(id: String, name: String) {
+        val entry = synchronized(this) { entry(id) } ?: return
+        persistence?.rename(id, name)
+        entry.name = name
     }
 
     private fun randomAccountId(): String {

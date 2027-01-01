@@ -17,6 +17,9 @@ interface GoogleLinkPersistence {
 
     /** `false` = essa conta Google ja tinha vinculo; nada foi inserido. */
     fun insert(link: GoogleLink): Boolean
+
+    /** §18.1 "Nome": o jogador da conta [key] trocou de nome. */
+    fun rename(key: String, name: String)
 }
 
 class PostgresGoogleLinkPersistence(private val db: DataSource) : GoogleLinkPersistence {
@@ -36,6 +39,14 @@ class PostgresGoogleLinkPersistence(private val db: DataSource) : GoogleLinkPers
             st.setString(4, link.name)
             st.setLong(5, link.createdMs)
             st.executeUpdate() == 1
+        }
+    }
+
+    override fun rename(key: String, name: String): Unit = db.connection.use { c ->
+        c.prepareStatement("UPDATE lobby.conta_google SET nome = ? WHERE chave = ?").use { st ->
+            st.setString(1, name)
+            st.setString(2, key)
+            st.executeUpdate()
         }
     }
 }
@@ -69,6 +80,14 @@ class GoogleAccountRegistry(
     /** A conta criada pelo Google com este id, ou `null` (convidado, conta de e-mail ou inexistente). */
     @Synchronized
     fun account(id: String): GoogleLink? = byKey[id]?.takeIf { it.ownsAccount }
+
+    /** §18.1 "Nome": [name] ja limpo por [accountName]. Id de outro tipo de conta: nada a fazer. */
+    @Synchronized
+    fun rename(id: String, name: String) {
+        val link = account(id) ?: return
+        persistence?.rename(link.key, name)
+        byKey[link.key] = link.copy(name = name)
+    }
 
     /** O Google entra nesta conta? */
     @Synchronized
