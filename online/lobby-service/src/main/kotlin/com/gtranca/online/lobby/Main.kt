@@ -7,6 +7,7 @@ import com.gtranca.online.contracts.AccountCodePurpose
 import com.gtranca.online.contracts.AccountKind
 import com.gtranca.online.contracts.AccountLimits
 import com.gtranca.online.contracts.AccountLogin
+import com.gtranca.online.contracts.AdminAccountSummary
 import com.gtranca.online.contracts.AckPlayerEventsRequest
 import com.gtranca.online.contracts.AddFriendRequest
 import com.gtranca.online.contracts.AdminAccountDetail
@@ -148,6 +149,7 @@ fun main() {
         walletLinker = System.getenv("ECONOMY_URL")?.takeIf { it.isNotBlank() }?.let { HttpAccountWalletLinker(it, secret) },
         // §18.1 (mudanca de 02/11/2026): contas por e-mail e senha. Custo do bcrypt fixo em produção (12).
         emailAccountPersistence = db?.let(::PostgresEmailAccountPersistence),
+        googleLinkPersistence = db?.let(::PostgresGoogleLinkPersistence),
         // §18.7: bloqueio de conta pelo console de gerenciamento.
         accountBlockPersistence = db?.let(::PostgresAccountBlockPersistence),
         // §18.9 (fase 4): amigos, codigo e presenca.
@@ -215,6 +217,8 @@ class LobbyDeps(
     val walletLinker: AccountWalletLinker? = null,
     /** Contas por e-mail e senha no banco (§18.1). `null` = so memoria (desenvolvimento e testes). */
     val emailAccountPersistence: EmailAccountPersistence? = null,
+    /** Entrar com o Google no banco (§18.1). `null` = so memoria (desenvolvimento e testes). */
+    val googleLinkPersistence: GoogleLinkPersistence? = null,
     /** Custo do bcrypt (§18.1). Baixo nos testes (bcrypt e lento de proposito); 12 em produção. */
     val emailPasswordCost: Int = 12,
     /** Tentativas erradas de login seguidas, pelo mesmo e-mail, antes de bloquear (§18.1, forca bruta). */
@@ -252,13 +256,14 @@ class LobbyDeps(
 
     val guests = GuestRegistry(clock, persistence = guestPersistence)
     val emailAccounts = EmailAccountRegistry(emailAccountPersistence, emailPasswordCost, clock)
+    val googleAccounts = GoogleAccountRegistry(googleLinkPersistence, clock)
     val loginAttempts = FailedLoginLimiter(loginAttemptLimit, loginLockoutMinutes * 60_000L, clock)
     val service = LobbyService(store, clock, config = config, photoVersion = guests::photoVersion)
     val ipLimiter = RateLimiter(ipLimitPerMinute, clock = clock)
     val tokenLimiter = RateLimiter(tokenLimitPerMinute, clock = clock)
     val guestLimiter = RateLimiter(guestCreationPerMinute, clock = clock)
     val accountBlocks = AccountBlockRegistry(accountBlockPersistence, clock)
-    val adminAccounts = AdminAccountDirectory(guests, emailAccounts, accountBlocks)
+    val adminAccounts = AdminAccountDirectory(guests, emailAccounts, accountBlocks, googleAccounts)
     val friends = FriendRegistry(friendCodePersistence, friendshipPersistence, clock = clock)
     val xp = XpRegistry(xpPersistence, clock)
     val history = MatchHistory(historyStore, clock)
@@ -267,7 +272,7 @@ class LobbyDeps(
 
     /** §18.7: registra um evento para os gatilhos de e-mail. Falha aqui nunca derruba a acao que ja aconteceu. */
     suspend fun recordEvent(type: PlayerEventType, email: String?, name: String) {
-        if (email == null) return // convidado e conta Google nao tem e-mail guardado
+        if (email == null) return // convidado e conta criada com o Google nao recebem estes e-mails
         try {
             withContext(Dispatchers.IO) { events.record(type, email, name, clock()) }
         } catch (e: java.sql.SQLException) {
@@ -275,8 +280,8 @@ class LobbyDeps(
         }
     }
 
-    /** Nome de exibicao de uma conta por e-mail (§18.9), para as listas de amigos/pedidos/convites. */
-    fun friendAccountName(accountId: String): String = emailAccounts.nameOf(accountId) ?: "Jogador"
+    /** Nome de exibicao de uma conta (§18.9), para as listas de amigos/pedidos/convites. */
+    fun friendAccountName(accountId: String): String = emailAccounts.nameOf(accountId) ?: googleAccounts.account(accountId)?.name ?: "Jogador"
 }
 
 private val StartedAt = io.ktor.util.AttributeKey<Long>("lobby.startedAt")
@@ -378,7 +383,10 @@ private fun ApplicationCall.bearer(): String? =
 private fun ApplicationCall.seatParam(): Int =
     parameters["n"]?.toIntOrNull() ?: lobbyError(ErrorCode.LUGAR_INVALIDO, "Lugar inválido.", 400)
 
-/** Nome da conta a partir do Google: sem controles, ate o limite do nome; vazio vira "Jogador". */
+/** §18.7: so conta de e-mail e senha recebe os e-mails dos gatilhos. */
+private val AdminAccountSummary.mailableEmail: String? get() = email.takeIf { kind == AccountKind.EMAIL }
+
+/** Nome da conta: sem controles, ate o limite do nome; vazio vira "Jogador". */
 internal fun accountName(raw: String?): String =
     raw.orEmpty().filterNot { it.isISOControl() }.trim().take(LobbyLimits.MAX_NAME).trim().ifEmpty { "Jogador" }
 
@@ -506,6 +514,27 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
     fun emailAccountOf(guest: Guest): EmailAccountRegistry.Snapshot = deps.emailAccounts.byId(guest.id)
         ?: lobbyError(ErrorCode.SEM_PERMISSAO, "Só para contas com e-mail e senha.", 403)
 
+    /**
+     * §18.1: a conta de e-mail e senha em que este Google (ainda sem vinculo) deve entrar, ou `null` para criar outra. Une
+     * sozinho so com o e-mail confirmado na conta E garantido pelo Google; senao pede a senha dela. Sem isso, quem
+     * cadastrasse antes o e-mail de outra pessoa ficaria com acesso a conta dela.
+     */
+    suspend fun emailAccountToJoin(user: GoogleUser, req: GoogleLoginRequest): EmailAccountRegistry.Snapshot? {
+        val account = user.email?.let(deps.emailAccounts::byEmail)?.takeUnless { req.separate } ?: return null
+        val password = req.password
+        if (password != null) {
+            deps.loginAttempts.checkAllowed(account.email) // mesma chave do login: nao abre tentativas extras
+            if (!withContext(Dispatchers.Default) { deps.emailAccounts.checkPassword(account.id, password) }) {
+                deps.loginAttempts.recordFailure(account.email)
+                lobbyError(ErrorCode.SENHA_INCORRETA, "A senha não confere.", 400)
+            }
+            deps.loginAttempts.recordSuccess(account.email)
+        } else if (!account.confirmed || !user.emailGuaranteed) {
+            lobbyError(ErrorCode.EMAIL_JA_CADASTRADO, "Já existe uma conta com esse e-mail.", 409)
+        }
+        return account
+    }
+
     routing {
         get("/health") { call.respondJson(Health()) }
         get("/info") { call.respondJson(ServerInfo(SERVICE_NAME)) }
@@ -580,22 +609,32 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 } catch (e: JwksUnavailableException) {
                     lobbyError(ErrorCode.LOGIN_INDISPONIVEL, "Não foi possível falar com o Google agora. Tente de novo.", 503)
                 }
+                val guest = req.guestToken?.takeIf { it.isNotBlank() }?.let(deps.guests::authenticate)
+                    ?.takeIf { !AccountLimits.isAccountId(it.id) }
+                val link = deps.googleAccounts.find(user.accountId)
+                val joining = if (link == null) emailAccountToJoin(user, req) else null
+                val id = link?.accountId ?: joining?.id ?: user.accountId
                 // §18.7: conta bloqueada nao loga de novo (so a partir desta tentativa; nao afeta sessoes ja abertas).
-                if (deps.accountBlocks.isBlocked(user.accountId)) {
+                if (deps.accountBlocks.isBlocked(id)) {
                     lobbyError(ErrorCode.CONTA_BLOQUEADA, "Esta conta foi bloqueada. Entre em contato com o suporte.", 403)
                 }
-                val guestId = req.guestToken?.takeIf { it.isNotBlank() }?.let(deps.guests::authenticate)?.id
-                    ?.takeIf { !AccountLimits.isAccountId(it) }
+                val account = link ?: withContext(Dispatchers.IO) {
+                    deps.googleAccounts.link(user, id, joining?.name ?: accountName(guest?.name))
+                }
+                joining?.let { deps.emailAccounts.confirmEmail(it.id) }
                 val migrated = deps.walletLinker?.let { linker ->
                     try {
-                        linker.adopt(user.accountId, guestId)
+                        linker.adopt(account.accountId, guest?.id)
                     } catch (e: EconomyGatewayException) {
                         lobbyError(ErrorCode.LOGIN_INDISPONIVEL, "Não foi possível abrir a sua carteira agora. Tente de novo.", 503)
                     }
                 } ?: false
-                val session = deps.guests.createSession(user.accountId, accountName(user.name))
+                val session = deps.guests.createSession(account.accountId, deps.emailAccounts.nameOf(account.accountId) ?: account.name)
                 call.respondJson(
-                    AccountLogin(session.id, session.name, session.token, pictureUrl = user.picture, walletFromGuest = migrated),
+                    AccountLogin(
+                        session.id, session.name, session.token, walletFromGuest = migrated, emailConfirmed = true,
+                        kind = if (account.ownsAccount) AccountKind.GOOGLE else AccountKind.EMAIL,
+                    ),
                 )
             }
         }
@@ -607,6 +646,9 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 val req = call.receiveLimited<EmailRegisterRequest>()
                 val guest = req.guestToken?.takeIf { it.isNotBlank() }?.let(deps.guests::authenticate)
                     ?.takeIf { !AccountLimits.isAccountId(it.id) }
+                if (normalizeEmail(req.email)?.let(deps.googleAccounts::hasAccountWith) == true) {
+                    lobbyError(ErrorCode.EMAIL_JA_CADASTRADO, "Esse e-mail já entra com o Google.", 409)
+                }
                 // O bcrypt e CPU pesada de proposito: nao roda na thread que processa a chamada HTTP.
                 val (id, name) = withContext(Dispatchers.Default) { deps.emailAccounts.register(req.email, req.password, req.name ?: guest?.name) }
                 deps.recordEvent(PlayerEventType.CONTA_CRIADA, normalizeEmail(req.email), name)
@@ -662,7 +704,13 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             }
         }
         get("/api/lobby/accounts/email/me") {
-            call.guarded { guest -> emailAccountOf(guest).let { call.respondJson(EmailAccountView(it.email, it.confirmed)) } }
+            call.guarded { guest ->
+                val google = deps.googleAccounts.account(guest.id)
+                call.respondJson(
+                    if (google != null) EmailAccountView(google.email.orEmpty(), confirmed = true, google = true, password = false)
+                    else emailAccountOf(guest).let { EmailAccountView(it.email, it.confirmed, google = deps.googleAccounts.isLinked(it.id)) },
+                )
+            }
         }
         // §18.1 "Esqueci a senha". A resposta sai ANTES de procurar a conta: nem o texto nem o tempo dizem se ela existe.
         post("/api/lobby/accounts/email/recover") {
@@ -710,7 +758,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                     }
                     deps.emailAccounts.confirmEmail(account.id)
                 }
-                call.respondJson(EmailAccountView(account.email, true))
+                call.respondJson(EmailAccountView(account.email, true, google = deps.googleAccounts.isLinked(account.id)))
             }
         }
         // §18.1 "Trocar a senha": pede a atual mesmo com a sessao aberta; este aparelho continua dentro, os outros saem.
@@ -755,13 +803,13 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 call.respondJson(GuestPhoto(photo))
             }
         }
-        // §18.9 (fase 4): amigos e presenca. Todas exigem conta por e-mail (deps.friends.requireEmailAccount).
+        // §18.9 (fase 4): amigos e presenca. Todas exigem conta (deps.friends.requireAccount).
         get("/api/lobby/friends/code") {
             call.guarded { guest -> call.respondJson(FriendCodeView(deps.friends.codeOf(guest.id))) }
         }
         get("/api/lobby/friends") {
             call.guarded { guest ->
-                deps.friends.requireEmailAccount(guest.id)
+                deps.friends.requireAccount(guest.id)
                 val onlineIds = deps.onlinePlayerIds()
                 fun view(info: FriendRegistry.RequestInfo) = FriendRequestView(info.id, info.otherAccountId, deps.friendAccountName(info.otherAccountId))
                 call.respondJson(
@@ -813,10 +861,10 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         }
 
         // Fase 5 (docs/plano-xp.md): nivel de desempenho no SERVIDOR (so Jogos online verificados; nunca soma com
-        // o nivel local do aparelho). Exige conta por e-mail, mesma restricao de amigos (deps.friends.requireEmailAccount).
+        // o nivel local do aparelho). Exige conta, mesma restricao de amigos (deps.friends.requireAccount).
         get("/api/lobby/xp/me") {
             call.guarded { guest ->
-                deps.friends.requireEmailAccount(guest.id)
+                deps.friends.requireAccount(guest.id)
                 call.respondJson(deps.xp.levelOf(guest.id))
             }
         }
@@ -824,7 +872,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         // nivel local); reaproveita o grafo de amizade da Fase 4 (deps.friends.friendsOf).
         get("/api/lobby/xp/ranking") {
             call.guarded { guest ->
-                deps.friends.requireEmailAccount(guest.id)
+                deps.friends.requireAccount(guest.id)
                 fun entry(id: String, name: String): XpRankingEntry {
                     val level = deps.xp.levelOf(id)
                     return XpRankingEntry(
@@ -942,7 +990,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         // lobby-service de mesas nao conhece o grafo de amigos); quem convida precisa estar sentado na mesa.
         post("/api/lobby/tables/{id}/invites") {
             call.guarded { guest ->
-                deps.friends.requireEmailAccount(guest.id)
+                deps.friends.requireAccount(guest.id)
                 val req = call.receiveLimited<TableInviteRequest>()
                 if (!deps.friends.isFriend(guest.id, req.toAccountId)) {
                     lobbyError(ErrorCode.SEM_PERMISSAO, "Só pode convidar quem é seu amigo.", 403)
@@ -1114,7 +1162,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 val reason = call.receiveLimited<AdminBlockRequest>().reason
                 val alreadyBlocked = deps.accountBlocks.isBlocked(id)
                 deps.accountBlocks.block(id, reason)
-                if (!alreadyBlocked) deps.adminAccounts.detail(id)?.let { deps.recordEvent(PlayerEventType.CONTA_BLOQUEADA, it.email, it.name) }
+                if (!alreadyBlocked) deps.adminAccounts.detail(id)?.let { deps.recordEvent(PlayerEventType.CONTA_BLOQUEADA, it.mailableEmail, it.name) }
                 LoggerFactory.getLogger("lobby.admin").info("conta {} bloqueada (motivo: {})", id, reason ?: "-")
                 call.respondJson(Health())
             } catch (e: LobbyException) {
@@ -1127,7 +1175,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 val id = call.accountIdParam()
                 val wasBlocked = deps.accountBlocks.isBlocked(id)
                 deps.accountBlocks.unblock(id)
-                if (wasBlocked) deps.adminAccounts.detail(id)?.let { deps.recordEvent(PlayerEventType.CONTA_DESBLOQUEADA, it.email, it.name) }
+                if (wasBlocked) deps.adminAccounts.detail(id)?.let { deps.recordEvent(PlayerEventType.CONTA_DESBLOQUEADA, it.mailableEmail, it.name) }
                 LoggerFactory.getLogger("lobby.admin").info("conta {} desbloqueada", id)
                 call.respondJson(Health())
             } catch (e: LobbyException) {

@@ -4,6 +4,7 @@ import com.gtranca.online.contracts.AccountKind
 import com.gtranca.online.contracts.AccountLogin
 import com.gtranca.online.contracts.ApiError
 import com.gtranca.online.contracts.CreateGuestRequest
+import com.gtranca.online.contracts.EmailAccountView
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.GoogleLoginRequest
 import com.gtranca.online.contracts.GuestIdentity
@@ -13,6 +14,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
 import io.ktor.client.HttpClient
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.put
@@ -70,11 +72,15 @@ class LobbyGoogleLoginTest {
         sub: String = "1234567890",
         signer: PrivateKey = key.private,
         kid: String = "k1",
+        email: String? = null,
+        verified: Boolean = true,
+        hd: String? = null,
     ): String {
         val header = b64.encodeToString("{\"alg\":\"RS256\",\"kid\":\"$kid\",\"typ\":\"JWT\"}".toByteArray())
         val claims = b64.encodeToString(
             ("{\"iss\":\"$iss\",\"aud\":\"$aud\",\"sub\":\"$sub\",\"exp\":$expSec,\"name\":\"Ana Souza\"," +
-                "\"picture\":\"https://lh3.googleusercontent.com/a/x\"}").toByteArray(),
+                "\"picture\":\"https://lh3.googleusercontent.com/a/x\"" +
+                (email?.let { ",\"email\":\"$it\",\"email_verified\":$verified" } ?: "") + (hd?.let { ",\"hd\":\"$it\"" } ?: "") + "}").toByteArray(),
         )
         val sig = Signature.getInstance("SHA256withRSA").run {
             initSign(signer)
@@ -87,7 +93,7 @@ class LobbyGoogleLoginTest {
     @Test
     fun `18_1 token valido e aceito e da um id estavel derivado do sub`() = runBlocking {
         val u = verifier.verify(token())
-        u.name shouldBe "Ana Souza"
+        u.email shouldBe null
         u.accountId shouldStartWith "G_"
         verifier.verify(token()).accountId shouldBe u.accountId
         (verifier.verify(token(sub = "outro")).accountId == u.accountId) shouldBe false
@@ -137,8 +143,9 @@ class LobbyGoogleLoginTest {
             val acc = json.decodeFromString<AccountLogin>(first.bodyAsText())
             acc.kind shouldBe AccountKind.GOOGLE
             acc.walletFromGuest shouldBe true
-            acc.name shouldBe "Ana Souza"
-            acc.pictureUrl shouldBe "https://lh3.googleusercontent.com/a/x"
+            // §18.1: o nome e o do jogo; o nome e a foto do Google nao entram
+            acc.name shouldBe "Ana"
+            acc.pictureUrl shouldBe null
             calls.single() shouldBe (acc.id to guest.id)
             // vinculo repetido: mesma conta, nada migra de novo
             val again = json.decodeFromString<AccountLogin>(client.login(GoogleLoginRequest(token(), guest.token)).bodyAsText())
@@ -151,6 +158,124 @@ class LobbyGoogleLoginTest {
                 setBody("{\"photoBase64\":\"$jpeg\"}")
             }.status.value shouldBe 200
             deps.guests.photo(acc.id) shouldBe jpeg
+        }
+    }
+
+    @Test
+    fun `18_1 e-mail do Google so vale verificado e so e garantido no Gmail ou em organizacao`() = runBlocking {
+        verifier.verify(token(email = "Ana@Gmail.com")).let { it.email to it.emailGuaranteed } shouldBe ("ana@gmail.com" to true)
+        verifier.verify(token(email = "ana@empresa.com", hd = "empresa.com")).emailGuaranteed shouldBe true
+        verifier.verify(token(email = "ana@outro.com")).let { it.email to it.emailGuaranteed } shouldBe ("ana@outro.com" to false)
+        verifier.verify(token(email = "ana@evilgmail.com")).emailGuaranteed shouldBe false
+        verifier.verify(token(email = "ana@gmail.com", verified = false)).let { it.email to it.emailGuaranteed } shouldBe (null to false)
+    }
+
+    private val links = object : GoogleLinkPersistence {
+        val saved = mutableListOf<GoogleLink>()
+        override fun loadAll() = saved.toList()
+        override fun insert(link: GoogleLink) = saved.none { it.key == link.key }.also { if (it) saved += link }
+    }
+
+    private fun joinDeps() = LobbyDeps(
+        clock = { now }, google = verifier, emailPasswordCost = 4, guestCreationPerMinute = 1_000, googleLinkPersistence = links,
+        walletLinker = { _, _ -> false }, adminSecret = "adm",
+    )
+
+    private suspend fun HttpResponse.account() = json.decodeFromString<AccountLogin>(bodyAsText()).also { status.value shouldBe 200 }
+    private suspend fun HttpResponse.code() = json.decodeFromString<ApiError>(bodyAsText()).code
+
+    private suspend fun HttpClient.me(token: String) = get("/api/lobby/accounts/email/me") {
+        header(PROTOCOL_HEADER, ONLINE_PROTOCOL_VERSION)
+        header(HttpHeaders.Authorization, "Bearer $token")
+    }
+
+    @Test
+    fun `18_1 e-mail confirmado e garantido une sozinho, com a mesma conta`() {
+        val deps = joinDeps()
+        val (id, _) = deps.emailAccounts.register("ana@gmail.com", "segredo1", "Ana")
+        deps.emailAccounts.confirmEmail(id)
+        testApplication {
+            application { lobbyModule(deps) }
+            val acc = client.login(GoogleLoginRequest(token(email = "ana@gmail.com"))).account()
+            acc.id shouldBe id
+            acc.kind shouldBe AccountKind.EMAIL
+            acc.name shouldBe "Ana"
+            json.decodeFromString<EmailAccountView>(client.me(acc.token).bodyAsText()) shouldBe EmailAccountView("ana@gmail.com", true, google = true, password = true)
+        }
+        // o vinculo sobrevive ao reinicio
+        GoogleAccountRegistry(links).isLinked(id) shouldBe true
+    }
+
+    @Test
+    fun `18_1 conta sem confirmar ou e-mail sem garantia nunca une sem a senha`() {
+        val deps = joinDeps()
+        val (pending, _) = deps.emailAccounts.register("ana@gmail.com", "segredo1", "Ana")
+        val (other, _) = deps.emailAccounts.register("bia@outro.com", "segredo2", "Bia")
+        deps.emailAccounts.confirmEmail(other)
+        testApplication {
+            application { lobbyModule(deps) }
+            for (t in listOf(token(sub = "1", email = "ana@gmail.com"), token(sub = "2", email = "bia@outro.com"))) {
+                val r = client.login(GoogleLoginRequest(t))
+                r.status.value shouldBe 409
+                r.code() shouldBe ErrorCode.EMAIL_JA_CADASTRADO
+            }
+            links.saved shouldBe emptyList()
+            // senha errada nao une; a certa une e confirma o e-mail
+            client.login(GoogleLoginRequest(token(sub = "1", email = "ana@gmail.com"), password = "errada1")).code() shouldBe ErrorCode.SENHA_INCORRETA
+            deps.emailAccounts.byId(pending)!!.confirmed shouldBe false
+            client.login(GoogleLoginRequest(token(sub = "1", email = "ana@gmail.com"), password = "segredo1")).account().id shouldBe pending
+            deps.emailAccounts.byId(pending)!!.confirmed shouldBe true
+            // da proxima vez, so o Google basta
+            client.login(GoogleLoginRequest(token(sub = "1", email = "ana@gmail.com"))).account().id shouldBe pending
+        }
+    }
+
+    @Test
+    fun `18_1 senha errada ao juntar conta no mesmo limite do login`() {
+        val deps = joinDeps()
+        deps.emailAccounts.register("ana@gmail.com", "segredo1", "Ana")
+        testApplication {
+            application { lobbyModule(deps) }
+            repeat(5) { client.login(GoogleLoginRequest(token(email = "ana@gmail.com"), password = "errada1")) }
+            client.login(GoogleLoginRequest(token(email = "ana@gmail.com"), password = "segredo1")).code() shouldBe ErrorCode.LOGIN_BLOQUEADO
+        }
+    }
+
+    @Test
+    fun `18_1 conta separada continua separada, mesmo com o outro e-mail confirmado depois`() {
+        val deps = joinDeps()
+        val (emailId, _) = deps.emailAccounts.register("ana@gmail.com", "segredo1", "Ana")
+        testApplication {
+            application { lobbyModule(deps) }
+            val t = token(email = "ana@gmail.com")
+            val mine = client.login(GoogleLoginRequest(t, separate = true)).account()
+            mine.kind shouldBe AccountKind.GOOGLE
+            deps.emailAccounts.confirmEmail(emailId)
+            client.login(GoogleLoginRequest(t)).account().id shouldBe mine.id
+            // conta do Google: sem senha, com e-mail confirmado, e com amigos (§18.9)
+            json.decodeFromString<EmailAccountView>(client.me(mine.token).bodyAsText()) shouldBe EmailAccountView("ana@gmail.com", true, google = true, password = false)
+            deps.friends.codeOf(mine.id).length shouldBe 6
+            deps.adminAccounts.detail(mine.id)!!.let { it.kind to it.email } shouldBe (AccountKind.GOOGLE to "ana@gmail.com")
+        }
+    }
+
+    @Test
+    fun `18_1 cadastro recusa e-mail que ja entra com o Google e conta bloqueada nao entra nem une`() {
+        val deps = joinDeps()
+        val (blocked, _) = deps.emailAccounts.register("bia@gmail.com", "segredo1", "Bia")
+        deps.emailAccounts.confirmEmail(blocked)
+        deps.accountBlocks.block(blocked, null)
+        testApplication {
+            application { lobbyModule(deps) }
+            client.login(GoogleLoginRequest(token(email = "ana@gmail.com"))).account()
+            val r = client.post("/api/lobby/accounts/email/register") {
+                header(PROTOCOL_HEADER, ONLINE_PROTOCOL_VERSION)
+                setBody("{\"email\":\"Ana@gmail.com\",\"password\":\"segredo1\"}")
+            }
+            r.status.value shouldBe 409
+            r.code() shouldBe ErrorCode.EMAIL_JA_CADASTRADO
+            client.login(GoogleLoginRequest(token(sub = "b", email = "bia@gmail.com"))).code() shouldBe ErrorCode.CONTA_BLOQUEADA
+            links.saved.none { it.accountId == blocked } shouldBe true
         }
     }
 

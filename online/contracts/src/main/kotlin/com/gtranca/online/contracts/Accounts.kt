@@ -6,9 +6,20 @@ import kotlinx.serialization.Serializable
  * POST /api/lobby/accounts/google (§18.1, plano 2.6): entra com o Google.
  * [idToken] e o ID token obtido no aparelho (Credential Manager). [guestToken] e o token do convidado deste aparelho,
  * se houver: a carteira e o inventario dele passam para a conta se ela ainda nao tem carteira online (§18.5).
+ *
+ * [ErrorCode.EMAIL_JA_CADASTRADO] = ja existe uma conta com o mesmo e-mail que o servidor nao une sozinho. O jogador
+ * escolhe e o app repete o pedido: com a [password] dela (une as duas) ou com [separate] (cria outra conta).
  */
 @Serializable
-data class GoogleLoginRequest(val idToken: String, val guestToken: String? = null)
+data class GoogleLoginRequest(
+    val idToken: String,
+    val guestToken: String? = null,
+    val password: String? = null,
+    val separate: Boolean = false,
+) {
+    // Nunca o token nem a senha (ex.: logs de depuracao).
+    override fun toString() = "GoogleLoginRequest(separate=$separate)"
+}
 
 /**
  * POST /api/lobby/accounts/email/register (§18.1, mudanca de 02/11/2026): cria a conta com e-mail e senha.
@@ -33,7 +44,7 @@ enum class AccountKind { CONVIDADO, GOOGLE, EMAIL }
 
 /**
  * Resposta do login: o [token] e usado como o do convidado (Authorization: Bearer) em todas as rotas do lobby, da
- * economia e da partida. [pictureUrl] e a foto do Google: o app pode baixar, reduzir e enviar por PUT /guests/me/photo.
+ * economia e da partida. [pictureUrl] nao e usada (§18.1: a foto do Google nao entra no jogo).
  * [walletFromGuest] = a carteira do convidado passou para a conta agora.
  */
 @Serializable
@@ -48,9 +59,12 @@ data class AccountLogin(
     val emailConfirmed: Boolean? = null,
 )
 
-/** GET /api/lobby/accounts/email/me (§18.1): situacao da conta por e-mail de quem esta logado. */
+/**
+ * GET /api/lobby/accounts/email/me (§18.1): situacao da conta de quem esta logado. [google] = entra tambem com o Google;
+ * [password] = tem senha (a conta criada com o Google nao tem).
+ */
 @Serializable
-data class EmailAccountView(val email: String, val confirmed: Boolean)
+data class EmailAccountView(val email: String, val confirmed: Boolean, val google: Boolean = false, val password: Boolean = true)
 
 /**
  * POST /api/lobby/accounts/email/recover (§18.1 "Esqueci a senha"): manda um codigo ao e-mail, se ele tiver conta. A

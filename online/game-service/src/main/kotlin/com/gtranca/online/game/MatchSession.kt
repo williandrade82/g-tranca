@@ -970,14 +970,13 @@ class MatchSession(
 
     /**
      * Pontua a decisao do assento humano [seat] pela regua do Medio (sincrono, barato) e agenda a do Dificil em
-     * segundo plano ([xpHardDispatcher], nunca atrasa o laco principal). So assentos com conta por e-mail
-     * (`AccountLimits.EMAIL_ID_PREFIX`) sao pontuados: convidado anonimo e conta Google (sem amigos/ranking ainda,
-     * `Friends.kt`) nao tem pra onde reportar. Chamado de [applyAction] ANTES de `match.play` ([round] e a vista de
+     * segundo plano ([xpHardDispatcher], nunca atrasa o laco principal). So assentos com conta
+     * (Google ou e-mail) sao pontuados: o convidado nao tem pra onde reportar. Chamado de [applyAction] ANTES de `match.play` ([round] e a vista de
      * ANTES da jogada, igual ao `GameController` local).
      */
     private fun recordXp(seat: Seat, round: RoundState, action: Action) {
         val guestId = (slots[seat.index] as? Slot.Human)?.guestId ?: return
-        if (!guestId.startsWith(AccountLimits.EMAIL_ID_PREFIX)) return
+        if (!AccountLimits.isAccountId(guestId)) return
         val view = round.viewFor(seat, rules)
         val legal = RoundEngine.legalActions(round, seat, rules)
         val quality = xpScorer.evaluate(view, legal, action)?.quality ?: return
@@ -997,7 +996,7 @@ class MatchSession(
     private suspend fun reportXp() {
         withTimeoutOrNull(XP_HARD_AWAIT_TIMEOUT_MS) { xpHardJobs.toList().joinAll() }
         for ((guestId, seat) in humanSeats) {
-            if (!guestId.startsWith(AccountLimits.EMAIL_ID_PREFIX)) continue
+            if (!AccountLimits.isAccountId(guestId)) continue
             val medium = xpMediumQualities[seat].toList()
             val hard = xpHardQualities[seat].toList()
             if (medium.isEmpty() && hard.isEmpty()) continue

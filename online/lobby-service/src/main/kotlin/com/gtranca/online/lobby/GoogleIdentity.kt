@@ -23,8 +23,12 @@ import java.security.Signature
 import java.security.spec.RSAPublicKeySpec
 import java.util.Base64
 
-/** Identidade Google ja verificada (§18.1). */
-data class GoogleUser(val sub: String, val name: String?, val picture: String?) {
+/**
+ * Identidade Google ja verificada (§18.1). [email] so vem quando o Google o declara verificado. [emailGuaranteed] = o Google
+ * responde por esse endereco hoje (Gmail ou organizacao administrada por ele); nos outros, ele so conferiu no cadastro, e
+ * o endereco pode ter mudado de dono.
+ */
+data class GoogleUser(val sub: String, val email: String? = null, val emailGuaranteed: Boolean = false) {
     /** Id estavel da conta, derivado do `sub` (o `sub` em si nao sai do servidor). */
     val accountId: String
         get() = AccountLimits.GOOGLE_ID_PREFIX +
@@ -137,11 +141,11 @@ class GoogleIdTokenVerifier(
         val exp = claims["exp"]?.jsonPrimitive?.longOrNull ?: throw InvalidIdTokenException("exp")
         if (exp * 1000 + skewMs < clock()) throw InvalidIdTokenException("expirado")
         val sub = claims["sub"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: throw InvalidIdTokenException("sub")
-        return GoogleUser(
-            sub = sub,
-            name = claims["name"]?.jsonPrimitive?.contentOrNull,
-            picture = claims["picture"]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("https://") && it.length <= 1024 },
-        )
+        // `email_verified` vem como booleano ou como texto.
+        val verified = claims["email_verified"]?.jsonPrimitive?.contentOrNull == "true"
+        val email = claims["email"]?.jsonPrimitive?.contentOrNull?.takeIf { verified }?.let(::normalizeEmail)
+        val managed = claims["hd"]?.jsonPrimitive?.contentOrNull?.isNotBlank() == true
+        return GoogleUser(sub, email, emailGuaranteed = email != null && (managed || email.endsWith("@gmail.com")))
     }
 
     private fun decodeObject(part: String): JsonObject = try {
