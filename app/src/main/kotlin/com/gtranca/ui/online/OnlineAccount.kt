@@ -4,11 +4,13 @@ import com.gtranca.data.GuestHint
 import com.gtranca.data.OnlineGuest
 import com.gtranca.data.Settings
 import com.gtranca.data.SettingsRepository
+import com.gtranca.game.PlayerProfile
 import com.gtranca.online.client.LobbyApi
 import com.gtranca.online.client.OnlineErrorKind
 import com.gtranca.online.client.OnlineException
 import com.gtranca.online.contracts.AccountLimits
 import com.gtranca.online.contracts.AccountLogin
+import com.gtranca.online.contracts.EmailAccountView
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.LobbyLimits
 import kotlinx.coroutines.CancellationException
@@ -101,8 +103,49 @@ class OnlineAccount(
      */
     suspend fun signIn(login: AccountLogin, email: String? = null) = session.mutex.withLock {
         settings.setOnlineGuest(OnlineGuest(login.id, login.name, login.token))
+        adoptName(login.name)
         if (email != null) settings.setOnlineLastEmail(email)
         session.reset()
+    }
+
+    // ---------- §18.1 "Nome": um só, no Perfil e no servidor ----------
+
+    /** O nome que o jogador escolheu no Perfil, para a conta que for criada agora; `null` = nenhum. */
+    suspend fun profileName(): String? =
+        PlayerProfile.decode(stored().profileId).name.trim().takeUnless { it.isEmpty() || it in PLACEHOLDERS }
+
+    private fun clean(name: String) = PlayerProfile.sanitizeName(name.trim()).trim()
+
+    /** O Perfil deste aparelho passa a usar o nome da conta; o nome padrão do servidor não apaga o que o jogador escolheu. */
+    private suspend fun adoptName(name: String) {
+        val adopted = clean(name)
+        val profile = PlayerProfile.decode(stored().profileId)
+        if (adopted.isEmpty() || adopted == profile.name.trim()) return
+        if (adopted in PLACEHOLDERS && profile.name.isNotBlank()) return
+        settings.setProfile(profile.copy(name = adopted).encode())
+    }
+
+    /**
+     * Deixa o nome do Perfil igual ao do servidor. [OnlineGuest.name] é o último em que os dois concordaram: se o Perfil
+     * mudou desde então, o nome dele vai ao servidor; senão, vale o da conta ([account], lido agora se não vier), que pode
+     * ter mudado em outro aparelho. Usa só a identidade guardada: sem ela não faz nada, e nunca cria convidado.
+     */
+    suspend fun syncName(account: EmailAccountView? = null) {
+        val me = stored().onlineGuest ?: return
+        val mine = profileName()
+        val agreed = if (mine != null && mine != clean(me.name)) {
+            api.setName(me.token, mine)
+        } else {
+            if (!AccountLimits.isAccountId(me.id)) return
+            (account ?: api.emailAccount(me.token)).name ?: return // `null` = servidor antigo
+        }
+        session.mutex.withLock {
+            val s = stored()
+            // Saiu da conta, ou trocou de nome de novo, enquanto a resposta vinha.
+            if (s.onlineGuest?.token != me.token) return
+            settings.setOnlineGuest(me.copy(name = agreed))
+            if (profileName() == mine) adoptName(agreed)
+        }
     }
 
     /**
@@ -178,5 +221,8 @@ class OnlineAccount(
 
     private companion object {
         const val SIGN_OUT_TIMEOUT_MS = 5_000L
+
+        /** Nomes que o servidor ou o app dão a quem não escolheu nenhum. */
+        val PLACEHOLDERS = setOf("Jogador", "Sem nome", "?")
     }
 }

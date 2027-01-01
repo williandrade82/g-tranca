@@ -71,6 +71,26 @@ class OnlineSettingsTest {
         repo.settings.first().onlineLastEmail shouldBe null
     }
 
+    // §18.1 os últimos dados lidos são só da conta aberta: sair ou trocar de conta os apaga
+    @Test
+    fun `os dados da conta para o Perfil somem ao sair ou trocar de conta`() = runBlocking<Unit> {
+        val repo = DataStoreSettingsRepository(MemoryDataStore())
+        val card = OnlineCard("E_1", "ana@example.com", confirmed = true, google = false, password = true, balance = 500, friendCode = "ABC234", stars = 2)
+        repo.setOnlineCard(card) // sem conta: ignorado
+        repo.settings.first().onlineCard shouldBe null
+        repo.setOnlineGuest(OnlineGuest("E_1", "Ana", "t1"))
+        repo.setOnlineCard(card)
+        repo.setOnlineGuest(OnlineGuest("E_1", "Paula", "t1")) // só o nome mudou
+        repo.settings.first().onlineCard shouldBe card
+        repo.setOnlineGuest(OnlineGuest("E_2", "Bia", "t2"))
+        repo.settings.first().onlineCard shouldBe null
+        repo.setOnlineCard(card) // leitura atrasada da conta de antes
+        repo.settings.first().onlineCard shouldBe null
+        repo.setOnlineCard(card.copy(accountId = "E_2"))
+        repo.setOnlineGuest(null)
+        repo.settings.first().onlineCard shouldBe null
+    }
+
     @Test
     fun `o token nao aparece no toString`() {
         OnlineGuest("g1", "Ana", "segredo").toString().contains("segredo") shouldBe false

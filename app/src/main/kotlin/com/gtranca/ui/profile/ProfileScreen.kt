@@ -2,9 +2,6 @@ package com.gtranca.ui.profile
 
 import androidx.compose.ui.text.style.TextAlign
 
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-
 import androidx.compose.foundation.layout.width
 
 import com.gtranca.ui.sound.LocalSound
@@ -35,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -79,6 +78,8 @@ fun ProfileScreen(
     onRules: () -> Unit = {},
     /** §16 porta das permissões do Nearby, pedida ao ligar o Wi-Fi do jogo; `null` = liga direto (testes). */
     accessGate: (@Composable (onReady: () -> Unit, onCancel: () -> Unit) -> Unit)? = null,
+    /** §18.1 **Entrar** ou **Minha conta**: a tela Conta online (docs/telas-app.md 3.22). */
+    onAccount: () -> Unit = {},
     onDone: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -89,6 +90,8 @@ fun ProfileScreen(
     }
     val profile = state.profile
     val youName = stringResource(R.string.side_you)
+    val unnamed = stringResource(R.string.profile_unnamed)
+    LaunchedEffect(viewModel) { viewModel.refreshOnline() }
     val motion = rememberHomeMotion()
     GBackground(Modifier.fillMaxSize().testTag("profile-screen")) {
         Column(
@@ -100,7 +103,7 @@ fun ProfileScreen(
                 Modifier.align(Alignment.CenterHorizontally).width(120.dp).aspectRatio(640f / 298f).homeCrest(motion),
             )
             GTitle(stringResource(R.string.profile_title))
-            GPanel(Modifier.fillMaxWidth()) {
+            GPanel(Modifier.fillMaxWidth().testTag("profile-card")) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     val preview = profile.copy(hasPhoto = state.photo != PhotoState.NONE).persona(youName, viewModel.previewPhoto)
                     PersonaAvatar(preview, 112.dp, Modifier.semantics { contentDescription = preview.firstName }.testTag("profile-preview"))
@@ -120,6 +123,16 @@ fun ProfileScreen(
                 Section(stringResource(R.string.profile_color)) {
                     Swatches(MedalColors, profile.color, "medal-color", viewModel::onColor)
                 }
+                ProfileOnlineIdentity(state.online)
+            }
+            if (state.online.status != ProfileOnlineStatus.LOADING) PartTitle(R.string.profile_part_online)
+            ProfileOnlinePanel(state.online) {
+                // O que foi mudado na tela não se perde ao ir para a conta (e o nome novo já vale nela).
+                if (state.loaded) viewModel.onSave(unnamed)
+                onAccount()
+            }
+            PartTitle(R.string.profile_part_preferences)
+            GPanel(Modifier.fillMaxWidth()) {
                 // §14.1 cor do verso das cartas: azul, verde ou vermelho.
                 Section(stringResource(R.string.profile_deck)) {
                     DeckChoices(profile.deck, viewModel::onDeck)
@@ -241,26 +254,10 @@ fun ProfileScreen(
                     }
                 }
             }
-            // §18.1 (removido 01/12/2026, pedido do usuário): o campo "Servidor online" saiu do Perfil — o
-            // servidor é fixo (`OnlineDefaults.SERVER`), o jogador não escolhe mais (ver `docs/telas-app.md` 6e).
-            // §18.9 (fase 4): código de amigo, só com conta por e-mail entrada (nunca convidado).
-            state.friendCode?.let { code ->
-                GPanel(Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.profile_friend_code_label), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        code,
-                        Modifier.testTag("profile-friend-code"),
-                        style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = GColors.Gold,
-                    )
-                    Text(stringResource(R.string.profile_friend_code_hint), style = MaterialTheme.typography.bodySmall)
-                }
-            }
             // §14.4 regras personalizadas do jogador (padrão de "Personalizada" ao criar mesa).
             GButton(onRules, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("profile-rules"), kind = GButtonKind.Secondary) {
                 Text(stringResource(R.string.profile_my_rules), style = MaterialTheme.typography.titleMedium)
             }
-            val unnamed = stringResource(R.string.profile_unnamed)
             GButton(
                 onClick = {
                     viewModel.onSave(unnamed)
@@ -311,6 +308,11 @@ private fun PhotoButtons(state: ProfileUiState, viewModel: ProfileViewModel) {
         Text(stringResource(R.string.profile_photo_hint), style = MaterialTheme.typography.bodySmall)
     }
 }
+
+/** Título de uma das partes da tela (docs/telas-app.md 3.6). */
+@Composable
+private fun PartTitle(@androidx.annotation.StringRes text: Int) =
+    Text(stringResource(text), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = GColors.Gold)
 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {

@@ -143,7 +143,7 @@ class OnlineAccountViewModel(
         // Sem convidado (ex.: 1ª chamada ao servidor falhou): entra/cria do mesmo jeito, sem migrar carteira nenhuma.
         val guestToken = attempt { account.guest() }.getOrNull()?.token
         return attempt {
-            val login = if (signup) api.registerEmail(email, password, null, guestToken) else api.loginEmail(email, password, guestToken)
+            val login = if (signup) api.registerEmail(email, password, account.profileName(), guestToken) else api.loginEmail(email, password, guestToken)
             account.signIn(login, email)
             _uiState.update { it.copy(done = true) }
         }
@@ -190,7 +190,7 @@ class OnlineAccountViewModel(
         val token = googleToken ?: return goTo(OnlineAccountStep.SIGN_IN)
         val guestToken = attempt { account.guest() }.getOrNull()?.token
         attempt {
-            val login = api.loginGoogle(token, guestToken, password, separate)
+            val login = api.loginGoogle(token, guestToken, password, separate, account.profileName())
             // O e-mail só preenche a tela de quem tem senha.
             account.signIn(login, email.takeIf { login.kind == AccountKind.EMAIL })
             googleToken = null

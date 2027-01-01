@@ -176,6 +176,8 @@ class OnlineHomeViewModel(
             }
             // §18.2: a foto do Perfil vai ao servidor (melhor esforço: sem ela, os outros veem a inicial).
             attempt { acc.call { api, g -> api.setPhoto(g.token, myPhoto()) } }
+            // §18.1: um nome só, no Perfil e no servidor (trocado sem internet, ou em outro aparelho).
+            attempt { acc.syncName() }.onSuccess { _uiState.update { s -> s.copy(name = acc.guest().name) } }
             val cache = OnlinePhotos(acc).also { photoCache = it }
             launch { cache.photos.collect { _photos.value = it } }
             while (isActive) {

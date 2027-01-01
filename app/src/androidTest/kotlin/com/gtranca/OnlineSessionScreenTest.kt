@@ -111,7 +111,7 @@ class OnlineSessionScreenTest {
         override suspend fun changePassword(token: String, currentPassword: String, newPassword: String) = check()
         override suspend fun requestPasswordCode(email: String) = Unit
         override suspend fun resetPassword(email: String, code: String, newPassword: String) = Unit
-        override suspend fun loginGoogle(idToken: String, guestToken: String?, password: String?, separate: Boolean): AccountLogin {
+        override suspend fun loginGoogle(idToken: String, guestToken: String?, password: String?, separate: Boolean, name: String?): AccountLogin {
             if (password == null) throw OnlineException(OnlineErrorKind.API, ErrorCode.EMAIL_JA_CADASTRADO, 409)
             return AccountLogin("E_1", "Ana", "tok-E1c", kind = AccountKind.EMAIL)
         }

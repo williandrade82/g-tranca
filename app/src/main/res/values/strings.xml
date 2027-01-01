@@ -240,7 +240,7 @@
     <string name="deck_green">Verde</string>
     <string name="deck_red">Vermelho</string>
     <string name="profile_name">Nome</string>
-    <string name="profile_name_hint">Até %1$d caracteres; em branco, \"Você\"</string>
+    <string name="profile_name_hint">Até %1$d caracteres. É o mesmo no jogo online.</string>
     <string name="profile_save">Salvar</string>
     <string name="sound_toggle_on">Som ligado. Toque para desligar</string>
     <string name="sound_toggle_off">Som desligado. Toque para ligar</string>
@@ -683,7 +683,7 @@
     <string name="profile_photo_change">Trocar foto</string>
     <string name="profile_photo_remove">Remover foto</string>
     <string name="profile_photo_error">Não foi possível usar essa foto. Tente outra.</string>
-    <string name="profile_photo_hint">A foto fica só neste aparelho. Sem foto, vale o avatar escolhido abaixo.</string>
+    <string name="profile_photo_hint">Nas mesas por perto e no jogo online, os outros jogadores também veem a sua foto.</string>
 
     <!-- Multijogador local: acesso ao Nearby (§16) -->
     <string name="mp_access_title">Jogar com quem está perto</string>
@@ -1201,6 +1201,30 @@
     <!-- profile_online_server/_hint/_invalid removidas 01/12/2026: o campo saiu do Perfil, o servidor é fixo (OnlineDefaults.SERVER). -->
     <string name="profile_friend_code_label">Código de amigo</string>
     <string name="profile_friend_code_hint">Compartilhe com quem quer te adicionar.</string>
+    <string name="profile_friend_code_share">Vamos jogar Tranca online no Tranca-Bot? Meu código de amigo é %1$s.</string>
+    <string name="profile_code_copy">Copiar</string>
+    <string name="profile_code_copied">Copiado</string>
+    <string name="profile_code_share">Compartilhar</string>
+    <string name="profile_part_online">Conta online</string>
+    <string name="profile_part_preferences">Preferências</string>
+    <string name="profile_online_benefits">Com uma conta, você adiciona amigos, guarda suas moedas e seu histórico online e joga com o mesmo nome em qualquer aparelho.</string>
+    <string name="profile_online_login">Entrar / Criar conta</string>
+    <string name="profile_online_ended">Sua sessão terminou. Entre de novo.</string>
+    <string name="profile_online_by_email">Você entra com e-mail e senha</string>
+    <string name="profile_online_by_google">Você entra com o Google</string>
+    <string name="profile_online_by_both">Você entra com o Google ou com e-mail e senha</string>
+    <string name="profile_online_unconfirmed">E-mail ainda não confirmado</string>
+    <string name="profile_online_balance">Moedas online: %1$d</string>
+    <string name="profile_online_balance_hint">Separadas das moedas deste aparelho.</string>
+    <string name="profile_online_loading">Lendo sua conta…</string>
+    <string name="profile_online_offline">Sem conexão. Últimos dados lidos.</string>
+    <string name="profile_online_offline_empty">Sem conexão. Não deu para ler sua conta agora.</string>
+    <string name="profile_online_stars">Nível online: %1$s</string>
+    <string name="profile_online_stars_none_spoken">Nível online: ainda sem jogo registrado</string>
+    <plurals name="profile_online_stars_spoken">
+        <item quantity="one">Nível online: %1$d estrela</item>
+        <item quantity="other">Nível online: %1$d estrelas</item>
+    </plurals>
 
     <!-- §1 docs/telas-app.md 3.8.2: mensagem simples antes do 1º palpite, com a quantidade de embaralhamentos -->
     <string name="shuffle_announce">Embaralhamos %1$d vezes as cartas.</string>
