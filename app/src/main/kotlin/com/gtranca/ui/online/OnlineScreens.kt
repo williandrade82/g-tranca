@@ -151,6 +151,8 @@ fun OnlineHomeScreen(
     onCreateTable: () -> Unit = {},
     /** Abre *Meus jogos online* (3.21e, §18.10); só aparece com conta. */
     onHistory: () -> Unit = {},
+    /** Abre *Missões* (3.21g, §18.12); só aparece com conta. */
+    onMissions: () -> Unit = {},
     /** Aviso de volta de uma sala (mesa encerrada, removido...). */
     notice: OnlineRoomEnd? = null,
 ) {
@@ -216,17 +218,14 @@ fun OnlineHomeScreen(
                 } else {
                     // §18.9 (fase 4): só conta por e-mail tem amigos; selo com os pedidos recebidos pendentes.
                     GButton(onFriends, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-friends"), kind = GButtonKind.Secondary) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            Text(stringResource(R.string.online_friends), style = MaterialTheme.typography.titleMedium)
-                            if (state.friendRequests > 0) {
-                                Box(
-                                    Modifier.size(22.dp).background(GColors.Ruby, androidx.compose.foundation.shape.CircleShape).testTag("online-friends-badge"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(state.friendRequests.coerceAtMost(9).toString(), color = GColors.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
+                        LabelWithBadge(stringResource(R.string.online_friends), state.friendRequests, "online-friends-badge")
+                    }
+                    // §18.12: missões; selo com as recompensas prontas para receber.
+                    GButton(onMissions, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-missions"), kind = GButtonKind.Secondary) {
+                        LabelWithBadge(
+                            stringResource(R.string.online_missions_title), state.missionsReady, "online-missions-badge",
+                            pluralStringResource(R.plurals.online_missions_badge, state.missionsReady, state.missionsReady),
+                        )
                     }
                 }
                 GPanel(Modifier.fillMaxWidth()) {
@@ -546,6 +545,26 @@ private fun robotCharacter(profile: BotProfile, level: BotLevel?): BotCharacter 
 )
 
 /** Nome amigável da mesa (§18.2); mesas antigas sem nome mostram o id. */
+/** Texto de um botão com o selo de pendências ao lado; sem nenhuma, sem selo. */
+@Composable
+private fun LabelWithBadge(text: String, count: Int, tag: String, spoken: String? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text(text, style = MaterialTheme.typography.titleMedium)
+        if (count > 0) {
+            Box(
+                Modifier.size(22.dp).background(GColors.Ruby, androidx.compose.foundation.shape.CircleShape).testTag(tag),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    count.coerceAtMost(9).toString(),
+                    if (spoken == null) Modifier else Modifier.semantics { contentDescription = spoken },
+                    color = GColors.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
 private fun TableView.displayName(): String = name.ifBlank { id }
 
 @StringRes

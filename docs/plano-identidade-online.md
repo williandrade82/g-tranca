@@ -2,7 +2,7 @@
 
 Status: **proposta escrita em 30/12/2026 e revista em 31/12/2026. Fase 1 concluída e aprovada em celular em 31/12/2026**; fase 2: histórico no ar e
 login com Google **aprovados em celular em 31/12/2026** (falta o client OAuth da versão da loja). Fase 3 **concluída**, em duas
-entregas: **1** Perfil novo, nome e foto (PR 68, **aprovada em celular em 01/01/2027**); **2** excluir a conta no app (PR 69, **aprovada em celular em 01/01/2027**). Fase 4 **concluída**, em duas entregas: **1** nível e ranking (PR 70, **aprovada em celular em 01/01/2027**); **2** página do amigo (PR 72, **aprovada em celular em 01/01/2027**). Fase 5 em andamento, em três entregas: **1** encontrar amigos: link e QR, jogou há pouco, bloquear e "em partida" (branch `feat/encontrar-amigos`); **2** missões (depende de A6); **3** avisos com o app fechado (depende de A7). Direção aprovada pelo usuário; as decisões em aberto
+entregas: **1** Perfil novo, nome e foto (PR 68, **aprovada em celular em 01/01/2027**); **2** excluir a conta no app (PR 69, **aprovada em celular em 01/01/2027**). Fase 4 **concluída**, em duas entregas: **1** nível e ranking (PR 70, **aprovada em celular em 01/01/2027**); **2** página do amigo (PR 72, **aprovada em celular em 01/01/2027**). Fase 5 em andamento, em três entregas: **1** encontrar amigos: link e QR, jogou há pouco, bloquear e "em partida" (PR 73, no ar em 01/01/2027, falta testar em celular); **2** missões (branch `feat/missoes`); **3** avisos com o app fechado (espera o projeto do Firebase). Direção aprovada pelo usuário; as decisões em aberto
 (seção 3) são respondidas antes da fase que depende de cada uma.
 
 Este plano complementa o [plano-online.md](plano-online.md) (arquitetura) e o [plano-xp.md](plano-xp.md) (desempenho).
@@ -32,6 +32,8 @@ Ele não altera regra do jogo, jogo offline nem multijogador local (§16). As re
 | D11 | **A4:** o nome é **um só**. Trocar no Perfil troca o da conta; ao entrar numa conta, o Perfil recebe o nome dela. | Usuário, 31/12/2026 |
 | D12 | **A5:** o amigo vê nome, foto, nível, estrelas, jogos, vitórias e os confrontos **entre os dois**. | Usuário, 01/01/2027 |
 | D13 | **A6 (nível):** valores da seção 7, com jogo de alvo menor que 1.000 valendo metade e os limites contra abuso (§18.11). | Usuário, 01/01/2027 |
+| D14 | **A6 (missões):** 1 jogo no dia, 100 moedas; 2 jogos com um amigo na semana, **10 boosters**; 3 canastras limpas na semana, 200 moedas (§18.12). | Usuário, 01/01/2027 |
+| D15 | **A7:** haverá avisos com o app fechado. O usuário cria o projeto no Firebase. | Usuário, 01/01/2027 |
 
 ## 3. Decisões em aberto
 
@@ -39,8 +41,7 @@ A coluna "Proposta" é a recomendação, não uma decisão.
 
 | # | Pergunta | Proposta | Antes da fase |
 |---|---|---|---|
-| A6 | Valores das missões e recompensas | Tabela da seção 8, a calibrar. | 5 |
-| A7 | Criar o projeto Firebase para avisos com o app fechado? | Sim, mas só na fase 5. | 5 |
+| — | Nenhuma no momento. | | |
 
 ## 4. O que já existe (conferido no código em 30/12/2026)
 
@@ -216,12 +217,12 @@ A tela 3.6 passa a ter três partes:
 - **Contra abuso:** jogo só com robôs vale metade; número máximo de jogos pontuados por dia; duração mínima; repetição do
   mesmo par no 1×1 passa a valer menos no mesmo dia.
 
-## 8. Missões (exemplos a calibrar)
+## 8. Missões (valores fechados em 01/01/2027, D14; a regra completa está em `definition.md` §18.12)
 
 | Missão | Prazo | Recompensa online |
 |---|---|---|
 | Termine 1 jogo online | Dia | 100 moedas |
-| Termine 2 jogos com um amigo | Semana | 1 booster |
+| Termine 2 jogos com um amigo | Semana | 10 boosters |
 | Faça 3 canastras limpas | Semana | 200 moedas |
 
 As recompensas passam pelo livro-razão da economia, com id único por missão e período, para nunca pagar duas vezes. A

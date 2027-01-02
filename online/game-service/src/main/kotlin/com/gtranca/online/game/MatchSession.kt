@@ -172,6 +172,8 @@ data class MatchEnd(
     val scores: List<Int> = listOf(0, 0),
     /** Partidas terminadas. */
     val rounds: Int = 0,
+    /** Canastras limpas de cada lado nas partidas ja terminadas (§18.12). */
+    val cleanCanastas: List<Int> = listOf(0, 0),
 ) {
     override fun toString(): String =
         "MatchEnd(reason=$reason, elapsedMs=$elapsedMs, winnerSide=$winnerSide, abandonments=${abandonments.size})"
@@ -896,6 +898,7 @@ class MatchSession(
             humanSeats = humanSeats,
             scores = match.totals,
             rounds = match.history.size,
+            cleanCanastas = match.totals.indices.map { side -> match.history.sumOf { it.scores[side].cleanCanastas.count } },
         )
         end = e
         // §17.3: ninguem fica esperando o seletor depois que o jogo acaba — nem o prazo do servidor, nem um debito

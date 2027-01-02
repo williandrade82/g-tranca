@@ -21,6 +21,8 @@ data class MatchResultSeat(
     /** So de humano. */
     val outcome: MatchOutcome? = null,
     val abandoned: Boolean = false,
+    /** So de humano: canastras limpas do lado dele nas partidas terminadas (§18.12). */
+    val cleanCanastas: Int = 0,
 )
 
 /**

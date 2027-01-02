@@ -618,6 +618,25 @@ class FakeLobby : LobbyApi {
         )
     }
 
+    /** §18.12: missões por conta, como o servidor mandaria; receber marca como recebida e anota em [missionsPaid]. */
+    val missionsOf = mutableMapOf<String, List<com.gtranca.online.contracts.MissionView>>()
+    val missionsPaid = mutableListOf<String>()
+
+    override suspend fun missions(token: String): com.gtranca.online.contracts.MissionsView {
+        enter("missions", token)
+        return com.gtranca.online.contracts.MissionsView(missionsOf[who(token).id].orEmpty())
+    }
+
+    override suspend fun claimMission(token: String, id: String, period: String): com.gtranca.online.contracts.MissionsView {
+        enter("claimMission", token)
+        val me = who(token).id
+        val all = missionsOf[me].orEmpty()
+        val mission = all.firstOrNull { it.id == id && it.period == period } ?: error(ErrorCode.REQUISICAO_INVALIDA)
+        if (!mission.claimed) missionsPaid += "$id-$period"
+        missionsOf[me] = all.mapNotNull { m -> if (m != mission) m else m.copy(claimed = true).takeUnless { m.past } }
+        return com.gtranca.online.contracts.MissionsView(missionsOf.getValue(me))
+    }
+
     companion object {
         val rules = TableRules(TableMode.DUPLAS, "{}", targetScore = 1500, bet = 50)
     }

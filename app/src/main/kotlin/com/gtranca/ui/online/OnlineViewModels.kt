@@ -84,6 +84,8 @@ data class OnlineHomeUiState(
     val dailyGain: Long = Coins.DAILY_GAIN.toLong(),
     /** §18.9: pedidos de amizade recebidos ainda pendentes (selo no botão Amigos); só conta por e-mail. */
     val friendRequests: Int = 0,
+    /** §18.12: recompensas de missões prontas para receber (selo no botão Missões); só conta. */
+    val missionsReady: Int = 0,
     /** §18.1 convite, uma única vez, para criar conta depois do 1º jogo online do convidado. */
     val showGuestHint: Boolean = false,
     /** Saindo da conta agora (evita toque duplo). */
@@ -180,6 +182,7 @@ class OnlineHomeViewModel(
             attempt { acc.syncName() }.onSuccess { _uiState.update { s -> s.copy(name = acc.guest().name) } }
             val cache = OnlinePhotos(acc).also { photoCache = it }
             launch { cache.photos.collect { _photos.value = it } }
+            loadMissions(acc)
             while (isActive) {
                 refreshList(acc)
                 refreshFriendRequests(acc)
@@ -204,6 +207,13 @@ class OnlineHomeViewModel(
         if (!AccountLimits.isAccountId(_uiState.value.myId)) return
         attempt { acc.call { api, guest -> api.friendsOverview(guest.token) } }
             .onSuccess { ov -> _uiState.update { it.copy(friendRequests = ov.received.size) } }
+    }
+
+    /** §18.12: selo do botão Missões, uma vez por entrada na tela (só muda ao terminar um jogo ou receber). Falha em silêncio. */
+    private suspend fun loadMissions(acc: OnlineAccount) {
+        if (!AccountLimits.isAccountId(_uiState.value.myId)) return
+        attempt { acc.call { api, guest -> api.missions(guest.token) } }
+            .onSuccess { view -> _uiState.update { it.copy(missionsReady = view.known().count { m -> m.ready }) } }
     }
 
     /** §18.5 lê o saldo e se o ganho diário de hoje já foi resgatado; falha fica em silêncio (a lista de mesas segue

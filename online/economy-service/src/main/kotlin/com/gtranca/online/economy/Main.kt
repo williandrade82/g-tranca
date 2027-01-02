@@ -39,6 +39,7 @@ import com.gtranca.online.contracts.EconomyErrorCode
 import com.gtranca.online.contracts.EconomyLimits
 import com.gtranca.online.contracts.EconomyStateDto
 import com.gtranca.online.contracts.Health
+import com.gtranca.online.contracts.RewardRequest
 import com.gtranca.online.contracts.ServerInfo
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -508,6 +509,19 @@ private fun io.ktor.server.routing.Routing.internalEconomyRoutes(deps: EconomyDe
             withContext(Dispatchers.IO) { store.deleteAccount(id) }
             deps.guests?.forget(id)
             call.respondJson(Health())
+        }
+    }
+    // §18.12: recompensa de missao, pelo lobby, que ja conferiu o que foi cumprido.
+    post("/internal/economy/accounts/{accountId}/reward") {
+        call.internal {
+            val id = call.parameters["accountId"].orEmpty()
+            checkAccounts(listOf(id))
+            val req = call.receiveLimited<RewardRequest>()
+            if (req.key.isBlank() || req.key.length > EconomyLimits.MAX_KEY) {
+                throw HttpFail(400, EconomyErrorCode.REQUISICAO_INVALIDA, "Pedido inválido.")
+            }
+            val state = withContext(Dispatchers.IO) { store.reward(id, req.key, req.coins, req.boosterId, req.quantity) }
+            call.respondJson(state.toDto())
         }
     }
     post("/internal/economy/bets/{betId}/hold") {

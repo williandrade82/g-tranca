@@ -24,7 +24,7 @@ object LevelRules {
     private const val FIRST_OF_DAY = 20
     const val PER_DAY = 10
     private const val FULL_PER_RIVAL = 3
-    private const val MIN_DURATION_MS = 5 * 60_000L
+    const val MIN_DURATION_MS = 5 * 60_000L
     private const val FULL_TARGET = 1_000
     private const val FIRST_LEVEL = 100
     private const val LEVEL_STEP = 50
@@ -67,8 +67,8 @@ object LevelRules {
         return PlayerLevelView(level, points, left.toInt(), size)
     }
 
-    /** O dia (horario de Brasilia) em que cai [ms], de inicio inclusivo a fim exclusivo. */
-    fun dayOf(ms: Long): TimeSpan = dateOf(ms).let { TimeSpan(startOf(it), startOf(it.plusDays(1))) }
+    /** O dia (horario de Brasilia) em que cai [ms], de inicio inclusivo a fim exclusivo; [back] = quantos dias antes dele. */
+    fun dayOf(ms: Long, back: Long = 0): TimeSpan = dateOf(ms).minusDays(back).let { TimeSpan(startOf(it), startOf(it.plusDays(1))) }
 
     /** A semana de segunda a domingo em que cai [ms]; [back] = quantas semanas antes dela. */
     fun weekOf(ms: Long, back: Long = 0): TimeSpan {
@@ -76,7 +76,7 @@ object LevelRules {
         return TimeSpan(startOf(monday), startOf(monday.plusWeeks(1)))
     }
 
-    private fun dateOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+    fun dateOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
     private fun startOf(date: LocalDate): Long = date.atStartOfDay(zone).toInstant().toEpochMilli()
 }
 

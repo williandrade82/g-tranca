@@ -54,6 +54,7 @@ internal fun matchResult(matchId: String, tableId: String, req: CreateMatchReque
                         else -> MatchOutcome.DERROTA
                     },
                     abandoned = i in left,
+                    cleanCanastas = end.cleanCanastas[side],
                 )
             }
         }

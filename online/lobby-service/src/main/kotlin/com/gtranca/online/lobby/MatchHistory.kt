@@ -36,6 +36,9 @@ data class Standing(
     val totals: MatchHistoryTotals = MatchHistoryTotals(),
 )
 
+/** §18.12: um jogo que a conta levou ate o fim: as canastras limpas do lado dela e as outras contas que tambem ficaram. */
+data class MissionGame(val endedMs: Long, val cleanCanastas: Int, val others: Set<String>)
+
 /** Onde o historico dos jogos online e gravado (§18.10), com os pontos de experiencia de cada jogo (§18.11). */
 interface MatchHistoryStore {
     /** Grava o jogo e soma os totais, tudo ou nada. `false` = esse jogo ja estava gravado; nada muda. */
@@ -51,6 +54,9 @@ interface MatchHistoryStore {
 
     /** §18.9: as outras contas dos jogos de [accountId] terminados desde [sinceMs], com o fim do ultimo; a mais recente primeiro. */
     fun recentPlayers(accountId: String, sinceMs: Long): List<Pair<String, Long>>
+
+    /** §18.12: os jogos da conta terminados em [span], com resultado, sem abandono dela e com pelo menos [minMs] de duracao. */
+    fun missionGames(accountId: String, span: TimeSpan, minMs: Long): List<MissionGame>
 
     /** Os jogos da conta, do mais recente para o mais antigo, depois de [after]. */
     fun games(accountId: String, limit: Int, after: HistoryCursor?): List<MatchHistoryGame>
@@ -144,6 +150,17 @@ class InMemoryMatchHistoryStore : MatchHistoryStore, AccountEraser {
             .flatMap { r -> r.seats.mapNotNull { s -> s.accountId?.takeIf { it != accountId }?.let { it to r.endedMs } } }
             .groupBy({ it.first }, { it.second }).map { (id, ends) -> id to ends.max() }
             .sortedWith(compareByDescending<Pair<String, Long>> { it.second }.thenBy { it.first })
+
+    @Synchronized
+    override fun missionGames(accountId: String, span: TimeSpan, minMs: Long): List<MissionGame> {
+        fun MatchResultSeat.stayed() = accountId != null && !abandoned && (outcome == MatchOutcome.VITORIA || outcome == MatchOutcome.DERROTA)
+        return reports.values.filter { it.endedMs in span && it.endedMs - it.startedMs >= minMs }.mapNotNull { r ->
+            val stayed = r.seats.filter { it.stayed() }
+            stayed.firstOrNull { it.accountId == accountId }?.let { me ->
+                MissionGame(r.endedMs, me.cleanCanastas, stayed.mapNotNull { it.accountId }.toSet() - accountId)
+            }
+        }
+    }
 
     @Synchronized
     override fun games(accountId: String, limit: Int, after: HistoryCursor?): List<MatchHistoryGame> =
@@ -240,8 +257,8 @@ class PostgresMatchHistoryStore(private val db: DataSource) : MatchHistoryStore 
     }
 
     private fun insertSeats(c: Connection, r: MatchResultReport, points: Map<String, Int>) = c.prepareStatement(
-        "INSERT INTO lobby.jogo_online_assento (jogo_id, assento, lado, conta_id, nome, robo, robo_nivel, resultado, abandonou, pontos) " +
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO lobby.jogo_online_assento (jogo_id, assento, lado, conta_id, nome, robo, robo_nivel, resultado, abandonou, pontos, canastras_limpas) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     ).use { st ->
         r.seats.forEachIndexed { i, s ->
             st.setString(1, r.matchId)
@@ -254,6 +271,7 @@ class PostgresMatchHistoryStore(private val db: DataSource) : MatchHistoryStore 
             st.setString(8, s.outcome?.name)
             st.setBoolean(9, s.abandoned)
             st.setInt(10, points[s.accountId] ?: 0)
+            st.setInt(11, s.cleanCanastas)
             st.addBatch()
         }
         st.executeBatch()
@@ -348,6 +366,29 @@ class PostgresMatchHistoryStore(private val db: DataSource) : MatchHistoryStore 
         }
     }
 
+    override fun missionGames(accountId: String, span: TimeSpan, minMs: Long): List<MissionGame> = db.connection.use { c ->
+        c.prepareStatement(
+            "SELECT j.fim_ms, e.canastras_limpas, array_remove(array_agg(o.conta_id), NULL) FROM lobby.jogo_online_assento e " +
+                "JOIN lobby.jogo_online j ON j.id = e.jogo_id LEFT JOIN lobby.jogo_online_assento o ON o.jogo_id = e.jogo_id " +
+                "AND o.assento <> e.assento AND NOT o.abandonou AND o.resultado IN ('VITORIA', 'DERROTA') " +
+                "WHERE e.conta_id = ? AND NOT e.abandonou AND e.resultado IN ('VITORIA', 'DERROTA') " +
+                "AND j.fim_ms >= ? AND j.fim_ms < ? AND j.fim_ms - j.inicio_ms >= ? GROUP BY j.id, j.fim_ms, e.canastras_limpas",
+        ).use { st ->
+            st.setString(1, accountId)
+            st.setLong(2, span.fromMs)
+            st.setLong(3, span.toMs)
+            st.setLong(4, minMs)
+            st.executeQuery().use { rs ->
+                buildList {
+                    while (rs.next()) {
+                        val others = (rs.getArray(3).array as Array<*>).map { it as String }.toSet()
+                        add(MissionGame(rs.getLong(1), rs.getInt(2), others))
+                    }
+                }
+            }
+        }
+    }
+
     private class GameRow(val id: String, val startedMs: Long, val endedMs: Long, val mode: TableMode, val target: Int, val scores: List<Int>)
 
     override fun games(accountId: String, limit: Int, after: HistoryCursor?): List<MatchHistoryGame> = db.connection.use { c ->
@@ -427,6 +468,7 @@ class MatchHistory(
         if (report.seats.size != report.rules.mode.seats || report.seats.any { it.side !in 0..1 }) bad("Lugares inválidos.")
         if (report.rules.rulesJson.length > LobbyLimits.MAX_RULES_JSON) bad("Regras grandes demais.")
         if (report.endedMs < report.startedMs) bad("Horário inválido.")
+        if (report.seats.any { it.cleanCanastas < 0 }) bad("Canastras inválidas.")
         val accounts = report.seats.mapNotNull { it.accountId }
         if (accounts.any { !AccountLimits.isAccountId(it) } || accounts.toSet().size != accounts.size) bad("Conta inválida.")
         val known = report.withoutAccounts { !exists(it) }

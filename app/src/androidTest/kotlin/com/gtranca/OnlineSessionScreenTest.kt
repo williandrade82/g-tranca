@@ -134,6 +134,9 @@ class OnlineSessionScreenTest {
             else MatchHistoryView(totals, listOf(game("j1", MatchOutcome.SEM_RESULTADO)))
         }
         override suspend fun friendsOverview(token: String): FriendsOverview = throw OnlineException(OnlineErrorKind.NETWORK)
+        override suspend fun missions(token: String) = com.gtranca.online.contracts.MissionsView(
+            listOf(com.gtranca.online.contracts.MissionView("TERMINAR_JOGO", "D1", weekly = false, progress = 1, target = 1, coins = 100)),
+        )
     }
 
     private lateinit var settings: MemorySettings

@@ -31,6 +31,7 @@ fun OnlineSessionNotice(navController: NavHostController) {
         destination.hasRoute<OnlineFriendsRoute>() ||
         destination.hasRoute<OnlineFriendRoute>() ||
         destination.hasRoute<OnlineRankingRoute>() ||
+        destination.hasRoute<OnlineMissionsRoute>() ||
         destination.hasRoute<OnlineHistoryRoute>() ||
         destination.hasRoute<OnlineCreateTableRoute>()
     if (!eligible) return

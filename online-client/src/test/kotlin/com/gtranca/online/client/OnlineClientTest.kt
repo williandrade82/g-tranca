@@ -381,6 +381,18 @@ class OnlineClientTest {
         calls shouldBe listOf("/api/lobby/history/me", "/api/lobby/history/me?cursor=5~ABC-xp-1z")
     }
 
+    @Test
+    fun `18_12 missoes, ler e receber`() = runBlocking<Unit> {
+        val calls = mutableListOf<String>()
+        val c = client { req ->
+            calls += "${req.method.value} ${req.url.encodedPath}"
+            respond("{\"missions\":[{\"id\":\"NOVA\",\"period\":\"D1\",\"weekly\":false,\"progress\":0,\"target\":1,\"outro\":1}]}", HttpStatusCode.OK, json)
+        }
+        c.missions("t").missions.single().id shouldBe "NOVA"
+        c.claimMission("t", "NOVA", "D1").missions.size shouldBe 1
+        calls shouldBe listOf("GET /api/lobby/missions", "POST /api/lobby/missions/claim")
+    }
+
     // §18 disponibilidade (pedido 19/12/2026, corrigido 20/12/2026): GET /api/lobby/health, sem cabeçalho de
     // protocolo nem assinatura (o lobby-service isenta esta rota do interceptor, Main.kt). Sob /api/lobby e não
     // /health puro porque o ingress/proxy só repassam /m e /api/lobby — um /health direto sempre batia 404.

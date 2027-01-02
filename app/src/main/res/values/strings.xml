@@ -1255,6 +1255,37 @@
     <string name="online_ranking_me">%1$s (você)</string>
     <string name="online_ranking_empty">Adicione amigos pelo código, no Perfil, para comparar.</string>
 
+    <!-- §18.12: missões online (docs/telas-app.md 3.21g). -->
+    <string name="online_missions_title">Missões</string>
+    <string name="online_missions_past">Ainda dá para receber</string>
+    <string name="online_missions_past_hint">Você cumpriu antes de virar. Receba logo para não perder.</string>
+    <string name="online_missions_today">Hoje</string>
+    <string name="online_missions_today_hint">Recomeça todo dia, à meia-noite (horário de Brasília).</string>
+    <string name="online_missions_week">Esta semana</string>
+    <string name="online_missions_week_hint">Recomeça toda segunda-feira.</string>
+    <string name="online_missions_progress">%1$d de %2$d</string>
+    <string name="online_missions_claim">Receber</string>
+    <string name="online_missions_claimed">Recebida</string>
+    <string name="online_missions_received">Você recebeu %1$s!</string>
+    <string name="online_missions_coins">%1$d moedas</string>
+    <string name="online_missions_boosters">%1$d × %2$s</string>
+    <plurals name="online_mission_finish_game">
+        <item quantity="one">Termine %1$d jogo online</item>
+        <item quantity="other">Termine %1$d jogos online</item>
+    </plurals>
+    <plurals name="online_mission_play_with_friend">
+        <item quantity="one">Termine %1$d jogo online com um amigo</item>
+        <item quantity="other">Termine %1$d jogos online com um amigo</item>
+    </plurals>
+    <plurals name="online_mission_clean_canastas">
+        <item quantity="one">Faça %1$d canastra limpa online</item>
+        <item quantity="other">Faça %1$d canastras limpas online</item>
+    </plurals>
+    <plurals name="online_missions_badge">
+        <item quantity="one">%1$d recompensa para receber</item>
+        <item quantity="other">%1$d recompensas para receber</item>
+    </plurals>
+
     <!-- §18.10: histórico dos jogos online (docs/telas-app.md 3.21e). -->
     <string name="online_history_title">Meus jogos online</string>
     <string name="online_history_empty">Seus próximos jogos online vão aparecer aqui.</string>
