@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import com.gtranca.data.OnlineGuest
 import com.gtranca.data.Settings
 import com.gtranca.data.SettingsRepository
@@ -57,6 +59,7 @@ class FriendsScreenTest {
         RecentPlayerView("E_6", "Maria das Graças", lastPlayedMs = System.currentTimeMillis() - 3 * 86_400_000L),
     )
     private val asked = mutableListOf<String>()
+    private val reported = mutableListOf<String>()
 
     private fun open(): OnlineFriendsViewModel {
         val nothing = Proxy.newProxyInstance(LobbyApi::class.java.classLoader, arrayOf(LobbyApi::class.java)) { _, method, _ ->
@@ -72,6 +75,9 @@ class FriendsScreenTest {
             override suspend fun blockPlayer(token: String, accountId: String) {
                 recent = recent.filter { it.accountId != accountId }
                 overview = overview.copy(blocked = overview.blocked + BlockedPlayerView(accountId, "Davi"))
+            }
+            override suspend fun reportPlayer(token: String, request: com.gtranca.online.contracts.ReportPlayerRequest) {
+                reported += request.playerId
             }
             override suspend fun setListedInRecent(token: String, listed: Boolean) {
                 overview = overview.copy(listedInRecent = listed)
@@ -109,6 +115,25 @@ class FriendsScreenTest {
         rule.onNodeWithTag("friends-show-recent").assertIsOff()
         rule.onNodeWithTag("friends-blocked").performScrollTo()
         shot("amigos-fim")
+    }
+
+    @Test
+    fun denunciar_quem_jogou_ha_pouco_e_bloquear_junto() {
+        open()
+        rule.onNodeWithTag("friend-request-report-r1").assertExists()
+        rule.onNodeWithTag("friend-recent-report-E_5").performScrollTo().performClick()
+        waitFor("report-block")
+        rule.onNodeWithTag("report-send").assertIsNotEnabled()
+        rule.onNodeWithTag("report-reason-COMPORTAMENTO").performScrollTo().performClick()
+        rule.onNodeWithTag("report-text").performScrollTo().performTextInput("Xingou todo mundo")
+        rule.onNodeWithTag("report-block").performScrollTo().performClick()
+        shot("denunciar", dialog = true)
+        rule.onNodeWithTag("report-send").performClick()
+        waitFor("report-sent")
+        check(reported == listOf("E_5"))
+        shot("denunciar-enviada", dialog = true)
+        rule.onNodeWithTag("report-sent-close").performClick()
+        waitFor("friend-unblock-E_5")
     }
 
     @Test

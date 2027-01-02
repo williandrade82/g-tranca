@@ -61,6 +61,9 @@ interface MatchHistoryStore {
     /** Os jogos da conta, do mais recente para o mais antigo, depois de [after]. */
     fun games(accountId: String, limit: Int, after: HistoryCursor?): List<MatchHistoryGame>
 
+    /** §18.14: troca o nome da conta em todos os jogos. */
+    fun rename(accountId: String, name: String)
+
     /** Apaga o detalhe dos jogos terminados antes de [endedBeforeMs]; os totais ficam. */
     fun purge(endedBeforeMs: Long): Int
 }
@@ -183,6 +186,10 @@ class InMemoryMatchHistoryStore : MatchHistoryStore, AccountEraser {
         old.forEach(gamePoints::remove)
         return old.size
     }
+
+    @Synchronized
+    override fun rename(accountId: String, name: String) =
+        reports.replaceAll { _, r -> r.copy(seats = r.seats.map { if (it.accountId == accountId) it.copy(name = name) else it }) }
 
     /** O mesmo que [PostgresAccountEraser] faz com o historico. */
     @Synchronized
@@ -441,6 +448,14 @@ class PostgresMatchHistoryStore(private val db: DataSource) : MatchHistoryStore 
                 )
             }
             out
+        }
+    }
+
+    override fun rename(accountId: String, name: String): Unit = db.connection.use { c ->
+        c.prepareStatement("UPDATE lobby.jogo_online_assento SET nome = ? WHERE conta_id = ?").use { st ->
+            st.setString(1, name)
+            st.setString(2, accountId)
+            st.executeUpdate()
         }
     }
 

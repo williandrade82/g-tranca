@@ -3,26 +3,33 @@ package com.gtranca.online.lobby
 import com.gtranca.online.contracts.ADMIN_API_VERSION
 import com.gtranca.online.contracts.ADMIN_API_VERSION_HEADER
 import com.gtranca.online.contracts.ADMIN_SECRET_HEADER
+import com.gtranca.online.contracts.AcceptTermsRequest
 import com.gtranca.online.contracts.AccountCodePurpose
 import com.gtranca.online.contracts.AccountKind
 import com.gtranca.online.contracts.AccountLimits
 import com.gtranca.online.contracts.AccountLogin
-import com.gtranca.online.contracts.AdminAccountSummary
 import com.gtranca.online.contracts.AckPlayerEventsRequest
 import com.gtranca.online.contracts.AddFriendRequest
 import com.gtranca.online.contracts.AdminAccountDetail
+import com.gtranca.online.contracts.AdminAccountSummary
 import com.gtranca.online.contracts.AdminAccountsPage
 import com.gtranca.online.contracts.AdminBlockRequest
 import com.gtranca.online.contracts.AdminCloseTableRequest
+import com.gtranca.online.contracts.AdminDecideReportRequest
+import com.gtranca.online.contracts.AdminDecidedReport
 import com.gtranca.online.contracts.AdminPreviewTestersPage
+import com.gtranca.online.contracts.AdminReportsPage
 import com.gtranca.online.contracts.AdminResetPasswordResponse
 import com.gtranca.online.contracts.AdminRevokeSessionsResponse
 import com.gtranca.online.contracts.AdminTablesPage
 import com.gtranca.online.contracts.AdminUpdatePreviewTesterRequest
 import com.gtranca.online.contracts.ApiError
 import com.gtranca.online.contracts.AppSignature
+import com.gtranca.online.contracts.BlockPlayerRequest
+import com.gtranca.online.contracts.BlockedPlayerView
 import com.gtranca.online.contracts.ChangePasswordRequest
 import com.gtranca.online.contracts.ClaimMissionRequest
+import com.gtranca.online.contracts.ConductView
 import com.gtranca.online.contracts.ConfirmEmailRequest
 import com.gtranca.online.contracts.CreateGuestRequest
 import com.gtranca.online.contracts.CreateTableRequest
@@ -34,13 +41,9 @@ import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.FriendCodeView
 import com.gtranca.online.contracts.FriendPageView
 import com.gtranca.online.contracts.FriendRequestView
+import com.gtranca.online.contracts.FriendSettings
 import com.gtranca.online.contracts.FriendView
 import com.gtranca.online.contracts.FriendsOverview
-import com.gtranca.online.contracts.FriendSettings
-import com.gtranca.online.contracts.BlockPlayerRequest
-import com.gtranca.online.contracts.BlockedPlayerView
-import com.gtranca.online.contracts.RecentPlayerView
-import com.gtranca.online.contracts.RecentPlayersView
 import com.gtranca.online.contracts.GoogleLoginRequest
 import com.gtranca.online.contracts.GuestPhoto
 import com.gtranca.online.contracts.Health
@@ -50,18 +53,24 @@ import com.gtranca.online.contracts.LobbyLimits
 import com.gtranca.online.contracts.MIN_ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.MatchEndedNotice
 import com.gtranca.online.contracts.MatchResultReport
-import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.NoticeDevice
 import com.gtranca.online.contracts.NoticeSettings
+import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.PROTOCOL_HEADER
 import com.gtranca.online.contracts.PassHostRequest
 import com.gtranca.online.contracts.PlaceRobotRequest
 import com.gtranca.online.contracts.PlayerEventType
 import com.gtranca.online.contracts.PlayerEventsResponse
+import com.gtranca.online.contracts.PlayerName
 import com.gtranca.online.contracts.PresenceNotice
 import com.gtranca.online.contracts.PreviewTesterStatus
-import com.gtranca.online.contracts.PlayerName
+import com.gtranca.online.contracts.RecentPlayerView
+import com.gtranca.online.contracts.RecentPlayersView
 import com.gtranca.online.contracts.RecoverPasswordRequest
+import com.gtranca.online.contracts.ReportDto
+import com.gtranca.online.contracts.ReportOutcome
+import com.gtranca.online.contracts.ReportPlayerRequest
+import com.gtranca.online.contracts.ReportStatus
 import com.gtranca.online.contracts.ResetPasswordRequest
 import com.gtranca.online.contracts.ResetPasswordResponse
 import com.gtranca.online.contracts.ResetWithCodeRequest
@@ -74,6 +83,7 @@ import com.gtranca.online.contracts.TableInviteRequest
 import com.gtranca.online.contracts.TableInviteView
 import com.gtranca.online.contracts.TableState
 import com.gtranca.online.contracts.TableView
+import com.gtranca.online.contracts.TermsOfUse
 import com.gtranca.online.contracts.VersionCheck
 import com.gtranca.online.contracts.XpMatchReportRequest
 import com.gtranca.online.contracts.XpRankingEntry
@@ -165,6 +175,7 @@ fun main() {
         missionClaims = db?.let(::PostgresMissionClaimStore) ?: InMemoryMissionClaimStore(),
         // §18.13: avisos no celular. O arquivo e a chave da conta de servico do Firebase (segredo, fora do git).
         noticeStore = db?.let(::PostgresNoticeStore) ?: InMemoryNoticeStore(),
+        reportStore = db?.let(::PostgresReportStore) ?: InMemoryReportStore(),
         pushSender = pushSenderFrom(System.getenv("FCM_CREDENTIALS_FILE")),
         accountEraser = db?.let(::PostgresAccountEraser),
         // §18.1 (mudanca de 02/11/2026): contas por e-mail e senha. Custo do bcrypt fixo em produção (12).
@@ -295,6 +306,8 @@ class LobbyDeps(
     val noticeStore: NoticeStore = InMemoryNoticeStore(),
     /** §18.13: entrega dos avisos. `null` = desligada. */
     val pushSender: PushSender? = null,
+    /** §18.14: denuncias e aceite dos termos. */
+    val reportStore: ReportStore = InMemoryReportStore(),
     /** §18.1 "Excluir a conta", no banco do lobby. Sem banco, so o historico guarda algo alem da memoria dos registros. */
     val accountEraser: AccountEraser? = historyStore as? AccountEraser,
 ) {
@@ -319,6 +332,9 @@ class LobbyDeps(
     val history = MatchHistory(historyStore, ::accountExists, clock)
     val missions = Missions(historyStore, missionClaims, missionPayer, friends::friendsOf, clock)
     val notices = Notices(noticeStore, pushSender, Mission.FINISH_GAME.coins, clock)
+    val reports = Reports(reportStore, clock)
+    val reportLimiter = RateLimiter(Reports.PER_HOUR, windowMs = 3_600_000L, clock = clock)
+    val reportIpLimiter = RateLimiter(Reports.PER_IP_PER_HOUR, windowMs = 3_600_000L, clock = clock)
     val previewSignupIpLimiter = RateLimiter(previewSignupPerIpPerHour, windowMs = 3_600_000L, clock = clock)
     val previewSignupLimiter = RateLimiter(previewSignupPerHour, windowMs = 3_600_000L, clock = clock)
 
@@ -344,6 +360,7 @@ class LobbyDeps(
         service.releaseAccount(id)
         walletEraser?.erase(id)
         withContext(Dispatchers.IO) {
+            reportStore.erase(id)
             accountEraser?.erase(id, setOfNotNull(emailAccounts.byId(id)?.email, googleAccounts.emailOf(id)))
         }
         guests.forget(id)
@@ -352,7 +369,10 @@ class LobbyDeps(
         friends.forget(id)
         xp.forget(id)
         try {
-            withContext(Dispatchers.IO) { accountEraser?.erase(id, emptySet()) }
+            withContext(Dispatchers.IO) {
+                reportStore.erase(id)
+                accountEraser?.erase(id, emptySet())
+            }
             walletEraser?.erase(id)
         } catch (e: Exception) {
             LoggerFactory.getLogger("lobby.accounts").warn("segunda limpeza da conta falhou: {}", e.message)
@@ -370,6 +390,97 @@ class LobbyDeps(
             .filter { (id, _) -> friends.canSuggest(accountId, id) && accountExists(id) }
             .take(MAX_RECENT_PLAYERS)
             .map { (id, ms) -> RecentPlayerView(id, friendAccountName(id), photoUrl(id), ms) }
+
+    /** O nome que o jogador usa agora no servidor; `null` = o convidado (ou a conta) nao existe mais. */
+    private fun currentName(id: String): String? = emailAccounts.nameOf(id) ?: googleAccounts.account(id)?.name ?: guests.nameOf(id)
+
+    fun rename(id: String, name: String) {
+        emailAccounts.rename(id, name)
+        googleAccounts.rename(id, name)
+        guests.rename(id, name)
+    }
+
+    /** §18.7 "Bloquear conta": impede logar de novo e entrar em mesa nova; nao ejeta nem invalida tokens. Idempotente. */
+    suspend fun blockAccount(id: String, reason: String?) {
+        val alreadyBlocked = accountBlocks.isBlocked(id)
+        withContext(Dispatchers.IO) { accountBlocks.block(id, reason) }
+        notices.forgetDevices(id)
+        if (!alreadyBlocked) adminAccounts.detail(id)?.let { recordEvent(PlayerEventType.CONTA_BLOQUEADA, it.mailableEmail, it.name) }
+        LoggerFactory.getLogger("lobby.admin").info("conta {} bloqueada (motivo: {})", id, reason ?: "-")
+    }
+
+    /** §18.14: so denuncia quem ele encontrou no jogo. Ja ter uma denuncia esperando responde igual. */
+    suspend fun report(from: Guest, req: ReportPlayerRequest, ip: String) {
+        val text = reports.cleanText(req.text)
+        val target = req.playerId
+        if (!reportLimiter.allow(from.id) || !reportIpLimiter.allow(ip)) {
+            lobbyError(ErrorCode.LIMITE_DE_TAXA, "Muitas denúncias seguidas. Tente de novo mais tarde.", 429)
+        }
+        withContext(Dispatchers.IO) {
+            val name = currentName(target)
+            if (target == from.id || name == null || !hasMet(from.id, target)) {
+                lobbyError(ErrorCode.SEM_PERMISSAO, "Só dá para denunciar quem você encontrou no jogo.", 403)
+            }
+            reportStore.add(Report(0, clock(), from.id, from.name, target, name, guests.photo(target), req.reason, text))
+        }
+    }
+
+    private fun hasMet(me: String, other: String): Boolean = service.sharesTable(me, other) || friends.isFriend(me, other) ||
+        friends.receivedRequests(me).any { it.otherAccountId == other } || history.recentPlayers(me).any { it.first == other }
+
+    fun acceptTerms(id: String, version: Int): ConductView {
+        if (version !in 1..TermsOfUse.VERSION) lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Versão dos termos inválida.", 400)
+        reportStore.acceptTerms(id, version, clock())
+        val removed = reports.removedTypes(id)
+        return ConductView(
+            nameRemoved = RemovedContent.NOME in removed && currentName(id) == Reports.DEFAULT_NAME,
+            photoRemoved = RemovedContent.FOTO in removed && guests.photo(id) == null,
+        )
+    }
+
+    fun adminReports(status: ReportStatus, limit: Int, offset: Int): AdminReportsPage {
+        val (total, page) = reportStore.list(status, limit, offset)
+        val waiting = reportStore.waitingAgainst(page.map { it.playerId }.toSet())
+        return AdminReportsPage(
+            total, reportStore.waiting(),
+            page.map { r ->
+                ReportDto(
+                    r.id, r.createdMs, r.playerId, r.playerName, r.photo, r.reason, r.text, r.reporterId, r.reporterName,
+                    currentName(r.playerId), guests.photo(r.playerId) != null, accountBlocks.isBlocked(r.playerId),
+                    (waiting[r.playerId] ?: 0) - (if (r.decidedMs == null) 1 else 0), r.decidedMs, r.outcome,
+                )
+            },
+        )
+    }
+
+    /**
+     * §18.14: o que a equipe decidiu. A denuncia so fecha no fim: se algo falhar no meio, ela continua esperando e a mesma
+     * decisao pode ser repetida. @return quem foi denunciado.
+     */
+    suspend fun decideReport(id: Long, outcome: ReportOutcome, reason: String): String {
+        val r = withContext(Dispatchers.IO) { reportStore.find(id) } ?: lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Denúncia não encontrada.", 404)
+        if (r.decidedMs != null) {
+            if (r.outcome == outcome) return r.playerId
+            lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Esta denúncia já foi decidida.", 409)
+        }
+        withContext(Dispatchers.IO) {
+            if (outcome.nameRemoved) {
+                // Primeiro marca: entre uma coisa e outra o app nao consegue por o mesmo nome de volta.
+                reports.markNames(r.playerId, setOfNotNull(r.playerName, currentName(r.playerId)))
+                rename(r.playerId, Reports.DEFAULT_NAME)
+                service.renameSeats(r.playerId, Reports.DEFAULT_NAME)
+                historyStore.rename(r.playerId, Reports.DEFAULT_NAME)
+            }
+            if (outcome.photoRemoved) {
+                reports.markPhotos(r.playerId, setOfNotNull(r.photo, guests.photo(r.playerId)))
+                guests.setPhoto(r.playerId, null)
+            }
+        }
+        if (outcome.blocked) blockAccount(r.playerId, reason)
+        withContext(Dispatchers.IO) { reportStore.decide(id, outcome, clock()) }
+        LoggerFactory.getLogger("lobby.admin").info("denuncia {} decidida: {}", id, outcome)
+        return r.playerId
+    }
 
     /** §18.11: o que os amigos veem de uma conta. */
     internal fun rankingEntry(id: String, name: String, standing: Standing): XpRankingEntry {
@@ -580,6 +691,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                     deps.history.purgeOld()
                     deps.missions.purgeOld()
                     deps.notices.purgeOld()
+                    deps.reports.purgeOld()
                 }
                     .onFailure { LoggerFactory.getLogger("lobby.history").warn("limpeza do historico falhou: {}", it.toString()) }
                 delay(MatchHistory.PURGE_EVERY_MS)
@@ -958,14 +1070,12 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 if (raw.none { !it.isISOControl() && !it.isWhitespace() }) lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Informe um nome.", 400)
                 val name = accountName(raw)
                 if (name != guest.name) {
+                    // §18.14: apps antigos mandam o nome do Perfil sempre de novo; recusar com erro os deixaria presos.
+                    if (withContext(Dispatchers.IO) { deps.reports.isRemovedName(guest.id, name) }) return@guarded call.respondJson(PlayerName(guest.name))
                     if (!deps.renameLimiter.allow(guest.id)) {
                         lobbyError(ErrorCode.LIMITE_DE_TAXA, "Você trocou de nome muitas vezes. Tente de novo mais tarde.", 429)
                     }
-                    withContext(Dispatchers.IO) {
-                        deps.emailAccounts.rename(guest.id, name)
-                        deps.googleAccounts.rename(guest.id, name)
-                        deps.guests.rename(guest.id, name)
-                    }
+                    withContext(Dispatchers.IO) { deps.rename(guest.id, name) }
                 }
                 call.respondJson(PlayerName(name))
             }
@@ -973,7 +1083,9 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         // §18.2: a foto do proprio jogador (reduzida no app) e a foto de outro jogador, so para quem tem token.
         put("/api/lobby/guests/me/photo") {
             call.guarded { guest ->
-                deps.guests.setPhoto(guest.id, call.receiveLimited<GuestPhoto>(LobbyLimits.MAX_PHOTO_BODY_BYTES).photoBase64)
+                val photo = call.receiveLimited<GuestPhoto>(LobbyLimits.MAX_PHOTO_BODY_BYTES).photoBase64
+                // §18.14: a foto que a equipe apagou nao volta; o app a manda de novo a cada entrada no online.
+                if (photo == null || !withContext(Dispatchers.IO) { deps.reports.isRemovedPhoto(guest.id, photo) }) deps.guests.setPhoto(guest.id, photo)
                 call.respondJson(Health())
             }
         }
@@ -1144,6 +1256,19 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         }
         put("/api/lobby/notices/settings") {
             call.guarded { guest -> call.respondJson(deps.notices.setSettings(guest.id, call.receiveLimited<NoticeSettings>())) }
+        }
+        // §18.14: termos de uso e denuncia de jogador, para conta e convidado.
+        put("/api/lobby/terms") {
+            call.guarded { guest ->
+                val version = call.receiveLimited<AcceptTermsRequest>().version
+                call.respondJson(withContext(Dispatchers.IO) { deps.acceptTerms(guest.id, version) })
+            }
+        }
+        post("/api/lobby/reports") {
+            call.guarded { guest ->
+                deps.report(guest, call.receiveLimited<ReportPlayerRequest>(), rateLimitAddress(call.clientIp(deps.trustForwardedFor)))
+                call.respondJson(Health())
+            }
         }
         get("/api/lobby/missions") {
             call.guarded { guest -> call.respondJson(withContext(Dispatchers.IO) { deps.missions.of(guest.id) }) }
@@ -1421,11 +1546,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             try {
                 val id = call.accountIdParam()
                 val reason = call.receiveLimited<AdminBlockRequest>().reason
-                val alreadyBlocked = deps.accountBlocks.isBlocked(id)
-                deps.accountBlocks.block(id, reason)
-                deps.notices.forgetDevices(id)
-                if (!alreadyBlocked) deps.adminAccounts.detail(id)?.let { deps.recordEvent(PlayerEventType.CONTA_BLOQUEADA, it.mailableEmail, it.name) }
-                LoggerFactory.getLogger("lobby.admin").info("conta {} bloqueada (motivo: {})", id, reason ?: "-")
+                deps.blockAccount(id, reason)
                 call.respondJson(Health())
             } catch (e: LobbyException) {
                 call.respondError(e)
@@ -1540,6 +1661,25 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         }
 
         // Console de gerenciamento, tela Testadores (21/12/2026): inscricoes do teste fechado da Google Play.
+        // §18.14: fila de denuncias.
+        get("/internal/admin/reports") {
+            if (!call.adminAllowed(deps.adminSecret)) return@get
+            val status = ReportStatus.entries.firstOrNull { it.name == call.request.queryParameters["status"] }
+                ?: return@get call.respondError(LobbyException(ErrorCode.REQUISICAO_INVALIDA, "Situação inválida.", 400))
+            val limit = (call.request.queryParameters["limit"]?.toIntOrNull() ?: 20).coerceIn(1, 50)
+            val offset = (call.request.queryParameters["offset"]?.toIntOrNull() ?: 0).coerceAtLeast(0)
+            call.respondJson(withContext(Dispatchers.IO) { deps.adminReports(status, limit, offset) })
+        }
+        post("/internal/admin/reports/{id}/decide") {
+            if (!call.adminAllowed(deps.adminSecret)) return@post
+            try {
+                val id = call.parameters["id"]?.toLongOrNull() ?: lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Denúncia inválida.", 400)
+                val req = call.receiveLimited<AdminDecideReportRequest>()
+                call.respondJson(AdminDecidedReport(deps.decideReport(id, req.outcome, req.reason)))
+            } catch (e: LobbyException) {
+                call.respondError(e)
+            }
+        }
         get("/internal/admin/preview-testers") {
             if (!call.adminAllowed(deps.adminSecret)) return@get
             val statusParam = call.request.queryParameters["status"].orEmpty()

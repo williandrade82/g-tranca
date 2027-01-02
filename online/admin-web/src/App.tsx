@@ -11,6 +11,7 @@ import { MigrationsList } from './pages/MigrationsList'
 import { TeamList } from './pages/TeamList'
 import { AuditList } from './pages/AuditList'
 import { ShopConfig } from './pages/ShopConfig'
+import { ReportsList } from './pages/ReportsList'
 import { PreviewTestersList } from './pages/PreviewTestersList'
 import { EmailTemplates } from './pages/EmailTemplates'
 import { EmailCampaigns } from './pages/EmailCampaigns'
@@ -76,6 +77,14 @@ export function App() {
           element={
             <ProtectedRoute>
               <ShopConfig />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/denuncias"
+          element={
+            <ProtectedRoute>
+              <ReportsList />
             </ProtectedRoute>
           }
         />

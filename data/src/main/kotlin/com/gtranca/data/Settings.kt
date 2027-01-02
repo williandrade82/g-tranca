@@ -27,6 +27,10 @@ object OnlineDefaults {
     /** Seção "Excluir sua conta online" da política de privacidade no site (docs/telas-app.md 3.21; o Google Play
      * exige um caminho de exclusão de conta no app que leve a uma página na web). */
     const val ACCOUNT_DELETION_URL: String = "https://www.funnyandplay.com.br/politica-de-privacidade#excluir-conta"
+
+    /** §18.14, docs/telas-app.md 3.21i. */
+    const val TERMS_URL: String = "https://www.funnyandplay.com.br/termos-de-uso"
+    const val PRIVACY_URL: String = "https://www.funnyandplay.com.br/politica-de-privacidade"
 }
 
 /** Perfil, "Ações impedidas": o que a mesa mostra quando o motor recusa uma jogada (docs/telas.md 3.6, item 6d). */
@@ -84,6 +88,8 @@ data class Settings(
     val onlineGuestHint: GuestHint = GuestHint.NONE,
     /** §18.13 avisos no celular neste aparelho; `null` = o jogador ainda não escolheu. */
     val onlineNotices: Boolean? = null,
+    /** §18.14 versão dos termos de uso aceita neste aparelho; 0 = nenhuma. */
+    val onlineTerms: Int = 0,
     /** §18.1 últimos dados lidos da conta, para o Perfil (docs/telas-app.md 3.6) sem internet; `null` = nenhum. */
     val onlineCard: OnlineCard? = null,
 )
@@ -166,6 +172,9 @@ interface SettingsRepository {
     /** §18.13 liga ou desliga os avisos neste aparelho. */
     suspend fun setOnlineNotices(on: Boolean) = Unit
 
+    /** §18.14 o jogador aceitou esta versão dos termos de uso. */
+    suspend fun setOnlineTerms(version: Int) = Unit
+
     /** §18.1 guarda os dados da conta para o Perfil; ignorado se ela não é mais a deste aparelho. */
     suspend fun setOnlineCard(card: OnlineCard) = Unit
 }
@@ -199,6 +208,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
             onlineCard = prefs[ONLINE_CARD]?.let { text -> runCatching { RULES_JSON.decodeFromString(OnlineCard.serializer(), text) }.getOrNull() },
             onlineGuestHint = prefs[ONLINE_GUEST_HINT]?.let { name -> GuestHint.entries.firstOrNull { it.name == name } } ?: GuestHint.NONE,
             onlineNotices = prefs[ONLINE_NOTICES],
+            onlineTerms = prefs[ONLINE_TERMS] ?: 0,
         )
     }
 
@@ -271,6 +281,10 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         store.edit { it[ONLINE_NOTICES] = on }
     }
 
+    override suspend fun setOnlineTerms(version: Int) {
+        store.edit { it[ONLINE_TERMS] = version }
+    }
+
     override suspend fun setTourAuto(on: Boolean) {
         store.edit { it[TOUR_AUTO] = on }
     }
@@ -314,6 +328,7 @@ class DataStoreSettingsRepository(private val store: DataStore<Preferences>) : S
         val ONLINE_LAST_EMAIL = stringPreferencesKey("online_last_email")
         val ONLINE_GUEST_HINT = stringPreferencesKey("online_guest_hint")
         val ONLINE_NOTICES = booleanPreferencesKey("online_notices")
+        val ONLINE_TERMS = androidx.datastore.preferences.core.intPreferencesKey("online_terms")
         val TOURS_SEEN = androidx.datastore.preferences.core.stringSetPreferencesKey("tours_seen")
         val SLOW_ANIMATIONS = booleanPreferencesKey("slow_animations")
         val CUSTOM_RULES = stringPreferencesKey("custom_rules")

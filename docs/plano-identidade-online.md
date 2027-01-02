@@ -2,7 +2,7 @@
 
 Status: **proposta escrita em 30/12/2026 e revista em 31/12/2026. Fase 1 concluída e aprovada em celular em 31/12/2026**; fase 2: histórico no ar e
 login com Google **aprovados em celular em 31/12/2026** (falta o client OAuth da versão da loja). Fase 3 **concluída**, em duas
-entregas: **1** Perfil novo, nome e foto (PR 68, **aprovada em celular em 01/01/2027**); **2** excluir a conta no app (PR 69, **aprovada em celular em 01/01/2027**). Fase 4 **concluída**, em duas entregas: **1** nível e ranking (PR 70, **aprovada em celular em 01/01/2027**); **2** página do amigo (PR 72, **aprovada em celular em 01/01/2027**). Fase 5 em andamento, em três entregas: **1** encontrar amigos: link e QR, jogou há pouco, bloquear e "em partida" (PR 73, no ar em 01/01/2027, falta testar em celular); **2** missões (branch `feat/missoes`); **3** avisos com o app fechado (espera o projeto do Firebase). Direção aprovada pelo usuário; as decisões em aberto
+entregas: **1** Perfil novo, nome e foto (PR 68, **aprovada em celular em 01/01/2027**); **2** excluir a conta no app (PR 69, **aprovada em celular em 01/01/2027**). Fase 4 **concluída**, em duas entregas: **1** nível e ranking (PR 70, **aprovada em celular em 01/01/2027**); **2** página do amigo (PR 72, **aprovada em celular em 01/01/2027**). Fase 5 **concluída**, em três entregas: **1** encontrar amigos (PR 73); **2** missões (PR 74); **3** avisos com o app fechado (PR 75), **todas aprovadas em celular em 02/01/2027**. **Antes do `.aab`:** denúncia de jogador e termos de uso (§18.14, branch `feat/denuncia-termos`). Direção aprovada pelo usuário; as decisões em aberto
 (seção 3) são respondidas antes da fase que depende de cada uma.
 
 Este plano complementa o [plano-online.md](plano-online.md) (arquitetura) e o [plano-xp.md](plano-xp.md) (desempenho).
@@ -186,8 +186,8 @@ A tela 3.6 passa a ter três partes:
 
 ### Fase 5: trazer de volta
 
-> Em três entregas: **1** encontrar amigos (PR 73, no ar); **2** missões (PR 74); **3** avisos com o app fechado (§18.13,
-> Firebase Cloud Messaging). As entregas 1 a 3 ainda não foram aprovadas em celular.
+> Em três entregas: **1** encontrar amigos (PR 73); **2** missões (PR 74); **3** avisos com o app fechado (§18.13,
+> Firebase Cloud Messaging, PR 75). **Aprovadas em celular em 02/01/2027** (APK `5a183810`).
 
 - **Link e QR de amigo:** abre o app no pedido de amizade; sem o app, leva à loja. O pedido ainda precisa ser aceito.
 - **Jogou com você há pouco:** lista das últimas mesas, com **Adicionar**. Inclui opção de não aparecer nela.
@@ -239,7 +239,7 @@ missão de canastras exige contagem no `game-service`; as outras duas saem do hi
   - ~~Limite próprio para tentativas de código de amigo~~ **Resolvida** na fase 5, entrega 1.
   - Cadastro sem confirmação de e-mail: a fase 1 reduz o risco.
 - `docs/google-secrets/` não pode ir para o repositório nem para o app. O app usa só o client ID, que é público.
-- O nome aparece para outras pessoas: avaliado em 01/01/2027: o bloqueio entrou na fase 5; a denúncia está em [seguranca-pendencias.md](seguranca-pendencias.md), a decidir antes do `.aab`.
+- O nome aparece para outras pessoas: avaliado em 01/01/2027: o bloqueio entrou na fase 5; a denúncia e os termos de uso, em §18.14 (decidido pelo usuário em 02/01/2027: uma pessoa da equipe decide tudo, com aviso por e-mail no máximo uma vez por dia).
 - Todo achado não corrigido na hora vai para o registro de pendências.
 
 ## 10. O que depende do usuário

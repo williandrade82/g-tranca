@@ -59,6 +59,8 @@ export interface DashboardResponse {
     lastChange: AdminShopConfigHistoryEntryDto | null
   } | null
   testers: Partial<Record<PreviewTesterStatus, number>> | null
+  /** Denúncias esperando decisão (§18.14). */
+  reportsWaiting: number | null
   email: { status: EmailStatus; templates: number; campaigns: Campaign[] } | null
   audit: AuditEntryResponse[] | null
   /** Também `null` para quem não é administrador (não tem a tela Equipe). */
@@ -408,6 +410,48 @@ export interface UpdatePreviewTesterRequest {
   status: PreviewTesterStatus
   reason?: string
   operationId?: string
+}
+
+// ---------- Denúncias de jogadores (§18.14) ----------
+
+export type ReportStatus = 'ESPERANDO' | 'DECIDIDA'
+export type ReportReason = 'NOME' | 'FOTO' | 'COMPORTAMENTO' | 'OUTRO'
+
+/** `playerName` e `photoBase64` são a cópia da hora da denúncia; `currentName` nulo = o convidado não existe mais. */
+export interface PlayerReport {
+  id: number
+  createdMs: number
+  playerId: string
+  playerName: string
+  photoBase64: string | null
+  reason: ReportReason
+  text: string
+  reporterId: string | null
+  reporterName: string
+  currentName: string | null
+  hasPhoto: boolean
+  blocked: boolean
+  otherOpen: number
+  decidedMs: number | null
+  outcome: { nameRemoved: boolean; photoRemoved: boolean; blocked: boolean } | null
+}
+
+/** GET /admin/reports?status=&offset= (leitor+). `waiting` = quantas esperam, sem filtro. */
+export interface ReportsPageResponse {
+  items: PlayerReport[]
+  total: number
+  waiting: number
+  limit: number
+  offset: number
+}
+
+/** POST /admin/reports/{id}/decide (operador+). Nenhuma ação marcada = arquivar. */
+export interface DecideReportRequest {
+  removeName: boolean
+  removePhoto: boolean
+  block: boolean
+  reason: string
+  operationId: string
 }
 
 // ---------- Comunicação por e-mail (§18.7, docs/telas-admin-web.md) ----------

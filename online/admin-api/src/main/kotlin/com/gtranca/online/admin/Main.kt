@@ -2,18 +2,21 @@ package com.gtranca.online.admin
 
 import com.gtranca.online.contracts.AdminAdjustRequest
 import com.gtranca.online.contracts.AdminConfigFieldDto
-import com.gtranca.online.contracts.AdminUpdatePreviewTesterRequest
-import com.gtranca.online.contracts.PreviewTesterLimits
-import com.gtranca.online.contracts.PreviewTesterStatus
+import com.gtranca.online.contracts.AdminDecideReportRequest
 import com.gtranca.online.contracts.AdminResetPasswordResponse
 import com.gtranca.online.contracts.AdminRevokeSessionsResponse
 import com.gtranca.online.contracts.AdminShopGainAdjustRequest
 import com.gtranca.online.contracts.AdminShopOfferAdjustRequest
 import com.gtranca.online.contracts.AdminShopOfferConfigDto
+import com.gtranca.online.contracts.AdminUpdatePreviewTesterRequest
 import com.gtranca.online.contracts.AdminWalletDto
 import com.gtranca.online.contracts.EconomyErrorCode
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.Health
+import com.gtranca.online.contracts.PreviewTesterLimits
+import com.gtranca.online.contracts.PreviewTesterStatus
+import com.gtranca.online.contracts.ReportOutcome
+import com.gtranca.online.contracts.ReportStatus
 import com.gtranca.online.contracts.ServerInfo
 import com.gtranca.online.contracts.TableState
 import io.ktor.http.ContentType
@@ -208,6 +211,20 @@ private suspend fun AdminDeps.recordAudit(
         throw e
     }
 }
+
+/** Chama o lobby-service; sem ele (ou sem resposta), 503 com o nome da tela. */
+private suspend fun <T> AdminDeps.askLobby(screen: String, block: suspend (LobbyAdminGateway) -> T): T {
+    fun down(): Nothing = adminError(ErrorCode.SERVICO_INDISPONIVEL, "$screen indisponíveis agora. Tente de novo.", 503)
+    val gateway = lobbyAdmin ?: down()
+    return try {
+        withContext(Dispatchers.IO) { block(gateway) }
+    } catch (e: LobbyAdminGatewayException) {
+        gatewayLog.warn("lobby-service indisponivel ({}): {}", screen, e.message)
+        down()
+    }
+}
+
+private const val REPORTS_PAGE = 20
 
 private val StartedAt = io.ktor.util.AttributeKey<Long>("admin.startedAt")
 
@@ -661,6 +678,40 @@ fun Application.adminModule(deps: AdminDeps) {
                     PreviewTesterUpdate.NotFound -> adminError(ErrorCode.REQUISICAO_INVALIDA, "Inscrição não encontrada.", 404)
                     PreviewTesterUpdate.EmailTaken -> adminError(ErrorCode.REQUISICAO_INVALIDA, "Este e-mail já está em outra inscrição.", 409)
                 }
+            }
+        }
+
+        // Sec18.14: fila de denuncias. Leitor ve; operador decide, sempre com motivo.
+        get("/admin/reports") {
+            call.authenticated(Role.LEITOR) { _ ->
+                val status = ReportStatus.entries.firstOrNull { it.name == (call.request.queryParameters["status"] ?: ReportStatus.ESPERANDO.name) }
+                    ?: adminError(ErrorCode.REQUISICAO_INVALIDA, "Situação inválida.", 400)
+                val offset = call.request.queryParameters["offset"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                // Cada denuncia leva a foto junto: paginas pequenas.
+                val page = deps.askLobby("Denúncias") { it.reports(status, REPORTS_PAGE, offset) }
+                call.respondJson(ReportsPageResponse(page.reports, page.total, page.waiting, REPORTS_PAGE, offset))
+            }
+        }
+        post("/admin/reports/{id}/decide") {
+            call.authenticated(Role.OPERADOR) { actor ->
+                val id = call.parameters["id"]?.toLongOrNull() ?: adminError(ErrorCode.REQUISICAO_INVALIDA, "Denúncia inválida.", 400)
+                val req = call.receiveLimited<DecideReportRequest>()
+                validateReason(req.reason)
+                validateOperationId(req.operationId)
+                if (req.operationId == null || !withContext(Dispatchers.IO) { deps.auditLog.hasOperation(req.operationId) }) {
+                    val outcome = ReportOutcome(req.removeName, req.removePhoto, req.block)
+                    val player = when (val r = deps.askLobby("Denúncias") { it.decideReport(id, AdminDecideReportRequest(outcome, req.reason)) }) {
+                        is ReportDecision.Done -> r.playerId
+                        ReportDecision.NotFound -> adminError(ErrorCode.REQUISICAO_INVALIDA, "Denúncia não encontrada.", 404)
+                        ReportDecision.AlreadyDecided -> adminError(ErrorCode.REQUISICAO_INVALIDA, "Esta denúncia já foi decidida por outra pessoa.", 409)
+                    }
+                    val done = listOfNotNull("nome apagado".takeIf { req.removeName }, "foto apagada".takeIf { req.removePhoto }, "conta bloqueada".takeIf { req.block })
+                    deps.recordAudit(
+                        req.operationId, Actor(actor.id, actor.email), "DECIDIR_DENUNCIA", player, req.reason,
+                        detail = "denúncia $id: " + done.joinToString(", ").ifEmpty { "arquivada" },
+                    )
+                }
+                call.respondJson(Health())
             }
         }
 

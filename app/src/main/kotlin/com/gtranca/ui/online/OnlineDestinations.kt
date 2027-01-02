@@ -164,156 +164,174 @@ private const val INVITED = "invited"
 
 fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData) {
     composable<OnlineHomeRoute> { entry ->
-        val defaultName = LocalContext.current.getString(R.string.online_default_name)
-        val notice by entry.savedStateHandle.getStateFlow<String?>(ONLINE_NOTICE, null).collectAsStateWithLifecycle()
-        val context = LocalContext.current.applicationContext
-        val vm = viewModel {
-            OnlineHomeViewModel(
-                data.settings,
-                myPhoto = { myPhoto(data, context) },
-                accountFor = { server -> accountFor(data, defaultName, server)?.account },
-                // §18.5: a mesma conexão (OnlineClient) também fala com o economy-service.
-                economyFor = { server -> accountFor(data, defaultName, server)?.client },
-            )
-        }
-        // Voltando do Perfil (servidor trocado) ou de uma sala: lê de novo.
-        LaunchedEffect(Unit) { vm.refresh() }
-        OnlineHomeScreen(
-            vm,
-            self = rememberSelf(data),
-            onJoined = { id ->
-                entry.savedStateHandle[ONLINE_NOTICE] = null
-                navController.navigate(OnlineRoomRoute(id)) { launchSingleTop = true }
-            },
-            onProfile = { navController.navigate(ProfileRoute) { launchSingleTop = true } },
-            onBack = { navController.popBackStack() },
-            onLogin = { navController.navigate(OnlineAccountRoute()) { launchSingleTop = true } },
-            onDeleteAccount = { navController.navigate(OnlineAccountRoute(delete = true)) { launchSingleTop = true } },
-            onFriends = { navController.navigate(OnlineFriendsRoute) { launchSingleTop = true } },
-            onHistory = { navController.navigate(OnlineHistoryRoute) { launchSingleTop = true } },
-            onMissions = { navController.navigate(OnlineMissionsRoute) { launchSingleTop = true } },
-            onCreateTable = { navController.navigate(OnlineCreateTableRoute()) { launchSingleTop = true } },
-            notice = notice?.let { name -> OnlineRoomEnd.entries.firstOrNull { it.name == name } },
-            notices = { rememberNotices(data)?.let { NoticesInvite(it) } },
-        )
-    }
-    composable<OnlineCreateTableRoute> { entry ->
-        val env = rememberOnlineEnv(data)
-        env?.getOrNull()?.let { online ->
-            val vm = viewModel { OnlineCreateTableViewModel(online.account, data.settings) }
-            // Voltando do editor de regras (09/12/2026): relê "Minhas regras" e escolhe "Personalizada", igual a 3.2.
-            val saved by entry.savedStateHandle.getStateFlow(com.gtranca.ui.CUSTOM_RULES_SAVED, false).collectAsStateWithLifecycle()
-            LaunchedEffect(saved) {
-                if (saved) {
-                    entry.savedStateHandle[com.gtranca.ui.CUSTOM_RULES_SAVED] = false
-                    vm.reloadCustomRules(select = true)
-                }
-            }
-            OnlineCreateTableScreen(
-                vm,
-                onCreated = { id -> navController.navigate(OnlineRoomRoute(id, entry.toRoute<OnlineCreateTableRoute>().inviteId)) { launchSingleTop = true } },
-                onCustomize = { navController.navigate(com.gtranca.ui.RulesEditorRoute(fromCreate = true)) { launchSingleTop = true } },
-                onBack = { navController.popBackStack() },
-            )
-        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
-    }
-    composable<OnlineFriendsRoute> {
-        val env = rememberOnlineEnv(data)
-        env?.getOrNull()?.let { online ->
-            val vm = viewModel { OnlineFriendsViewModel(online.account) }
-            val link by FriendLink.pending.collectAsStateWithLifecycle()
-            LaunchedEffect(link) { FriendLink.take()?.let(vm::onLink) }
-            OnlineFriendsScreen(
-                vm,
-                onBack = { navController.popBackStack() },
-                onJoined = { id -> navController.navigate(OnlineRoomRoute(id)) { launchSingleTop = true } },
-                onRanking = { navController.navigate(OnlineRankingRoute) { launchSingleTop = true } },
-                onFriend = { id -> navController.navigate(OnlineFriendRoute(id)) { launchSingleTop = true } },
-            )
-        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
-    }
-    composable<OnlineFriendRoute> { entry ->
-        val friendId = entry.toRoute<OnlineFriendRoute>().friendId
-        val env = rememberOnlineEnv(data)
-        env?.getOrNull()?.let { online ->
-            val vm = viewModel { OnlineFriendViewModel(online.account, friendId) }
-            OnlineFriendScreen(
-                vm,
-                onBack = { navController.popBackStack() },
-                onInvite = { navController.navigate(OnlineCreateTableRoute(friendId)) { launchSingleTop = true } },
-            )
-        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
-    }
-    composable<OnlineRankingRoute> {
-        val env = rememberOnlineEnv(data)
-        env?.getOrNull()?.let { online ->
-            val vm = viewModel { OnlineRankingViewModel(online.account) }
-            OnlineRankingScreen(vm, onBack = { navController.popBackStack() })
-        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
-    }
-    composable<OnlineHistoryRoute> {
-        val env = rememberOnlineEnv(data)
-        env?.getOrNull()?.let { online ->
-            val vm = viewModel { OnlineHistoryViewModel(online.account) }
-            OnlineHistoryScreen(vm, onBack = { navController.popBackStack() })
-        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
-    }
-    composable<OnlineMissionsRoute> {
-        val env = rememberOnlineEnv(data)
-        env?.getOrNull()?.let { online ->
-            val vm = viewModel { OnlineMissionsViewModel(online.account) }
-            OnlineMissionsScreen(vm, onBack = { navController.popBackStack() })
-        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
-    }
-    composable<OnlineAccountRoute> { entry ->
-        val delete = entry.toRoute<OnlineAccountRoute>().delete
-        val env = rememberOnlineEnv(data)
-        env?.getOrNull()?.let { online ->
-            val vm = viewModel { OnlineAccountViewModel(online.account, online.client, startDeleting = delete) }
-            OnlineAccountScreen(vm, onDone = { navController.popBackStack() }, onBack = { navController.popBackStack() }) {
-                rememberNotices(data)?.let { NoticesSection(it) }
-            }
-        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
-    }
-    composable<OnlineRoomRoute> { entry ->
-        val route = entry.toRoute<OnlineRoomRoute>()
-        val env = rememberOnlineEnv(data)
-        env?.getOrNull()?.let { online ->
+        TermsGate(data.settings, onDecline = { navController.popBackStack() }) {
+            val defaultName = LocalContext.current.getString(R.string.online_default_name)
+            val notice by entry.savedStateHandle.getStateFlow<String?>(ONLINE_NOTICE, null).collectAsStateWithLifecycle()
+            val context = LocalContext.current.applicationContext
             val vm = viewModel {
-                // Uma vez só: se o Android fechar o app e reabrir a sala, não convida de novo.
-                val invite = route.inviteId.takeIf { entry.savedStateHandle.get<Boolean>(INVITED) == null }
-                entry.savedStateHandle[INVITED] = true
-                OnlineRoomViewModel(online.account, route.tableId, inviteOnOpen = invite)
+                OnlineHomeViewModel(
+                    data.settings,
+                    myPhoto = { myPhoto(data, context) },
+                    accountFor = { server -> accountFor(data, defaultName, server)?.account },
+                    // §18.5: a mesma conexão (OnlineClient) também fala com o economy-service.
+                    economyFor = { server -> accountFor(data, defaultName, server)?.client },
+                )
             }
-            val state by vm.uiState.collectAsStateWithLifecycle()
-            val leaveRoom = {
-                // Voltar sai da mesa (o anfitrião também: o cargo passa ao próximo, §18.2); assim ninguém fica esquecido nela.
-                when {
-                    // Jogo iniciado, ou sem rede (sair não chegaria ao servidor): volta direto; a sala esvazia sozinha.
-                    state.started || state.connectionLost || state.problem == OnlineProblem.NETWORK || state.problem == OnlineProblem.MAINTENANCE ->
-                        navController.popBackStack(OnlineHomeRoute, inclusive = false)
-                    else -> vm.onLeave()
-                }
-                Unit
-            }
-            BackHandler(enabled = state.ended == null, onBack = leaveRoom)
-            OnlineRoomScreen(
+            // Voltando do Perfil (servidor trocado) ou de uma sala: lê de novo.
+            LaunchedEffect(Unit) { vm.refresh() }
+            OnlineHomeScreen(
                 vm,
                 self = rememberSelf(data),
-                onEnded = { end ->
-                    runCatching { navController.getBackStackEntry<OnlineHomeRoute>() }.getOrNull()
-                        ?.savedStateHandle?.set(ONLINE_NOTICE, end.name)
-                    if (!navController.popBackStack(OnlineHomeRoute, inclusive = false)) {
-                        navController.navigate(OnlineHomeRoute) { popUpTo(OnlineRoomRoute(route.tableId)) { inclusive = true } }
-                    }
+                onJoined = { id ->
+                    entry.savedStateHandle[ONLINE_NOTICE] = null
+                    navController.navigate(OnlineRoomRoute(id)) { launchSingleTop = true }
                 },
-                onBack = { navController.popBackStack(OnlineHomeRoute, inclusive = false) },
-                // §18.3 o anfitrião iniciou: todos vão à mesa de jogo.
-                onStarted = {
-                    navController.navigate(OnlineGameRoute(route.tableId)) { popUpTo(OnlineRoomRoute(route.tableId)) { inclusive = true } }
-                },
+                onProfile = { navController.navigate(ProfileRoute) { launchSingleTop = true } },
+                onBack = { navController.popBackStack() },
+                onLogin = { navController.navigate(OnlineAccountRoute()) { launchSingleTop = true } },
+                onDeleteAccount = { navController.navigate(OnlineAccountRoute(delete = true)) { launchSingleTop = true } },
+                onFriends = { navController.navigate(OnlineFriendsRoute) { launchSingleTop = true } },
+                onHistory = { navController.navigate(OnlineHistoryRoute) { launchSingleTop = true } },
+                onMissions = { navController.navigate(OnlineMissionsRoute) { launchSingleTop = true } },
+                onCreateTable = { navController.navigate(OnlineCreateTableRoute()) { launchSingleTop = true } },
+                notice = notice?.let { name -> OnlineRoomEnd.entries.firstOrNull { it.name == name } },
+                notices = { rememberNotices(data)?.let { NoticesInvite(it) } },
             )
-        } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
+        }
+    }
+    composable<OnlineCreateTableRoute> { entry ->
+        TermsGate(data.settings, onDecline = { navController.popBackStack() }) {
+            val env = rememberOnlineEnv(data)
+            env?.getOrNull()?.let { online ->
+                val vm = viewModel { OnlineCreateTableViewModel(online.account, data.settings) }
+                // Voltando do editor de regras (09/12/2026): relê "Minhas regras" e escolhe "Personalizada", igual a 3.2.
+                val saved by entry.savedStateHandle.getStateFlow(com.gtranca.ui.CUSTOM_RULES_SAVED, false).collectAsStateWithLifecycle()
+                LaunchedEffect(saved) {
+                    if (saved) {
+                        entry.savedStateHandle[com.gtranca.ui.CUSTOM_RULES_SAVED] = false
+                        vm.reloadCustomRules(select = true)
+                    }
+                }
+                OnlineCreateTableScreen(
+                    vm,
+                    onCreated = { id -> navController.navigate(OnlineRoomRoute(id, entry.toRoute<OnlineCreateTableRoute>().inviteId)) { launchSingleTop = true } },
+                    onCustomize = { navController.navigate(com.gtranca.ui.RulesEditorRoute(fromCreate = true)) { launchSingleTop = true } },
+                    onBack = { navController.popBackStack() },
+                )
+            } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
+        }
+    }
+    composable<OnlineFriendsRoute> {
+        TermsGate(data.settings, onDecline = { navController.popBackStack() }) {
+            val env = rememberOnlineEnv(data)
+            env?.getOrNull()?.let { online ->
+                val vm = viewModel { OnlineFriendsViewModel(online.account) }
+                val link by FriendLink.pending.collectAsStateWithLifecycle()
+                LaunchedEffect(link) { FriendLink.take()?.let(vm::onLink) }
+                OnlineFriendsScreen(
+                    vm,
+                    onBack = { navController.popBackStack() },
+                    onJoined = { id -> navController.navigate(OnlineRoomRoute(id)) { launchSingleTop = true } },
+                    onRanking = { navController.navigate(OnlineRankingRoute) { launchSingleTop = true } },
+                    onFriend = { id -> navController.navigate(OnlineFriendRoute(id)) { launchSingleTop = true } },
+                )
+            } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
+        }
+    }
+    composable<OnlineFriendRoute> { entry ->
+        TermsGate(data.settings, onDecline = { navController.popBackStack() }) {
+            val friendId = entry.toRoute<OnlineFriendRoute>().friendId
+            val env = rememberOnlineEnv(data)
+            env?.getOrNull()?.let { online ->
+                val vm = viewModel { OnlineFriendViewModel(online.account, friendId) }
+                OnlineFriendScreen(
+                    vm,
+                    onBack = { navController.popBackStack() },
+                    onInvite = { navController.navigate(OnlineCreateTableRoute(friendId)) { launchSingleTop = true } },
+                )
+            } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
+        }
+    }
+    composable<OnlineRankingRoute> {
+        TermsGate(data.settings, onDecline = { navController.popBackStack() }) {
+            val env = rememberOnlineEnv(data)
+            env?.getOrNull()?.let { online ->
+                val vm = viewModel { OnlineRankingViewModel(online.account) }
+                OnlineRankingScreen(vm, onBack = { navController.popBackStack() })
+            } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
+        }
+    }
+    composable<OnlineHistoryRoute> {
+        TermsGate(data.settings, onDecline = { navController.popBackStack() }) {
+            val env = rememberOnlineEnv(data)
+            env?.getOrNull()?.let { online ->
+                val vm = viewModel { OnlineHistoryViewModel(online.account) }
+                OnlineHistoryScreen(vm, onBack = { navController.popBackStack() })
+            } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
+        }
+    }
+    composable<OnlineMissionsRoute> {
+        TermsGate(data.settings, onDecline = { navController.popBackStack() }) {
+            val env = rememberOnlineEnv(data)
+            env?.getOrNull()?.let { online ->
+                val vm = viewModel { OnlineMissionsViewModel(online.account) }
+                OnlineMissionsScreen(vm, onBack = { navController.popBackStack() })
+            } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
+        }
+    }
+    composable<OnlineAccountRoute> { entry ->
+        TermsGate(data.settings, onDecline = { navController.popBackStack() }, accountPasses = true) {
+            val delete = entry.toRoute<OnlineAccountRoute>().delete
+            val env = rememberOnlineEnv(data)
+            env?.getOrNull()?.let { online ->
+                val vm = viewModel { OnlineAccountViewModel(online.account, online.client, startDeleting = delete) }
+                OnlineAccountScreen(vm, onDone = { navController.popBackStack() }, onBack = { navController.popBackStack() }) {
+                    rememberNotices(data)?.let { NoticesSection(it) }
+                }
+            } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
+        }
+    }
+    composable<OnlineRoomRoute> { entry ->
+        TermsGate(data.settings, onDecline = { navController.popBackStack() }) {
+            val route = entry.toRoute<OnlineRoomRoute>()
+            val env = rememberOnlineEnv(data)
+            env?.getOrNull()?.let { online ->
+                val vm = viewModel {
+                    // Uma vez só: se o Android fechar o app e reabrir a sala, não convida de novo.
+                    val invite = route.inviteId.takeIf { entry.savedStateHandle.get<Boolean>(INVITED) == null }
+                    entry.savedStateHandle[INVITED] = true
+                    OnlineRoomViewModel(online.account, route.tableId, inviteOnOpen = invite)
+                }
+                val state by vm.uiState.collectAsStateWithLifecycle()
+                val leaveRoom = {
+                    // Voltar sai da mesa (o anfitrião também: o cargo passa ao próximo, §18.2); assim ninguém fica esquecido nela.
+                    when {
+                        // Jogo iniciado, ou sem rede (sair não chegaria ao servidor): volta direto; a sala esvazia sozinha.
+                        state.started || state.connectionLost || state.problem == OnlineProblem.NETWORK || state.problem == OnlineProblem.MAINTENANCE ->
+                            navController.popBackStack(OnlineHomeRoute, inclusive = false)
+                        else -> vm.onLeave()
+                    }
+                    Unit
+                }
+                BackHandler(enabled = state.ended == null, onBack = leaveRoom)
+                OnlineRoomScreen(
+                    vm,
+                    self = rememberSelf(data),
+                    onEnded = { end ->
+                        runCatching { navController.getBackStackEntry<OnlineHomeRoute>() }.getOrNull()
+                            ?.savedStateHandle?.set(ONLINE_NOTICE, end.name)
+                        if (!navController.popBackStack(OnlineHomeRoute, inclusive = false)) {
+                            navController.navigate(OnlineHomeRoute) { popUpTo(OnlineRoomRoute(route.tableId)) { inclusive = true } }
+                        }
+                    },
+                    onBack = { navController.popBackStack(OnlineHomeRoute, inclusive = false) },
+                    // §18.3 o anfitrião iniciou: todos vão à mesa de jogo.
+                    onStarted = {
+                        navController.navigate(OnlineGameRoute(route.tableId)) { popUpTo(OnlineRoomRoute(route.tableId)) { inclusive = true } }
+                    },
+                )
+            } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
+        }
     }
     composable<OnlineGameRoute> { entry ->
         val route = entry.toRoute<OnlineGameRoute>()

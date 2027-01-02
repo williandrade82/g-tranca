@@ -7,6 +7,7 @@ import com.gtranca.online.contracts.AdminMigrationDto
 import com.gtranca.online.contracts.AdminWalletDto
 import com.gtranca.online.contracts.PreviewTesterDto
 import com.gtranca.online.contracts.PreviewTesterStatus
+import com.gtranca.online.contracts.ReportDto
 import com.gtranca.online.contracts.TableState
 import com.gtranca.online.contracts.TableView
 import kotlinx.serialization.Serializable
@@ -159,4 +160,14 @@ data class UpdatePreviewTesterRequest(
     val status: PreviewTesterStatus,
     val reason: String? = null,
     val operationId: String? = null,
+)
+
+/** GET /admin/reports?status=&offset= (leitor+), Sec18.14. [waiting] = quantas esperam, sem filtro. */
+@Serializable
+data class ReportsPageResponse(val items: List<ReportDto>, val total: Int, val waiting: Int, val limit: Int, val offset: Int)
+
+/** POST /admin/reports/{id}/decide (operador+), Sec18.14. Nenhuma acao marcada = arquivar. */
+@Serializable
+data class DecideReportRequest(
+    val removeName: Boolean = false, val removePhoto: Boolean = false, val block: Boolean = false, val reason: String, val operationId: String? = null,
 )

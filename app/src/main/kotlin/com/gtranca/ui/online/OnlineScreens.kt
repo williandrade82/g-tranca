@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -115,6 +116,8 @@ fun OnlineProblem.textRes(): Int = when (this) {
     OnlineProblem.WALLET_NOT_YOURS -> R.string.online_problem_wallet_not_yours
     OnlineProblem.SHOP_INVALID_REQUEST -> R.string.online_problem_shop_invalid
     OnlineProblem.PLAYER_BLOCKED -> R.string.online_problem_player_blocked
+    OnlineProblem.REPORT_NOT_MET -> R.string.report_problem_not_met
+    OnlineProblem.REPORT_TOO_MANY -> R.string.report_problem_too_many
     OnlineProblem.UNEXPECTED -> R.string.online_problem_unexpected
 }
 
@@ -238,6 +241,24 @@ fun OnlineHomeScreen(
                         style = MaterialTheme.typography.titleMedium,
                         color = GColors.Gold,
                     )
+                    // §18.14: a equipe apagou o nome ou a foto, e o Perfil ainda tem o que foi apagado.
+                    if (state.conduct.nameRemoved || state.conduct.photoRemoved) {
+                        Text(
+                            stringResource(
+                                when {
+                                    !state.conduct.photoRemoved -> R.string.online_removed_name
+                                    !state.conduct.nameRemoved -> R.string.online_removed_photo
+                                    else -> R.string.online_removed_both
+                                },
+                            ),
+                            Modifier.testTag("online-removed"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = GColors.Champagne,
+                        )
+                        GButton(onProfile, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-removed-profile"), kind = GButtonKind.Secondary) {
+                            Text(stringResource(R.string.online_removed_profile), style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
                     // §18.1: a carteira do convidado se perde com 24 h sem uso.
                     if (!state.isAccount) {
                         Text(
@@ -674,6 +695,9 @@ fun OnlineRoomScreen(
     LaunchedEffect(state.ended) { state.ended?.let(onEnded) }
     LaunchedEffect(state.started) { if (state.started) onStarted() }
     val table = state.table
+    // §18.14: as outras pessoas da mesa (nunca robôs).
+    val others = table?.seats.orEmpty().filter { it.kind == SeatKind.HUMANO && it.guestId != null && it.guestId != state.myId }
+    var pickingReport by remember { mutableStateOf(false) }
     TableFrame(
         stringResource(R.string.online_room_title),
         "online-table",
@@ -772,7 +796,33 @@ fun OnlineRoomScreen(
         }
         TableSummary(table)
         state.problem?.let { ProblemText(it, "online-table-error") }
+        if (others.isNotEmpty()) {
+            GButton(
+                { others.singleOrNull()?.let { viewModel.report.open(it.guestId!!, it.name.orEmpty()) } ?: run { pickingReport = true } },
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("online-table-report"),
+                kind = GButtonKind.Text,
+            ) { Text(stringResource(R.string.report_from_room), style = MaterialTheme.typography.labelLarge) }
+        }
     }
+    if (pickingReport) {
+        GMessage(
+            modifier = Modifier.testTag("report-pick-dialog"),
+            title = stringResource(R.string.report_pick_title),
+            illustration = MessageIllustration.Question,
+            confirmText = stringResource(R.string.cancel),
+            onConfirm = { pickingReport = false },
+            onDismissRequest = { pickingReport = false },
+        ) {
+            others.forEach { seat ->
+                GButton(
+                    { pickingReport = false; viewModel.report.open(seat.guestId!!, seat.name.orEmpty()) },
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("report-pick-${seat.index}"),
+                    kind = GButtonKind.Secondary,
+                ) { Text(seat.name.orEmpty(), style = MaterialTheme.typography.titleMedium) }
+            }
+        }
+    }
+    ReportDialog(viewModel.report)
     val removing = state.askRemove?.let { table?.seats?.getOrNull(it) }
     if (removing != null) {
         GMessage(

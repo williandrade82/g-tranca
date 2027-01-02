@@ -10,11 +10,13 @@ import com.gtranca.online.client.LobbyApi
 import com.gtranca.online.client.OnlineException
 import com.gtranca.online.contracts.AccountLimits
 import com.gtranca.online.contracts.BotProfile
+import com.gtranca.online.contracts.ConductView
 import com.gtranca.online.contracts.EconomyErrorCode
 import com.gtranca.online.contracts.FriendView
 import com.gtranca.online.contracts.SeatKind
 import com.gtranca.online.contracts.TableState
 import com.gtranca.online.contracts.TableView
+import com.gtranca.online.contracts.TermsOfUse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -90,6 +92,8 @@ data class OnlineHomeUiState(
     val showGuestHint: Boolean = false,
     /** Saindo da conta agora (evita toque duplo). */
     val signingOut: Boolean = false,
+    /** §18.14: nome ou foto apagados pela equipe e que o Perfil ainda tem. */
+    val conduct: ConductView = ConductView(),
 ) {
     /** Conta por e-mail ou Google; senão, convidado deste aparelho (§18.1). */
     val isAccount: Boolean get() = AccountLimits.isAccountId(myId)
@@ -180,6 +184,11 @@ class OnlineHomeViewModel(
             attempt { acc.call { api, g -> api.setPhoto(g.token, myPhoto()) } }
             // §18.1: um nome só, no Perfil e no servidor (trocado sem internet, ou em outro aparelho).
             attempt { acc.syncName() }.onSuccess { _uiState.update { s -> s.copy(name = acc.guest().name) } }
+            // §18.14: o aceite vai junto com a identidade (repetir não muda nada).
+            attempt { acc.call { api, g -> api.acceptTerms(g.token, TermsOfUse.VERSION) } }.onSuccess { c ->
+                val mine = ConductView(c.nameRemoved && acc.profileName() != null, c.photoRemoved && myPhoto() != null)
+                _uiState.update { it.copy(conduct = mine) }
+            }
             val cache = OnlinePhotos(acc).also { photoCache = it }
             launch { cache.photos.collect { _photos.value = it } }
             loadMissions(acc)
@@ -396,6 +405,9 @@ class OnlineRoomViewModel(
 
     /** Fotos dos jogadores da mesa, por id do convidado. */
     val photos: StateFlow<Map<String, ByteArray>> = photoCache.photos
+
+    /** §18.14 denunciar alguém da mesa. */
+    val report = PlayerReport(account, viewModelScope)
 
     /** Já vi o meu lugar na mesa (para distinguir "ainda não entrei" de "fui removido"). */
     private var wasSeated = false

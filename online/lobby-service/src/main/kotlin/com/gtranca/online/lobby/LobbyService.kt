@@ -487,6 +487,16 @@ class LobbyService(
         store.all().filter { it.seatOf(accountId) >= 0 }.map { AdminTableSummary(it.id, it.name, it.state, it.lastActivityMs) }
     }
 
+    /** §18.14: os dois estao (ou estavam, na mesa que acabou de encerrar) sentados na mesma mesa. */
+    fun sharesTable(a: String, b: String): Boolean = synchronized(lock) { store.all().any { it.seatOf(a) >= 0 && it.seatOf(b) >= 0 } }
+
+    /** §18.14 "apagar o nome": vale ja nas mesas que nao encerraram. */
+    fun renameSeats(guestId: String, name: String) = synchronized(lock) {
+        store.all().filter { it.state != TableState.ENCERRADA && it.seatOf(guestId) >= 0 }.forEach { open ->
+            store.update(open.id) { t -> t.copy(seats = t.seats.map { if (it is Seat.Humano && it.guestId == guestId) it.copy(name = name) else it }) }
+        }
+    }
+
     /**
      * §18.7: mesas para o console de gerenciamento, em QUALQUER estado (ao contrario de [list], que nunca mostra
      * ENCERRADA — aqui o operador pode ver uma mesa recem-encerrada para investigar). So leitura: nunca chama

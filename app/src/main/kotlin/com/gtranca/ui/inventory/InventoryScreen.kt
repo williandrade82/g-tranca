@@ -323,6 +323,8 @@ fun InventoryScreen(
     /** §17.2 (10/12/2026): aberto a partir do seletor de boosters (3.19, não do menu Opções da mesa) — troca o botão
      * "Voltar" por um "Pronto" verde; [onBack] é o mesmo em ambos (fecha e manda o seletor reler a marcação). */
     fromBoosterSelector: Boolean = false,
+    /** §18.14: os termos de uso ainda não foram aceitos; o online não está fora do ar, só falta entrar nele. */
+    onlineNeedsTerms: Boolean = false,
 ) {
     val includeLocal = modalidade != InventorySource.ONLINE
     val includeOnline = modalidade != InventorySource.LOCAL
@@ -384,7 +386,7 @@ fun InventoryScreen(
                     when {
                         !includeOnline -> Unit // §17.2 (09/12/2026): escondido de propósito (mesa local), nunca "indisponível".
                         online == null || onlineUi?.status == OnlineInventoryStatus.ERROR -> Text(
-                            stringResource(R.string.inventory_online_unavailable),
+                            stringResource(if (onlineNeedsTerms) R.string.inventory_online_terms else R.string.inventory_online_unavailable),
                             Modifier.fillMaxWidth().widthIn(max = 520.dp).testTag("inventory-online-unavailable"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = GColors.Champagne,

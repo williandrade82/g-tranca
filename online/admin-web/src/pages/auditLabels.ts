@@ -7,6 +7,7 @@ const ACTION_LABEL: Record<string, string> = {
   REDEFINIR_SENHA_CONTA: 'Redefiniu a senha de uma conta',
   AJUSTAR_CARTEIRA: 'Ajustou uma carteira',
   ENCERRAR_MESA: 'Encerrou uma mesa',
+  DECIDIR_DENUNCIA: 'Decidiu uma denúncia',
   EDITAR_TESTADOR: 'Editou um testador',
   AJUSTAR_OFERTA_LOJA: 'Ajustou uma oferta da loja',
   AJUSTAR_GANHO_DIARIO: 'Ajustou o ganho diário',
@@ -28,7 +29,7 @@ export const auditLabel = (action: string): string => ACTION_LABEL[action] ?? ac
 /** Onde ver o alvo da ação. O que não tem tela própria (ou que o papel não abre) leva à Auditoria. */
 export function auditPath({ action, targetId }: AuditEntryResponse, isAdmin: boolean): string {
   const id = targetId && encodeURIComponent(targetId)
-  if (id && (action.endsWith('_CONTA') || action === 'AJUSTAR_CARTEIRA')) return `/contas/${id}`
+  if (id && (action.endsWith('_CONTA') || action === 'AJUSTAR_CARTEIRA' || action === 'DECIDIR_DENUNCIA')) return `/contas/${id}`
   if (id && action.endsWith('_ENVIO_EMAIL')) return `/comunicacao/envios/${id}`
   if (action.endsWith('_MODELO_EMAIL')) return '/comunicacao/modelos'
   if (action === 'REATIVAR_EMAIL') return '/comunicacao/fora-da-lista'

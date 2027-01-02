@@ -46,7 +46,7 @@ class LobbyDeleteAccountTest {
 
     private val tables = listOf(
         "convidado", "foto", "mesa", "conta_email", "conta_google", "codigo_conta", "bloqueio_conta", "codigo_amigo", "pedido_amizade", "amizade",
-        "jogador_bloqueado", "recente_oculto", "missao_recebida", "aparelho_aviso", "aviso_escolha",
+        "jogador_bloqueado", "recente_oculto", "missao_recebida", "aparelho_aviso", "aviso_escolha", "denuncia", "conteudo_apagado", "termos_aceite",
         "xp_online", "xp_online_jogo", "evento_email", "jogo_online", "jogo_online_assento", "jogo_online_total",
     )
 
@@ -70,7 +70,7 @@ class LobbyDeleteAccountTest {
         playerPrivacyPersistence = PostgresPlayerPrivacyPersistence(db),
         xpPersistence = PostgresXpPersistence(db), historyStore = PostgresMatchHistoryStore(db), events = PostgresPlayerEventStore(db),
         accountCodeStore = PostgresAccountCodeStore(db), accountEraser = PostgresAccountEraser(db),
-        missionClaims = PostgresMissionClaimStore(db), noticeStore = PostgresNoticeStore(db),
+        missionClaims = PostgresMissionClaimStore(db), noticeStore = PostgresNoticeStore(db), reportStore = PostgresReportStore(db),
         walletEraser = { id -> if (economyDown) throw EconomyGatewayException("fora") else erased += id },
     )
 
@@ -132,6 +132,11 @@ class LobbyDeleteAccountTest {
         deps.events.record(PlayerEventType.TESTADOR_INSCRITO, "ana@example.com", "Ana Testadora", 1)
         deps.history.record(game("com-bia", bia to "Bia", ana to "Ana"))
         deps.history.record(game("sozinha", ana to "Ana"))
+        // §18.14
+        deps.acceptTerms(ana, 1)
+        deps.reports.markNames(ana, listOf("Nome Ruim"))
+        deps.reportStore.add(Report(0, 1, ana, "Ana", caio, "Caio", null, com.gtranca.online.contracts.ReportReason.NOME, ""))
+        deps.reportStore.add(Report(0, 1, bia, "Bia", ana, "Ana", jpeg, com.gtranca.online.contracts.ReportReason.FOTO, ""))
         val table = deps.service.createTable(Guest(bia, "Bia"), rules)
         deps.service.join(Guest(ana, "Ana"), table.id, 1)
         deps.service.sendInvite(Guest(ana, "Ana"), table.id, 2, caio, "Caio")

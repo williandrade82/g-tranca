@@ -135,7 +135,7 @@ fun OnlineFriendsScreen(
                     GSubPanel(Modifier.fillMaxWidth().testTag("friends-received")) {
                         Text(stringResource(R.string.friends_received_title), style = MaterialTheme.typography.titleMedium, color = GColors.Champagne)
                         overview.received.forEach { req ->
-                            ReceivedRequestRow(req, state.busyId == req.id, viewModel::onAcceptRequest, viewModel::onRejectRequest) { viewModel.onAskBlock(req.accountId, req.name) }
+                            ReceivedRequestRow(req, state.busyId == req.id, viewModel::onAcceptRequest, viewModel::onRejectRequest, { viewModel.report.open(req.accountId, req.name) }) { viewModel.onAskBlock(req.accountId, req.name) }
                         }
                     }
                 }
@@ -161,7 +161,7 @@ fun OnlineFriendsScreen(
             GSubPanel(Modifier.fillMaxWidth().testTag("friends-recent")) {
                 Text(stringResource(R.string.friends_recent_title), style = MaterialTheme.typography.titleMedium, color = GColors.Champagne)
                 state.recent.forEach { p ->
-                    RecentRow(p, photos[p.accountId], state.busyId == p.accountId, { viewModel.onAddRecent(p.accountId) }) { viewModel.onAskBlock(p.accountId, p.name) }
+                    RecentRow(p, photos[p.accountId], state.busyId == p.accountId, { viewModel.onAddRecent(p.accountId) }, { viewModel.report.open(p.accountId, p.name) }) { viewModel.onAskBlock(p.accountId, p.name) }
                 }
             }
         }
@@ -191,6 +191,7 @@ fun OnlineFriendsScreen(
             }
         }
     }
+    ReportDialog(viewModel.report)
     state.confirmBlock?.let { BlockDialog(it.name, viewModel::onConfirmBlock, viewModel::onDismissBlock) }
     state.linkCode?.let { code ->
         GMessage(
@@ -223,7 +224,7 @@ fun OnlineFriendsScreen(
 }
 
 @Composable
-private fun ReceivedRequestRow(req: FriendRequestView, busy: Boolean, onAccept: (String) -> Unit, onReject: (String) -> Unit, onBlock: () -> Unit) = Column(Modifier.fillMaxWidth()) {
+private fun ReceivedRequestRow(req: FriendRequestView, busy: Boolean, onAccept: (String) -> Unit, onReject: (String) -> Unit, onReport: () -> Unit, onBlock: () -> Unit) = Column(Modifier.fillMaxWidth()) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(req.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = GColors.White)
         if (busy) {
@@ -237,7 +238,12 @@ private fun ReceivedRequestRow(req: FriendRequestView, busy: Boolean, onAccept: 
             }
         }
     }
-    if (!busy) SmallAction(R.string.friend_block, "friend-request-block-${req.id}", onClick = onBlock)
+    if (!busy) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            SmallAction(R.string.friend_block, "friend-request-block-${req.id}", onClick = onBlock)
+            SmallAction(R.string.report_action, "friend-request-report-${req.id}", onClick = onReport)
+        }
+    }
 }
 
 @Composable
@@ -249,7 +255,7 @@ private fun SmallAction(label: Int, tag: String, enabled: Boolean = true, onClic
 /** §18.9 "Jogou com você há pouco". */
 @Composable
 private fun RecentRow(
-    player: RecentPlayerView, photoBytes: ByteArray?, busy: Boolean, onAdd: () -> Unit, onBlock: () -> Unit,
+    player: RecentPlayerView, photoBytes: ByteArray?, busy: Boolean, onAdd: () -> Unit, onReport: () -> Unit, onBlock: () -> Unit,
 ) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         PersonaAvatar(Persona(player.name, color = player.accountId.hashCode().mod(Persona.COLORS), photoBytes = photoBytes), 40.dp)
@@ -274,6 +280,7 @@ private fun RecentRow(
                 Text(stringResource(R.string.friend_code_add), style = MaterialTheme.typography.labelLarge)
             }
             SmallAction(R.string.friend_block, "friend-recent-block-${player.accountId}", onClick = onBlock)
+            SmallAction(R.string.report_action, "friend-recent-report-${player.accountId}", onClick = onReport)
         }
     }
 }

@@ -2,13 +2,16 @@ package com.gtranca.online.admin
 
 import com.gtranca.online.contracts.AdminAccountDetail
 import com.gtranca.online.contracts.AdminAccountsPage
+import com.gtranca.online.contracts.AdminDecideReportRequest
 import com.gtranca.online.contracts.AdminPreviewTestersPage
+import com.gtranca.online.contracts.AdminReportsPage
 import com.gtranca.online.contracts.AdminResetPasswordResponse
 import com.gtranca.online.contracts.AdminStatsDto
 import com.gtranca.online.contracts.AdminTablesPage
 import com.gtranca.online.contracts.AdminUpdatePreviewTesterRequest
 import com.gtranca.online.contracts.PlayerEventDto
 import com.gtranca.online.contracts.PreviewTesterStatus
+import com.gtranca.online.contracts.ReportStatus
 import com.gtranca.online.contracts.TableView
 
 /**
@@ -31,6 +34,9 @@ open class FakeLobbyAdminGateway : LobbyAdminGateway {
     override suspend fun closeTable(id: String, reason: String?): TableView? = error("nao usado neste teste")
     override suspend fun previewTesters(status: PreviewTesterStatus?, limit: Int, offset: Int): AdminPreviewTestersPage = error("nao usado neste teste")
     override suspend fun updatePreviewTester(id: Long, request: AdminUpdatePreviewTesterRequest): PreviewTesterUpdate = error("nao usado neste teste")
+
+    override suspend fun reports(status: ReportStatus, limit: Int, offset: Int): AdminReportsPage = AdminReportsPage(0, 0, emptyList())
+    override suspend fun decideReport(id: Long, request: AdminDecideReportRequest): ReportDecision = error("nao usado neste teste")
 
     // O EmailWorker sempre pergunta pelos eventos: sem sobrescrever, nunca ha nenhum.
     override suspend fun playerEvents(limit: Int): List<PlayerEventDto> = emptyList()

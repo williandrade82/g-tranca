@@ -84,7 +84,7 @@ class ProfileOnlineScreenTest {
     private var accountOpened = 0
 
     private fun open(guest: OnlineGuest?, card: OnlineCard? = null) {
-        settings = MemorySettings(Settings(profileId = PlayerProfile("Ana", color = 2).encode(), onlineGuest = guest, onlineCard = card))
+        settings = MemorySettings(Settings(profileId = PlayerProfile("Ana", color = 2).encode(), onlineGuest = guest, onlineCard = card, onlineTerms = com.gtranca.online.contracts.TermsOfUse.VERSION))
         val online = ProfileOnline(settings, lobby, economy, OnlineAccount(lobby, settings) { "Ana" }, CoroutineScope(Dispatchers.Default)) { null }
         val vm = ProfileViewModel(settings, online = online)
         rule.setContent { GTrancaTheme { ProfileScreen(vm, onAccount = { accountOpened++ }) {} } }

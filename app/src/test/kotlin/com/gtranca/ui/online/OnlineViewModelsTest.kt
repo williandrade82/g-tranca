@@ -371,6 +371,17 @@ class OnlineViewModelsTest {
         vm.viewModelScope.cancel()
     }
 
+    @Test
+    fun `18_14 entrar leva o aceite dos termos e avisa so do que o Perfil ainda tem`() = runTest(dispatcher) {
+        lobby.conduct = com.gtranca.online.contracts.ConductView(nameRemoved = true, photoRemoved = true)
+        val vm = OnlineHomeViewModel(settings, pollMs = 3_000, myPhoto = { "bWluaGE=" }) { account("Ana") }
+        runCurrent()
+        lobby.acceptedTerms[settings.state.value.onlineGuest!!.id] shouldBe com.gtranca.online.contracts.TermsOfUse.VERSION
+        // Este Perfil tem foto, mas nenhum nome escolhido.
+        vm.uiState.value.conduct shouldBe com.gtranca.online.contracts.ConductView(photoRemoved = true)
+        vm.viewModelScope.cancel()
+    }
+
     // §18.2 na sala, tocar num lugar livre troca de lugar
     @Test
     fun `na sala tocar num lugar livre troca de lugar`() = runTest(dispatcher) {

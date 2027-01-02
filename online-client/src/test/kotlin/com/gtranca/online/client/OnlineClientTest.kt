@@ -406,6 +406,21 @@ class OnlineClientTest {
         calls shouldBe listOf("GET /api/lobby/missions", "POST /api/lobby/missions/claim")
     }
 
+    @Test
+    fun `18_14 denunciar e aceitar os termos`() = runBlocking<Unit> {
+        val calls = mutableListOf<String>()
+        val c = client { req ->
+            calls += "${req.method.value} ${req.url.encodedPath} ${(req.body as io.ktor.http.content.TextContent).text}"
+            respond(if (req.url.encodedPath.endsWith("terms")) "{\"nameRemoved\":true,\"novo\":1}" else "{}", HttpStatusCode.OK, json)
+        }
+        c.reportPlayer("t", com.gtranca.online.contracts.ReportPlayerRequest("E_1", com.gtranca.online.contracts.ReportReason.FOTO, "x"))
+        c.acceptTerms("t", 1) shouldBe com.gtranca.online.contracts.ConductView(nameRemoved = true)
+        calls shouldBe listOf(
+            "POST /api/lobby/reports {\"playerId\":\"E_1\",\"reason\":\"FOTO\",\"text\":\"x\"}",
+            "PUT /api/lobby/terms {\"version\":1}",
+        )
+    }
+
     // §18 disponibilidade (pedido 19/12/2026, corrigido 20/12/2026): GET /api/lobby/health, sem cabeçalho de
     // protocolo nem assinatura (o lobby-service isenta esta rota do interceptor, Main.kt). Sob /api/lobby e não
     // /health puro porque o ingress/proxy só repassam /m e /api/lobby — um /health direto sempre batia 404.

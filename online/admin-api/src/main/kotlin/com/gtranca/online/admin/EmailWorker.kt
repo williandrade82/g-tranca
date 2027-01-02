@@ -1,6 +1,7 @@
 package com.gtranca.online.admin
 
 import com.gtranca.online.contracts.AccountCodePurpose
+import java.time.Instant
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
@@ -44,6 +45,37 @@ class EmailWorker(
                 if (store.hasWork()) drain()
             }
             store.completeFinished()
+            remindReports()
+        }
+    }
+
+    private var nextReportCheckMs = 0L
+
+    /**
+     * Sec18.14: a partir das 9 h de Brasilia, no maximo um e-mail por dia para o administrador mais antigo se houver denuncia
+     * esperando. Mensagem de servico: sai mesmo com os envios desligados. O dia e marcado ANTES de enviar, para nunca repetir.
+     */
+    private fun remindReports() {
+        val now = clock()
+        if (now < nextReportCheckMs) return
+        nextReportCheckMs = now + REPORT_CHECK_MS
+        val local = Instant.ofEpochMilli(now).atZone(EmailStore.BRASILIA)
+        val day = local.toLocalDate().toString()
+        if (local.hour < REPORT_HOUR || store.reportNoticeSent(day)) return
+        try {
+            val waiting = runBlocking { audience.reportsWaiting() }
+            val to = store.oldestAdministrator()
+            val config = store.serverConfig()
+            if (waiting == 0 || to == null || config == null) return
+            sender.open(config).use { connection ->
+                if (!store.reserveTest() || !store.markReportNotice(day)) return
+                val result = connection.send(Recipient(to, ""), EmailTemplateRenderer.renderReports(waiting), null)
+                if (result != SendResult.Sent) log.warn("aviso de denuncias nao enviado: {}", result::class.simpleName)
+            }
+        } catch (e: LobbyAdminGatewayException) {
+            log.warn("aviso de denuncias adiado, lobby-service indisponivel: {}", e.message)
+        } catch (e: MailConnectionException) {
+            log.warn("aviso de denuncias adiado: sem conexao com o servidor de e-mail")
         }
     }
 
@@ -170,6 +202,8 @@ class EmailWorker(
     }
 
     companion object {
+        const val REPORT_HOUR = 9
+        const val REPORT_CHECK_MS = 10 * 60_000L
         const val CODE_RETRY_MS = 60_000L
         const val POLL_MS = 15_000L
         const val MAX_PER_CYCLE = 200

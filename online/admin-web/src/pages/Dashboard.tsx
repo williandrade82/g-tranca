@@ -76,6 +76,8 @@ function pendencias(data: DashboardResponse, isAdmin: boolean): { to: string; te
   const list: { to: string; texto: string }[] = []
   const pendentes = data.testers?.PENDENTE ?? 0
   const verificar = data.testers?.VERIFICAR ?? 0
+  const denuncias = data.reportsWaiting ?? 0
+  if (denuncias > 0) list.push({ to: '/denuncias', texto: plural(denuncias, 'denúncia esperando', 'denúncias esperando') })
   if (pendentes > 0) list.push({ to: testersPath('PENDENTE'), texto: plural(pendentes, 'testador pendente', 'testadores pendentes') })
   if (verificar > 0) list.push({ to: testersPath('VERIFICAR'), texto: plural(verificar, 'testador a verificar', 'testadores a verificar') })
   if (data.email?.status.pausedUntilMs != null) {
