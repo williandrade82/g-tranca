@@ -35,6 +35,9 @@ apks/
 # credenciais do Google Cloud (nunca no Git)
 docs/google-secrets/
 
+# Firebase: não é segredo, mas o repositório é público e a chave da API não precisa ficar nele
+google-services*.json
+
 # Python
 __pycache__/
 *.pyc

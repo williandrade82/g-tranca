@@ -9,6 +9,7 @@ import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GuestIdentity
 import com.gtranca.online.contracts.MatchHistoryView
 import com.gtranca.online.contracts.MissionsView
+import com.gtranca.online.contracts.NoticeSettings
 import com.gtranca.online.contracts.RecentPlayersView
 import com.gtranca.online.contracts.TableRules
 import com.gtranca.online.contracts.TableListView
@@ -180,6 +181,11 @@ interface LobbyApi {
 
     /** §18.11: a página de um amigo; quem não é mais amigo recebe SEM_PERMISSAO. */
     suspend fun friendPage(token: String, friendAccountId: String): FriendPageView = throw UnsupportedOperationException("friendPage")
+
+    /** §18.13: este aparelho passa a receber os avisos da conta; devolve o que ela escolheu receber. */
+    suspend fun registerDevice(token: String, device: String): NoticeSettings = throw UnsupportedOperationException("registerDevice")
+    suspend fun removeDevice(token: String, device: String): Unit = throw UnsupportedOperationException("removeDevice")
+    suspend fun setNoticeSettings(token: String, settings: NoticeSettings): NoticeSettings = throw UnsupportedOperationException("setNoticeSettings")
 
     /** §18.12: as missões da própria conta, com o progresso apurado pelo servidor. */
     suspend fun missions(token: String): MissionsView = throw UnsupportedOperationException("missions")

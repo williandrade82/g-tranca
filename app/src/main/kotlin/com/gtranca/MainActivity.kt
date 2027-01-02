@@ -16,6 +16,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import com.gtranca.ui.AppNavHost
 import com.gtranca.ui.online.FriendLink
+import com.gtranca.ui.online.NoticeLink
 import com.gtranca.ui.theme.GTrancaTheme
 
 class MainActivity : ComponentActivity() {
@@ -27,6 +28,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             DebugCrashReport.showPending(this)
             FriendLink.open(intent)
+            NoticeLink.open(intent)
         }
         // Cria os efeitos sonoros fora da thread principal, antes de o primeiro ser tocado.
         lifecycleScope.launch(Dispatchers.Default) { sound.warmUp() }
@@ -48,6 +50,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         FriendLink.open(intent)
+        NoticeLink.open(intent)
     }
 
     override fun onDestroy() {

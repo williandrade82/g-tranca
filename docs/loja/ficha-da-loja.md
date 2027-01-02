@@ -122,6 +122,9 @@ local vão direto entre os celulares, sem servidor):
   - Fotos e vídeos › **Fotos** (foto de perfil): opcional (só se o jogador escolheu uma foto).
   - Atividade no app › **Interações com o app** e **Outras ações** (mesas, partidas, XP, carteira e compras com
     moedas virtuais, amigos): obrigatório para o online.
+  - IDs do dispositivo ou outros › **IDs do dispositivo ou outros** (código do aparelho no Firebase, §18.13; desde 02/01/2027):
+    opcional (só quem ativa os avisos), para **Funcionalidade do app**. O Google só entrega os avisos para nós: não conta como
+    compartilhamento.
 - Não coletados: localização, contatos, dados financeiros, identificador de publicidade, diagnósticos/falhas.
 - Conferir se nenhuma biblioteca coleta dados: o Nearby Connections (Google Play services) está no app; ler a
   seção dele na [lista de SDKs do Google](https://developers.google.com/android/guides/play-services-sdks-data-safety)

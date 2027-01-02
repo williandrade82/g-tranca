@@ -60,7 +60,7 @@ object FriendLink {
 }
 
 /** Partida, sala ou mesa com outras pessoas: o link espera o jogador sair dela. */
-private fun NavDestination.isBusy() = hasRoute<GameRoute>() || hasRoute<MultiplayerGameRoute>() || hasRoute<OnlineGameRoute>() ||
+internal fun NavDestination.isBusy() = hasRoute<GameRoute>() || hasRoute<MultiplayerGameRoute>() || hasRoute<OnlineGameRoute>() ||
     hasRoute<OnlineRoomRoute>() || hasRoute<SelectionRoute>() || hasRoute<RecruitedRoute>() || hasRoute<RejoinRoute>()
 
 /** Leva um link de amigo até 3.21a, passando por 3.22 se ainda não há conta. [ready] = o jogador já tem nome (§14.1). */

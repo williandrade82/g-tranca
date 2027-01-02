@@ -271,22 +271,23 @@ class FriendRegistry(
      * cruzado (ver decisao na doc da classe): aceita os dois agora, sem criar um pedido pendente novo.
      */
     @Synchronized
-    fun request(from: String, to: String) {
+    fun request(from: String, to: String): Boolean {
         requireAccount(from)
         if (from == to) lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Esse código é o seu.", 400)
         if (hasBlocked(from, to)) lobbyError(ErrorCode.JOGADOR_BLOQUEADO, "Você bloqueou este jogador. Desbloqueie antes de adicionar.", 409)
-        if (isFriend(from, to)) return
-        if (requestIdByPair.containsKey(from to to)) return
+        if (isFriend(from, to)) return false
+        if (requestIdByPair.containsKey(from to to)) return false
         requestIdByPair[to to from]?.let { reverseId ->
             acceptLocked(reverseId)
-            return
+            return false
         }
         val id = randomId()
         val now = clock()
         val stored = FriendshipPersistence.StoredRequest(id, from, to, now)
-        if (friendshipPersistence?.insertRequest(stored) == false) return // corrida: outro pod ja criou este pedido
+        if (friendshipPersistence?.insertRequest(stored) == false) return false // corrida: outro pod ja criou este pedido
         requestsById[id] = Request(id, from, to, now)
         requestIdByPair[from to to] = id
+        return true
     }
 
     /** Aceitar (§18.9): so quem recebeu o pedido pode aceitar. */

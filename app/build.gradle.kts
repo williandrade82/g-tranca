@@ -18,6 +18,22 @@ val VERSION_BASE_COMMITS = 86
  */
 val VERSION_CODE_SAFETY_OFFSET = 200
 
+/**
+ * Avisos no celular (§18.13): os dados do Firebase para [packageName], lidos de `app/google-services.json` (fora do git). Sem o
+ * arquivo, vazios: o app funciona igual e a opção de avisos não aparece.
+ */
+fun firebaseFields(packageName: String): Map<String, String> {
+    val names = listOf("FIREBASE_PROJECT", "FIREBASE_SENDER", "FIREBASE_APP", "FIREBASE_KEY")
+    val file = file("google-services.json").takeIf { it.exists() } ?: return names.associateWith { "" }
+    val root = groovy.json.JsonSlurper().parse(file) as Map<*, *>
+    val project = root["project_info"] as Map<*, *>
+    val client = (root["client"] as List<*>).map { it as Map<*, *> }.firstOrNull {
+        ((it["client_info"] as Map<*, *>)["android_client_info"] as Map<*, *>)["package_name"] == packageName
+    } ?: return names.associateWith { "" }
+    val key = ((client["api_key"] as List<*>).first() as Map<*, *>)["current_key"]
+    return names.zip(listOf(project["project_id"], project["project_number"], (client["client_info"] as Map<*, *>)["mobilesdk_app_id"], key).map { "$it" }).toMap()
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -70,10 +86,14 @@ android {
     buildTypes {
         // Todo APK de teste é o "Tranca-Bot Dev" (31/12/2026): outro identificador, para instalar ao lado do app da Play
         // sem desinstalar nem perder dados. O nome está em src/debug/res/values/strings.xml; o release (.aab) não muda.
-        debug { applicationIdSuffix = ".dev" }
+        debug {
+            applicationIdSuffix = ".dev"
+            firebaseFields("br.com.funnyandplay.trancabot.dev").forEach { (name, value) -> buildConfigField("String", name, "\"$value\"") }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            firebaseFields("br.com.funnyandplay.trancabot").forEach { (name, value) -> buildConfigField("String", name, "\"$value\"") }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             // O .aab traz bibliotecas nativas (.so) de dependências; isto embute a tabela de símbolos delas no
@@ -122,6 +142,7 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play)
     implementation(libs.googleid)
+    implementation(libs.firebase.messaging)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

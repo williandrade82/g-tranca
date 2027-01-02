@@ -51,6 +51,8 @@ import com.gtranca.online.contracts.MIN_ONLINE_PROTOCOL_VERSION
 import com.gtranca.online.contracts.MatchEndedNotice
 import com.gtranca.online.contracts.MatchResultReport
 import com.gtranca.online.contracts.ONLINE_PROTOCOL_VERSION
+import com.gtranca.online.contracts.NoticeDevice
+import com.gtranca.online.contracts.NoticeSettings
 import com.gtranca.online.contracts.PROTOCOL_HEADER
 import com.gtranca.online.contracts.PassHostRequest
 import com.gtranca.online.contracts.PlaceRobotRequest
@@ -161,6 +163,9 @@ fun main() {
         walletEraser = wallets,
         missionPayer = wallets,
         missionClaims = db?.let(::PostgresMissionClaimStore) ?: InMemoryMissionClaimStore(),
+        // §18.13: avisos no celular. O arquivo e a chave da conta de servico do Firebase (segredo, fora do git).
+        noticeStore = db?.let(::PostgresNoticeStore) ?: InMemoryNoticeStore(),
+        pushSender = pushSenderFrom(System.getenv("FCM_CREDENTIALS_FILE")),
         accountEraser = db?.let(::PostgresAccountEraser),
         // §18.1 (mudanca de 02/11/2026): contas por e-mail e senha. Custo do bcrypt fixo em produção (12).
         emailAccountPersistence = db?.let(::PostgresEmailAccountPersistence),
@@ -205,6 +210,20 @@ fun main() {
         },
     )
     embeddedServer(Netty, port = port, host = "0.0.0.0") { lobbyModule(deps) }.start(wait = true)
+}
+
+/** `null` = avisos desligados. Um arquivo errado avisa no log e nao impede o lobby de subir. */
+private fun pushSenderFrom(path: String?): PushSender? {
+    if (path.isNullOrBlank()) {
+        System.err.println("AVISO: FCM_CREDENTIALS_FILE ausente; avisos no celular desligados")
+        return null
+    }
+    return try {
+        FcmSender(FcmCredentials.read(java.io.File(path)))
+    } catch (e: IllegalArgumentException) {
+        System.err.println("ERRO: avisos no celular desligados: ${e.message}")
+        null
+    }
 }
 
 class LobbyDeps(
@@ -273,6 +292,9 @@ class LobbyDeps(
     /** §18.12: entrega a recompensa das missoes. `null` = sem economia (desenvolvimento). */
     val missionPayer: MissionPayer? = null,
     val missionClaims: MissionClaimStore = InMemoryMissionClaimStore(),
+    val noticeStore: NoticeStore = InMemoryNoticeStore(),
+    /** §18.13: entrega dos avisos. `null` = desligada. */
+    val pushSender: PushSender? = null,
     /** §18.1 "Excluir a conta", no banco do lobby. Sem banco, so o historico guarda algo alem da memoria dos registros. */
     val accountEraser: AccountEraser? = historyStore as? AccountEraser,
 ) {
@@ -296,6 +318,7 @@ class LobbyDeps(
     val xp = XpRegistry(xpPersistence, clock)
     val history = MatchHistory(historyStore, ::accountExists, clock)
     val missions = Missions(historyStore, missionClaims, missionPayer, friends::friendsOf, clock)
+    val notices = Notices(noticeStore, pushSender, Mission.FINISH_GAME.coins, clock)
     val previewSignupIpLimiter = RateLimiter(previewSignupPerIpPerHour, windowMs = 3_600_000L, clock = clock)
     val previewSignupLimiter = RateLimiter(previewSignupPerHour, windowMs = 3_600_000L, clock = clock)
 
@@ -414,6 +437,9 @@ private fun LobbyDeps.onlinePlayerIds(): Set<String> = guests.activeIds(ONLINE_W
 
 /** Jogador "online" (§18.2): usou o token neste intervalo (a lista e a sala consultam a cada poucos segundos). */
 private const val ONLINE_WINDOW_MS = 60_000L
+
+/** §18.13: a cada quanto se confere se e hora do lembrete. */
+private const val REMINDER_CHECK_MS = 60_000L
 
 /** Quanto o pedido de confirmacao espera o e-mail sair. Menor que os 15 s do app. */
 private const val CODE_WAIT_MS = 8_000L
@@ -542,11 +568,18 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 runCatching { deps.service.maintain() }
             }
         }
+        launch {
+            while (isActive) {
+                delay(REMINDER_CHECK_MS)
+                deps.notices.remind()
+            }
+        }
         launch(Dispatchers.IO) {
             while (isActive) {
                 runCatching {
                     deps.history.purgeOld()
                     deps.missions.purgeOld()
+                    deps.notices.purgeOld()
                 }
                     .onFailure { LoggerFactory.getLogger("lobby.history").warn("limpeza do historico falhou: {}", it.toString()) }
                 delay(MatchHistory.PURGE_EVERY_MS)
@@ -571,6 +604,8 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
     }
 
     val service = deps.service
+    /** Trabalho que continua depois da resposta. */
+    val background = this
 
     fun codeUnavailable(): Nothing =
         lobbyError(ErrorCode.SERVICO_INDISPONIVEL, "Não foi possível enviar o código agora. Tente de novo em alguns minutos.", 503)
@@ -834,6 +869,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 withContext(Dispatchers.Default) { deps.emailAccounts.setPassword(account.id, req.newPassword) }
                 deps.emailAccounts.confirmEmail(account.id)
                 deps.guests.revokeSessions(account.id)
+                deps.notices.forgetDevices(account.id)
                 deps.loginAttempts.recordSuccess(account.email) // quem se bloqueou errando a senha antiga ja pode entrar
                 call.respondJson(Health())
             }
@@ -872,6 +908,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 withContext(Dispatchers.Default) { deps.emailAccounts.setPassword(account.id, req.newPassword) }
                 deps.codes.cancelRecovery(account.id)
                 deps.guests.revokeOtherSessions(account.id, call.bearer().orEmpty())
+                deps.notices.forgetDevices(account.id) // o deste volta ao abrir Jogar online
                 call.respondJson(Health())
             }
         }
@@ -990,8 +1027,10 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                     else -> id.takeIf { deps.recentPlayers(guest.id).any { p -> p.accountId == it } }
                         ?: lobbyError(ErrorCode.REQUISICAO_INVALIDA, "Esse jogador não está mais na lista.", 400)
                 }
-                deps.friends.request(guest.id, target)
+                val pending = deps.friends.request(guest.id, target)
                 call.respondJson(Health())
+                // §18.9: o pedido de quem foi bloqueado parece enviado, mas nao chega.
+                if (pending && !deps.friends.hasBlocked(target, guest.id)) background.launch { deps.notices.friendRequest(guest.id, guest.name, target) }
             }
         }
         get("/api/lobby/friends/recent") {
@@ -1093,6 +1132,19 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         }
 
         // §18.12: missoes do dia e da semana.
+        // §18.13: avisos no celular. O aparelho e da conta; as escolhas valem para todos os aparelhos dela.
+        put("/api/lobby/notices/device") {
+            call.guarded { guest -> call.respondJson(deps.notices.register(guest.id, call.receiveLimited<NoticeDevice>().token)) }
+        }
+        post("/api/lobby/notices/device/remove") {
+            call.guarded { guest ->
+                deps.notices.unregister(guest.id, call.receiveLimited<NoticeDevice>().token)
+                call.respondJson(Health())
+            }
+        }
+        put("/api/lobby/notices/settings") {
+            call.guarded { guest -> call.respondJson(deps.notices.setSettings(guest.id, call.receiveLimited<NoticeSettings>())) }
+        }
         get("/api/lobby/missions") {
             call.guarded { guest -> call.respondJson(withContext(Dispatchers.IO) { deps.missions.of(guest.id) }) }
         }
@@ -1203,6 +1255,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 }
                 val toName = deps.friendAccountName(req.toAccountId)
                 call.respondTable(service.sendInvite(guest, call.parameters["id"].orEmpty(), req.seat, req.toAccountId, toName))
+                background.launch { deps.notices.tableInvite(guest.id, guest.name, req.toAccountId) }
             }
         }
         post("/api/lobby/tables/{id}/seats/{n}/remove") {
@@ -1370,6 +1423,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 val reason = call.receiveLimited<AdminBlockRequest>().reason
                 val alreadyBlocked = deps.accountBlocks.isBlocked(id)
                 deps.accountBlocks.block(id, reason)
+                deps.notices.forgetDevices(id)
                 if (!alreadyBlocked) deps.adminAccounts.detail(id)?.let { deps.recordEvent(PlayerEventType.CONTA_BLOQUEADA, it.mailableEmail, it.name) }
                 LoggerFactory.getLogger("lobby.admin").info("conta {} bloqueada (motivo: {})", id, reason ?: "-")
                 call.respondJson(Health())
@@ -1397,6 +1451,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
             try {
                 val id = call.accountIdParam()
                 val revoked = deps.guests.revokeSessions(id)
+                deps.notices.forgetDevices(id)
                 LoggerFactory.getLogger("lobby.admin").info("sessoes da conta {} encerradas ({} token(s))", id, revoked)
                 call.respondJson(AdminRevokeSessionsResponse(revoked))
             } catch (e: LobbyException) {
@@ -1414,6 +1469,7 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
                 val temp = withContext(Dispatchers.Default) { deps.emailAccounts.resetPasswordById(id) }
                     ?: return@post call.respondError(LobbyException(ErrorCode.REQUISICAO_INVALIDA, "Conta não encontrada.", 404))
                 val revoked = deps.guests.revokeSessions(id)
+                deps.notices.forgetDevices(id)
                 deps.codes.cancelRecovery(id)
                 deps.adminAccounts.detail(id)?.let { deps.recordEvent(PlayerEventType.SENHA_REDEFINIDA, it.email, it.name) }
                 LoggerFactory.getLogger("lobby.admin").info("senha da conta {} redefinida ({} sessao(oes) encerrada(s))", id, revoked)

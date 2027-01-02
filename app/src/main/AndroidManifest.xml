@@ -22,7 +22,11 @@
     <!-- Jogo online (§18): HTTP e WebSocket com o servidor informado no Perfil. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Avisos no celular (§18.13): pedida só quando o jogador toca em Ativar avisos. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
+        android:name=".push.TrancaApp"
         android:allowBackup="true"
         android:appCategory="game"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -37,6 +41,17 @@
         <service
             android:name="com.google.android.gms.nearby.exposurenotification.WakeUpService"
             tools:node="remove" />
+
+        <!-- Firebase: nenhum código de aparelho é criado antes de o jogador ativar os avisos. -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
+        <service
+            android:name=".push.PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <activity
             android:name=".MainActivity"

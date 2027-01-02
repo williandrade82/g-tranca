@@ -18,6 +18,7 @@ import com.gtranca.BuildConfig
 import com.gtranca.R
 import com.gtranca.data.GameData
 import com.gtranca.game.PlayerProfile
+import com.gtranca.push.FirebasePush
 import com.gtranca.online.client.OnlineClient
 import com.gtranca.online.client.OnlineEndpoint
 import com.gtranca.ui.ProfileRoute
@@ -108,7 +109,7 @@ internal class OnlineEnv(val account: OnlineAccount, val endpoint: OnlineEndpoin
 // internal (não private): reaproveitado também por OnlineInviteBanner.kt (outro arquivo do mesmo módulo, docs/telas-app.md 3.21c).
 internal fun accountFor(data: GameData, defaultName: String, server: String): OnlineEnv? {
     val client = OnlineServices.client(server) ?: return null
-    val account = OnlineAccount(client, data.settings, OnlineServices.session) {
+    val account = OnlineAccount(client, data.settings, OnlineServices.session, FirebasePush) {
         PlayerProfile.decode(data.settings.settings.first().profileId).name.trim().ifBlank { defaultName }
     }
     return OnlineEnv(account, client.endpoint, client)
@@ -152,6 +153,13 @@ private fun rememberSelf(data: GameData): com.gtranca.game.Persona {
     return PlayerProfile.decode(profileId.profileId).persona(PlayerProfile.DEFAULT_NAME, photo)
 }
 
+/** §18.13 avisos no celular, para 3.21 e Minha conta; `null` enquanto o servidor do Perfil não foi lido. */
+@Composable
+private fun rememberNotices(data: GameData): OnlineNoticesViewModel? {
+    val online = rememberOnlineEnv(data)?.getOrNull() ?: return null
+    return viewModel { OnlineNoticesViewModel(online.account, data.settings, FirebasePush) }
+}
+
 private const val INVITED = "invited"
 
 fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData) {
@@ -186,6 +194,7 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
             onMissions = { navController.navigate(OnlineMissionsRoute) { launchSingleTop = true } },
             onCreateTable = { navController.navigate(OnlineCreateTableRoute()) { launchSingleTop = true } },
             notice = notice?.let { name -> OnlineRoomEnd.entries.firstOrNull { it.name == name } },
+            notices = { rememberNotices(data)?.let { NoticesInvite(it) } },
         )
     }
     composable<OnlineCreateTableRoute> { entry ->
@@ -261,7 +270,9 @@ fun NavGraphBuilder.onlineGraph(navController: NavHostController, data: GameData
         val env = rememberOnlineEnv(data)
         env?.getOrNull()?.let { online ->
             val vm = viewModel { OnlineAccountViewModel(online.account, online.client, startDeleting = delete) }
-            OnlineAccountScreen(vm, onDone = { navController.popBackStack() }, onBack = { navController.popBackStack() })
+            OnlineAccountScreen(vm, onDone = { navController.popBackStack() }, onBack = { navController.popBackStack() }) {
+                rememberNotices(data)?.let { NoticesSection(it) }
+            }
         } ?: env?.let { LaunchedEffect(Unit) { navController.popBackStack() } }
     }
     composable<OnlineRoomRoute> { entry ->

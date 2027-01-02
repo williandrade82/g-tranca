@@ -49,6 +49,8 @@ import com.gtranca.online.contracts.TableView
 import com.gtranca.online.contracts.ClaimMissionRequest
 import com.gtranca.online.contracts.MatchHistoryView
 import com.gtranca.online.contracts.MissionsView
+import com.gtranca.online.contracts.NoticeDevice
+import com.gtranca.online.contracts.NoticeSettings
 import com.gtranca.online.contracts.XpLevelView
 import com.gtranca.online.contracts.XpRankingView
 import io.ktor.client.HttpClient
@@ -294,6 +296,21 @@ class OnlineClient(
 
     override suspend fun friendPage(token: String, friendAccountId: String): FriendPageView =
         call(FriendPageView.serializer(), token, HttpMethod.Get, "friends/$friendAccountId")
+
+    override suspend fun registerDevice(token: String, device: String): NoticeSettings = call(
+        NoticeSettings.serializer(), token, HttpMethod.Put, "notices/device", OnlineJson.encodeToString(NoticeDevice.serializer(), NoticeDevice(device)),
+    )
+
+    override suspend fun removeDevice(token: String, device: String) {
+        call(
+            com.gtranca.online.contracts.Health.serializer(), token, HttpMethod.Post, "notices/device/remove",
+            OnlineJson.encodeToString(NoticeDevice.serializer(), NoticeDevice(device)),
+        )
+    }
+
+    override suspend fun setNoticeSettings(token: String, settings: NoticeSettings): NoticeSettings = call(
+        NoticeSettings.serializer(), token, HttpMethod.Put, "notices/settings", OnlineJson.encodeToString(NoticeSettings.serializer(), settings),
+    )
 
     override suspend fun missions(token: String): MissionsView =
         call(MissionsView.serializer(), token, HttpMethod.Get, "missions")

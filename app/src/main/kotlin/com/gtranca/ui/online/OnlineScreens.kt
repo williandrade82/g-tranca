@@ -155,6 +155,8 @@ fun OnlineHomeScreen(
     onMissions: () -> Unit = {},
     /** Aviso de volta de uma sala (mesa encerrada, removido...). */
     notice: OnlineRoomEnd? = null,
+    /** §18.13: o convite para ativar os avisos no celular (3.21h); só aparece com conta. */
+    notices: @Composable () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val photos by viewModel.photos.collectAsStateWithLifecycle()
@@ -227,6 +229,7 @@ fun OnlineHomeScreen(
                             pluralStringResource(R.plurals.online_missions_badge, state.missionsReady, state.missionsReady),
                         )
                     }
+                    notices()
                 }
                 GPanel(Modifier.fillMaxWidth()) {
                     Text(

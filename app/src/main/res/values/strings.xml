@@ -1255,6 +1255,28 @@
     <string name="online_ranking_me">%1$s (você)</string>
     <string name="online_ranking_empty">Adicione amigos pelo código, no Perfil, para comparar.</string>
 
+    <!-- §18.13: avisos no celular (docs/telas-app.md 3.21h). -->
+    <string name="notices_invite">Quer saber quando um amigo chamar para jogar?</string>
+    <string name="notices_invite_hint">O celular avisa mesmo com o jogo fechado. Dá para desligar em Minha conta.</string>
+    <string name="notices_enable">Ativar avisos</string>
+    <string name="notices_title">Avisos no celular</string>
+    <string name="notices_hint">Chegam mesmo com o jogo fechado.</string>
+    <string name="notices_invites">Convites de mesa</string>
+    <string name="notices_requests">Pedidos de amizade</string>
+    <string name="notices_reminder">Lembrete diário</string>
+    <string name="notices_reminder_hint">No máximo um por dia, só se você ainda não entrou.</string>
+    <string name="notices_blocked">As notificações do Tranca-Bot estão bloqueadas no Android.</string>
+    <string name="notices_open_settings">Abrir configurações</string>
+    <string name="notices_channel_friends">Amigos</string>
+    <string name="notices_channel_reminder">Lembrete diário</string>
+    <string name="notice_invite_title">%1$s chamou você para jogar</string>
+    <string name="notice_invite_text">Toque para ver o convite antes que o lugar seja ocupado.</string>
+    <string name="notice_request_title">%1$s quer ser seu amigo</string>
+    <string name="notice_request_text">Toque para responder ao pedido.</string>
+    <string name="notice_reminder_title">Sua missão de hoje está esperando</string>
+    <string name="notice_reminder_text">Termine um jogo online e ganhe %1$d moedas.</string>
+    <string name="notice_reminder_plain">Termine um jogo online e receba a recompensa.</string>
+
     <!-- §18.12: missões online (docs/telas-app.md 3.21g). -->
     <string name="online_missions_title">Missões</string>
     <string name="online_missions_past">Ainda dá para receber</string>

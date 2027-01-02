@@ -382,6 +382,19 @@ class OnlineClientTest {
     }
 
     @Test
+    fun `18_13 avisos, registrar, apagar e escolher`() = runBlocking<Unit> {
+        val calls = mutableListOf<String>()
+        val c = client { req ->
+            calls += "${req.method.value} ${req.url.encodedPath}"
+            respond("{\"invites\":false,\"outro\":1}", HttpStatusCode.OK, json)
+        }
+        c.registerDevice("t", "cel") shouldBe com.gtranca.online.contracts.NoticeSettings(invites = false)
+        c.removeDevice("t", "cel")
+        c.setNoticeSettings("t", com.gtranca.online.contracts.NoticeSettings()).invites shouldBe false
+        calls shouldBe listOf("PUT /api/lobby/notices/device", "POST /api/lobby/notices/device/remove", "PUT /api/lobby/notices/settings")
+    }
+
+    @Test
     fun `18_12 missoes, ler e receber`() = runBlocking<Unit> {
         val calls = mutableListOf<String>()
         val c = client { req ->

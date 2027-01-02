@@ -46,7 +46,7 @@ class LobbyDeleteAccountTest {
 
     private val tables = listOf(
         "convidado", "foto", "mesa", "conta_email", "conta_google", "codigo_conta", "bloqueio_conta", "codigo_amigo", "pedido_amizade", "amizade",
-        "jogador_bloqueado", "recente_oculto", "missao_recebida",
+        "jogador_bloqueado", "recente_oculto", "missao_recebida", "aparelho_aviso", "aviso_escolha",
         "xp_online", "xp_online_jogo", "evento_email", "jogo_online", "jogo_online_assento", "jogo_online_total",
     )
 
@@ -70,7 +70,7 @@ class LobbyDeleteAccountTest {
         playerPrivacyPersistence = PostgresPlayerPrivacyPersistence(db),
         xpPersistence = PostgresXpPersistence(db), historyStore = PostgresMatchHistoryStore(db), events = PostgresPlayerEventStore(db),
         accountCodeStore = PostgresAccountCodeStore(db), accountEraser = PostgresAccountEraser(db),
-        missionClaims = PostgresMissionClaimStore(db),
+        missionClaims = PostgresMissionClaimStore(db), noticeStore = PostgresNoticeStore(db),
         walletEraser = { id -> if (economyDown) throw EconomyGatewayException("fora") else erased += id },
     )
 
@@ -115,6 +115,8 @@ class LobbyDeleteAccountTest {
         val (caio, _) = account("Caio")
         deps.googleAccounts.link(GoogleUser("sub-da-ana", "ana.google@example.com", true), ana, "Ana")
         deps.guests.setPhoto(ana, jpeg)
+        deps.noticeStore.register(ana, "aparelho-da-ana", 1)
+        deps.noticeStore.setSettings(ana, com.gtranca.online.contracts.NoticeSettings(reminder = false))
         deps.friends.codeOf(ana)
         deps.friends.request(ana, bia)
         deps.friends.accept(bia, deps.friends.receivedRequests(bia).single().id)

@@ -186,6 +186,9 @@ A tela 3.6 passa a ter três partes:
 
 ### Fase 5: trazer de volta
 
+> Em três entregas: **1** encontrar amigos (PR 73, no ar); **2** missões (PR 74); **3** avisos com o app fechado (§18.13,
+> Firebase Cloud Messaging). As entregas 1 a 3 ainda não foram aprovadas em celular.
+
 - **Link e QR de amigo:** abre o app no pedido de amizade; sem o app, leva à loja. O pedido ainda precisa ser aceito.
 - **Jogou com você há pouco:** lista das últimas mesas, com **Adicionar**. Inclui opção de não aparecer nela.
 - **Presença:** "em partida" além de "online".
