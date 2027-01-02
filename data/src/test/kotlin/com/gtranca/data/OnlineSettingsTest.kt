@@ -65,6 +65,9 @@ class OnlineSettingsTest {
         repo.settings.first().onlineGuestHint shouldBe GuestHint.NONE
         repo.setOnlineLastEmail(" ana@example.com ")
         repo.setOnlineGuestHint(GuestHint.SEEN)
+        repo.settings.first().onlineNotices shouldBe null // §18.13: ninguém escolheu ainda
+        repo.setOnlineNotices(true)
+        repo.settings.first().onlineNotices shouldBe true
         repo.settings.first().onlineLastEmail shouldBe "ana@example.com"
         repo.settings.first().onlineGuestHint shouldBe GuestHint.SEEN
         repo.setOnlineLastEmail(null)

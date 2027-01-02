@@ -324,6 +324,7 @@ fun AppNavHost() {
     )
     com.gtranca.ui.online.OnlineSessionNotice(navController)
     com.gtranca.ui.online.FriendLinkOpener(data.settings, navController, ready = welcome == false)
+    com.gtranca.ui.online.NoticeOpener(navController, ready = welcome == false)
     NavHost(
         navController,
         startDestination = HomeRoute,

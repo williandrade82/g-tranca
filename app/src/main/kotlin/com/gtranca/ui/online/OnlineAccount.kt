@@ -13,6 +13,8 @@ import com.gtranca.online.contracts.AccountLogin
 import com.gtranca.online.contracts.EmailAccountView
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.LobbyLimits
+import com.gtranca.push.NoPush
+import com.gtranca.push.PushDevice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,6 +76,8 @@ class OnlineAccount(
     private val api: LobbyApi,
     private val settings: SettingsRepository,
     private val session: OnlineSession = OnlineSession(),
+    /** §18.13: sair ou excluir a conta também tira este aparelho dos avisos. */
+    private val push: PushDevice = NoPush,
     private val displayName: suspend () -> String,
 ) {
     private suspend fun stored(): Settings = settings.settings.first()
@@ -158,6 +162,7 @@ class OnlineAccount(
             if (current != null && AccountLimits.isAccountId(current.id) && !session.isEnded(current.token)) {
                 withTimeoutOrNull(SIGN_OUT_TIMEOUT_MS) {
                     try {
+                        if (stored().onlineNotices == true) push.token()?.let { api.removeDevice(current.token, it) }
                         api.endSession(current.token)
                     } catch (e: CancellationException) {
                         throw e
@@ -172,6 +177,8 @@ class OnlineAccount(
 
     /** O aparelho esquece a conta e volta a ser convidado. Só com a trava de [session]. */
     private suspend fun forget() {
+        // O servidor pode não ter sabido (sem rede): invalidado aqui, o código não recebe mais nada.
+        if (stored().onlineNotices == true) push.forget()
         settings.setOnlineGuest(null)
         settings.setOnlineLastEmail(null)
         session.reset()

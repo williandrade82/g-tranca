@@ -55,6 +55,7 @@ class FakeSettings(initial: Settings = Settings()) : SettingsRepository {
     override suspend fun setOnlineCard(card: com.gtranca.data.OnlineCard) = state.update { it.copy(onlineCard = card) }
     override suspend fun setOnlineLastEmail(email: String?) = state.update { it.copy(onlineLastEmail = email) }
     override suspend fun setOnlineGuestHint(hint: com.gtranca.data.GuestHint) = state.update { it.copy(onlineGuestHint = hint) }
+    override suspend fun setOnlineNotices(on: Boolean) = state.update { it.copy(onlineNotices = on) }
 }
 
 /** Lobby falso em memória, com as mesmas recusas do servidor real (códigos de [ErrorCode]). */
@@ -616,6 +617,27 @@ class FakeLobby : LobbyApi {
         return com.gtranca.online.contracts.MatchHistoryView(
             com.gtranca.online.contracts.MatchHistoryTotals(games = all.size), all.drop(from).take(2), next,
         )
+    }
+
+    /** §18.13: aparelhos registrados para avisos, por código, com a conta de cada um. */
+    val devices = mutableMapOf<String, String>()
+    var noticeSettings = com.gtranca.online.contracts.NoticeSettings()
+
+    override suspend fun registerDevice(token: String, device: String): com.gtranca.online.contracts.NoticeSettings {
+        enter("registerDevice", token)
+        devices[device] = who(token).id
+        return noticeSettings
+    }
+
+    override suspend fun removeDevice(token: String, device: String) {
+        enter("removeDevice", token)
+        devices.remove(device)
+    }
+
+    override suspend fun setNoticeSettings(token: String, settings: com.gtranca.online.contracts.NoticeSettings): com.gtranca.online.contracts.NoticeSettings {
+        enter("setNoticeSettings", token)
+        noticeSettings = settings
+        return settings
     }
 
     /** §18.12: missões por conta, como o servidor mandaria; receber marca como recebida e anota em [missionsPaid]. */

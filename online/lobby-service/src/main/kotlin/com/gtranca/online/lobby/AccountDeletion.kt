@@ -56,7 +56,7 @@ class PostgresAccountEraser(private val db: DataSource) : AccountEraser {
     private companion object {
         val BY_ACCOUNT = listOf(
             "jogo_online_total" to "conta_id", "xp_online" to "conta_id", "xp_online_jogo" to "conta_id", "codigo_amigo" to "conta_id",
-            "recente_oculto" to "conta_id", "missao_recebida" to "conta_id",
+            "recente_oculto" to "conta_id", "missao_recebida" to "conta_id", "aparelho_aviso" to "conta_id", "aviso_escolha" to "conta_id",
             "codigo_conta" to "conta_id", "foto" to "convidado_id", "convidado" to "id", "conta_google" to "conta_id", "conta_email" to "id",
         ).map { (table, column) -> "DELETE FROM lobby.$table WHERE $column = ?" }
     }

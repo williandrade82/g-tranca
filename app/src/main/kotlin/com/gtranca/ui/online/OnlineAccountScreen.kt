@@ -100,6 +100,8 @@ fun OnlineAccountScreen(
     onDone: () -> Unit,
     onBack: () -> Unit,
     pickGoogle: suspend (Context) -> GoogleAccountPick? = ::pickGoogleAccount,
+    /** §18.13: a seção de avisos no celular (3.21h), em **Minha conta**. */
+    notices: @Composable () -> Unit = {},
 ) {
     val activity = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -145,6 +147,7 @@ fun OnlineAccountScreen(
                 OnlineAccountStep.DELETED -> Deleted(viewModel)
             }
         }
+        if (state.step == OnlineAccountStep.MANAGE) notices()
         if (state.busy) Busy()
         state.problem?.let { Message(it.textRes(), "online-account-error", GColors.Ruby) }
         if (state.step == OnlineAccountStep.SIGN_IN && state.hasAccount) {

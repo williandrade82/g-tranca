@@ -26,7 +26,7 @@
     <p class="tagline">Tranca-Bot</p>
 </header>
 <main>
-    <p class="updated">Última atualização: 1º de janeiro de 2027</p>
+    <p class="updated">Última atualização: 2 de janeiro de 2027</p>
 
     <p>
         O <strong>Tranca-Bot</strong> é um jogo de cartas para Android publicado por
@@ -113,6 +113,9 @@
                 conta existir.</li>
             <li><strong>Amigos</strong> (só para quem tem conta): seu código de amigo, os pedidos de amizade, a
                 lista de amigos, os jogadores que você bloqueou e se você quer aparecer para quem jogou com você.</li>
+            <li><strong>Avisos no celular</strong> (só para quem tem conta e ativa os avisos): um código do aparelho,
+                criado pelo Firebase, serviço do Google que entrega as notificações, e quais avisos você quer
+                receber.</li>
             <li><strong>Registros técnicos:</strong> dados de conexão (como o endereço IP e o horário dos
                 acessos), por segurança e para evitar fraudes e abusos, guardados por tempo limitado.</li>
         </ul>
@@ -126,7 +129,8 @@
             guardar moedas e progresso), para mantê-lo seguro e, só com o nome e o e-mail de quem tem conta por
             e-mail, para mandar avisos e novidades do jogo (veja <a href="#emails">E-mails que enviamos</a>). Não
             vendemos esses dados, não os usamos para propaganda de terceiros e não os compartilhamos, a não ser
-            com o provedor que entrega os nossos e-mails. A comunicação entre o app e o servidor é criptografada
+            com o provedor que entrega os nossos e-mails e, se você ativar, com o Google, que entrega os
+            <a href="#avisos">avisos no celular</a>. A comunicação entre o app e o servidor é criptografada
             (HTTPS).
         </p>
     </section>
@@ -165,6 +169,26 @@
             apagado <strong>30 dias</strong> depois que o envio termina. Para o link de saída funcionar e a sua
             escolha continuar valendo, guardamos sem prazo um código gerado a partir do e-mail, que não mostra o
             endereço, e a data em que você saiu da lista.
+        </p>
+    </section>
+
+    <section id="avisos">
+        <h2>Avisos no celular</h2>
+        <p>
+            Se você tem conta e toca em <strong>Ativar avisos</strong>, o app pode avisar, mesmo fechado, que um amigo
+            chamou para uma mesa, que alguém pediu sua amizade e, no máximo uma vez por dia, que há uma missão
+            esperando. Nada disso funciona antes de você ativar.
+        </p>
+        <p>
+            Os avisos passam pelo <strong>Firebase Cloud Messaging</strong>, do Google, que pode ter servidores fora do
+            Brasil. Enviamos a ele o código do aparelho, o identificador da sua conta no jogo, o tipo do aviso e, no
+            convite e no pedido, o <strong>nome</strong> do jogador que chamou. Não usamos o Google Analytics nem
+            nenhum recurso para saber se você abriu o aviso.
+        </p>
+        <p>
+            Para parar, desligue em <strong>Jogar online › Minha conta › Avisos no celular</strong>, tudo ou só um tipo.
+            O código do aparelho é apagado quando você desliga os avisos, sai da conta ou a exclui, e depois de
+            <strong>60 dias</strong> sem usar o modo online.
         </p>
     </section>
 

@@ -18,6 +18,8 @@ playServicesNearby = "19.5.1"
 # Continuar com Google (§18.1): escolha de conta do Android e o ID token
 credentials = "1.6.0"
 googleid = "1.2.1"
+# Avisos no celular (§18.13)
+firebaseMessaging = "26.0.3"
 # Jogo online (online/ usa a mesma versão do Ktor)
 ktor = "3.6.0"
 zxing = "3.5.4"
@@ -58,6 +60,9 @@ play-services-nearby = { module = "com.google.android.gms:play-services-nearby",
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-credentials-play = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
+
+# Avisos no celular (§18.13). Só o serviço de mensagens: sem o plugin do Google e sem Analytics.
+firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebaseMessaging" }
 
 # Compose (versões vindas do BOM)
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
