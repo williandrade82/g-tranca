@@ -719,6 +719,53 @@ a.contagem:hover {
   color: var(--ivory);
 }
 
+/* ---------- Denúncias ---------- */
+
+.denuncias-lista {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.denuncia {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+  background: var(--caixa);
+  border-radius: 12px;
+}
+
+.denuncia > div {
+  flex: 1 1 16rem;
+}
+
+.denuncia h3,
+.denuncia p {
+  margin: 0 0 0.4rem;
+}
+
+.denuncia img,
+.denuncia-sem-foto {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  background: var(--midnight);
+  border-radius: 12px;
+}
+
+.denuncia-sem-foto {
+  display: grid;
+  place-items: center;
+  font-size: 0.85rem;
+}
+
+.denuncia-texto {
+  white-space: pre-wrap;
+}
+
 /* ---------- Prévia do e-mail ---------- */
 
 .previa-email {

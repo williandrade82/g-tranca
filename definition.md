@@ -889,7 +889,7 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
   - **Nome (31/12/2026):** o jogador tem **um nome só**, o do Perfil (§14.1), no jogo offline e no online, com conta ou como convidado. Trocá-lo no Perfil troca também o do servidor, para os amigos e para as **próximas mesas**; quem já está sentado numa mesa continua nela com o nome de antes, e o histórico (§18.10) guarda o nome de cada jogo. **Ao entrar numa conta**, o Perfil do aparelho passa a usar o nome **dela**; um nome trocado em outro aparelho chega na próxima vez que este abrir o Perfil ou Jogar online. Sem internet, a troca vale no aparelho e segue para o servidor depois. Limite: **10 trocas por hora**.
   - **Foto:** trocar ou remover a foto no Perfil faz o mesmo no servidor.
   - **Excluir a conta (01/01/2027):** o dono da conta a exclui **pelo app**, na hora e **sem volta**. O app mostra antes o que se perde e pede de novo a **senha** ou o **Google** daquela conta, mesmo com a sessão aberta.
-    - **Apaga:** o e-mail, a senha e o vínculo com o Google, o nome e a foto no servidor, as moedas e os boosters online (e o que restou do convidado que virou a conta), o nível online, o histórico e os totais de jogos, o código de amigo, as amizades e os pedidos. Encerra **todas as sessões**. Aposta ainda retida é perdida.
+    - **Apaga:** o e-mail, a senha e o vínculo com o Google, o nome e a foto no servidor, as moedas e os boosters online (e o que restou do convidado que virou a conta), o nível online, o histórico e os totais de jogos, o código de amigo, as amizades e os pedidos, e as denúncias contra ela (§18.14). Encerra **todas as sessões**. Aposta ainda retida é perdida.
     - **No histórico dos outros**, o nome vira **"Jogador removido"** (§18.10); jogo que não sobra no histórico de ninguém é apagado.
     - **Com jogo em andamento** a exclusão é recusada: o jogador termina ou desiste antes. Quem só está sentado numa mesa aberta sai dela.
     - **Conta bloqueada** (§18.7) não se exclui pelo app; o pedido é feito pelo site.
@@ -979,6 +979,7 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 - **Entra-se com e-mail e senha** (mesmo mecanismo do §18.1, aplicado à equipe do console: hash nunca em texto puro, sem recuperação pela própria pessoa — a redefinição é feita por quem já é administrador). *Login Google fica no backlog, como no app (§18.1).* Cada membro da equipe é cadastrado pelo administrador (e-mail, senha inicial e papel), não há autocadastro.
 - Toda ação do operador é **registrada** (quem, quando, o quê e por quê) e o registro **não se altera**.
 - **Bloquear conta** (decisão de 03/11/2026): impede a conta de **logar de novo** e de **entrar em mesa nova**; não afeta uma partida já em andamento (quem está jogando segue até o fim, mesmo bloqueado durante o jogo — o bloqueio só vale a partir da próxima vez que a conta tentar entrar). Desbloquear reverte, sem efeito retroativo.
+- **Denúncias (02/01/2027):** a fila das denúncias de jogadores e o que o operador pode fazer estão em §18.14.
 - **Encerrar sessões** é uma ação **independente** do bloqueio: invalida os tokens válidos da conta (força logar de novo), sem impedir logins futuros. Útil, por exemplo, quando se suspeita de um token roubado sem banir o jogador.
 - **Comunicação por e-mail** (pedido de 29/12/2026): o console guarda **modelos** de e-mail (com o nome e o e-mail do destinatário como variáveis), **agenda** o envio de um modelo a um **grupo** (jogadores com conta de e-mail, testadores ou todos) e envia sozinho na hora marcada.
   - **Sair da lista:** todo e-mail leva um link próprio de cada destinatário. Quem sai **não recebe mais nenhum envio**, de nenhum grupo. Abrir o link mostra um botão de confirmação (programas de e-mail abrem links sozinhos; só abrir não descadastra).
@@ -1089,3 +1090,22 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 - **Tocar no aviso** abre *Amigos* (convite e pedido) ou *Jogar online* (lembrete). Ele **nunca** senta na mesa nem aceita amizade sozinho.
 - **Contra excesso:** o mesmo amigo gera no máximo um aviso de convite a cada **5 minutos** e um de pedido por **dia** para o mesmo jogador, e cada jogador recebe no máximo **20 avisos por dia**. O convite e o pedido continuam valendo no app, só o aviso não se repete.
 - **O registro do aparelho é da conta**, não da sessão: o fim da sessão de 24 h (§18.1) não desliga os avisos. Ele é apagado ao desligar os avisos, sair da conta, excluir a conta, trocar ou redefinir a senha, quando a equipe encerra as sessões ou bloqueia a conta, e depois de **60 dias** sem uso. Cada conta guarda no máximo **5 aparelhos**, e um aparelho pertence a uma conta só.
+
+### **18.14. Termos de uso e denúncia de jogador (02/01/2027)**
+- **Termos de uso:** antes de usar o jogo online, o jogador **aceita os termos**, publicados no site. Vale para conta e para convidado, e o app só cria o convidado ou envia nome e foto **depois** do aceite. O jogo offline e o multijogador local não pedem nada.
+  - O aceite fica guardado no aparelho e no servidor, com a **versão** dos termos e a data. Mudança importante nos termos pede novo aceite.
+  - Quem já estava num jogo online quando a exigência chegou não é interrompido: o pedido aparece na próxima vez que abrir uma tela online.
+- **Denunciar:** qualquer jogador online, com conta ou convidado, pode denunciar outra **pessoa** (nunca um robô) que ele **encontrou no jogo**: na mesma mesa, em *Jogou com você há pouco*, na lista de amigos ou num pedido de amizade recebido.
+  - **Motivo:** nome ofensivo, foto imprópria, comportamento ou outro, com um texto opcional de até **300 letras**.
+  - A denúncia guarda uma **cópia do nome e da foto** daquele momento, para a prova não sumir se a pessoa trocar.
+  - Quem foi denunciado **não é avisado**. Denunciar de novo a mesma pessoa, com a primeira denúncia ainda esperando, não cria outra.
+  - Limite: **5 denúncias por hora** por jogador e 20 por casa.
+  - Ao denunciar, quem tem conta pode também **bloquear** a pessoa (§18.9), se ela tiver conta.
+- **Quem decide é a equipe**, pelo console (§18.7). **Nada acontece sozinho**, seja qual for o número de denúncias. O operador, sempre com motivo registrado, pode:
+  - **arquivar**, sem mudar nada;
+  - **apagar o nome:** passa a "Jogador" no servidor, nas mesas abertas, nas próximas e no histórico dos outros (§18.10). Uma partida em andamento termina com o nome que começou;
+  - **apagar a foto** do servidor;
+  - **bloquear a conta** (§18.7). As três ações podem ir juntas.
+- **O que foi apagado não volta:** o servidor recusa para aquele jogador o **mesmo** nome ou a **mesma** foto. O app avisa que a equipe apagou e pede outro no Perfil. O Perfil do aparelho e o jogo offline não mudam.
+- **Aviso à equipe:** o painel do console mostra quantas denúncias esperam e, havendo alguma, sai **no máximo um e-mail por dia**, a partir das 9 h de Brasília, para o administrador mais antigo da equipe. Ele gasta uma vaga do limite diário e não leva nome nem foto de ninguém.
+- **Prazo:** a denúncia decidida é apagada **90 dias** depois. Excluir a conta (§18.1) apaga as denúncias **contra** ela e tira o nome de quem denunciou das que ela **fez**.

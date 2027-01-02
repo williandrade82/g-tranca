@@ -48,6 +48,7 @@ const RESPOSTA_BASE: DashboardResponse = {
   migrations: null,
   shop: null,
   testers: null,
+  reportsWaiting: null,
   email: null,
   audit: null,
   team: null,
@@ -73,6 +74,7 @@ const COMPLETA: DashboardResponse = {
     lastChange: { field: 'oferta-1-preco', value: 20, previousValue: 10, reason: 'promoção', operationId: 'op', createdMs: 1000 },
   },
   testers: { PENDENTE: 3 },
+  reportsWaiting: 1,
   email: {
     status: EMAIL_STATUS,
     templates: 2,
@@ -145,6 +147,7 @@ describe('Dashboard (Sec18.7, docs/telas-admin-web.md: Painel)', () => {
     expect(screen.getByText('Nenhuma mesa agora.')).toBeInTheDocument()
     expect(screen.getByText(/Oferta 1 · preço: 10 → 20/)).toBeInTheDocument()
 
+    expect(await destino('1 denúncia esperando')).toBe('/denuncias')
     expect(await destino('3 testadores pendentes')).toBe('/testadores?status=PENDENTE')
     expect(await destino('1 e-mail falhou no envio "Boas-vindas"')).toBe('/comunicacao/envios/4')
   })

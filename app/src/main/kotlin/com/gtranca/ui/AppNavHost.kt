@@ -2,6 +2,7 @@ package com.gtranca.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gtranca.ui.online.onlineAllowed
 import com.gtranca.ui.sound.LocalSoundSettings
 import com.gtranca.ui.sound.SoundSettings
 import com.gtranca.ui.speed.LocalSpeedSettings
@@ -423,7 +424,9 @@ fun AppNavHost() {
             // conta, igual a sem servidor configurado — mesmo aviso de indisponibilidade, sem esperar o tempo limite
             // de cada chamada.
             val onlineReachable = com.gtranca.ui.online.LocalOnlineAvailability.current ?: true
-            val env = if (route.modalidade != com.gtranca.ui.inventory.InventorySource.LOCAL && onlineReachable) com.gtranca.ui.online.rememberOnlineEnv(data) else null
+            // §18.14: sem o aceite dos termos, abrir o Inventário não cria o convidado.
+            val onlineAllowed = com.gtranca.ui.online.rememberSettings(data.settings)?.onlineAllowed
+            val env = if (route.modalidade != com.gtranca.ui.inventory.InventorySource.LOCAL && onlineReachable && onlineAllowed == true) com.gtranca.ui.online.rememberOnlineEnv(data) else null
             val onlineInventoryVm = env?.getOrNull()?.let {
                 viewModel(key = "online-inventory") { com.gtranca.ui.online.OnlineInventoryViewModel(it.account, it.client, data.inventory.catalog) }
             }
@@ -447,6 +450,7 @@ fun AppNavHost() {
                 },
                 modalidade = route.modalidade,
                 fromBoosterSelector = route.fromBoosterSelector,
+                onlineNeedsTerms = onlineReachable && onlineAllowed == false,
             )
         }
         composable<StatsRoute> {

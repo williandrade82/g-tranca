@@ -45,7 +45,9 @@ private fun rememberReactiveOnlineAccount(data: GameData): OnlineAccount? {
     val defaultName = LocalContext.current.getString(R.string.online_default_name)
     val server by remember(data) { data.settings.settings.map { it.onlineServer }.catch { emit("") } }
         .collectAsStateWithLifecycle("")
-    return remember(server) { server.takeIf { it.isNotBlank() }?.let { accountFor(data, defaultName, it)?.account } }
+    // §18.14: sem aceitar os termos não se entra em mesa.
+    val accepted = rememberSettings(data.settings)?.termsAccepted == true
+    return remember(server, accepted) { server.takeIf { accepted }.orEmpty().takeIf { it.isNotBlank() }?.let { accountFor(data, defaultName, it)?.account } }
 }
 
 /**

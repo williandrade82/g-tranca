@@ -342,3 +342,47 @@ data class SendAccountCodeRequest(val email: String, val purpose: AccountCodePur
 /** GET /internal/email/code: da para enviar um codigo agora? Perguntado ANTES de saber se a conta existe. */
 @Serializable
 data class AccountCodeAvailability(val available: Boolean)
+
+/** §18.14: ESPERANDO = ainda sem decisao da equipe. */
+@Serializable
+enum class ReportStatus { ESPERANDO, DECIDIDA }
+
+/** O que a equipe fez com a denuncia (§18.14). Tudo falso = arquivada. */
+@Serializable
+data class ReportOutcome(val nameRemoved: Boolean = false, val photoRemoved: Boolean = false, val blocked: Boolean = false)
+
+/**
+ * Uma denuncia (lobby-service, `lobby.denuncia`). [playerName] e [photoBase64] sao a copia do momento da denuncia;
+ * [currentName] e [hasPhoto], o que o jogador tem agora (`null` = o convidado nao existe mais). [reporterId] nulo = quem
+ * denunciou excluiu a conta. [otherOpen] = outras denuncias esperando contra o mesmo jogador.
+ */
+@Serializable
+data class ReportDto(
+    val id: Long,
+    val createdMs: Long,
+    val playerId: String,
+    val playerName: String,
+    val photoBase64: String? = null,
+    val reason: ReportReason,
+    val text: String = "",
+    val reporterId: String? = null,
+    val reporterName: String,
+    val currentName: String? = null,
+    val hasPhoto: Boolean = false,
+    val blocked: Boolean = false,
+    val otherOpen: Int = 0,
+    val decidedMs: Long? = null,
+    val outcome: ReportOutcome? = null,
+)
+
+/** GET /internal/admin/reports?status=&limit=&offset= (lobby-service). [waiting] = total esperando, sem filtro. */
+@Serializable
+data class AdminReportsPage(val total: Int, val waiting: Int, val reports: List<ReportDto>)
+
+/** POST /internal/admin/reports/{id}/decide (lobby-service). Repetir a mesma decisao nao muda nada. */
+@Serializable
+data class AdminDecideReportRequest(val outcome: ReportOutcome, val reason: String)
+
+/** Resposta de [AdminDecideReportRequest]: quem foi denunciado, para a auditoria. */
+@Serializable
+data class AdminDecidedReport(val playerId: String)

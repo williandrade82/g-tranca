@@ -544,18 +544,31 @@ class EmailStore(
     private fun reserve(c: Connection, limit: Int): Boolean =
         usedInWindow(c) < limit && c.exec("INSERT INTO admin.email_consumo (quando_ms) VALUES (?)", clock()) == 1
 
+    /** Sec18.14: o aviso de denuncias do dia ja saiu? */
+    fun reportNoticeSent(day: String): Boolean = db.connection.use { c ->
+        c.query("SELECT 1 FROM admin.aviso_denuncia WHERE dia = ?", day) { true }.isNotEmpty()
+    }
+
+    fun markReportNotice(day: String): Boolean = tx { c ->
+        c.exec("INSERT INTO admin.aviso_denuncia (dia, enviado_ms) VALUES (?, ?) ON CONFLICT DO NOTHING", day, clock()) == 1
+    }
+
+    fun oldestAdministrator(): String? = db.connection.use { c ->
+        c.query("SELECT email FROM admin.membro WHERE papel = 'ADMINISTRADOR' ORDER BY criado_ms, id LIMIT 1") { it.getString(1) }.singleOrNull()
+    }
+
     fun codeSlotFree(): Boolean = db.connection.use { c -> usedInWindow(c) < (configRow(c)?.dto?.dailyLimit ?: 0) }
 
-    private companion object {
+    companion object {
         /** O jogo e a equipe sao do Brasil; o servidor roda em UTC. A tela diz "horario de Brasilia". */
         val BRASILIA: ZoneId = ZoneId.of("America/Sao_Paulo")
-        val TIME = Regex("([01][0-9]|2[0-3]):[0-5][0-9]")
-        const val WORKER_LOCK = 720_261_229L
-        const val MAX_ATTEMPTS = 3
-        const val KEEP_RECIPIENTS_MS = 30L * 24 * 3_600_000L
+        private val TIME = Regex("([01][0-9]|2[0-3]):[0-5][0-9]")
+        private const val WORKER_LOCK = 720_261_229L
+        private const val MAX_ATTEMPTS = 3
+        private const val KEEP_RECIPIENTS_MS = 30L * 24 * 3_600_000L
 
         /** Mesmo calculo de [hash], no banco. */
-        const val RECIPIENT_HASH = "encode(sha256(convert_to(d.email, 'UTF8')), 'hex')"
-        const val RETRY_MS = 30 * 60_000L
+        private const val RECIPIENT_HASH = "encode(sha256(convert_to(d.email, 'UTF8')), 'hex')"
+        private const val RETRY_MS = 30 * 60_000L
     }
 }

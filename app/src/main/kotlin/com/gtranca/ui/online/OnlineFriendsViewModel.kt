@@ -75,6 +75,14 @@ class OnlineFriendsViewModel(
     /** Fotos dos amigos (§18.9), por id da conta. */
     val photos: StateFlow<Map<String, ByteArray>> = photoCache.photos
 
+    /** §18.14 denunciar quem jogou há pouco ou pediu amizade. */
+    val report = PlayerReport(account, viewModelScope) {
+        viewModelScope.launch {
+            refresh()
+            refreshRecent()
+        }
+    }
+
     private var poller: Job? = null
 
     init {

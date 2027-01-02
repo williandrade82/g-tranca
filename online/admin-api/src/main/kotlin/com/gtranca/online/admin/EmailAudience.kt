@@ -4,9 +4,13 @@ import com.gtranca.online.contracts.AccountKind
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.online.contracts.PlayerEventDto
 import com.gtranca.online.contracts.PreviewTesterStatus
+import com.gtranca.online.contracts.ReportStatus
 
 /** Quem faz parte de um grupo AGORA, lido do lobby-service (dono das contas e das inscricoes de testador). */
 class EmailAudience(private val lobby: LobbyAdminGateway?) {
+    /** Sec18.14: quantas denuncias esperam decisao. */
+    suspend fun reportsWaiting(): Int = lobby?.reports(ReportStatus.ESPERANDO, 1, 0)?.waiting ?: 0
+
     /** Sem repetidos (vale o primeiro nome achado). @throws LobbyAdminGatewayException se o lobby nao responder. */
     suspend fun members(group: EmailGroup): List<Recipient> {
         val gateway = lobby ?: adminError(ErrorCode.SERVICO_INDISPONIVEL, "Contas e testadores indisponíveis agora. Tente de novo.", 503)

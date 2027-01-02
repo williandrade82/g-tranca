@@ -807,7 +807,8 @@ private fun TableScreenContent(
         // A própria vez que acabou de começar (sem jogada nem troca): mostra a vez anterior do jogador.
         val events = if (shown.isEmpty() && reds.isEmpty() && index == snapshot.viewerSeat.index) snapshot.turnEvents.getOrNull(index).orEmpty() else shown
         if (shown.isEmpty() && events.isNotEmpty()) { reds = emptyList(); after = emptyList() }
-        if (events.isEmpty() && reds.isEmpty()) {
+        val report = LocalSeatReport.current(index)
+        if (events.isEmpty() && reds.isEmpty() && report == null) {
             if (index == snapshot.viewerSeat.index) NoOwnPlayDialog { detailSeat = null } else detailSeat = null
         } else {
             val role = SeatRole.of(view.mode, Seat(index), snapshot.viewerSeat)
@@ -819,6 +820,7 @@ private fun TableScreenContent(
                 events,
                 reds,
                 after,
+                onReport = report?.let { open -> { detailSeat = null; open() } },
             ) { detailSeat = null }
         }
     }
@@ -1095,6 +1097,7 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
     val turnReds = state.lastTurnRedThrees.getOrElse(seat.index) { snapshot.turnRedThrees.getOrNull(seat.index).orEmpty() }
     val shape = RoundedCornerShape(Corner.sm)
     val detailHint = stringResource(R.string.seat_detail_hint)
+    val canReport = LocalSeatReport.current(seat.index) != null // §18.14
     // §3.6 reação reduzida do palpite da distribuição certeira (telas-app.md 3.8.2): confete + borda dourada no acerto,
     // tremor curto no erro; também aparece no próprio aparelho (feedback geral, "não custa mostrar sempre").
     val dealGuessReaction = state.dealGuessPills[seat.index]
@@ -1104,7 +1107,7 @@ private fun SeatPill(state: GameUiState, seat: Seat, modifier: Modifier, onSeatC
         Modifier
             .heightIn(min = minHeight)
             .clip(shape)
-            .clickable(enabled = events.isNotEmpty() || showsTurnRedThreeBadge(handSize, turnReds), onClickLabel = detailHint, role = Role.Button) { onSeatClick(seat.index) }
+            .clickable(enabled = events.isNotEmpty() || showsTurnRedThreeBadge(handSize, turnReds) || canReport, onClickLabel = detailHint, role = Role.Button) { onSeatClick(seat.index) }
             .background(GColors.Indigo.copy(alpha = if (thinking) 0.95f else 0.75f), shape)
             .border(
                 if (thinking || dealGuessReaction?.correct == true) 2.dp else 1.dp,

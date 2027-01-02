@@ -64,6 +64,10 @@ enum class OnlineProblem {
 
     /** §18.9: pedido de amizade para quem a própria conta bloqueou. */
     PLAYER_BLOCKED,
+
+    /** §18.14: só se denuncia quem foi encontrado no jogo, e poucas vezes por hora. */
+    REPORT_NOT_MET,
+    REPORT_TOO_MANY,
     UNEXPECTED,
 }
 

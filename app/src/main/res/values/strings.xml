@@ -890,6 +890,7 @@
     <!-- Boosters: Inventário (docs/telas.md 3.18) -->
     <string name="home_inventory">Meu inventário</string>
     <string name="inventory_title">Inventário</string>
+    <string name="inventory_online_terms">Abra Jogar online uma vez para ver aqui os boosters online.</string>
     <string name="inventory_online_unavailable">O inventário online está indisponível no momento.</string>
     <string name="inventory_notice_max">Você já marcou %1$d boosters. Desmarque um para trocar.</string>
     <string name="inventory_notice_stock">Este booster acabou.</string>
@@ -1389,4 +1390,40 @@
     <string name="deal_guess_badge_hit_morto">Acertou o palpite do Morto: mais 100 pontos.</string>
     <string name="deal_guess_badge_miss_hand">Não acertou o palpite da distribuição.</string>
     <string name="deal_guess_badge_miss_morto">Não acertou o palpite do Morto.</string>
+
+    <!-- §18.14 termos de uso e denúncia (docs/telas-app.md 3.21i e 3.21j) -->
+    <string name="terms_title">Antes de jogar online</string>
+    <string name="terms_intro">Online você joga com outras pessoas. Para ser divertido para todo mundo, combinamos assim:</string>
+    <string name="terms_rule_respect">Respeito: nada de ofensa, ameaça, preconceito ou assédio.</string>
+    <string name="terms_rule_profile">Seu nome e sua foto aparecem para os outros: nada ofensivo, sexual, violento, nem a foto de alguém sem permissão.</string>
+    <string name="terms_rule_play">Jogo limpo: sem trapaça e sem combinar resultado.</string>
+    <string name="terms_rule_report">Viu algo errado? Toque em Denunciar. A pessoa não é avisada.</string>
+    <string name="terms_consequence">Quem descumpre pode ter o nome ou a foto apagados e a conta bloqueada.</string>
+    <string name="terms_age">Para maiores de 13 anos. Menores de 18 jogam com a autorização dos responsáveis.</string>
+    <string name="terms_open">Ler os termos de uso</string>
+    <string name="terms_privacy">Política de privacidade</string>
+    <string name="terms_accept">Aceitar e continuar</string>
+    <string name="report_action">Denunciar</string>
+    <string name="report_from_room">Denunciar um jogador</string>
+    <string name="report_pick_title">Quem você quer denunciar?</string>
+    <string name="report_title">Denunciar %1$s</string>
+    <string name="report_hint">A pessoa não é avisada. Nossa equipe recebe uma cópia do nome e da foto dela e decide o que fazer.</string>
+    <string name="report_reason_name">Nome ofensivo</string>
+    <string name="report_reason_photo">Foto imprópria</string>
+    <string name="report_reason_behavior">Comportamento</string>
+    <string name="report_reason_other">Outro</string>
+    <string name="report_text_label">Conte o que houve (opcional)</string>
+    <string name="report_block_too">Bloquear também</string>
+    <string name="report_send">Enviar denúncia</string>
+    <string name="report_sending">Enviando…</string>
+    <string name="report_sent_title">Denúncia enviada</string>
+    <string name="report_sent_text">Nossa equipe vai analisar a denúncia sobre %1$s.</string>
+    <string name="report_sent_blocked">Nossa equipe vai analisar. Você também bloqueou %1$s: os pedidos e convites dessa pessoa não chegam mais.</string>
+    <string name="report_problem_not_met">Só dá para denunciar quem você encontrou no jogo há pouco tempo.</string>
+    <string name="report_problem_too_many">Você enviou muitas denúncias seguidas. Tente de novo mais tarde.</string>
+    <string name="seat_detail_nothing">Nenhuma jogada para mostrar agora.</string>
+    <string name="online_removed_name">Nossa equipe apagou o seu nome por não seguir os termos de uso. Escolha outro no Perfil.</string>
+    <string name="online_removed_photo">Nossa equipe apagou a sua foto por não seguir os termos de uso. Escolha outra no Perfil.</string>
+    <string name="online_removed_both">Nossa equipe apagou o seu nome e a sua foto por não seguirem os termos de uso. Escolha outros no Perfil.</string>
+    <string name="online_removed_profile">Ir ao Perfil</string>
 </resources>

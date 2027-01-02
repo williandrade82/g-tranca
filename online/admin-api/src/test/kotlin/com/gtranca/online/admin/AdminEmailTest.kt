@@ -8,10 +8,12 @@ import com.gtranca.online.contracts.AccountKind
 import com.gtranca.online.contracts.AdminAccountSummary
 import com.gtranca.online.contracts.AdminAccountsPage
 import com.gtranca.online.contracts.AdminPreviewTestersPage
+import com.gtranca.online.contracts.AdminReportsPage
 import com.gtranca.online.contracts.PlayerEventDto
 import com.gtranca.online.contracts.PlayerEventType
 import com.gtranca.online.contracts.PreviewTesterDto
 import com.gtranca.online.contracts.PreviewTesterStatus
+import com.gtranca.online.contracts.ReportStatus
 import com.gtranca.online.contracts.SendAccountCodeRequest
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
@@ -143,6 +145,38 @@ class AdminEmailTest {
     private fun scalar(sql: String): String? = db.connection.use { c -> c.createStatement().executeQuery(sql).use { it.next(); it.getString(1) } }
 
     private fun EmailStore.statuses(id: Long) = recipients(id, 100, 0).second.associate { it.email to it.status }
+
+    @Test
+    fun `18_14 denuncia esperando avisa o administrador mais antigo, uma vez por dia, a partir das 9 h`() {
+        var waiting = 2
+        var asked = 0
+        val d = deps(gateway = object : FakeLobbyAdminGateway() {
+            override suspend fun reports(status: ReportStatus, limit: Int, offset: Int) = AdminReportsPage(waiting, waiting, emptyList()).also { asked++ }
+        })
+        d.store.seedFirstAdmin("chefe@exemplo.com", "segredo123")
+        now += 1
+        d.store.create("outro@exemplo.com", "segredo123", Role.ADMINISTRADOR, admin, "segundo administrador", null)
+        d.emailStore.saveSettings(settings(enabled = false), admin) // mensagem de servico: sai mesmo com os envios desligados
+        d.emailWorker.runOnce() // 5 h em Brasilia
+        asked shouldBe 0
+        now += 4 * hour
+        repeat(3) { d.emailWorker.runOnce(); now += 1_000 }
+        sender.sent.map { it.first } shouldContainExactly listOf("chefe@exemplo.com")
+        sender.sent.single().second.subject shouldBe "2 denúncias esperando no Tranca-Bot"
+        sender.sent.single().third shouldBe null
+        d.emailStore.status().sentLast24h shouldBe 1
+        now += hour
+        deps(gateway = lobby).emailWorker.runOnce() // outro processo, mesmo dia
+        sender.sent.size shouldBe 1
+        now += 24 * hour
+        waiting = 0
+        d.emailWorker.runOnce()
+        sender.sent.size shouldBe 1
+        waiting = 1
+        now += hour
+        d.emailWorker.runOnce()
+        sender.sent.last().second.subject shouldBe "1 denúncia esperando no Tranca-Bot"
+    }
 
     // ------------------------------------------------------------ fila
 

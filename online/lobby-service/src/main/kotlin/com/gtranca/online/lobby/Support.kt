@@ -89,6 +89,10 @@ class GuestRegistry(
         byHash.values.filter { it.guest.id == id }.forEach { it.guest = Guest(id, name) }
     }
 
+    /** O nome da sessao mais recente, ou `null` se nao ha nenhuma viva. */
+    @Synchronized
+    fun nameOf(id: String): String? = byHash.values.filter { it.guest.id == id }.maxByOrNull { it.lastUsedMs }?.guest?.name
+
     /** Guarda (ou tira, com `null`) a foto do convidado (§18.2). */
     @Synchronized
     fun setPhoto(guestId: String, base64: String?) {

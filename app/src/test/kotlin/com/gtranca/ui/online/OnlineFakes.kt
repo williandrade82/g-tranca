@@ -55,6 +55,7 @@ class FakeSettings(initial: Settings = Settings()) : SettingsRepository {
     override suspend fun setOnlineCard(card: com.gtranca.data.OnlineCard) = state.update { it.copy(onlineCard = card) }
     override suspend fun setOnlineLastEmail(email: String?) = state.update { it.copy(onlineLastEmail = email) }
     override suspend fun setOnlineGuestHint(hint: com.gtranca.data.GuestHint) = state.update { it.copy(onlineGuestHint = hint) }
+    override suspend fun setOnlineTerms(version: Int) = state.update { it.copy(onlineTerms = version) }
     override suspend fun setOnlineNotices(on: Boolean) = state.update { it.copy(onlineNotices = on) }
 }
 
@@ -484,6 +485,22 @@ class FakeLobby : LobbyApi {
         friendsOf[me]?.remove(accountId)
         friendsOf[accountId]?.remove(me)
         friendRequests.values.removeIf { it.from == accountId && it.to == me || it.from == me && it.to == accountId }
+    }
+
+    /** §18.14: (quem denunciou, a denúncia). */
+    val reports = mutableListOf<Pair<String, com.gtranca.online.contracts.ReportPlayerRequest>>()
+    val acceptedTerms = mutableMapOf<String, Int>()
+    var conduct = com.gtranca.online.contracts.ConductView()
+
+    override suspend fun reportPlayer(token: String, request: com.gtranca.online.contracts.ReportPlayerRequest) {
+        enter("reportPlayer", token)
+        reports += who(token).id to request
+    }
+
+    override suspend fun acceptTerms(token: String, version: Int): com.gtranca.online.contracts.ConductView {
+        enter("acceptTerms", token)
+        acceptedTerms[who(token).id] = version
+        return conduct
     }
 
     override suspend fun unblockPlayer(token: String, accountId: String) {

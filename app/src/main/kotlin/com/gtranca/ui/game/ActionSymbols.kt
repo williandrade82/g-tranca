@@ -226,6 +226,8 @@ fun SeatDetailDialog(
     events: List<PublicEvent>,
     redThrees: List<Card> = emptyList(),
     redThreeAfter: List<Int> = emptyList(),
+    /** §18.14 só para uma pessoa, no jogo online. */
+    onReport: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     GDialog(
@@ -253,6 +255,7 @@ fun SeatDetailDialog(
             // Achado do usuário (29/11/2026): sem rolagem, uma vez incomum (ex. morto direto, §9.2, com várias
             // baixas extras) estourava a altura do diálogo e cortava o fim da vez (até o descarte) sem avisar.
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                if (events.isEmpty() && redThrees.isEmpty()) Text(stringResource(R.string.seat_detail_nothing))
                 // §3.5, §6.5 a vez na ordem real (a das animações): 3 vermelhos onde foram baixados, entre as ações.
                 turnTimeline(events, redThrees, redThreeAfter).forEach { item ->
                     when (item) {
@@ -288,5 +291,8 @@ fun SeatDetailDialog(
             }
         },
         confirmButton = { TextButton(onDismiss, Modifier.testTag("seat-detail-close")) { Text(stringResource(R.string.close)) } },
+        dismissButton = onReport?.let { report ->
+            { TextButton(report, Modifier.testTag("seat-detail-report")) { Text(stringResource(R.string.report_action)) } }
+        },
     )
 }

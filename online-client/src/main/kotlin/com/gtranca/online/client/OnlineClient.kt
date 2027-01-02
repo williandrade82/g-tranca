@@ -1,10 +1,13 @@
 package com.gtranca.online.client
 
+import com.gtranca.online.contracts.AcceptTermsRequest
 import com.gtranca.online.contracts.AccountLogin
 import com.gtranca.online.contracts.ApiError
 import com.gtranca.online.contracts.BotProfile
 import com.gtranca.online.contracts.BoosterLoadoutDto
 import com.gtranca.online.contracts.BuyRequest
+import com.gtranca.online.contracts.ConductView
+import com.gtranca.online.contracts.ReportPlayerRequest
 import com.gtranca.online.contracts.SetBoosterLoadoutRequest
 import com.gtranca.online.contracts.DailyClaimRequest
 import com.gtranca.online.contracts.EconomyError
@@ -254,6 +257,18 @@ class OnlineClient(
             OnlineJson.encodeToString(BlockPlayerRequest.serializer(), BlockPlayerRequest(accountId)),
         )
     }
+
+    override suspend fun reportPlayer(token: String, request: ReportPlayerRequest) {
+        call(
+            com.gtranca.online.contracts.Health.serializer(), token, HttpMethod.Post, "reports",
+            OnlineJson.encodeToString(ReportPlayerRequest.serializer(), request),
+        )
+    }
+
+    override suspend fun acceptTerms(token: String, version: Int): ConductView = call(
+        ConductView.serializer(), token, HttpMethod.Put, "terms",
+        OnlineJson.encodeToString(AcceptTermsRequest.serializer(), AcceptTermsRequest(version)),
+    )
 
     override suspend fun unblockPlayer(token: String, accountId: String) {
         call(com.gtranca.online.contracts.Health.serializer(), token, HttpMethod.Delete, "friends/blocks/$accountId")

@@ -177,6 +177,8 @@ class AdminDashboardTest {
             override suspend fun tables(limit: Int, offset: Int) = AdminTablesPage(0, emptyList())
             override suspend fun previewTesters(status: PreviewTesterStatus?, limit: Int, offset: Int) =
                 AdminPreviewTestersPage(3, mapOf(PreviewTesterStatus.PENDENTE to 3), emptyList())
+            override suspend fun reports(status: com.gtranca.online.contracts.ReportStatus, limit: Int, offset: Int) =
+                com.gtranca.online.contracts.AdminReportsPage(4, 4, emptyList())
         }
         val padrao = AdminConfigFieldDto(10, AdminConfigSource.DEFAULT)
         val mudado = AdminConfigFieldDto(20, AdminConfigSource.OVERRIDE, 5L)
@@ -197,6 +199,7 @@ class AdminDashboardTest {
         body.accounts shouldBe DashboardAccounts(40, listOf(conta))
         body.tables shouldBe emptyList()
         body.testers shouldBe mapOf(PreviewTesterStatus.PENDENTE to 3)
+        body.reportsWaiting shouldBe 4
         body.migrations shouldBe DashboardMigrations(9, listOf(AdminMigrationDto("E_1", 500, 7L)))
         body.shop shouldBe DashboardShop(offers = 2, adjustedOffers = 1, dailyGain = padrao, lastChange = mudanca)
         body.email?.status?.configured shouldBe false

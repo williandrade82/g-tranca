@@ -42,6 +42,9 @@ class OnlineFriendViewModel(
         }
     }
 
+    /** §18.14; se também bloquear, a amizade acabou e a tela volta para Amigos. */
+    val report = PlayerReport(account, viewModelScope) { _uiState.update { it.copy(gone = true) } }
+
     fun onAskBlock() = _uiState.update { it.copy(confirmBlock = true) }
     fun onDismissBlock() = _uiState.update { it.copy(confirmBlock = false) }
 

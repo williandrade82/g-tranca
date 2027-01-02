@@ -65,6 +65,10 @@ servidor, e para isso o app envia e o servidor guarda:
 - **Histórico de jogos online** (só para quem tem conta): de cada jogo terminado guardamos a data, as opções da
   mesa, o placar, o resultado e o nome de quem jogou (convidado aparece só como "Convidado"), nunca as cartas nem as jogadas. O detalhe é apagado depois
   de **12 meses**; os totais (jogos, vitórias, derrotas e abandonos) ficam enquanto a conta existir.
+- **Termos e denúncias:** a versão dos [termos de uso](https://www.funnyandplay.com.br/termos-de-uso) que você aceitou e quando. Se você
+  denuncia alguém, ou se alguém denuncia você, guardamos quem denunciou, o motivo, o texto escrito e uma cópia do nome e
+  da foto da pessoa denunciada naquele momento. Só a nossa equipe vê, e a denúncia é apagada **90 dias**
+  depois de decidida.
 - **Amigos** (só para quem tem conta): seu código de amigo, os pedidos de amizade, a lista de amigos, os jogadores que você bloqueou e se você quer aparecer para quem jogou com você.
 - **Avisos no celular** (só para quem tem conta e ativa os avisos): um código do aparelho, criado pelo Firebase, serviço do
   Google que entrega as notificações, e quais avisos você quer receber.

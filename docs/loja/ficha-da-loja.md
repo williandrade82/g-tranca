@@ -75,6 +75,12 @@ partida a partida; regras Clássica, Tranca Paulista, Super Tranca ou do seu jei
 seu nome e foto, que vão direto para os celulares da mesma mesa. No online, a conta e o progresso ficam no nosso
 servidor, e você pode pedir a exclusão a qualquer momento. Sem anúncios.
 
+## Termos de uso
+
+`https://www.funnyandplay.com.br/termos-de-uso` (a única fonte é `online/site/public/termos-de-uso.html`). O Google Play exige que
+eles proíbam conteúdo e comportamento inadequados e sejam aceitos antes de o jogador publicar nome ou foto. **Responder às
+denúncias é obrigação contínua:** o console avisa por e-mail, no máximo uma vez por dia.
+
 ## Categoria, tags e contato
 
 - Categoria: **Jogos › Cartas**.
@@ -89,7 +95,8 @@ servidor, e você pode pedir a exclusão a qualquer momento. Sem anúncios.
   12 ou 14 anos, conforme o resultado do IARC).
 - **Interação entre usuários: sim** (online: jogadores desconhecidos se veem pelo nome e pela foto de perfil e
   jogam na mesma mesa; não há chat livre, as Reações são figuras fixas). Isso aparece como aviso na loja
-  ("Os usuários interagem").
+  ("Os usuários interagem"). Desde 02/01/2027 (§18.14) o app tem **Denunciar** (mesa, sala, Amigos e página do amigo),
+  **Bloquear** e o **aceite dos termos de uso** antes do online; a equipe decide cada denúncia pelo console.
 - Compartilha a localização do usuário com outros: **não**.
 - Compras digitais: **não** no primeiro lançamento.
 - Violência, linguagem, conteúdo sexual, drogas: não.
@@ -118,6 +125,8 @@ local vão direto entre os celulares, sem servidor):
     **Mensagens do desenvolvedor** (vai na saudação dos e-mails).
   - Informações pessoais › **Endereço de e-mail**: opcional (só quem cria conta, com o Google ou por e-mail). Marcar também
     **Mensagens do desenvolvedor** (avisos e novidades do jogo, com link para sair da lista; desde 29/12/2026).
+  - Atividade no app › **Outro conteúdo gerado pelo usuário** (o texto da denúncia, §18.14; desde 02/01/2027): opcional,
+    para **Prevenção de fraudes, segurança e conformidade**.
   - Informações pessoais › **IDs do usuário** (id da conta, inclusive convidado): obrigatório; também segurança.
   - Fotos e vídeos › **Fotos** (foto de perfil): opcional (só se o jogador escolheu uma foto).
   - Atividade no app › **Interações com o app** e **Outras ações** (mesas, partidas, XP, carteira e compras com

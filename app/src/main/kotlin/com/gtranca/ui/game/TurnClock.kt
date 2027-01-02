@@ -11,3 +11,6 @@ data class TurnDeadline(val seat: Int, val deadlineElapsedMs: Long, val limitMs:
 
 /** O relógio da vez da mesa em jogo; `null` = sem relógio (jogo local, mesa local, tempo indeterminado). */
 val LocalTurnClock = compositionLocalOf<StateFlow<TurnDeadline?>?> { null }
+
+/** §18.14 jogo online: a ação de denunciar a pessoa do assento; `null` = robô, o próprio jogador, ou fora do online. */
+val LocalSeatReport = compositionLocalOf<(Int) -> (() -> Unit)?> { { null } }

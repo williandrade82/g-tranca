@@ -70,6 +70,7 @@ export function AppHeader({ title }: { title: string }) {
                 <NavLink to="/mesas">Mesas</NavLink>
                 <NavLink to="/migracoes">Migrações</NavLink>
                 <NavLink to="/loja">Loja</NavLink>
+                <NavLink to="/denuncias">Denúncias</NavLink>
                 <NavLink to="/testadores">Testadores</NavLink>
                 <NavLink to="/comunicacao/modelos" className={pathname.startsWith('/comunicacao') ? 'active' : undefined}>
                   Comunicação

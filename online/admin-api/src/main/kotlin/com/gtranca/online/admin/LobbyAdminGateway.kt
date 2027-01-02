@@ -8,7 +8,10 @@ import com.gtranca.online.contracts.AdminAccountDetail
 import com.gtranca.online.contracts.AdminAccountsPage
 import com.gtranca.online.contracts.AdminBlockRequest
 import com.gtranca.online.contracts.AdminCloseTableRequest
+import com.gtranca.online.contracts.AdminDecideReportRequest
+import com.gtranca.online.contracts.AdminDecidedReport
 import com.gtranca.online.contracts.AdminPreviewTestersPage
+import com.gtranca.online.contracts.AdminReportsPage
 import com.gtranca.online.contracts.AdminResetPasswordResponse
 import com.gtranca.online.contracts.AdminRevokeSessionsResponse
 import com.gtranca.online.contracts.AdminStatsDto
@@ -18,6 +21,7 @@ import com.gtranca.online.contracts.PlayerEventDto
 import com.gtranca.online.contracts.PlayerEventsResponse
 import com.gtranca.online.contracts.PreviewTesterDto
 import com.gtranca.online.contracts.PreviewTesterStatus
+import com.gtranca.online.contracts.ReportStatus
 import com.gtranca.online.contracts.TableView
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
@@ -44,6 +48,13 @@ sealed interface PreviewTesterUpdate {
     data class Updated(val tester: PreviewTesterDto) : PreviewTesterUpdate
     data object NotFound : PreviewTesterUpdate
     data object EmailTaken : PreviewTesterUpdate
+}
+
+/** O que o lobby-service respondeu a uma decisao de denuncia (Sec18.14). */
+sealed interface ReportDecision {
+    data class Done(val playerId: String) : ReportDecision
+    data object NotFound : ReportDecision
+    data object AlreadyDecided : ReportDecision
 }
 
 /**
@@ -102,6 +113,12 @@ interface LobbyAdminGateway {
 
     /** Troca nome, e-mail e situacao de uma inscricao. A validacao (tamanho, forma do e-mail) e do lobby-service. */
     suspend fun updatePreviewTester(id: Long, request: AdminUpdatePreviewTesterRequest): PreviewTesterUpdate
+
+    /** Sec18.14: fila de denuncias. */
+    suspend fun reports(status: ReportStatus, limit: Int, offset: Int): AdminReportsPage
+
+    /** Repetir a mesma decisao nao muda nada. */
+    suspend fun decideReport(id: Long, request: AdminDecideReportRequest): ReportDecision
 
     /** Gatilhos de e-mail (29/12/2026): os eventos mais antigos ainda nao confirmados com [ackPlayerEvents]. */
     suspend fun playerEvents(limit: Int): List<PlayerEventDto>
@@ -239,6 +256,22 @@ class HttpLobbyAdminGateway(
         val r = get("/internal/admin/preview-testers?status=${status?.name.orEmpty()}&limit=$limit&offset=$offset")
         if (r.status.value != 200) throw LobbyAdminGatewayException("lobby-service respondeu ${r.status.value}")
         return Json.decodeFromString(AdminPreviewTestersPage.serializer(), r.bodyAsText())
+    }
+
+    override suspend fun reports(status: ReportStatus, limit: Int, offset: Int): AdminReportsPage {
+        val r = get("/internal/admin/reports?status=${status.name}&limit=$limit&offset=$offset")
+        if (r.status.value != 200) throw LobbyAdminGatewayException("lobby-service respondeu ${r.status.value}")
+        return Json.decodeFromString(AdminReportsPage.serializer(), r.bodyAsText())
+    }
+
+    override suspend fun decideReport(id: Long, request: AdminDecideReportRequest): ReportDecision {
+        val r = post("/internal/admin/reports/$id/decide", Json.encodeToString(AdminDecideReportRequest.serializer(), request))
+        return when (r.status.value) {
+            200 -> ReportDecision.Done(Json.decodeFromString(AdminDecidedReport.serializer(), r.bodyAsText()).playerId)
+            404 -> ReportDecision.NotFound
+            409 -> ReportDecision.AlreadyDecided
+            else -> throw LobbyAdminGatewayException("lobby-service respondeu ${r.status.value}")
+        }
     }
 
     override suspend fun playerEvents(limit: Int): List<PlayerEventDto> {

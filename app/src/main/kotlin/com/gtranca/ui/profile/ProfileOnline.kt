@@ -9,6 +9,7 @@ import com.gtranca.online.client.OnlineException
 import com.gtranca.online.contracts.AccountLimits
 import com.gtranca.online.contracts.ErrorCode
 import com.gtranca.ui.online.OnlineAccount
+import com.gtranca.ui.online.termsAccepted
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -71,7 +72,7 @@ class ProfileOnline(
             val ended = e.kind == OnlineErrorKind.UNAUTHENTICATED || e.code == ErrorCode.NAO_AUTENTICADO
             return if (ended) ProfileOnlineState(ProfileOnlineStatus.ENDED) else known.copy(offline = true)
         }
-        attempt { account.syncName(view) }
+        if (settings.settings.first().termsAccepted) attempt { account.syncName(view) }
         // Cada dado por si: a falha de um deixa o último valor lido dele.
         val card = coroutineScope {
             val code = async { attempt { api.friendCode(me.token).code } }
@@ -99,6 +100,8 @@ class ProfileOnline(
     fun push(photoChanged: Boolean, saved: suspend () -> Unit) {
         background.launch {
             saved()
+            // §18.14: nome e foto só vão ao servidor depois do aceite dos termos; seguem ao abrir Jogar online.
+            if (!settings.settings.first().termsAccepted) return@launch
             attempt { account.syncName() }
             if (photoChanged) attempt {
                 settings.settings.first().onlineGuest?.let { api.setPhoto(it.token, photo()) }

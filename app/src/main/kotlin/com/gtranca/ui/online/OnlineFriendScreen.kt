@@ -74,6 +74,11 @@ fun OnlineFriendScreen(viewModel: OnlineFriendViewModel, onBack: () -> Unit, onI
             viewModel::onAskBlock, Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("friend-page-block"),
             enabled = !state.blocking, kind = GButtonKind.Text,
         ) { Text(stringResource(R.string.friend_block), style = MaterialTheme.typography.labelLarge) }
+        GButton(
+            { viewModel.report.open(page.friend.accountId, page.friend.name) },
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("friend-page-report"), kind = GButtonKind.Text,
+        ) { Text(stringResource(R.string.report_action), style = MaterialTheme.typography.labelLarge) }
+        ReportDialog(viewModel.report)
         if (state.confirmBlock) BlockDialog(page.friend.name, viewModel::onConfirmBlock, viewModel::onDismissBlock)
     }
 }

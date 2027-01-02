@@ -2,6 +2,7 @@ package com.gtranca.online.client
 
 import com.gtranca.online.contracts.AccountLogin
 import com.gtranca.online.contracts.BotProfile
+import com.gtranca.online.contracts.ConductView
 import com.gtranca.online.contracts.EmailAccountView
 import com.gtranca.online.contracts.FriendCodeView
 import com.gtranca.online.contracts.FriendPageView
@@ -11,6 +12,7 @@ import com.gtranca.online.contracts.MatchHistoryView
 import com.gtranca.online.contracts.MissionsView
 import com.gtranca.online.contracts.NoticeSettings
 import com.gtranca.online.contracts.RecentPlayersView
+import com.gtranca.online.contracts.ReportPlayerRequest
 import com.gtranca.online.contracts.TableRules
 import com.gtranca.online.contracts.TableListView
 import com.gtranca.online.contracts.TableView
@@ -148,6 +150,12 @@ interface LobbyApi {
     suspend fun blockPlayer(token: String, accountId: String): Unit = throw UnsupportedOperationException("blockPlayer")
 
     suspend fun unblockPlayer(token: String, accountId: String): Unit = throw UnsupportedOperationException("unblockPlayer")
+
+    /** §18.14: denuncia um jogador encontrado no jogo. Repetir não cria outra denúncia. */
+    suspend fun reportPlayer(token: String, request: ReportPlayerRequest): Unit = throw UnsupportedOperationException("reportPlayer")
+
+    /** §18.14: o jogador aceitou os termos de uso; volta o que a equipe apagou dele. */
+    suspend fun acceptTerms(token: String, version: Int): ConductView = throw UnsupportedOperationException("acceptTerms")
 
     /** Aparecer ou não em "Jogou com você há pouco" dos outros. */
     suspend fun setListedInRecent(token: String, listed: Boolean): Unit = throw UnsupportedOperationException("setListedInRecent")

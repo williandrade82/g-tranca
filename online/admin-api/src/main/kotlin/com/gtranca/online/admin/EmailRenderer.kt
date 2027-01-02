@@ -162,6 +162,15 @@ object EmailTemplateRenderer {
         return RenderedEmail(subject, "$intro\n\n$code\n\n$notes\n\n$ignore\n\n--\n$why\n", html)
     }
 
+    /** Aviso a equipe (Sec18.14): so o numero, nunca o nome nem a foto de ninguem. */
+    fun renderReports(waiting: Int): RenderedEmail {
+        val subject = if (waiting == 1) "1 denúncia esperando no Tranca-Bot" else "$waiting denúncias esperando no Tranca-Bot"
+        val text = (if (waiting == 1) "Há 1 denúncia de jogador" else "Há $waiting denúncias de jogadores") + " esperando a sua decisão."
+        val how = "Entre no console de gerenciamento e abra Denúncias."
+        val why = "Mensagem automática para a equipe do Tranca-Bot, no máximo uma por dia."
+        return RenderedEmail(subject, "$text\n\n$how\n\n--\n$why\n", frame("<p>$text</p><p>$how</p>", why))
+    }
+
     private fun frame(content: String, footer: String) = """<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
 <body style="margin:0;padding:24px 12px;background:#F5EFE3;font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#081634">

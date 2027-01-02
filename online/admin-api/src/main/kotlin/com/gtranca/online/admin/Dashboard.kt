@@ -6,6 +6,7 @@ import com.gtranca.online.contracts.AdminConfigSource
 import com.gtranca.online.contracts.AdminMigrationDto
 import com.gtranca.online.contracts.AdminShopConfigHistoryEntryDto
 import com.gtranca.online.contracts.PreviewTesterStatus
+import com.gtranca.online.contracts.ReportStatus
 import com.gtranca.online.contracts.TableView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,8 @@ data class DashboardResponse(
     val migrations: DashboardMigrations? = null,
     val shop: DashboardShop? = null,
     val testers: Map<PreviewTesterStatus, Int>? = null,
+    /** Denuncias esperando decisao (Sec18.14). */
+    val reportsWaiting: Int? = null,
     val email: DashboardEmail? = null,
     val audit: List<AuditEntryResponse>? = null,
     val team: Map<Role, Int>? = null,
@@ -81,6 +84,7 @@ internal suspend fun loadDashboard(deps: AdminDeps, role: Role): DashboardRespon
     val accounts = async { section("contas") { lobby?.searchAccounts("", RECENT, 0)?.let { DashboardAccounts(it.total, it.accounts) } } }
     val tables = async { section("mesas") { lobby?.tables(RECENT, 0)?.tables } }
     val testers = async { section("testadores") { lobby?.previewTesters(null, 1, 0)?.counts } }
+    val reports = async { section("denuncias") { lobby?.reports(ReportStatus.ESPERANDO, 1, 0)?.waiting } }
     val migrations = async { section("migracoes") { economy?.migrations(RECENT, 0)?.let { DashboardMigrations(it.total, it.migrations) } } }
     val shop = async {
         section("loja") {
@@ -113,6 +117,7 @@ internal suspend fun loadDashboard(deps: AdminDeps, role: Role): DashboardRespon
         migrations = migrations.await(),
         shop = shop.await(),
         testers = testers.await(),
+        reportsWaiting = reports.await(),
         email = email.await(),
         audit = audit.await(),
         team = team.await(),

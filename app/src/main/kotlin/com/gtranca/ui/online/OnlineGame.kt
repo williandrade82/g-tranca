@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,6 +93,9 @@ class OnlineGameHolder(
     /** A fonte do seletor online (§17.3/§18.3): pronta assim que a sessão existe (antes mesmo do 1º `Welcome`, ver [init]). */
     private val _boosterSource = MutableStateFlow<OnlineBoosterSource?>(null)
     val boosterSource: StateFlow<OnlineBoosterSource?> = _boosterSource.asStateFlow()
+
+    /** §18.14 denunciar uma pessoa da mesa, sem sair do jogo. */
+    val report = PlayerReport(account, viewModelScope)
 
     /** Fotos dos outros jogadores (§18.2), por id do convidado, baixadas uma vez cada. */
     private val photos = MutableStateFlow<Map<String, ByteArray>>(emptyMap())
@@ -272,7 +276,18 @@ internal fun OnlineGameDestination(
         viewModel.uiState.first { it.endScreen == com.gtranca.ui.game.EndScreen.FINAL }
         account.onGameFinished()
     }
-    androidx.compose.runtime.CompositionLocalProvider(com.gtranca.ui.game.LocalTurnClock provides readyDriver.turnClock) {
+    val seats by readyDriver.seats.collectAsStateWithLifecycle()
+    val seatReport = remember(seats) {
+        { index: Int ->
+            seats.firstOrNull { it.index == index && it.kind == SeatKind.HUMANO && index != readyDriver.welcome.you.index }
+                ?.let { seat -> seat.guestId?.let { id -> { holder.report.open(id, seat.name, offerBlock = false) } } }
+        }
+    }
+    ReportDialog(holder.report)
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.gtranca.ui.game.LocalTurnClock provides readyDriver.turnClock,
+        com.gtranca.ui.game.LocalSeatReport provides seatReport,
+    ) {
         GameScreen(
             viewModel, online = true, onOpenInventory = onOpenInventory, onOpenInventoryFromSelector = onOpenInventoryFromSelector,
             reloadBoosterInventory = pendingBoosterReload, onReloadBoosterInventoryConsumed = { pendingBoosterReload = false },

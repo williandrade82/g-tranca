@@ -9,6 +9,7 @@ import com.gtranca.online.client.OnlineErrorKind
 import com.gtranca.online.client.OnlineException
 import com.gtranca.online.contracts.PlayerLevelView
 import com.gtranca.online.contracts.XpLevelView
+import com.gtranca.online.contracts.TermsOfUse
 import com.gtranca.ui.online.FakeEconomy
 import com.gtranca.ui.online.FakeLobby
 import com.gtranca.ui.online.FakeSettings
@@ -42,7 +43,7 @@ class ProfileOnlineTest {
 
     private val lobby = FakeLobby()
     private val economy = FakeEconomy(initialBalance = 700)
-    private val settings = FakeSettings(Settings(profileId = PlayerProfile("Ana", color = 3).encode()))
+    private val settings = FakeSettings(Settings(profileId = PlayerProfile("Ana", color = 3).encode(), onlineTerms = TermsOfUse.VERSION))
     private val session = OnlineSession()
     private val account = OnlineAccount(lobby, settings, session) { "Ana" }
     private val scope = CoroutineScope(dispatcher)
@@ -208,6 +209,20 @@ class ProfileOnlineTest {
     }
 
     // ---------- foto ----------
+
+    @Test
+    fun `18_14 sem aceitar os termos, nome e foto novos nao vao ao servidor`() = runTest(dispatcher) {
+        signIn()
+        settings.setOnlineTerms(0)
+        val vm = open()
+        vm.onName("Ana Clara")
+        save(vm)
+        profile.name shouldBe "Ana Clara"
+        lobby.calls.count { it == "setName" || it == "setPhoto" } shouldBe 0
+        settings.setOnlineTerms(TermsOfUse.VERSION)
+        open()
+        guest!!.name shouldBe "Ana Clara"
+    }
 
     @Test
     fun `trocar e remover a foto fazem o mesmo no servidor, e salvar sem mexer nao reenvia`() = runTest(dispatcher) {
