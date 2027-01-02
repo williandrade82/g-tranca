@@ -8,10 +8,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import com.gtranca.BuildConfig
+import com.gtranca.data.SettingsRepository
+import com.gtranca.online.contracts.AccountLimits
 import com.gtranca.online.contracts.NoticeTypes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 
 /** O aviso em que o jogador tocou (§18.13), à espera de uma tela em que dê para abri-lo. */
 object NoticeLink {
@@ -29,14 +32,17 @@ object NoticeLink {
 
 /** Convite e pedido abrem *Amigos* (3.21a); o lembrete, *Jogar online* (3.21). Nunca senta na mesa nem aceita nada sozinho. */
 @Composable
-internal fun NoticeOpener(navController: NavHostController, ready: Boolean) {
+internal fun NoticeOpener(settings: SettingsRepository, navController: NavHostController, ready: Boolean) {
     val type by NoticeLink.pending.collectAsStateWithLifecycle()
     val entry by navController.currentBackStackEntryAsState()
     LaunchedEffect(type, entry?.id, ready) {
         val destination = entry?.destination ?: return@LaunchedEffect
         if (type == null || !ready || !BuildConfig.ONLINE_ENABLED || destination.isBusy()) return@LaunchedEffect
+        // A conta pode ter saído depois de o aviso chegar: aí Jogar online já oferece Entrar. Lida antes de navegar, que reinicia este efeito.
+        val account = settings.settings.first().onlineGuest?.let { AccountLimits.isAccountId(it.id) } == true
         val opened = NoticeLink.take()
+        val friends = account && (opened == NoticeTypes.TABLE_INVITE || opened == NoticeTypes.FRIEND_REQUEST)
         if (!navController.popBackStack(OnlineHomeRoute, inclusive = false)) navController.navigate(OnlineHomeRoute) { launchSingleTop = true }
-        if (opened == NoticeTypes.TABLE_INVITE || opened == NoticeTypes.FRIEND_REQUEST) navController.navigate(OnlineFriendsRoute) { launchSingleTop = true }
+        if (friends) navController.navigate(OnlineFriendsRoute) { launchSingleTop = true }
     }
 }
