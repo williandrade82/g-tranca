@@ -46,7 +46,7 @@ class LobbyDeleteAccountTest {
 
     private val tables = listOf(
         "convidado", "foto", "mesa", "conta_email", "conta_google", "codigo_conta", "bloqueio_conta", "codigo_amigo", "pedido_amizade", "amizade",
-        "jogador_bloqueado", "recente_oculto",
+        "jogador_bloqueado", "recente_oculto", "missao_recebida",
         "xp_online", "xp_online_jogo", "evento_email", "jogo_online", "jogo_online_assento", "jogo_online_total",
     )
 
@@ -70,6 +70,7 @@ class LobbyDeleteAccountTest {
         playerPrivacyPersistence = PostgresPlayerPrivacyPersistence(db),
         xpPersistence = PostgresXpPersistence(db), historyStore = PostgresMatchHistoryStore(db), events = PostgresPlayerEventStore(db),
         accountCodeStore = PostgresAccountCodeStore(db), accountEraser = PostgresAccountEraser(db),
+        missionClaims = PostgresMissionClaimStore(db),
         walletEraser = { id -> if (economyDown) throw EconomyGatewayException("fora") else erased += id },
     )
 
@@ -122,6 +123,7 @@ class LobbyDeleteAccountTest {
         deps.friends.block(ana, davi)
         deps.friends.block(davi, ana)
         deps.friends.setListedInRecent(ana, false)
+        deps.missionClaims.add(ana, MissionClaim("TERMINAR_JOGO", "D2027-01-01"), 1)
         deps.xp.report(ana, "j1", listOf(80.0), emptyList())
         deps.codes.issue(ana, AccountCodePurpose.CONFIRMAR_EMAIL)
         deps.events.record(PlayerEventType.CONTA_CRIADA, "ana@example.com", "Ana", 1)

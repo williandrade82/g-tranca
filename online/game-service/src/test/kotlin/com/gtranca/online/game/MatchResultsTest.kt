@@ -103,6 +103,11 @@ class MatchResultsTest {
     }
 
     @Test
+    fun `18_12 os dois parceiros levam as canastras limpas do lado, o robo nao`() {
+        result(end(GameEndReason.PONTUACAO, 0).copy(cleanCanastas = listOf(3, 1))).seats.map { it.cleanCanastas } shouldBe listOf(3, 0, 3, 1)
+    }
+
+    @Test
     fun `18_10 quem abandonou perde mesmo que o lado dele venca com o robo`() {
         val r = result(end(GameEndReason.PONTUACAO, 0, 0 to AbandonReason.TEMPO))
         r.seats[0].outcome shouldBe DERROTA
@@ -164,6 +169,8 @@ class MatchResultsTest {
         report.reason shouldBe GameEndReason.PONTUACAO
         report.scores shouldBe end.match.totals
         report.rounds shouldBe end.match.history.size
+        // §18.12: as canastras limpas do lado de cada um, somadas em todas as partidas.
+        report.seats.map { it.cleanCanastas } shouldBe report.seats.map { s -> end.match.history.sumOf { it.scores[s.side].cleanCanastas.count } }
         report.seats.count { it.outcome == VITORIA } shouldBe 1
         report.seats.count { it.outcome == DERROTA } shouldBe 1
         restarted.close()

@@ -3,6 +3,7 @@ package com.gtranca.online.lobby
 import com.gtranca.online.contracts.EconomyStateDto
 import com.gtranca.online.contracts.INTERNAL_SECRET_HEADER
 import com.gtranca.online.contracts.OnlineJson
+import com.gtranca.online.contracts.RewardRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
@@ -64,7 +65,7 @@ fun interface AccountWalletEraser {
     suspend fun erase(accountId: String)
 }
 
-class HttpAccountWalletLinker(private val baseUrl: String, private val secret: String) : AccountWalletLinker, AccountWalletEraser {
+class HttpAccountWalletLinker(private val baseUrl: String, private val secret: String) : AccountWalletLinker, AccountWalletEraser, MissionPayer {
     private val client by lazy {
         HttpClient(CIO) {
             install(HttpTimeout) {
@@ -88,6 +89,22 @@ class HttpAccountWalletLinker(private val baseUrl: String, private val secret: S
         }
         if (response.status.value != 200) throw EconomyGatewayException("economia respondeu ${response.status.value}")
         return OnlineJson.decodeFromString(AdoptWalletResponse.serializer(), response.bodyAsText()).migrated
+    }
+
+    /** §18.12. */
+    override suspend fun pay(accountId: String, key: String, coins: Long, boosterId: String?, quantity: Int) {
+        val response = try {
+            client.post("${baseUrl.trimEnd('/')}/internal/economy/accounts/$accountId/reward") {
+                header(INTERNAL_SECRET_HEADER, secret)
+                contentType(ContentType.Application.Json)
+                setBody(OnlineJson.encodeToString(RewardRequest.serializer(), RewardRequest(key, coins, boosterId, quantity)))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw EconomyGatewayException("economia inacessivel: ${e::class.simpleName}")
+        }
+        if (response.status.value != 200) throw EconomyGatewayException("economia respondeu ${response.status.value}")
     }
 
     override suspend fun erase(accountId: String) {

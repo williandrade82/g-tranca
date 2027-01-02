@@ -100,6 +100,34 @@ class EconomyHttpTest {
     }
 
     @Test
+    fun `18_12 recompensa de missao, so com o segredo, uma vez por chave e nunca para conta sem carteira`() = app {
+        suspend fun reward(id: String, body: String, s: String? = secret) = post("/internal/economy/accounts/$id/reward") {
+            s?.let { header(INTERNAL_SECRET_HEADER, it) }
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
+        val coins = """{"key":"TERMINAR_JOGO-D2027-01-01","coins":100}"""
+        reward("g1", coins).status shouldBe HttpStatusCode.NotFound // nao cria conta
+        val before = signedGet("/economy/g1").state()
+        reward("g1", coins, null).status shouldBe HttpStatusCode.Unauthorized
+        reward("g1", coins).state().balance shouldBe before.balance + 100
+        reward("g1", coins).state().balance shouldBe before.balance + 100
+        val boosters = """{"key":"JOGAR_COM_AMIGO-S2026-12-28","boosterId":"b4","quantity":10}"""
+        reward("g1", boosters)
+        reward("g1", boosters)
+        val after = signedGet("/economy/g1").state()
+        after.balance shouldBe before.balance + 100
+        after.inventory shouldBe before.inventory + ("b4" to before.inventory.getValue("b4") + 10)
+        for (bad in listOf(
+            """{"key":"x"}""", """{"key":"","coins":1}""", """{"key":"x","coins":-1}""", """{"key":"x","boosterId":"b9","quantity":1}""",
+            """{"key":"x","boosterId":"b1"}""", """{"key":"x","boosterId":"b1","quantity":-1}""", """{"key":"x","coins":1,"boosterId":"b1","quantity":1}""",
+        )) {
+            reward("g1", bad).status shouldBe HttpStatusCode.BadRequest
+        }
+        signedGet("/economy/g1").state() shouldBe after
+    }
+
+    @Test
     fun `18_2 assinatura invalida, ausente ou vencida e recusada`() = app {
         get("/economy/g1").status shouldBe HttpStatusCode.Unauthorized
         val bad = get("/economy/g1") {

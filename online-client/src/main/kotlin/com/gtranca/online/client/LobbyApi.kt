@@ -8,6 +8,7 @@ import com.gtranca.online.contracts.FriendPageView
 import com.gtranca.online.contracts.FriendsOverview
 import com.gtranca.online.contracts.GuestIdentity
 import com.gtranca.online.contracts.MatchHistoryView
+import com.gtranca.online.contracts.MissionsView
 import com.gtranca.online.contracts.RecentPlayersView
 import com.gtranca.online.contracts.TableRules
 import com.gtranca.online.contracts.TableListView
@@ -179,6 +180,12 @@ interface LobbyApi {
 
     /** §18.11: a página de um amigo; quem não é mais amigo recebe SEM_PERMISSAO. */
     suspend fun friendPage(token: String, friendAccountId: String): FriendPageView = throw UnsupportedOperationException("friendPage")
+
+    /** §18.12: as missões da própria conta, com o progresso apurado pelo servidor. */
+    suspend fun missions(token: String): MissionsView = throw UnsupportedOperationException("missions")
+
+    /** §18.12 "Receber": credita a recompensa na carteira online. Repetir não paga de novo. */
+    suspend fun claimMission(token: String, id: String, period: String): MissionsView = throw UnsupportedOperationException("claimMission")
 
     /** §18.10: jogos online da própria conta, do mais recente para o mais antigo; [cursor] = o `next` da página anterior. */
     suspend fun matchHistory(token: String, cursor: String? = null): MatchHistoryView =

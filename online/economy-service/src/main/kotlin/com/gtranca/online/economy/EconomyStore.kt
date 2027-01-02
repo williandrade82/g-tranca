@@ -415,6 +415,22 @@ class EconomyStore(private val db: DataSource, private val clock: () -> Long = S
     }
 
     /**
+     * §18.12: a recompensa de uma missão, moedas OU boosters, uma única vez por [key]. Nunca cria a conta: quem recebe já
+     * tem carteira desde o login, e uma conta excluída não volta por aqui.
+     */
+    fun reward(accountId: String, key: String, coins: Long, boosterId: String?, quantity: Int): EconomyState {
+        val booster = boosterId != null && quantity > 0 && BoosterCatalog.DEFAULT.any { it.id == boosterId }
+        if (coins < 0 || quantity < 0 || (boosterId == null) != (quantity == 0) || (coins > 0) == booster) {
+            throw EconomyException(EconomyException.Code.REQUISICAO_INVALIDA, "Recompensa inválida.")
+        }
+        return tx { c ->
+            lockWallet(c, accountId)
+            apply(c, accountId, "MISSAO", "missao-$key", coins = coins, boosterId = boosterId, quantity = quantity)
+            read(c, accountId)
+        }
+    }
+
+    /**
      * §18.5/§18.7: o livro-razão de UMA conta, mais recente primeiro (usa o índice `lancamento_conta`). Só
      * leitura: nunca cria a conta (ao contrário de [ensureAccount]) — conta inexistente é [EconomyException.Code.CONTA_INEXISTENTE].
      * @return (total sem paginar, a página pedida).

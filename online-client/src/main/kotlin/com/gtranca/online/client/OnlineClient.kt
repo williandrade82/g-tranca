@@ -46,7 +46,9 @@ import com.gtranca.online.contracts.TableId
 import com.gtranca.online.contracts.TableRules
 import com.gtranca.online.contracts.TableListView
 import com.gtranca.online.contracts.TableView
+import com.gtranca.online.contracts.ClaimMissionRequest
 import com.gtranca.online.contracts.MatchHistoryView
+import com.gtranca.online.contracts.MissionsView
 import com.gtranca.online.contracts.XpLevelView
 import com.gtranca.online.contracts.XpRankingView
 import io.ktor.client.HttpClient
@@ -292,6 +294,14 @@ class OnlineClient(
 
     override suspend fun friendPage(token: String, friendAccountId: String): FriendPageView =
         call(FriendPageView.serializer(), token, HttpMethod.Get, "friends/$friendAccountId")
+
+    override suspend fun missions(token: String): MissionsView =
+        call(MissionsView.serializer(), token, HttpMethod.Get, "missions")
+
+    override suspend fun claimMission(token: String, id: String, period: String): MissionsView = call(
+        MissionsView.serializer(), token, HttpMethod.Post, "missions/claim",
+        OnlineJson.encodeToString(ClaimMissionRequest.serializer(), ClaimMissionRequest(id, period)),
+    )
 
     override suspend fun matchHistory(token: String, cursor: String?): MatchHistoryView =
         call(MatchHistoryView.serializer(), token, HttpMethod.Get, "history/me" + cursor?.let { "?cursor=$it" }.orEmpty())

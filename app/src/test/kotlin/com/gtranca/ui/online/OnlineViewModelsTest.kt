@@ -230,6 +230,23 @@ class OnlineViewModelsTest {
         vm.viewModelScope.cancel()
     }
 
+    // §18.12 o selo do botão Missões conta só as prontas para receber; o convidado nem consulta
+    @Test
+    fun `18_12 o selo de missoes conta as recompensas prontas`() = runTest(dispatcher) {
+        val vmGuest = OnlineHomeViewModel(settings, pollMs = 3_000) { account("Beto") }
+        runCurrent()
+        vmGuest.viewModelScope.cancel()
+        lobby.calls.count { it == "missions" } shouldBe 0
+
+        val ana = signedInAccount()
+        val ready = com.gtranca.online.contracts.MissionView("TERMINAR_JOGO", "D2", weekly = false, progress = 1, target = 1, coins = 100)
+        lobby.missionsOf[ana.guest().id] = listOf(ready.copy(period = "D1", past = true), ready, ready.copy(progress = 0), ready.copy(claimed = true), ready.copy(id = "NOVA"))
+        val vm = OnlineHomeViewModel(settings, pollMs = 3_000) { ana }
+        runCurrent()
+        vm.uiState.value.missionsReady shouldBe 2
+        vm.viewModelScope.cancel()
+    }
+
     // ---------- 3.21 lista de mesas do servidor (§18.2) ----------
 
     private fun home() = OnlineHomeViewModel(settings, pollMs = 3_000) { account("Ana") }

@@ -22,6 +22,7 @@ import com.gtranca.online.contracts.AdminUpdatePreviewTesterRequest
 import com.gtranca.online.contracts.ApiError
 import com.gtranca.online.contracts.AppSignature
 import com.gtranca.online.contracts.ChangePasswordRequest
+import com.gtranca.online.contracts.ClaimMissionRequest
 import com.gtranca.online.contracts.ConfirmEmailRequest
 import com.gtranca.online.contracts.CreateGuestRequest
 import com.gtranca.online.contracts.CreateTableRequest
@@ -158,6 +159,8 @@ fun main() {
         } ?: null.also { System.err.println("AVISO: GOOGLE_CLIENT_ID ausente; login Google desligado") },
         walletLinker = wallets,
         walletEraser = wallets,
+        missionPayer = wallets,
+        missionClaims = db?.let(::PostgresMissionClaimStore) ?: InMemoryMissionClaimStore(),
         accountEraser = db?.let(::PostgresAccountEraser),
         // §18.1 (mudanca de 02/11/2026): contas por e-mail e senha. Custo do bcrypt fixo em produção (12).
         emailAccountPersistence = db?.let(::PostgresEmailAccountPersistence),
@@ -267,6 +270,9 @@ class LobbyDeps(
     val codeMailer: AccountCodeMailer? = null,
     /** §18.1 "Excluir a conta", na economia. `null` = sem economia (desenvolvimento). */
     val walletEraser: AccountWalletEraser? = null,
+    /** §18.12: entrega a recompensa das missoes. `null` = sem economia (desenvolvimento). */
+    val missionPayer: MissionPayer? = null,
+    val missionClaims: MissionClaimStore = InMemoryMissionClaimStore(),
     /** §18.1 "Excluir a conta", no banco do lobby. Sem banco, so o historico guarda algo alem da memoria dos registros. */
     val accountEraser: AccountEraser? = historyStore as? AccountEraser,
 ) {
@@ -289,6 +295,7 @@ class LobbyDeps(
     val friends = FriendRegistry(friendCodePersistence, friendshipPersistence, clock = clock, privacyPersistence = playerPrivacyPersistence)
     val xp = XpRegistry(xpPersistence, clock)
     val history = MatchHistory(historyStore, ::accountExists, clock)
+    val missions = Missions(historyStore, missionClaims, missionPayer, friends::friendsOf, clock)
     val previewSignupIpLimiter = RateLimiter(previewSignupPerIpPerHour, windowMs = 3_600_000L, clock = clock)
     val previewSignupLimiter = RateLimiter(previewSignupPerHour, windowMs = 3_600_000L, clock = clock)
 
@@ -537,7 +544,10 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         }
         launch(Dispatchers.IO) {
             while (isActive) {
-                runCatching { deps.history.purgeOld() }
+                runCatching {
+                    deps.history.purgeOld()
+                    deps.missions.purgeOld()
+                }
                     .onFailure { LoggerFactory.getLogger("lobby.history").warn("limpeza do historico falhou: {}", it.toString()) }
                 delay(MatchHistory.PURGE_EVERY_MS)
             }
@@ -1079,6 +1089,17 @@ fun Application.lobbyModule(deps: LobbyDeps = LobbyDeps()) {
         get("/api/lobby/history/me") {
             call.guarded { guest ->
                 call.respondJson(withContext(Dispatchers.IO) { deps.history.of(guest.id, call.request.queryParameters["cursor"]) })
+            }
+        }
+
+        // §18.12: missoes do dia e da semana.
+        get("/api/lobby/missions") {
+            call.guarded { guest -> call.respondJson(withContext(Dispatchers.IO) { deps.missions.of(guest.id) }) }
+        }
+        post("/api/lobby/missions/claim") {
+            call.guarded { guest ->
+                val req = call.receiveLimited<ClaimMissionRequest>()
+                call.respondJson(deps.missions.claim(guest.id, req.id, req.period))
             }
         }
 

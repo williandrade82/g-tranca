@@ -135,6 +135,13 @@ data class BetSettleResponse(val settled: Int, val alreadySettled: Int)
 @Serializable
 data class BoosterDebitRequest(val accountId: String, val boosterIds: List<String>)
 
+/**
+ * lobby -> economy, POST /internal/economy/accounts/{accountId}/reward (§18.12): credita a recompensa de uma missao.
+ * Idempotente por [key], unica por missao e periodo.
+ */
+@Serializable
+data class RewardRequest(val key: String, val coins: Long = 0, val boosterId: String? = null, val quantity: Int = 0)
+
 /** Os boosters realmente debitados (os demais ficaram de fora por falta de estoque, §17.3). */
 @Serializable
 data class BoosterDebitResponse(val applied: List<String>)
