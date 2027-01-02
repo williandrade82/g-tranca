@@ -98,6 +98,7 @@ class OnlineSessionScreenTest {
             return TableListView(3, emptyList())
         }
         override suspend fun setPhoto(token: String, photoBase64: String?) = check()
+        override suspend fun acceptTerms(token: String, version: Int) = com.gtranca.online.contracts.ConductView().also { check() }
         override suspend fun endSession(token: String) = check()
         override suspend fun emailAccount(token: String): EmailAccountView {
             check()
