@@ -474,6 +474,7 @@ Se o jogo já terminou e o resultado ainda não foi recebido, o jogador recebe s
 **Sair da conta (31/12/2026, §18.1):** só para conta, junto de "Excluir minha conta" (tag `online-sign-out`), com confirmação. Encerra a sessão deste aparelho, apaga o e-mail guardado para preencher a tela Entrar e volta a ser convidado. Sem internet, sai do aparelho do mesmo jeito (a sessão no servidor vence sozinha em 24 horas).
 **Minha conta (31/12/2026, §18.1):** só para conta, link acima de "Excluir minha conta" (tag `online-manage-account`), abre 3.22 para confirmar o e-mail e trocar a senha.
 **Meus jogos online (31/12/2026, §18.10):** só para conta, link acima de **Minha conta** (tag `online-history`), abre 3.21e.
+**Missões (01/01/2027, §18.12):** com **conta**, o botão **Missões** (tag `online-missions`), logo abaixo de **Amigos**, abre 3.21g; mostra um selo (tag `online-missions-badge`) com o número de recompensas prontas para receber, se houver.
 **Amigos (§18.9, fase 4):** com **conta** (não convidado), o botão **Amigos** (tag `online-friends`) abre a tela 3.21a; mostra um selo com o número de **pedidos recebidos** pendentes, se houver.
 **Excluir minha conta (20/12/2026, exigência do Google Play para apps com conta):** no fim do painel da conta ("Jogando como", jogadores online, saldo), um **link discreto "Excluir minha conta"** (tag `online-delete-account`), para convidado e conta por e-mail, que, **para o convidado**, abre no navegador a seção *Excluir sua conta online* da política de privacidade no site (`OnlineDefaults.ACCOUNT_DELETION_URL`) e, **com conta** (01/01/2027), abre o passo **Excluir minha conta** de 3.22. Logo abaixo, em letra pequena, **"ID da conta: <id>"** (tag `online-account-id`, texto selecionável), que o jogador informa no e-mail de exclusão (a conta de convidado não tem e-mail). A exclusão do convidado é feita pelo suporte (pedido por e-mail, em até 30 dias); a da conta é na hora, pelo app, e o caminho do site continua valendo para ela.
 **Regras:** §18.1, §18.5, §18.6, §18.8, §14.6.
@@ -520,6 +521,19 @@ Falha de rede não apaga a última leitura boa (`friend-page-error`); consulta d
 **Regras:** §18.9, §18.11.
 **Tags:** `online-friend-screen`, `online-title-globe`, `friend-page-card`, `friend-page-together`, `friend-page-versus`, `friend-page-duo`, `friend-page-invite`, `friend-page-error`, `friend-page-back`.
 
+### 3.21g Missões (`OnlineMissionsScreen`, 01/01/2027)
+**Objetivo:** mostrar os objetivos do dia e da semana e receber as recompensas (§18.12). Só com conta; aberta pelo botão **Missões** de 3.21.
+**Barra de título:** o globo girando de 3.21 (tag `online-title-globe`).
+**Conteúdo:** um cartão por missão (tag `mission-<id>`), em dois grupos, **Hoje** e **Esta semana**, com uma frase curta dizendo quando cada grupo se renova. Cada cartão tem o **objetivo**, a **barra de progresso** com "1 de 2", a **recompensa** ("100 moedas" ou "10 × Placar") e, à direita:
+- em andamento: só o progresso;
+- concluída: o botão dourado **Receber** (tag `mission-claim-<id>`), que credita na carteira online e vira "Recebida";
+- já recebida: **"Recebida"**, com o cartão apagado.
+
+Recompensa de ontem ou da semana passada ainda não recebida aparece no topo, no grupo **Ainda dá para receber** (tag `missions-past`); o grupo some quando não há nenhuma; as tags dele levam `past-` antes do id.
+Depois de receber, uma linha confirma o que entrou (tag `missions-received`: "Você recebeu 100 moedas!"). Falha de rede mantém a última leitura na tela, com o aviso (tag `online-missions-error`), e o botão volta a ficar disponível: tocar de novo nunca paga duas vezes. Missão que esta versão do app não conhece não aparece. Botão **Voltar** (`missions-back`).
+**Regras:** §18.12, §18.5.
+**Tags:** `online-missions-screen`, `online-title-globe`, `missions-past`, `mission-<id>`, `mission-claim-<id>`, `missions-received`, `online-missions-error`, `missions-back`.
+
 ### 3.21e Meus jogos online (`OnlineHistoryScreen`, 31/12/2026)
 **Objetivo:** ver os últimos jogos online da própria conta, registrados pelo servidor (§18.10). Aberta por **Meus jogos online** em 3.21; só para conta.
 **Barra de título:** mesmo globo girando decorativo de 3.21 (tag `online-title-globe`).
@@ -528,7 +542,7 @@ Falha de rede não apaga a última leitura boa (`friend-page-error`); consulta d
 
 ### 3.21c Aviso de convite de mesa (banner, fora da tela Amigos)
 **Objetivo:** fechar a lacuna de 02/12/2026 (`docs/plano-online.md`, etapa 4.1): até aqui, um convite de mesa novo (§18.9) só aparecia para quem estava ESPECIFICAMENTE na tela Amigos (3.21a) — em qualquer outra tela do online, com o app aberto, o convidado não tinha nenhum aviso, só descobria se abrisse Amigos por conta própria. Isto não é a notificação push de verdade (fase 4.2, continua bloqueada, depende de Firebase): é um aviso **dentro do app**, pelo mesmo poll de 3 s que a tela Amigos já faz.
-**Quando aparece:** um banner fino no alto da tela (acima do conteúdo, abaixo do saldo/barra de status), em **qualquer tela do online** (3.21 Jogar online, 3.22 Conta online, 3.23 Mesa online, 3.21b Ranking, 3.21e Meus jogos online, 3.21f Página do amigo) **menos** durante a partida (3.5/§18.3) e **menos** em Amigos (3.21a, que já lista os convites pendentes na própria tela — mostrar o banner lá duplicaria o aviso). Só observa convites com **conta**, de e-mail ou Google (convidado não tem amigos) e com o servidor do Perfil configurado.
+**Quando aparece:** um banner fino no alto da tela (acima do conteúdo, abaixo do saldo/barra de status), em **qualquer tela do online** (3.21 Jogar online, 3.22 Conta online, 3.23 Mesa online, 3.21b Ranking, 3.21e Meus jogos online, 3.21f Página do amigo, 3.21g Missões) **menos** durante a partida (3.5/§18.3) e **menos** em Amigos (3.21a, que já lista os convites pendentes na própria tela — mostrar o banner lá duplicaria o aviso). Só observa convites com **conta**, de e-mail ou Google (convidado não tem amigos) e com o servidor do Perfil configurado.
 **Conteúdo:** nome de quem convidou e nome da mesa (mesmo texto de 3.21a: "`<nome>` te chamou para a mesa `<mesa>`"), botão **Entrar** (`online-invite-banner-accept`, mesma chamada e mesmo tratamento de corrida de `friend-invite-join-<id>` em 3.21a: "Esse lugar acabou de ser ocupado" se perdeu, e o convite some sozinho se a mesa não existir mais) e botão **Agora não** (`online-invite-banner-dismiss`) que descarta sem aceitar (**o aceite nunca é automático**). Convite já mostrado (aceito ou descartado) nesta sessão do app não volta a aparecer sozinho; um convite NOVO sim. Aceito com sucesso, abre a Mesa online (3.23) daquela mesa.
 **Regras:** §18.9. **Tags:** `online-invite-banner`, `online-invite-banner-accept`, `online-invite-banner-dismiss`, `online-invite-banner-error`.
 

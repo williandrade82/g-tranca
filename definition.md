@@ -1018,7 +1018,7 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
 - **Convite expira:** um convite pendente vale só enquanto a mesa de destino existir e tiver aquele lugar livre; mesa encerrada ou lugar ocupado por outro jogador apaga o convite da lista de quem recebeu.
 
 ### **18.10. Histórico de jogos online (31/12/2026)**
-- Quando um jogo online termina, o **servidor** registra o resultado: início e fim, modo, regras, pontuação-alvo, aposta, placar, motivo do fim e quem ocupava cada lugar. **Nunca** guarda cartas nem jogadas, e o celular não envia nada para este registro.
+- Quando um jogo online termina, o **servidor** registra o resultado: início e fim, modo, regras, pontuação-alvo, aposta, placar, motivo do fim, quem ocupava cada lugar e quantas **canastras limpas** cada lado fez (§18.12). **Nunca** guarda cartas nem jogadas, e o celular não envia nada para este registro.
 - Cada jogo aparece **uma única vez**. O registro não atrasa o fim do jogo e não se perde se o servidor falhar ou reiniciar logo depois do fim.
 - **Resultado de cada humano:**
   - **vitória** ou **derrota**, quando o jogo teve um lado vencedor (§13, §13.1);
@@ -1060,3 +1060,21 @@ O jogo online é um **adicional**: permite jogar pela internet, em **mesas manti
   - Só contam os jogos em que **os dois** tiveram resultado. Vale o resultado de cada um: quem abandonou leva derrota (§18.10), e a dupla só vence se os dois vencerem. Jogos de antes da amizade também contam.
   - Só se abre a página de quem **é amigo agora**; desfeita a amizade, ela deixa de abrir para os dois.
 - **Prazo:** os pontos de cada jogo são apagados **12 meses** depois, como o detalhe do histórico; o nível fica enquanto a conta existir. Os jogos terminados antes desta regra não pontuam.
+
+### **18.12. Missões online (01/01/2027)**
+- **Missões:** pequenos objetivos que se renovam e dão recompensa na **carteira online** (§18.5). **Só conta** tem missões; o convidado não.
+
+| Missão | Prazo | Recompensa |
+|---|---|---|
+| Terminar 1 jogo online | Dia | 100 moedas |
+| Terminar 2 jogos online com um amigo | Semana | 10 boosters |
+| Fazer 3 canastras limpas em jogos online | Semana | 200 moedas |
+
+- **Quem apura é o servidor**, a partir do histórico (§18.10); o celular não envia nada.
+- **Conta para as missões** o jogo com **resultado** (§18.10) que o jogador **não abandonou** e que durou **pelo menos 5 minutos**, com qualquer pontuação-alvo, inclusive só contra robôs.
+- **Com um amigo:** na mesma mesa, do mesmo lado ou contra, havia alguém que é **amigo agora** (§18.9) e que também ficou até o fim. Os dois jogos podem ser com amigos diferentes.
+- **Canastras limpas** (§7.2): as que estavam na mesa no fim de cada partida terminada do jogo. Em duplas, valem as do **lado**, para os dois parceiros.
+- **Dia e semana** são os do nível (§18.11): horário de Brasília, semana de segunda a domingo, pelo momento em que o jogo terminou.
+- **Receber:** a recompensa não cai sozinha; o jogador toca em **Receber**. Cada missão paga **uma única vez** por dia ou semana, mesmo que o pedido se repita. Concluída e não recebida, ela ainda pode ser recebida durante o **dia seguinte** (missão do dia) ou a **semana seguinte** (missão da semana); depois se perde.
+- **Boosters da recompensa:** os 10 são de **um tipo só**, sorteado pelo servidor para cada jogador e semana e mostrado na missão desde o começo. Pode ser qualquer um do catálogo (§17.1).
+- Os jogos terminados antes desta regra valem para as missões do período, mas sem canastras limpas, que não eram contadas.
